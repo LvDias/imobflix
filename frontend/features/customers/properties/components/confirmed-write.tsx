@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { useRemovalLanding } from "@/components/shared/focus-next";
+import { focusNext, useRemovalLanding } from "@/components/shared/focus-next";
 import { changeNotSaved } from "@/components/shared/messages";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -77,8 +77,7 @@ export function ConfirmedWrite({
   async function confirm() {
     const button = buttonRef.current;
     landingRef.current = button && landing(button);
-    if (!(await run(write, notice))) return;
-    if (document.activeElement === document.body || document.activeElement === button) landingRef.current?.focus();
+    if (await run(write, notice)) focusNext(button, landingRef.current);
   }
 
   return (

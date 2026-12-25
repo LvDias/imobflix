@@ -1,5 +1,6 @@
 "use client";
 
+import { focusNext } from "@/components/shared/focus-next";
 import { formatMoney } from "@/components/shared/money";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
@@ -96,8 +97,7 @@ export function EndedRental({ property, rental, headingRef }: { property: Rental
             isPending={isPending}
             onClick={async ({ currentTarget }) => {
               const wasSaved = await run(() => putOnMarket(property.version), "Situação alterada para Disponível.");
-              const { activeElement } = document;
-              if (wasSaved && (activeElement === document.body || activeElement === currentTarget)) rentalSection()?.focus();
+              if (wasSaved) focusNext(currentTarget, rentalSection());
             }}
           >
             {isPending ? "Salvando…" : "Marcar como Disponível"}

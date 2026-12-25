@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { isFocusAround } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { DocumentUpload, uploadFailure, type UploadDocument } from "@/features/customers/shared/components/document-upload";
@@ -45,8 +46,7 @@ export function FilesThatLeave({ propertyId, rentalId }: { propertyId: string; r
 
 // Not from who went on to something else while the file was being sent.
 function focusRefusal(node: HTMLElement | null) {
-  const { activeElement } = document;
-  if (activeElement === document.body || node?.closest("[role=group]")?.contains(activeElement)) focusOnMount(node);
+  if (isFocusAround(node) || node?.closest("[role=group]")?.contains(document.activeElement)) focusOnMount(node);
 }
 
 export function RentalFiles({ propertyId, rentalId, hidden }: { propertyId: string; rentalId: string; hidden?: boolean }) {

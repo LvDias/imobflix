@@ -120,10 +120,10 @@ beforeEach(() => {
 
 const open = (permissions = everything) =>
   renderSignedIn(
-    <>
+    <main tabIndex={-1}>
       <RentalSection id="locacao" title="Locação" property={property} />
       <Toaster />
-    </>,
+    </main>,
     permissions,
     "individual",
     true,
@@ -716,6 +716,29 @@ describe("the adjustment of a rental", () => {
     await saveIt(sheet);
     await userEvent.click(await sheet.findByRole("button", { name: "Recarregar" }));
     expect(await sheet.findByText("Aluguel antes do reajuste: R$ 2.600,00 por mês.")).toBeInTheDocument();
+  });
+
+  // A click in Safari leaves the focus on what is around the button.
+  it("goes to the row also when the focus was left around the button", async () => {
+    const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2027-01-01" };
+    rentals = [{ ...rental, last_adjustment: last, can_undo_adjustment: true }];
+    changes = [{ kind: "adjusted", fields: [], changed_by: null, adjustment: last, changed_at: "2026-12-20T15:00:00Z" }];
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.delete("*/api/properties/imovel/rentals/locacao/adjustments/ultimo", async () => {
+        await held;
+        rentals = [rental];
+        return HttpResponse.json({ data: rental });
+      }),
+    );
+    open();
+    await press(/^Alterações/);
+    await press("Desfazer reajuste");
+    await press("Desfazer");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    screen.getByRole("main").focus();
+    release();
+    await waitFor(() => expect(screen.getByText(/^Aluguel reajustado: /).closest("li")).toHaveFocus());
   });
 
   it("undoes only the last one, and leaves the focus on its row", async () => {
