@@ -83,11 +83,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const describe = useLateDescription();
   const refused = useSheetRefused();
 
-  const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }) => {
+  // `sent`: the failure again, when what failed was saving what is typed.
+  const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }, sent?: unknown) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
     const place = placeOf();
-    if (place === "shown") refused();
+    if (place === "shown") refused(sent);
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
@@ -111,7 +112,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       saved = await save.mutateAsync(values);
     } catch (failure) {
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
-      return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved });
+      return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
     const action = doneAction?.(saved);
     toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {

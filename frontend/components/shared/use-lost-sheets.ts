@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { hasTypedInSheet, onSheetRefused, sayTextIsLost } from "./text-loss";
+import { lossInSheets, onSheetRefused, sayTextIsLost } from "./text-loss";
 
 // Longer than the page takes to draw an answer, or itself on the way back.
 const drawn = 100;
@@ -9,15 +9,18 @@ const drawn = 100;
 // the way back. `page` is the one that they say they are of (SheetPage), and `hears` tells the readings that may take them.
 export function useLostSheets(page: string | undefined, isShown: boolean, hears: (queryKey: QueryKey) => boolean) {
   const queryClient = useQueryClient();
-  const typedIn = useRef<string>(undefined);
+  const typedIn = useRef<{ page: string; loss: string }>(undefined);
 
   const look = useEffectEvent(() => {
-    if (isShown && page) typedIn.current = hasTypedInSheet(page) ? page : undefined;
+    if (!isShown || !page) return;
+    const loss = lossInSheets(page);
+    typedIn.current = loss ? { page, loss } : undefined;
   });
   const say = useEffectEvent(() => {
-    if (!typedIn.current || hasTypedInSheet(typedIn.current, { orSending: true })) return;
+    if (!typedIn.current || lossInSheets(typedIn.current.page, { orSending: true })) return;
+    const { loss } = typedIn.current;
     typedIn.current = undefined;
-    sayTextIsLost();
+    sayTextIsLost(loss);
   });
 
   // An answer is heard before the page draws it, while the sheets are still there.

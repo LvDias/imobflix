@@ -43,8 +43,8 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   }, [loaded]);
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    afterSending(page, (isTextLost) => {
-      sayParticipantChanged(deal.id, isTextLost);
+    afterSending(page, (loss) => {
+      sayParticipantChanged(deal.id, loss);
       onFinished();
     });
   });

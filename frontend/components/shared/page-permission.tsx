@@ -8,7 +8,8 @@ import { pageForbidden } from "./messages";
 import { canOpen, isActive, isTurnedOn, navItems } from "./nav-items";
 import { PageHeader } from "./page-header";
 import { PageNotFound } from "./page-not-found";
-import { hasTypedInSheet, sayTextIsLost } from "./text-loss";
+import { shownElement } from "./shown-element";
+import { lossInSheets, lossOf, sayTextIsLost } from "./text-loss";
 import { useTabTitle } from "./use-tab-title";
 import { useUnsavedText } from "./use-unsaved-text";
 
@@ -23,23 +24,27 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   );
 }
 
+const unconfirmedForm = "form[data-unconfirmed]";
+
 // `children`: what takes the place of the page when the person may not see it. The ones left behind go too, unless it is
 // `alone`: the page of a single part, with the others still there and their text in them.
 function Allowed({ page, alone = false, children }: { page: React.ReactNode; alone?: boolean; children: React.ReactNode }) {
   const hasUnsavedText = useUnsavedText();
-  const hasText = () =>
-    hasTypedInSheet(undefined, { onlyShown: alone }) ||
-    hasUnsavedText({ ignoresSending: true, onlyTyped: true, onlyShown: alone });
-  return <PageOrRefusal page={page} refusal={children} hasText={hasText} />;
+  const findLoss = () => {
+    const loss = lossInSheets(undefined, { onlyShown: alone });
+    if (loss || !hasUnsavedText({ ignoresSending: true, onlyTyped: true, onlyShown: alone })) return loss ?? null;
+    return lossOf(alone ? shownElement(unconfirmedForm) : document.querySelector(unconfirmedForm));
+  };
+  return <PageOrRefusal page={page} refusal={children} findLoss={findLoss} />;
 }
 
 // The page goes in the same commit that refuses it, and only a class can read the document before that.
-class PageOrRefusal extends Component<{ page: React.ReactNode; refusal: React.ReactNode; hasText: () => boolean }> {
+class PageOrRefusal extends Component<{ page: React.ReactNode; refusal: React.ReactNode; findLoss: () => string | null }> {
   getSnapshotBeforeUpdate(before: { refusal: React.ReactNode }) {
-    return !before.refusal && Boolean(this.props.refusal) && this.props.hasText();
+    return !before.refusal && this.props.refusal ? this.props.findLoss() : null;
   }
-  componentDidUpdate(_props: unknown, _state: unknown, losesText: boolean) {
-    if (losesText) sayTextIsLost();
+  componentDidUpdate(_props: unknown, _state: unknown, loss: string | null) {
+    if (loss) sayTextIsLost(loss);
   }
   render() {
     return this.props.refusal || this.props.page;

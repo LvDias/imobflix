@@ -159,7 +159,7 @@ describe("FormSheet", () => {
 describe("useLateFailure", () => {
   const sending = { fail: () => {} };
   function Sending({ name }: { name?: string }) {
-    const saidLate = useLateFailure(undefined, name);
+    const saidLate = useLateFailure(undefined, name ? { name } : undefined);
     const [said, setSaid] = useState("");
     useEffect(() => {
       sending.fail = () => setSaid(saidLate(new Error("Falhou")) ? "only in the notice" : "in the form");

@@ -80,8 +80,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isRefused = Boolean(useRefusal(deal.id, query));
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    afterSending(page, (isTextLost) => {
-      sayParticipantChanged(deal.id, isTextLost);
+    afterSending(page, (loss) => {
+      sayParticipantChanged(deal.id, loss);
       onFinished();
     });
   });

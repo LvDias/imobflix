@@ -14,7 +14,7 @@ import { useLostText } from "./use-lost-text";
 vi.mock("next/navigation", () => ({ usePathname: () => "/financeiro/avisos" }));
 
 const book = ["finance", "empresa"];
-const lost = "O que você digitou não foi salvo.";
+const lost = "O envio de “Cobrança” pode ter sido salvo. Confira antes de repetir.";
 
 function Form({ onSave }: { onSave: () => Promise<unknown> }) {
   const form = useForm({ defaultValues: { name: "" } });
@@ -46,7 +46,7 @@ it.each([
   ["the failure, and then the reading", [["failure"], ["reading"]]],
   ["the failure and the reading at once", [["failure", "reading"]]],
   ["the reading and the failure at once", [["reading", "failure"]]],
-])("says that what was typed is gone when the book leaves: %s", async (_, steps) => {
+])("says that it may have been saved when the book leaves after an answer that never came: %s", async (_, steps) => {
   let fail = () => {};
   const onSave = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
   const client = createQueryClient();
