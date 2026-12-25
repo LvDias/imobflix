@@ -180,11 +180,12 @@ export function MonthDetails({
 }
 
 // Asks, and never says that the rent is late nor how much it is: somebody else may read it. The first name is not used,
-// because the API does not say who is a company.
+// because the API does not say who is a company. It also has to be true for who paid only a part.
 function LateTenants({ month: { lateTenants, month } }: { month: MonthDetail }) {
+  const noticeId = useId();
   const broker = useCurrentUser().data?.name;
   if (!broker || lateTenants.length === 0) return null;
-  const text = `Olá! Aqui é ${broker}. Pode me confirmar o pagamento do aluguel de ${monthText(month)}? Se já pagou, me mande o comprovante, por favor.`;
+  const text = `Olá! Aqui é ${broker}. Podemos conferir o pagamento do aluguel de ${monthText(month)}? Se já pagou, me mande o comprovante, por favor.`;
   return (
     <div className="space-y-3 text-sm">
       <ul className="space-y-3">
@@ -193,11 +194,20 @@ function LateTenants({ month: { lateTenants, month } }: { month: MonthDetail }) 
             <p className="min-w-0 wrap-anywhere">
               {name} <span className="block text-muted-foreground tabular-nums">{formatInternationalPhone(phone)}</span>
             </p>
-            <WhatsappLink phone={phone} name={name} text={text} variant="outline" className="h-11 md:h-9" />
+            <WhatsappLink
+              phone={phone}
+              name={name}
+              text={text}
+              aria-describedby={noticeId}
+              variant="outline"
+              className="h-11 md:h-9"
+            />
           </li>
         ))}
       </ul>
-      <p className="text-muted-foreground">Evite mandar à noite, aos domingos e em feriados.</p>
+      <p id={noticeId} className="text-muted-foreground">
+        A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados.
+      </p>
     </div>
   );
 }
