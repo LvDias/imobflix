@@ -1,11 +1,13 @@
-"""Restores a backup by the two guides, on a machine that is thrown away: restore_rehearsal.py <commit>, as root.
+"""Restores a backup by the two guides, on a machine that is thrown away:
+restore_rehearsal.py <commit> agency|packages, as root. Each one starts from nothing, so they run at the same time.
 
 Every command of a restore comes out of the guides when this runs, so a wrong guide fails here. A command that the
 guides gain or change in a way that this does not know fails too. `--check` only looks for them, without running any.
 All the data is invented.
 
-First with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a broker who
-entered after the copy loses the membership, and gets a property back only when the same person is invited again.
+`agency`: first with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a
+broker who entered after the copy loses the membership, and gets a property back only when the same person is invited
+again.
 
 Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
 them out of the restored database. The days to
@@ -14,7 +16,7 @@ again. A plain restore never gets to that copy: it stops when somebody left. The
 are only looked at in the database after a plain restore, because the API erases them up to an hour later.
 The developments, and the months of the rentals, enter when this version has them.
 
-At the end another broker leaves, before the copy, and the properties are delivered: one whole, one without a file that
+`packages`: another broker leaves, before the copy, and the properties are delivered: one whole, one without a file that
 no copy has, and two whose only owner asked to be erased and got no answer, one in each way back. The 24 hours of a
 decision and the days to answer end because the database is told so. The end of the 30 days of the agency is only the
 mark that it leaves, because no production has that switch yet. No photo leaves with a broker here.
@@ -1283,12 +1285,16 @@ def main():
     if sys.argv[1:] == ["--check"]:
         print("every command of the guides was found")
         return
-    [commit] = sys.argv[1:]
+    [commit, scenes] = sys.argv[1:]
     prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
              "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
     terminal = Terminal()
     deploy()
     account, agency = Account(), Agency()
+    {"agency": rehearse_the_agency, "packages": rehearse_the_packages}[scenes](terminal, commit, account, agency)
+
+
+def rehearse_the_agency(terminal, commit, account, agency):
     account.fill()
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
@@ -1304,12 +1310,16 @@ def main():
     stop_a_restore_after_a_departure(terminal, agency, copy)
     refuse_a_version_without(terminal, agency, copy)
     go_back_after_a_departure(terminal, account, agency, copy)
+    print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
 
+
+def rehearse_the_packages(terminal, commit, account, agency):
+    turn_the_backup_on(terminal, commit)
     delivery = Delivery(agency)
     restore_before_the_properties_are_copied(terminal, account, delivery)
     copy, outside = deliver_the_properties(terminal, delivery)
     go_back_before_the_arrival(terminal, account, delivery, copy, outside)
-    print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
+    print("\nBoth guides brought back what they say, before and after the properties of who left arrived.")
 
 
 if __name__ == "__main__":
