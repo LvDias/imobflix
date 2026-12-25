@@ -14,6 +14,13 @@ type Frozen = ReturnType<typeof freezePage>;
 
 const pageAddress = () => window.location.pathname + window.location.search;
 
+// Without what opens an empty sheet by itself: the one that was open is gone, and what was typed is told in a notice.
+function addressWithoutSheet() {
+  const { pathname, searchParams } = new URL(window.location.href);
+  searchParams.delete("novo");
+  return pathname + (searchParams.size > 0 ? `?${searchParams}` : "");
+}
+
 function openDocument({ path = "/", notice, signedOut, lostAccount }: Leaving) {
   if (signedOut) {
     return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo: pageAddress() }));
@@ -41,7 +48,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
     hasUnsavedText({ onlyTyped: true, into: typed });
     return lossOf([...typed]);
   });
-  const ofSuspended = useEffectEvent(({ path = pageAddress(), notice }: Leaving): Leaving => {
+  const ofSuspended = useEffectEvent(({ path = addressWithoutSheet(), notice }: Leaving): Leaving => {
     const said = typeof notice === "object" ? notice.warning : undefined;
     const loss = stopped.current ? lossAtStop.current : typedLoss();
     const warning = [said, loss].filter(Boolean).join(" ");
