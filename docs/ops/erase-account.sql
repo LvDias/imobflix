@@ -1,5 +1,5 @@
 -- Used only by erase-account.md, as the owner of the tables. Checked by backend/app/src/tests/account_closure.rs.
--- One transaction: if anything fails, nothing is applied. With ROLLBACK in the last line it is the preview.
+-- One transaction: if anything fails, nothing is applied. The preview has ROLLBACK in the last line and no LOCK TABLE.
 BEGIN;
 SET LOCAL lock_timeout = '10s';
 -- An invitation created or accepted meanwhile ends before this starts, or finds the account closed.
