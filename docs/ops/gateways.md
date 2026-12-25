@@ -89,6 +89,8 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
+**Known limit:** nobody watches the cleanups themselves. If a defect of the code ends one of them, it stays stopped until the API starts again, with no e-mail. The log then has a line with `panicked at`.
+
 ## What to watch in the logs
 
 No line has an address, phone, code or key. A Meta message id contains the phone number, so the log shows a hash of it (`message`), the same in the send and in its status.

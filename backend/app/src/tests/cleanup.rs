@@ -15,12 +15,17 @@ const LEFT_BEHIND: [&str; 4] = [
     "property-documents/01890000-0000-7000-8000-000000000004.pdf",
 ];
 
+const A_CUSTOMER: &str = "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, \
+    profiles, first_contact_on, legal_basis, created_at, updated_at) VALUES (gen_random_uuid(), $1, 1, 'person', \
+    'Lia Inventada', '+5562911111111', '{}', current_date, 'pre_contract', now(), now())";
+
 /// Lists the files, while it is not closed, and refuses to erase them.
 #[derive(Default)]
 struct RefusesToErase {
     files: InMemoryStorage,
     refused: Mutex<Vec<String>>,
     is_closed: AtomicBool,
+    never_answers: AtomicBool,
 }
 
 #[async_trait]
@@ -56,6 +61,9 @@ impl Storage for RefusesToErase {
     }
 
     async fn list(&self, workspace_id: Uuid, folder: &str) -> Result<Vec<String>, UseCaseError> {
+        if self.never_answers.load(Ordering::Relaxed) {
+            std::future::pending::<()>().await;
+        }
         if self.is_closed.load(Ordering::Relaxed) {
             return Err(UseCaseError::ExternalService("no answer".into()));
         }
@@ -76,9 +84,7 @@ async fn the_operator_is_told_when_no_cleanup_can_erase(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let ana = Person::ana(&pool).await;
     for sql in [
-        "INSERT INTO customers.contacts (id, workspace_id, version, contact_type, name, whatsapp, profiles, \
-         first_contact_on, legal_basis, created_at, updated_at) VALUES (gen_random_uuid(), $1, 1, 'person', \
-         'Lia Inventada', '+5562911111111', '{}', current_date, 'pre_contract', now(), now())",
+        A_CUSTOMER,
         "INSERT INTO properties.code_counters (workspace_id, last_number) VALUES ($1, 1)",
     ] {
         let account = sqlx::query(sql).bind(ana.workspace_id);
@@ -165,4 +171,41 @@ async fn a_folder_that_cannot_be_listed_is_told_unless_it_opens_again(pool: PgPo
     assert!(email.sent().is_empty(), "it opened between the two");
     storage.list(owner, "profiles").await.unwrap_err();
     assert_eq!(email.sent().len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_storage_that_does_not_answer_does_not_hold_the_values_kept_for_30_days(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for sql in [
+        A_CUSTOMER,
+        "INSERT INTO customers.contact_data_facts (workspace_id, contact_id, block, member_id, recorded_at, \
+         replaced_at, kept_value) SELECT workspace_id, id, 'address', gen_random_uuid(), now() - interval '31 days', \
+         now() - interval '31 days', '\\x01' FROM customers.contacts WHERE workspace_id = $1",
+    ] {
+        let account = sqlx::query(sql).bind(ana.workspace_id);
+        assert_eq!(account.execute(&pool).await.unwrap().rows_affected(), 1);
+    }
+    let auth = auth_context(pool.clone(), Arc::default(), Arc::default());
+    let storage = Arc::new(RefusesToErase::default());
+    storage.never_answers.store(true, Ordering::Relaxed);
+    let customers = CustomersContext {
+        storage,
+        ..customers_context(&pool, &auth)
+    };
+    let routine = tokio::spawn(customers::clean_up(customers));
+    let kept = "SELECT count(*) FROM customers.contact_data_facts WHERE kept_value IS NOT NULL";
+    let mut left = 1;
+    for _ in 0..500 {
+        left = sqlx::query_scalar::<_, i64>(kept)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        if left == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    routine.abort();
+    assert_eq!(left, 0);
 }

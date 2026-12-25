@@ -13,8 +13,9 @@ use uuid::Uuid;
 use crate::photo_space::OperatorAlert;
 
 /// The storage of the cleanups. The database already says that these files were erased, so this tells the operation of
-/// what fails twice in a row. A round tries each path once, and the next one is an hour later: the backup of each day
-/// pauses the storage for some minutes, and that is not a file that never goes.
+/// what fails twice in a row. A round tries each path once, and the next one is an hour later for the files of
+/// properties and 6 hours later for the others: the backup of each day pauses the storage for some minutes, and that is
+/// not a file that never goes.
 pub struct CleanupStorage {
     storage: Arc<dyn Storage>,
     alert: Arc<OperatorAlert>,
