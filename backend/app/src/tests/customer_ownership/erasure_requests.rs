@@ -99,7 +99,7 @@ pub(super) async fn send_form(
     send_bytes(router, session, uri, kind, body).await
 }
 
-pub(super) async fn days_later(pool: &PgPool, days: i64) {
+pub async fn days_later(pool: &PgPool, days: i64) {
     let storage = Arc::new(InMemoryStorage::default());
     days_later_with(pool, storage, days).await;
 }

@@ -1,11 +1,14 @@
 use sqlx::Row;
 
 use super::agency_property_people::Team;
+use super::customer_ownership::erasure_requests::{ask_to_erase, days_later};
 use super::deal_properties::{buyer, close, deal};
 use super::property_authorizations::give;
 use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
 use super::rental_money::{record, stored_month};
-use super::restore::{BACKUP, GUIDE, KEEP, erase_authorization, run};
+use super::restore::{
+    BACKUP, GUIDE, KEEP, close_what_nobody_can_check, erase_authorization, keep_from, run,
+};
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -842,6 +845,80 @@ async fn a_full_restore_shows_the_property_of_a_broker_who_was_lost(pool: PgPool
     run(&restored, sessions).await;
     changed.expect_kept(&restored).await;
     drop_copy(&changed.now.pool, restored).await;
+}
+
+const ASKED: [(&str, &[u8]); 2] = [
+    ("reason", b"A pessoa pediu"),
+    ("current_password", PASSWORD.as_bytes()),
+];
+
+/// Rui, the only owner of a property, in a backup with their request open and what leaves already confirmed.
+async fn asked_before_the_backup(pool: PgPool) -> (Team, PgPool, Uuid, Uuid) {
+    let team = Team::new(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let property = team.property("agency", team.caio_id, &[rui]).await;
+    let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+    assert_eq!(confirmed(&pool).await, 1);
+    let (pool, restored) = copy(pool).await;
+    (team.at(&pool).await, restored, rui, property)
+}
+
+async fn confirmed(pool: &PgPool) -> i64 {
+    let confirmed = "SELECT count(*) FROM customers.confirmed_erasures";
+    sqlx::query_scalar(confirmed).fetch_one(pool).await.unwrap()
+}
+
+/// Whether the customer and the property were erased, after the days of the request.
+async fn erased_by_the_routine(pool: &PgPool, rui: Uuid, property: Uuid) -> [bool; 2] {
+    days_later(&app_role_pool(pool).await, 6).await;
+    let erased = "SELECT ARRAY[ \
+         (SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1), \
+         (SELECT anonymized_at IS NOT NULL FROM properties.properties WHERE id = $2)]";
+    let erased = sqlx::query_scalar(erased).bind(rui).bind(property);
+    let erased: Vec<bool> = erased.fetch_one(pool).await.unwrap();
+    erased.try_into().unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_full_restore_asks_again_what_leaves_with_an_open_request(pool: PgPool) {
+    let (now, restored, rui, property) = asked_before_the_backup(pool).await;
+    keep_from(&now.pool, &restored).await;
+    run(&restored, "UPDATE auth.sessions SET ended_at = NULL").await;
+    assert_eq!(confirmed(&restored).await, 0);
+    let erased = erased_by_the_routine(&restored, rui, property).await;
+    assert_eq!(erased, [false, false]);
+
+    let team = now.at(&restored).await;
+    let uri = format!("/api/contacts/{rui}/erasure-items");
+    let items = json!({ "current_password": PASSWORD, "erased_property_ids": [property] });
+    let again = team.call(&team.of_ana, "POST", &uri, items).await;
+    assert_eq!(again.0, 204, "{}", again.1);
+    let erased = erased_by_the_routine(&restored, rui, property).await;
+    assert_eq!(erased, [true, true]);
+    drop_copy(&now.pool, restored).await;
+}
+
+/// The guide cancels the request, so it is recorded again, with everything that leaves shown.
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_asks_again_for_the_request_and_for_what_leaves(pool: PgPool) {
+    let (now, restored, rui, property) = asked_before_the_backup(pool).await;
+    run(&restored, close_what_nobody_can_check()).await;
+    assert_eq!(confirmed(&restored).await, 0);
+    let erased = erased_by_the_routine(&restored, rui, property).await;
+    assert_eq!(erased, [false, false]);
+
+    let team = now.at(&restored).await;
+    let uri = format!("/api/contacts/{rui}/erasure-items");
+    let items = json!({ "current_password": PASSWORD, "erased_property_ids": [property] });
+    let closed = team.call(&team.of_ana, "POST", &uri, items).await;
+    assert_eq!(closed.0, 409, "{}", closed.1);
+    let again = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(again.0, 201, "{}", again.1);
+    assert_eq!(confirmed(&restored).await, 1);
+    let erased = erased_by_the_routine(&restored, rui, property).await;
+    assert_eq!(erased, [true, true]);
+    drop_copy(&now.pool, restored).await;
 }
 
 /// The part of the guide for who was invited again. Answers how many properties still wait.
