@@ -1,16 +1,17 @@
 use std::borrow::Cow;
-use std::io::Cursor;
+use std::io::{BufRead, Cursor, Seek};
 
 use image::codecs::jpeg::JpegDecoder;
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
+use image::error::LimitErrorKind;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageResult, Limits};
+use image::{DynamicImage, ImageDecoder, ImageError, ImageResult, Limits};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use webp::Encoder;
 
-use crate::application::ports::{PhotoPreparer, PreparedVersion, UnreadablePhoto};
+use crate::application::ports::{PhotoLimits, PhotoPreparer, PreparedVersion, UnreadablePhoto};
 use crate::enterprise::value_objects::{
     MAX_VERSIONS_BYTES, PhotoFile, PhotoKind, PhotoType, PhotoVersion,
 };
@@ -30,10 +31,42 @@ const MAX_PIXELS: u64 = 50_000_000;
 const MAX_DECODED_BYTES: u64 = 200 * 1024 * 1024;
 /// Of what comes before the pixels. The whole file has at most 20 MB.
 const MAX_HEADER_BYTES: u64 = 32 * 1024 * 1024;
+/// Many may be sent at once. One that says its size after this is only refused when it is prepared.
+const FIRST_LOOK_BYTES: usize = 1024 * 1024;
 /// Of the copy that the good filter makes, of 16 bytes for each pixel.
 const MAX_FILTER_BYTES: u64 = 200 * 1024 * 1024;
 
 pub struct WebpPreparer;
+
+impl PhotoLimits for WebpPreparer {
+    fn is_too_large(&self, file: &PhotoFile) -> bool {
+        let bytes = file.bytes();
+        match file.photo_type() {
+            // Its decoder copies everything it gets.
+            PhotoType::Jpg => {
+                let beginning = bytes.get(..FIRST_LOOK_BYTES).unwrap_or(bytes);
+                says_too_large(JpegDecoder::new(Cursor::new(beginning)))
+            }
+            PhotoType::Png => says_too_large(open_png(Cursor::new(bytes), FIRST_LOOK_BYTES as u64)),
+            PhotoType::Webp => says_too_large(WebPDecoder::new(Cursor::new(bytes))),
+        }
+    }
+}
+
+fn says_too_large(opened: ImageResult<impl ImageDecoder>) -> bool {
+    match opened {
+        Ok(decoder) => is_too_large(&decoder),
+        Err(ImageError::Limits(error)) => error.kind() == LimitErrorKind::DimensionError,
+        Err(_) => false,
+    }
+}
+
+fn is_too_large(decoder: &impl ImageDecoder) -> bool {
+    let (width, height) = decoder.dimensions();
+    width.max(height) > MAX_SIDE
+        || u64::from(width) * u64::from(height) > MAX_PIXELS
+        || decoder.total_bytes() > MAX_DECODED_BYTES
+}
 
 impl PhotoPreparer for WebpPreparer {
     fn prepare(
@@ -47,14 +80,14 @@ impl PhotoPreparer for WebpPreparer {
         let source = Cursor::new(file.into_bytes());
         match photo_type {
             PhotoType::Jpg => prepare(JpegDecoder::new(source), qualities),
-            PhotoType::Png => prepare(open_png(source), qualities),
+            PhotoType::Png => prepare(open_png(source, MAX_HEADER_BYTES), qualities),
             PhotoType::Webp => prepare(WebPDecoder::new(source), qualities),
         }
     }
 }
 
-fn open_png(source: Cursor<Vec<u8>>) -> ImageResult<PngDecoder<Cursor<Vec<u8>>>> {
-    PngDecoder::with_limits(source, limits(MAX_HEADER_BYTES))
+fn open_png<R: BufRead + Seek>(source: R, max_header_bytes: u64) -> ImageResult<PngDecoder<R>> {
+    PngDecoder::with_limits(source, limits(max_header_bytes))
 }
 
 fn limits(max_bytes: u64) -> Limits {
@@ -71,8 +104,7 @@ fn prepare(
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
     let mut decoder = decoder.map_err(unreadable)?;
     let (width, height) = decoder.dimensions();
-    let pixels = u64::from(width) * u64::from(height);
-    if pixels == 0 || pixels > MAX_PIXELS || decoder.total_bytes() > MAX_DECODED_BYTES {
+    if width == 0 || height == 0 || is_too_large(&decoder) {
         return Err(UnreadablePhoto);
     }
     decoder
@@ -496,11 +528,8 @@ pub mod tests {
             (1, 16_384),
             (8_000, 7_000),
         ] {
-            let mut enormous = png(&DynamicImage::new_rgb8(1, 1));
-            enormous[16..20].copy_from_slice(&width.to_be_bytes());
-            enormous[20..24].copy_from_slice(&height.to_be_bytes());
-            let checksum = crc32(&enormous[12..29]);
-            enormous[29..33].copy_from_slice(&checksum.to_be_bytes());
+            let enormous = png_that_says(width, height);
+            assert!(is_refused_when_sent(enormous.clone()), "{width} {height}");
             let started = std::time::Instant::now();
             assert_eq!(
                 WebpPreparer.prepare(enormous, PhotoKind::Property),
@@ -508,6 +537,46 @@ pub mod tests {
             );
             assert!(started.elapsed().as_secs() < 2);
         }
+    }
+
+    fn is_refused_when_sent(bytes: Vec<u8>) -> bool {
+        WebpPreparer.is_too_large(&PhotoFile::parse(bytes, PhotoKind::Property).unwrap())
+    }
+
+    /// One pixel, whose header says another size.
+    pub fn png_that_says(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = png(&DynamicImage::new_rgb8(1, 1));
+        bytes[16..20].copy_from_slice(&width.to_be_bytes());
+        bytes[20..24].copy_from_slice(&height.to_be_bytes());
+        let checksum = crc32(&bytes[12..29]);
+        bytes[29..33].copy_from_slice(&checksum.to_be_bytes());
+        bytes
+    }
+
+    pub fn jpg_that_says(width: u16, height: u16) -> Vec<u8> {
+        let mut bytes = jpg(1, 1);
+        let frame = bytes.windows(2).position(|pair| pair == [0xFF, 0xC0]);
+        let size = frame.unwrap() + 5;
+        bytes[size..size + 2].copy_from_slice(&height.to_be_bytes());
+        bytes[size + 2..size + 4].copy_from_slice(&width.to_be_bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_photo_is_refused_when_sent_by_the_size_its_header_says() {
+        // A panorama, and a phone of 108 megapixels.
+        for (width, height) in [(16_000, 3_900), (12_000, 9_000), (16_384, 1)] {
+            assert!(is_refused_when_sent(jpg_that_says(width, height)));
+        }
+        // 48 megapixels of an iPhone.
+        assert!(!is_refused_when_sent(jpg_that_says(8_064, 6_048)));
+        assert!(!is_refused_when_sent(png_that_says(8_064, 6_048)));
+        let mut webp = Cursor::new(Vec::new());
+        let small = DynamicImage::new_rgb8(30, 20);
+        small.write_to(&mut webp, ImageFormat::WebP).unwrap();
+        assert!(!is_refused_when_sent(webp.into_inner()));
+        // What does not say its size goes on, and fails when it is prepared.
+        assert!(!is_refused_when_sent(vec![0xFF, 0xD8, 0xFF]));
     }
 
     #[test]
@@ -521,7 +590,7 @@ pub mod tests {
             .unwrap();
         assert!(sent.len() < 1024 * 1024);
 
-        if let Ok(mut decoder) = open_png(Cursor::new(sent.clone())) {
+        if let Ok(mut decoder) = open_png(Cursor::new(sent.clone()), MAX_HEADER_BYTES) {
             assert_eq!(decoder.icc_profile().unwrap(), None);
         }
         if let Ok(versions) = WebpPreparer.prepare(sent, PhotoKind::Property) {

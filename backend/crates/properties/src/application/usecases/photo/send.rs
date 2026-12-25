@@ -41,6 +41,9 @@ impl SendPhotoUseCase {
         let writer = self.desk.writer(actor, request.owner).await?;
         let kind = request.owner.kind();
         let file = PhotoFile::parse(request.bytes, kind)?;
+        if self.desk.photo_limits.is_too_large(&file) {
+            return Err(PhotoFile::too_many_pixels(kind));
+        }
         let mut sha256 = [0; 32];
         sha256.copy_from_slice(digest(&SHA256, file.bytes()).as_ref());
         let photo = Photo::new(PhotoRecord {

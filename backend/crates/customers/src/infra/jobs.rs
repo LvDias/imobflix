@@ -338,7 +338,7 @@ impl Deliveries {
     ) -> Result<(), UseCaseError> {
         let today = clock::business_date(now);
         let known = || self.stuck.lock().unwrap_or_else(PoisonError::into_inner);
-        let stuck = known().to_tell(stuck, is_partial, today);
+        let stuck = known().untold(stuck, is_partial, today);
         if stuck.is_empty() {
             return Ok(());
         }

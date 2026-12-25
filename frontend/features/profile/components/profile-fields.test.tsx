@@ -144,8 +144,9 @@ describe("photos", () => {
     new File([new Uint8Array(size)], "foto", { type });
 
   it.each([
-    [photo("image/heic"), "Este arquivo não é uma imagem JPG, PNG ou WebP."],
-    [photo("image/jpeg", 10 * 1024 * 1024 + 1), "A foto passa de 10 MB. Escolha outra."],
+    [photo("image/heic"), "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print."],
+    [photo("application/pdf"), "Este arquivo não é uma imagem JPG, PNG ou WebP."],
+    [photo("image/jpeg", 10 * 1024 * 1024 + 1), "A foto passa de 10 MB. Envie uma versão menor ou um print dela."],
   ])("refuses a wrong file before sending it", async (file, message) => {
     const api = serve(newProfile);
     renderPage();

@@ -5,6 +5,8 @@ use serde::Deserialize;
 use crate::UseCaseError;
 
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+pub const HEIC_REFUSED: &str =
+    "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.";
 const FILE_NAME_HEADER: &str = "x-file-name";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +61,18 @@ pub fn file_name_of_headers(headers: &HeaderMap) -> Result<String, UseCaseError>
         .ok_or_else(|| UseCaseError::validation("file_name", "Informe o nome do arquivo."))
 }
 
+/// The photo of an iPhone, which has its own message.
+pub fn is_heic(bytes: &[u8]) -> bool {
+    bytes.get(4..8) == Some(b"ftyp")
+        && bytes.get(8..12).is_some_and(|brand| {
+            [
+                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
+            ]
+            .iter()
+            .any(|known| brand == *known)
+        })
+}
+
 pub struct UploadedFile {
     bytes: Vec<u8>,
     file_type: FileType,
@@ -88,11 +102,12 @@ impl UploadedFile {
                 b'P',
                 ..,
             ] => FileType::Webp,
-            _ => {
-                return Err(UseCaseError::validation(
-                    "file",
-                    "Este arquivo não é PDF, JPG, PNG ou WebP.",
-                ));
+            bytes => {
+                let message = match is_heic(bytes) {
+                    true => HEIC_REFUSED,
+                    false => "Este arquivo não é PDF, JPG, PNG ou WebP.",
+                };
+                return Err(UseCaseError::validation("file", message));
             }
         };
         Ok(Self { bytes, file_type })
@@ -142,6 +157,13 @@ mod tests {
             assert_eq!(error.status().as_u16(), 422);
             assert_eq!(error.body().error.field.as_deref(), Some("file"));
         }
+    }
+
+    #[test]
+    fn the_photo_of_an_iphone_has_its_own_message() {
+        let heic = b"\0\0\0\x18ftypheic\0\0\0\0".to_vec();
+        let error = UploadedFile::parse(heic).err().unwrap();
+        assert_eq!(error.body().error.message, HEIC_REFUSED);
     }
 
     #[test]

@@ -446,12 +446,18 @@ async fn wrong_files_return_422_and_ten_megabytes_pass(pool: PgPool) {
         ("/profile/creci-card", "creci_card"),
     ] {
         for (bytes, message) in [
-            (HEIC, "Este arquivo não é uma imagem JPG, PNG ou WebP."),
+            (
+                HEIC,
+                "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.",
+            ),
             (
                 b"".as_slice(),
                 "Este arquivo não é uma imagem JPG, PNG ou WebP.",
             ),
-            (&too_large, "A foto passa de 10 MB. Escolha outra."),
+            (
+                &too_large,
+                "A foto passa de 10 MB. Envie uma versão menor ou um print dela.",
+            ),
         ] {
             let (status, body) = ana.send("PUT", path, bytes.to_vec()).await;
             assert_eq!(status, 422);

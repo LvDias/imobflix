@@ -23,7 +23,7 @@ impl StuckProperties {
     /// otherwise: a list that shrinks or comes and goes tells nothing more. An error of the system may pass by
     /// itself, so it only counts from the second run in a row. A run that `is_partial` could not read all that
     /// waits, and does not end the row of what it did not see.
-    pub fn to_tell(
+    pub fn untold(
         &mut self,
         mut stuck: Vec<StuckProperty>,
         is_partial: bool,
@@ -73,7 +73,7 @@ mod tests {
 
     /// The e-mail goes out.
     fn tells(state: &mut StuckProperties, stuck: &[StuckProperty], day: Date) -> Vec<u128> {
-        let told = state.to_tell(stuck.to_vec(), false, day);
+        let told = state.untold(stuck.to_vec(), false, day);
         state.were_told(&told);
         told.iter().map(|one| one.property_id.as_u128()).collect()
     }
@@ -107,7 +107,7 @@ mod tests {
         let mut state = StuckProperties::default();
         let stuck = vec![waits(1, StuckBy::File)];
         for _ in 0..2 {
-            assert_eq!(state.to_tell(stuck.clone(), false, TODAY), stuck);
+            assert_eq!(state.untold(stuck.clone(), false, TODAY), stuck);
         }
     }
 
@@ -115,18 +115,18 @@ mod tests {
     fn a_run_that_could_not_read_what_waits_does_not_end_the_row() {
         let error = vec![waits(1, StuckBy::System)];
         let mut state = StuckProperties::default();
-        assert!(state.to_tell(error.clone(), false, TODAY).is_empty());
+        assert!(state.untold(error.clone(), false, TODAY).is_empty());
         for _ in 0..2 {
-            assert!(state.to_tell(Vec::new(), true, TODAY).is_empty());
+            assert!(state.untold(Vec::new(), true, TODAY).is_empty());
         }
-        assert_eq!(state.to_tell(error.clone(), false, TODAY), error);
+        assert_eq!(state.untold(error.clone(), false, TODAY), error);
     }
 
     #[test]
     fn a_missing_file_comes_before_an_error_of_the_system() {
         let (error, file) = (waits(1, StuckBy::System), waits(2, StuckBy::File));
         let mut state = StuckProperties::default();
-        state.to_tell(vec![error], false, TODAY);
+        state.untold(vec![error], false, TODAY);
         assert_eq!(tells(&mut state, &[error, file], TODAY), [2, 1]);
     }
 }

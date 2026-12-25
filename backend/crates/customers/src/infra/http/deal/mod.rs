@@ -151,7 +151,7 @@ async fn get_board(
     description = "assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off",
     params(ListDealsQuery),
     responses(
-        (status = 200, description = "OK; deals without a value or a due date go last", body = DealListResponse),
+        (status = 200, description = "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before", body = DealListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
@@ -177,6 +177,7 @@ async fn list_deals(
     Ok(Json(DealListResponse {
         data: response.data.into_iter().map(Into::into).collect(),
         meta: response.meta,
+        counts: response.totals.into(),
     }))
 }
 

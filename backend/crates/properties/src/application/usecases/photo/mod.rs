@@ -16,6 +16,7 @@ use shared_kernel::{Actor, Storage, UseCaseError};
 use uuid::Uuid;
 
 use super::property::PropertyDesk;
+use crate::application::ports::PhotoLimits;
 use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository, PhotosWaiting};
 use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
@@ -41,6 +42,7 @@ pub struct PhotoDesk {
     pub property_desk: PropertyDesk,
     pub photo_repository: Arc<dyn PhotoRepository>,
     pub storage: Arc<dyn Storage>,
+    pub photo_limits: Arc<dyn PhotoLimits>,
 }
 
 impl PhotoDesk {

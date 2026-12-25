@@ -96,6 +96,7 @@ async fn from_the_registration_of_a_flat_to_its_sale(pool: PgPool) {
     let deals = format!("/api/deals?property_id={flat}");
     let shown = read(&router, &session, &deals).await;
     assert_eq!(shown["meta"]["total"], 1);
+    assert_eq!(shown["counts"], json!({ "open": 0, "closed": 1 }));
     assert_eq!(shown["data"][0]["closed_on"], "2026-12-20");
     assert_eq!(shown["data"][0]["customer"]["contact_id"], *buyer);
     let of_flat_now = read(&router, &session, &of_flat).await["data"].clone();
