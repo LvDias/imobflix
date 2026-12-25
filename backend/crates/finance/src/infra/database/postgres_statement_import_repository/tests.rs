@@ -17,7 +17,7 @@ use crate::application::repositories::traits::{
 use crate::application::usecases::commission::reopen::ReopenCommissionUseCase;
 use crate::application::usecases::statement_import::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportResponse,
-    ConfirmStatementImportUseCase, ConfirmedStatement,
+    ConfirmStatementImportUseCase, ConfirmedStatement, OtherAmount, SeenInstallment,
 };
 use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisterStatementImportUseCase, RegisteredStatement,
@@ -123,6 +123,7 @@ impl Scene {
                     situation: LineSituation::New,
                     category_id: Some(self.catalog.category(EntryGroup::Expense)),
                     settles: None,
+                    settles_other: None,
                 })
                 .collect(),
             now: NOW,
@@ -142,6 +143,7 @@ impl Scene {
             situation: LineSituation::Similar,
             category_id: None,
             settles: Some(entry_id),
+            settles_other: None,
         };
         ConfirmStatementImportRequest {
             lines: vec![line],
@@ -152,6 +154,35 @@ impl Scene {
     async fn settle(&self, id: Uuid, entry_id: Uuid) -> Result<ConfirmedStatement, UseCaseError> {
         ConfirmStatementImportUseCase::new(desk(&self.pool))
             .handle(&self.actor, self.settling(id, entry_id))
+            .await
+            .map(|response| response.data)
+    }
+
+    /// The person saw 1,00 and the line has another amount.
+    fn settling_other(&self, id: Uuid, entry_id: Uuid) -> ConfirmStatementImportRequest {
+        let line = ChosenLine {
+            number: 1,
+            situation: LineSituation::New,
+            category_id: None,
+            settles: None,
+            settles_other: Some(SeenInstallment {
+                entry_id,
+                expected: 100,
+            }),
+        };
+        ConfirmStatementImportRequest {
+            lines: vec![line],
+            ..self.confirmation(id, 1)
+        }
+    }
+
+    async fn settle_other(
+        &self,
+        id: Uuid,
+        entry_id: Uuid,
+    ) -> Result<ConfirmedStatement, UseCaseError> {
+        ConfirmStatementImportUseCase::new(desk(&self.pool))
+            .handle(&self.actor, self.settling_other(id, entry_id))
             .await
             .map(|response| response.data)
     }
@@ -387,6 +418,7 @@ async fn a_line_settles_its_commission_and_once_undone_another_line_does(pool: P
         entries: 0,
         settled: 1,
         newest_on: date!(2026 - 12 - 22),
+        other_amounts: vec![],
     };
     let undoings = [vec![Pending], vec![Cancelled, Pending], vec![]];
     for (round, undoing) in (0i64..).zip(undoings) {
@@ -462,6 +494,119 @@ async fn a_deal_reopened_after_the_line_settled_it_leaves_a_pending_matter(pool:
     let status = scene.commission_status(closing_id).await;
     assert_eq!(status, CommissionStatus::Issue);
     assert!(scene.entry(entry_id).await == settled);
+}
+
+/// The amount that came, of 0,90.
+fn lower(bank_id: &str) -> String {
+    credit(bank_id).replace("1.00", "0.90")
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_commission_settled_with_another_amount_is_repeated_reopened_and_undone(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (entry_id, reopening) = scene.closed_deal().await;
+    let before = scene.entry(entry_id).await;
+    let id = scene.upload(&lower("B1")).await.statement.id;
+    let expected = ConfirmedStatement {
+        entries: 0,
+        settled: 1,
+        newest_on: date!(2026 - 12 - 22),
+        other_amounts: vec![OtherAmount {
+            entry_id,
+            description: before.data().description.clone(),
+            expected: 100,
+            amount: 90,
+        }],
+    };
+    for _ in 0..2 {
+        assert_eq!(scene.settle_other(id, entry_id).await.unwrap(), expected);
+    }
+    let settled = scene.entry(entry_id).await;
+    assert_eq!(settled.version(), before.version() + 1);
+    let data = EntryData {
+        date: expected.newest_on,
+        amount: cents(90),
+        status: EntryStatus::Settled,
+        account_id: Some(scene.catalog.account),
+        ..before.data().clone()
+    };
+    assert!(*settled.data() == data);
+    let again = scene.upload(&lower("B1")).await;
+    assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
+
+    let closing_id = reopening.closing_id;
+    scene.reopening().handle(reopening).await.unwrap();
+    let status = scene.commission_status(closing_id).await;
+    assert_eq!(status, CommissionStatus::Issue);
+    assert!(scene.entry(entry_id).await == settled);
+
+    scene.turn(entry_id, EntryStatus::Pending).await;
+    let undone = scene.entry(entry_id).await;
+    assert_eq!(
+        undone.data().amount,
+        cents(90),
+        "the amount came back alone"
+    );
+    let again = scene.upload(&lower("B1")).await;
+    assert_eq!(situations(&again), [LineSituation::Similar]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_amount_never_reaches_what_is_not_awaited_in_this_account(pool: PgPool) {
+    let scene = Scene::new(pool.clone()).await;
+    let other = Scene::new(pool.clone()).await;
+    let theirs = other.store(other.awaited(Uuid::now_v7())).await.id();
+    let another_book = Catalog::stored(&pool, scene.actor.workspace_id()).await;
+    let data = EntryData {
+        category_id: another_book.category(EntryGroup::Income),
+        ..scene.awaited(Uuid::now_v7())
+    };
+    let entry = Entry::new(&another_book.book, data).unwrap();
+    let of_another_book = entry.id();
+    let batch = EntryBatch::new(&scene.actor).create([entry]);
+    let entries = PostgresEntryRepository::new(pool.clone());
+    entries.save(&batch).await.unwrap();
+    let other_account = scene.other_account().await;
+    let of_another_account = scene.store(scene.awaited(Uuid::now_v7())).await.id();
+    sqlx::query("UPDATE finance.entries SET account_id = $2 WHERE id = $1")
+        .bind(of_another_account)
+        .bind(other_account)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = scene.upload(&lower("B1")).await.statement.id;
+    let before = scene.counts().await;
+    for sent in [theirs, of_another_book, of_another_account, Uuid::now_v7()] {
+        let refused = scene.settle_other(id, sent).await;
+        assert!(matches!(refused, Err(UseCaseError::CommissionChanged)));
+    }
+    assert_eq!(scene.counts().await, before);
+}
+
+/// It is in no history of the statement: only its version, read again under the lock, stops the import.
+#[sqlx::test(migrations = false)]
+async fn an_installment_changed_while_the_import_waits_keeps_what_was_typed(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let entry_id = scene.store(scene.awaited(Uuid::now_v7())).await.id();
+    let id = scene.upload(&lower("B1")).await.statement.id;
+    let before = scene.entry(entry_id).await;
+    let data = EntryData {
+        amount: cents(80),
+        ..before.data().clone()
+    };
+    let after = before.changed(&scene.catalog.book, before.version(), data);
+    let batch = EntryBatch::new(&scene.actor).update(before, after.unwrap());
+    let mut typing = scene.pool.begin().await.unwrap();
+    write_entries(&mut typing, &batch).await.unwrap();
+    let waiting = scene.blocked(scene.settling_other(id, entry_id)).await;
+    typing.commit().await.unwrap();
+    let refused = waiting.await.unwrap();
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    let kept = scene.entry(entry_id).await;
+    assert_eq!(kept.data().amount, cents(80));
+    assert_eq!(kept.data().status, EntryStatus::Pending);
+    let (entries, lines, previews, _) = scene.counts().await;
+    assert_eq!((entries, lines, previews), (1, 0, 1));
 }
 
 #[sqlx::test(migrations = false)]

@@ -91,7 +91,7 @@ fn ids<T>(path: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
     operation_id = "listEntries",
     params(("book_id" = Uuid, Path), ListEntriesQuery),
     responses(
-        (status = 200, description = "Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note", body = EntryListResponse),
+        (status = 200, description = "Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note; awaited_in is an account, and gives the installments of a commission still pending that a line of its statement may be, of that account or of none, without the ones linked to a transfer", body = EntryListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a book this person can open", body = ErrorBody),

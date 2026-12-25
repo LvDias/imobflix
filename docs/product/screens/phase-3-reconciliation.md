@@ -39,7 +39,7 @@ Both sides, date and amount of each, and "Desfazer par". `ConfirmDialog` "Desfaz
 
 - **Loading:** 3 skeleton cards.
 - **All paired:** `CircleCheck`, "Tudo conciliado em 2026", "Nenhuma retirada ou aporte sem par."
-- **No withdrawal or contribution in the year:** "Nenhuma retirada ou aporte em 2026."
+- **No withdrawal or contribution in the year:** "Nenhuma retirada ou aporte em 2026." In the current year, also the button "Ver 2025" †, which opens the year before: in January what is unpaired is still there.
 - **No access to a PF book:** "Para conciliar, você precisa ter acesso a um livro da empresa e a um pessoal." Titular without a PF book: the same, plus "Criar livro pessoal".
 - **The PF entry has just been paired elsewhere (409):** "Este lançamento já tem par." and the suggestions reload.
 - **Error:** "Não foi possível carregar a conciliação."

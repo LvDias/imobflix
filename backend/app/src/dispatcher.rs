@@ -154,9 +154,9 @@ pub async fn dispatch_once(pool: &PgPool, consumers: &Consumers) -> Result<usize
             }
             Err(error) => {
                 if outbox::mark_failed_attempt(&mut tx, event.id, &error.to_string()).await? {
-                    tracing::error!(event_id = %event.id, event_type = %event.event_type, "outbox event gave up after max attempts");
+                    tracing::error!(event_id = %event.id, event_type = %event.event_type, %error, "outbox event gave up after max attempts");
                 } else {
-                    tracing::warn!(event_id = %event.id, event_type = %event.event_type, "outbox delivery failed, will retry");
+                    tracing::warn!(event_id = %event.id, event_type = %event.event_type, %error, "outbox delivery failed, will retry");
                 }
             }
         }

@@ -187,7 +187,7 @@ function billsText({ actions, amounts, deducted }: MonthDetail) {
 // The same money may already be in Financeiro. One text at a time.
 function countedText(kind: RecordKind, values: Pick<RecordValues, "feeKind" | "reason">) {
   if (isBrokerage(kind, values)) {
-    return "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo.";
+    return "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo no Financeiro.";
   }
   return kind === "fee" ? "No Financeiro, lance este valor só se ele não veio pelo extrato." : undefined;
 }

@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from `1e7a704b1`, the version of PR 176, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 180, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -20,12 +20,13 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From `1e7a704b1`, the version of PR 176, this is all there is, and the table below does not count:**
+**From the version of PR 180, the publication before this one, this is all there is, and the table below does not count.** Its commit says `Merge pull request #180`:
 
-- **No migration,** no new variable, and nothing changes in the Compose. Only `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **3 migrations:** two tables, which start empty, for the accounts that are closed or erased by hand, and three empty columns in the deals. No row changes its content.
+- No new variable, and nothing changes in the Compose. Only `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. If sign-ups are closed, `SIGN_UP_OPEN=false` stays: without it they open.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose `1e7a704b1` as the Git ref and press **Deploy**. What was written stays. That version confirms a commission without asking about an income of the same amount.
+- **Going back needs the copy of step 2,** finished before this Deploy: the version of PR 180 refuses the updated database, and what was written after the copy is lost. Without a copy, the only ways out are a new version or starting from zero.
 
 | Subject | What to do |
 |---|---|
@@ -131,7 +132,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/webhook/set/<instance>' < webhook.json
    ```
 
-**If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database (`VersionMissing`), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
+**If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database, with `was previously applied but is missing in the resolved migrations` in the log (`VersionMissing` in the code), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
 
 - **`attempt N: a table is busy`, and still running:** wait. It tries again by itself for up to 2 minutes. Do not press **Deploy**.
 - **Stopped with `lock timeout`:** the table stayed busy. Only now press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
@@ -139,7 +140,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
 
-**If the new version started and does not work:** read the log of the service that has the error. The previous version refuses the updated database (`VersionMissing`), so going back needs the copy of step 2 and the commit of step 1. **If that commit is from before `343ee25b`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only from `343ee25b` on:
+**If the new version started and does not work:** read the log of the service that has the error, and save it before any other Deploy, which erases it (`deploy.md`, section 6). The previous version refuses the updated database, so going back needs the copy of step 2 and the commit of step 1. **If that commit is from before `343ee25b`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only from `343ee25b` on:
 
 - **Someone already used the new version:** follow `restore-after-changes.md`, which keeps what must not go back.
 - **Nobody did:** "Restore", in `backup.md`. In its step 7, before pressing **Deploy**, choose the commit of step 1 as the Git ref.

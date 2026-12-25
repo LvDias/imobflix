@@ -184,7 +184,7 @@ describe("recording", () => {
 
   it("says where the same money may already be, one text at a time", async () => {
     const statement = "No Financeiro, lance este valor só se ele não veio pelo extrato.";
-    const deal = "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo.";
+    const deal = "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo no Financeiro.";
     const { unmount } = record("fee", paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } }));
     expect(amount()).toHaveAccessibleDescription(expect.stringContaining(statement));
     expect(screen.queryByText(deal)).not.toBeInTheDocument();

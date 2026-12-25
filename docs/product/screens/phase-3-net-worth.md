@@ -15,7 +15,7 @@ Show what the person or company owns, minus what it owes, today.
 | Line | Sign | Link |
 |---|---|---|
 | "Bens" | + | the list below |
-| "Investimentos acumulados" | + | entries of the Investimento and Resgate groups (`grupo=investimento,resgate&situacao=efetivado&mes=todos`). The list shows one year at a time, so its totals are not promised to match this line |
+| "Investimentos acumulados" | + | the label is plain text, and "Ver os de 2026" † beside it opens the entries of the Investimento and Resgate groups (`grupo=investimento,resgate&situacao=efetivado&mes=todos&ano=2026`): the current year, and in January the year before. The number adds up every year and the list shows one, so the link says which |
 | "Dívidas de cartão" | − | `/financeiro/dividas` |
 | "Empréstimos" | − | `/financeiro/dividas` |
 | **"Patrimônio líquido"** | | bold, top border |

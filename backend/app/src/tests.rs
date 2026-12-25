@@ -65,6 +65,7 @@ mod old_data;
 mod own_data;
 mod person_record;
 mod photo_space;
+mod plain_logs;
 mod properties;
 mod property_authorizations;
 mod property_files;

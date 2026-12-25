@@ -142,7 +142,13 @@ export function ReconciliationPage() {
         )}
         {isOpen && (
           <BookContent key={bothIds} bookId={`${company.id} ${personal.id}`} onLost={setLost}>
-            <ReconciliationList company={company} personal={personal} year={period.year} paired={paired} />
+            <ReconciliationList
+              company={company}
+              personal={personal}
+              year={period.year}
+              paired={paired}
+              contentRef={contentRef}
+            />
           </BookContent>
         )}
       </div>
