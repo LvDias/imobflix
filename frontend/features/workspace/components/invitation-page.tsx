@@ -65,11 +65,14 @@ export function InvitationPage() {
   }
   if (invitation.error instanceof ApiError && invitation.error.status === 404) {
     return (
-      <PageHeader
-        key="invalid"
-        title="Este convite não vale mais"
-        description="Peça um novo a quem convidou você."
-      />
+      <div key="invalid" className="space-y-6">
+        <PageHeader title="Este convite não vale mais" description="Peça um novo a quem convidou você." />
+        {user.data && !signedOut && (
+          <Button className="h-11 w-full" onClick={() => replaceDocument("/")}>
+            Ir para o Início
+          </Button>
+        )}
+      </div>
     );
   }
   // The link of an invitation this person has already accepted.

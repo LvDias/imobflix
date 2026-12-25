@@ -369,6 +369,7 @@ test("a second link pasted in the same tab replaces the first, and Agora não go
   const api = await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await page.goto("/convite#token=vencido");
   await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ir para o Início" })).toBeVisible();
   await page.evaluate(() => (window.location.hash = "token=valido"));
   await page.getByRole("button", { name: "Agora não" }).click();
   await expect(page).toHaveURL("/criar-conta");

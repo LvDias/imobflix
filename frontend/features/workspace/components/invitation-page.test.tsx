@@ -297,6 +297,20 @@ describe("InvitationPage", () => {
     expect(screen.getByRole("button", { name: "Aceitando…" })).toBeInTheDocument();
   });
 
+  it("leads who is signed in from an invitation that no longer works to Início, which creates the account", async () => {
+    server.use(http.get(url, () => fail(404)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ir para o Início" }));
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
+  it("offers no way to Início to who is signed out", async () => {
+    server.use(signedOut(), http.get(url, () => fail(404)));
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Este convite não vale mais" })).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("uses one text for every invitation that no longer works, also when it dies while open", async () => {
     let valid = true;
     server.use(
