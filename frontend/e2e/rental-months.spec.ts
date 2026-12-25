@@ -386,23 +386,28 @@ for (const width of [320, 360, 768, 1280]) {
   });
 }
 
+async function registerManaged(page: Page) {
+  // The one of the header: the property is only for rent.
+  await page.getByRole("button", { name: "Registrar locação" }).first().press("Enter");
+  const form = page.getByRole("dialog", { name: "Registrar locação" });
+  await form.getByRole("radio", { name: "Residencial" }).press("Space");
+  await form.getByLabel("Início").fill("2026-01-01");
+  await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
+  await form.getByLabel("Buscar cliente").fill("Caio");
+  await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
+  await form.getByLabel("Dia do vencimento").fill("10");
+  await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
+  await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
+  await form.getByRole("button", { name: "Registrar locação" }).press("Enter");
+  return form;
+}
+
 for (const width of [320, 1280]) {
   for (const leaves of [false, true]) {
     test(`the control follows a new rental by keyboard at ${width}px, ${leaves ? "and may wait" : "and starts"}`, async ({ page }) => {
       await serve(page, { hasRental: false, isOn: false });
       await open(page, "/imoveis/imovel", width);
-      // The one of the header: the property is only for rent.
-      await page.getByRole("button", { name: "Registrar locação" }).first().press("Enter");
-      const form = page.getByRole("dialog", { name: "Registrar locação" });
-      await form.getByRole("radio", { name: "Residencial" }).press("Space");
-      await form.getByLabel("Início").fill("2026-01-01");
-      await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
-      await form.getByLabel("Buscar cliente").fill("Caio");
-      await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
-      await form.getByLabel("Dia do vencimento").fill("10");
-      await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
-      await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
-      await form.getByRole("button", { name: "Registrar locação" }).press("Enter");
+      const form = await registerManaged(page);
       const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
       await expect(sheet.getByText(/^A locação já está salva\./)).toBeVisible();
       await expect(form).toBeHidden();
@@ -580,14 +585,16 @@ test("dismissing a month lands on its row, after the question left with its anim
   await expect(row(page)).toBeFocused();
 });
 
+const lateTenant = { contact_id: "davi", name: longName, whatsapp: "+5562999990002" };
+const lateTenants = [lateTenant, { ...lateTenant, contact_id: "lia", name: "Lia Modelo" }];
+
 test("asks the tenants of a late month for the payment at 320px", async ({ page }) => {
-  const tenant = { contact_id: "davi", name: longName, whatsapp: "+5562999990002" };
-  await serve(page, { month: { late_tenants: [tenant, { ...tenant, contact_id: "lia", name: "Lia Modelo" }] } });
+  await serve(page, { month: { late_tenants: lateTenants } });
   await open(page, address, 320);
   const links = month(page).getByRole("link", { name: /^Escrever no WhatsApp: / });
   await expect(links).toHaveCount(2);
   await expect(links.first()).toHaveAttribute("href", /^https:\/\/wa\.me\/5562999990002\?text=Ol/);
-  await expect(month(page).getByText("Evite mandar à noite, aos domingos e em feriados.")).toBeVisible();
+  await expect(links.first()).toHaveAccessibleDescription(/^A conversa abre com o texto pronto: leia antes de enviar\./);
   await expectAccessible(page, 320);
 });
 
@@ -604,8 +611,9 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test.beforeEach(({ page }) => largeText(page));
 
   test("nothing of the months, their forms and the rents of the month is lost", async ({ page }) => {
-    await serve(page);
+    await serve(page, { month: { late_tenants: lateTenants } });
     await open(page, address, 320);
+    await expect(month(page).getByText(/^A conversa abre com o texto pronto/)).toBeVisible();
     await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
     await expectNothingLost(page);
     for (const [action, submit] of [
@@ -629,6 +637,16 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, "/imoveis/imovel", 320);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
+  });
+
+  test("nothing of the control that opens after a new rental is lost, with why it is there", async ({ page }) => {
+    await serve(page, { hasRental: false, isOn: false });
+    await open(page, "/imoveis/imovel", 320);
+    const form = await registerManaged(page);
+    const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await expect(sheet.getByText(/^A locação já está salva\. Com o controle, você acompanha o que recebeu/)).toBeVisible();
+    await expect(form).toBeHidden();
     await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
   });
 });

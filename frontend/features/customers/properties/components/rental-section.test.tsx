@@ -1316,7 +1316,8 @@ describe("the monthly control right after registering", () => {
   it.each([false, true])("opens it, and saves it, with the focus on the months (from the header: %s)", async (fromHeader) => {
     await register(managed, { fromHeader });
     const sheet = within(await screen.findByRole("dialog", { name: title }));
-    expect(sheet.getByText(/^A locação já está salva\./)).toBeInTheDocument();
+    const why = "Com o controle, você acompanha o que recebeu, o que está atrasado e o que falta repassar.";
+    expect(sheet.getByText(`A locação já está salva. ${why} Se preferir, feche e ligue depois, em Meses.`)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Registrar locação" })).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: /^O mês que terminou/ }));
     await userEvent.click(sheet.getByRole("button", { name: "Começar controle" }));
@@ -1324,6 +1325,13 @@ describe("the monthly control right after registering", () => {
     const heading = await months();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("promises nothing of receiving nor of transferring when the tenant pays the landlord", async () => {
+    await register(["Sim", "O inquilino paga direto ao proprietário"], { now: { ...control, rent_receiver: "landlord" } });
+    const sheet = within(await screen.findByRole("dialog", { name: title }));
+    const why = "Com o controle, você acompanha cada mês e o que está atrasado.";
+    expect(sheet.getByText(`A locação já está salva. ${why} Se preferir, feche e ligue depois, em Meses.`)).toBeInTheDocument();
   });
 
   it("keeps the rental of who closes it, lands on the months, and does not ask again", async () => {
