@@ -9,7 +9,7 @@ use crate::tests::property_rentals::one_after_the_other;
 use crate::tests::rental_money::{record, stored_month};
 
 const NUMBERS: [&str; 4] = ["52998224725", "11144477735", "15350946056", "39053344705"];
-const IN_FORCE: &str = "Encerre a locação antes.";
+const IN_FORCE: &str = "Os dados dela só podem ser apagados depois que a locação acabar.";
 
 /// A property of the agency that Caio captures, with nobody but customers of Bia: the owner, the tenant, the
 /// guarantor and who received a transfer, in this order.

@@ -235,8 +235,7 @@ async fn a_rental_keeps_its_people_until_five_years_after_its_end(pool: PgPool) 
     takes_the_role(&pool, &bia, &owner, "assistant").await;
     let assistant = bia.sign_in(&router).await;
 
-    let in_force =
-        "Esta pessoa está na locação em vigor do imóvel IM-0001. Encerre a locação antes.";
+    let in_force = "Esta pessoa está na locação em vigor do imóvel IM-0001. Os dados dela só podem ser apagados depois que a locação acabar.";
     let off = super::properties::turned_off(&app);
     for (id, name) in [(&ready.lia, "Lia Inventada"), (&ready.rui, "Rui Inventado")] {
         let preview = format!("/api/contacts/{id}/anonymize");
@@ -564,7 +563,7 @@ async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPo
     assert_eq!(refused.0, 409, "{}", refused.1);
     assert_eq!(
         refused.1["error"]["message"],
-        "O imóvel IM-0001 está alugado e esta pessoa é a única proprietária. Encerre a locação antes."
+        "O imóvel IM-0001 está alugado e esta pessoa é a única proprietária. Os dados dela só podem ser apagados depois que a locação acabar."
     );
     in_force(false).await;
 

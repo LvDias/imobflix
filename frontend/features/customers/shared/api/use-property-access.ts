@@ -16,6 +16,7 @@ export function usePropertyAccess() {
   // Said by who reads, whether or not there is a property they cannot see.
   const seesOnlySome = Boolean(user?.properties_enabled && isInAgency(user) && !can("property:manage"));
   return {
+    isOn: Boolean(user?.properties_enabled),
     canRead,
     canReadDevelopments: canRead && Boolean(user?.developments_enabled),
     canWrite: Boolean(user?.can_register_properties),

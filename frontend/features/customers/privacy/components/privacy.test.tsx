@@ -538,12 +538,24 @@ describe("exporting", () => {
   it("says that the properties go along, only where there are properties", async () => {
     const { unmount } = open();
     await press("Exportar dados");
-    expect(await screen.findByText(/^O arquivo reúne tudo/)).toBeInTheDocument();
-    expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/^O arquivo reúne os dados desta pessoa/)).toBeInTheDocument();
+    expect(screen.getByText(/os arquivos dele que não estão no nome desta não entram, nem como lista\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/imóveis|locações/)).not.toBeInTheDocument();
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
+    expect(await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.")).toBeInTheDocument();
     expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\. Os de um imóvel removido só abrem depois de restaurar o imóvel\..*revise antes de entregar\.$/)).toBeInTheDocument();
+  });
+
+  it("says after the download that the files of a rental are not there, with the area off", async () => {
+    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
+    server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const notice = await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.");
+    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
   });
 
   it("downloads a file without the name, revokes it and keeps nothing in the cache", async () => {
@@ -767,10 +779,10 @@ describe("anonymizing", () => {
     ];
     open();
     await press("Anonimizar");
-    const list = await screen.findByRole("list", { name: "Estes arquivos serão apagados, sem volta:" });
+    const list = await screen.findByRole("list", { name: /Você não consegue abri-los agora\. Se precisar de uma cópia, não apague ainda:$/ });
     expect(list).toHaveTextContent(/^IM-0001: Contrato, enviado em 10\/05\/2020/);
     expect(screen.queryByText(/Guarde uma cópia/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Estes arquivos serão apagados, sem volta/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/não apague ainda/);
   });
 
   it("only says which rentals hold the person when the area is not there to end them", async () => {
@@ -778,9 +790,9 @@ describe("anonymizing", () => {
     rentals = [held, { ...held, property_id: "b", code: "IM-0002", has_end_passed: true, ends_on: "2026-11-30" }];
     open();
     await press("Anonimizar");
-    expect(await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001.")).toBeInTheDocument();
+    expect(await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001. Os dados dela só podem ser apagados depois que a locação acabar.")).toBeInTheDocument();
     expect(
-      screen.getByText("O prazo da locação do imóvel IM-0002 terminou em 30/11/2026, e não há registro de que ela acabou."),
+      screen.getByText("O prazo da locação do imóvel IM-0002 terminou em 30/11/2026, e não há registro de que ela acabou. Os dados dela só podem ser apagados depois que a locação acabar."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Ver imóvel/ })).not.toBeInTheDocument();
   });
@@ -896,7 +908,7 @@ describe("anonymizing", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("list", {
-        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Confira se citam quem pediu:",
+        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Eles podem citar esta pessoa:",
       }),
     ).toBeInTheDocument();
   });
@@ -909,7 +921,7 @@ describe("anonymizing", () => {
     await press("Anonimizar");
     expect(await screen.findByRole("list", { name: "Arquivos que ficam" })).toHaveTextContent("planta.pdf");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
-      /Ficam porque não são só desta pessoa, e podem ter dados dela\./,
+      /Os arquivos dos imóveis continuam guardados e podem ter dados desta pessoa\.[^]*Imóveis que já foram desta pessoa/,
     );
     expect(screen.queryByText(/troque antes|Confira antes|restaurar o imóvel/)).not.toBeInTheDocument();
   });
@@ -919,6 +931,7 @@ describe("anonymizing", () => {
     open();
     await press("Anonimizar");
     expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
+    expect(screen.getByText("As fotos dos imóveis continuam guardadas e podem ter dados desta pessoa.")).toBeInTheDocument();
     expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
   });
 
