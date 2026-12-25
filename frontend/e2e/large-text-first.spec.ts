@@ -545,6 +545,7 @@ const ofPrivacy: typeof answers = [
       kept_property_photos: [],
       erased_property_authorizations: [],
       erases_waiting_files: false,
+      waits_for_rental: false,
       kept_property_authorizations: [],
       arrived_from: [],
       same_person: [],
@@ -1077,6 +1078,7 @@ const asked: Schemas["CustomerRequestDto"] = {
   is_attached: false,
   contested_before: true,
   has_own_erasure_request: false,
+  waits_for_rental: false,
 };
 const passedOn: Schemas["BrokerRequestDto"] = {
   id: id(153),

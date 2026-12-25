@@ -41,7 +41,7 @@ const theirs: Schemas["MemberDepartureDto"] = {
 const request: Schemas["CustomerRequestDto"] = {
   id: "esperando", kind: "erasure", customer_name: "Bia I.", note: null, recorded_on: "2026-12-21", answer_until: "2099-01-02",
   has_arrived: false, arrived_contact_id: null, answer: null, answered_on: null, contest_reason: null, block: null, document_kind: null,
-  is_held: false, was_removed: false, was_applied: false, is_attached: false, contested_before: true, has_own_erasure_request: false,
+  is_held: false, was_removed: false, was_applied: false, is_attached: false, contested_before: true, has_own_erasure_request: false, waits_for_rental: false,
 };
 const requests: Schemas["CustomerRequestDto"][] = [
   request,

@@ -220,6 +220,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
         kept_property_photos: [{ ...file, count: 12 }],
         erased_property_authorizations: [{ ...file, ids: ["a", "b"], count: 2, signed_files: 1 }],
         erases_waiting_files: false,
+        waits_for_rental: false,
         kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
