@@ -127,6 +127,7 @@ async fn erase_what_the_term_left(
     Ok(Some(Erased {
         property_ids: gone.ids,
         authorization_ids: gone.authorization_ids,
+        rental_file_ids: gone.rental_file_ids,
         storage_keys: gone.storage_keys,
         ..Erased::default()
     }))

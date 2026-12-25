@@ -182,7 +182,7 @@ async fn check_landlords(
 }
 
 /// `$1` is the account.
-fn select(more: &str) -> String {
+pub(super) fn select(more: &str) -> String {
     let of = |role: &str| {
         format!(
             "ARRAY(SELECT party.contact_id FROM properties.rental_parties party \
@@ -208,7 +208,7 @@ fn select(more: &str) -> String {
 }
 
 #[derive(sqlx::FromRow)]
-struct RentalRow {
+pub(super) struct RentalRow {
     id: Uuid,
     workspace_id: Uuid,
     property_id: Uuid,
@@ -351,7 +351,7 @@ impl From<&AdjustmentRow> for Adjustment {
     }
 }
 
-async fn read(
+pub(super) async fn read(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     rows: Vec<RentalRow>,

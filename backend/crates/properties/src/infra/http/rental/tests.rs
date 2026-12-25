@@ -809,37 +809,6 @@ async fn two_changes_of_the_same_version_do_not_both_save(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_rental_with_somebody_erased_does_not_change(pool: PgPool) {
-    let scene = Scene::new(&pool).await;
-    let saved = scene.registered(json!({})).await;
-    let body = json!({ "ended_on": in_days(0) });
-    let ended = scene.changed(&saved, ("POST", "/ending"), body).await;
-    sqlx::raw_sql(
-        "DELETE FROM properties.rental_parties WHERE role = 'tenant'; \
-         UPDATE properties.rentals SET anonymized_parties = 1",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    let listed = format!("{}/rentals", scene.flat);
-    let listed = scene.read(&scene.owner, &listed).await;
-    let one = &listed["data"][0];
-    assert_eq!(
-        (&one["tenants"], &one["removed_parties"]),
-        (&json!([]), &json!(1))
-    );
-    assert_eq!(
-        (&one["can_correct"], &one["can_undo_ending"]),
-        (&json!(false), &json!(false))
-    );
-    let terms = json!({ "terms": scene.terms(json!({ "due_day": 9 })) });
-    for (route, body) in [(("PUT", ""), terms), (("DELETE", "/ending"), json!({}))] {
-        let refused = scene.change(&ended, route, body).await;
-        assert_eq!(answer_of(&refused), (409, "refused"), "{route:?}");
-    }
-}
-
-#[sqlx::test(migrations = false)]
 async fn another_account_or_another_property_changes_nothing(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let saved = scene.registered(json!({})).await;

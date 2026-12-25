@@ -25,6 +25,7 @@ pub enum AnonymizeAttempt {
         closed_on: Date,
         allowed_on: Date,
         as_owner: bool,
+        of_rental: bool,
     },
 }
 
@@ -72,9 +73,11 @@ impl AnonymizeContactUseCase {
             AnonymizeResult::Retained {
                 closed_on,
                 as_owner,
+                of_rental,
             } => AnonymizeAttempt::Retained {
                 closed_on,
                 as_owner,
+                of_rental,
                 allowed_on: retention::may_erase_from(closed_on),
             },
             AnonymizeResult::Anonymized(erased) => {
@@ -126,6 +129,7 @@ mod tests {
         repository.erased = Erased {
             property_ids: Vec::new(),
             authorization_ids: Vec::new(),
+            rental_file_ids: Vec::new(),
             erasure_request_ids: Vec::new(),
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],
@@ -181,6 +185,7 @@ mod tests {
         repository.refuses_erasure = Some(AnonymizeResult::Retained {
             closed_on,
             as_owner: true,
+            of_rental: false,
         });
         let storage = storage(workspace_id).await;
         let use_case =
@@ -198,6 +203,7 @@ mod tests {
             AnonymizeAttempt::Retained {
                 closed_on,
                 as_owner: true,
+                of_rental: false,
                 allowed_on: date!(2031 - 12 - 22),
             }
         );

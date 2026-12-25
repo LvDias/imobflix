@@ -1,10 +1,11 @@
 use super::customer_ownership::wait_for_locks;
-use super::deal_properties::spawn;
-use super::property_owners::{contact, property, set_owners, takes_the_role};
+use super::deal_properties::{read, spawn};
+use super::property_owners::{contact, property, set_owners, shown_to_go, takes_the_role};
 use super::*;
 
 /// A property of Rui, and the body that rents it to Lia.
 struct Ready {
+    rui: String,
     lia: String,
     rentals: String,
     registration: Value,
@@ -17,9 +18,10 @@ async fn ready(router: &Router, session: &str) -> Ready {
     let id = property(router, session, json!({ "purpose": "sale_and_rent" })).await;
     let owned = set_owners(router, session, &id, (1, &[&rui])).await;
     assert_eq!(owned.0, 200, "{}", owned.1);
-    let terms = json!({ "kind": "residential", "landlord_ids": [rui], "tenant_ids": [lia],
+    let terms = json!({ "kind": "residential", "landlord_ids": [&rui], "tenant_ids": [&lia],
         "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": 5 });
     Ready {
+        rui,
         lia,
         rentals: format!("/api/properties/{id}/rentals"),
         registration: json!({ "property_version": 2, "terms": terms }),
@@ -162,5 +164,442 @@ async fn a_customer_removed_while_the_rental_is_saved_does_not_enter_it(pool: Pg
         .await
         .unwrap();
     assert_eq!(saved, 0);
+    app.close().await;
+}
+
+/// It started and ended on these days. The answer is its address and its body, in version 2.
+async fn ended_rental(
+    router: &Router,
+    session: &str,
+    ready: &Ready,
+    changes: Value,
+    ended_on: &str,
+) -> (String, Value) {
+    let mut body = ready.registration.clone();
+    for (field, value) in changes.as_object().unwrap() {
+        body["terms"][field] = value.clone();
+    }
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let (status, saved) = call(router, session, "POST", &uri, body.clone()).await;
+    assert_eq!(status, 201, "{saved}");
+    let one = format!(
+        "{}/{}",
+        ready.rentals,
+        saved["data"]["id"].as_str().unwrap()
+    );
+    let ending = json!({ "version": 1, "ended_on": ended_on, "reason": "Lia mudou de cidade" });
+    let ended = call(router, session, "POST", &format!("{one}/ending"), ending).await;
+    assert_eq!(ended.0, 200, "{}", ended.1);
+    (one, body["terms"].clone())
+}
+
+async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> (u16, Value) {
+    let body = shown_to_go(router, session, id, name).await;
+    let uri = format!("/api/contacts/{id}/anonymize");
+    call(router, session, "POST", &uri, body).await
+}
+
+fn long_ago() -> Value {
+    json!({ "starts_on": "2018-01-01", "adjustment_index": "IGP-M, como a Lia pediu" })
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_keeps_its_people_until_five_years_after_its_end(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (owner, bia) = (
+        Person::ana(&pool).await,
+        Person::bia(&pool, "assistant").await,
+    );
+    let session = owner.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let body = ready.registration.clone();
+    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+    takes_the_role(&pool, &bia, &owner, "assistant").await;
+    let assistant = bia.sign_in(&router).await;
+
+    let in_force =
+        "Esta pessoa está na locação em vigor do imóvel IM-0001. Encerre a locação antes.";
+    let off = super::properties::turned_off(&app);
+    for (id, name) in [(&ready.lia, "Lia Inventada"), (&ready.rui, "Rui Inventado")] {
+        let preview = format!("/api/contacts/{id}/anonymize");
+        let rentals = read(&router, &session, &preview).await["data"]["rentals"].clone();
+        assert_eq!(
+            (&rentals[0]["code"], &rentals[0]["allowed_on"]),
+            (&json!("IM-0001"), &Value::Null)
+        );
+        // Also with the properties turned off, when nobody could end it.
+        for router in [&router, &off] {
+            let refused = anonymize(router, &session, id, name).await;
+            assert_eq!(refused.0, 409, "{}", refused.1);
+            assert_eq!(refused.1["error"]["message"], in_force);
+        }
+        let one = format!("/api/contacts/{id}");
+        for (session, message) in [
+            (&session, in_force),
+            // It may not know that there is a rental.
+            (
+                &assistant,
+                "Este cliente não pode ser removido agora. Peça a quem pode ver os documentos.",
+            ),
+        ] {
+            let refused = call(&router, session, "DELETE", &one, Value::Null).await;
+            assert_eq!(refused.0, 409, "{}", refused.1);
+            assert_eq!(refused.1["error"]["message"], message);
+        }
+    }
+
+    let rental = saved["data"]["id"].as_str().unwrap();
+    let ending = json!({ "version": 1, "ended_on": "2026-03-01" });
+    let uri = format!("{}/{rental}/ending", ready.rentals);
+    let ended = call(&router, &session, "POST", &uri, ending).await;
+    assert_eq!(ended.0, 200, "{}", ended.1);
+    let one = format!("/api/contacts/{}", ready.lia);
+    let removed = call(&router, &session, "DELETE", &one, Value::Null).await;
+    assert_eq!(removed.0, 200, "{}", removed.1);
+    // Removed from the list or not, what proves the contract stays.
+    for (id, name) in [(&ready.lia, "Lia Inventada"), (&ready.rui, "Rui Inventado")] {
+        let (status, answer) = anonymize(&router, &session, id, name).await;
+        let error = &answer["error"];
+        assert_eq!(
+            (status, &error["code"]),
+            (409, &json!("retention_period")),
+            "{answer}"
+        );
+        assert_eq!(error["closed_on"], "2026-03-01");
+        assert_eq!(error["allowed_on"], "2031-03-01");
+        assert_eq!(
+            (&error["of_rental"], &error["as_owner"]),
+            (&json!(true), &json!(false))
+        );
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_stays(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let mut changes = long_ago();
+    changes["brokerage_cents"] = json!(250_000);
+    let (one, terms) = ended_rental(&router, &session, &ready, changes, "2020-06-01").await;
+    let file = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO properties.rental_files (id, workspace_id, rental_id, kind, file_name, \
+         storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
+         SELECT $1, workspace_id, id, 'contract', 'Contrato da Lia.pdf', 'rentals/a.pdf', \
+         'application/pdf', 1, registered_by_member_id, now() FROM properties.rentals",
+    )
+    .bind(file)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let export = async |id: &str| {
+        let uri = format!("/api/contacts/{id}/exports");
+        let (status, export) = call(&router, &session, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{export}");
+        export["data"]["rentals"].clone()
+    };
+    let of_lia = export(&ready.lia).await;
+    assert_eq!(of_lia[0]["roles"], json!(["tenant"]));
+    assert_eq!(of_lia[0]["ended_on"], "2020-06-01");
+    assert_eq!(of_lia[0]["has_ending_reason"], true);
+    for hidden in ["landlord", "Rui", "cidade", "Contrato", &ready.rui] {
+        assert!(!of_lia.to_string().contains(hidden), "{hidden}: {of_lia}");
+    }
+    let of_rui = export(&ready.rui).await;
+    assert_eq!(of_rui[0]["roles"], json!(["landlord"]));
+    assert_eq!(of_rui[0]["landlord"]["brokerage_cents"], 250_000);
+    assert!(!of_rui.to_string().contains("Lia mudou"), "{of_rui}");
+
+    let uri = format!("/api/contacts/{}/anonymize", ready.lia);
+    let preview = read(&router, &session, &uri).await["data"].clone();
+    assert_eq!(preview["rentals"], json!([]));
+    assert_eq!(preview["erased_rental_files"][0]["id"], json!(file));
+    assert!(!preview.to_string().contains("Contrato da Lia"));
+    let unseen = json!({ "name": "Lia Inventada" });
+    let refused = call(&router, &session, "POST", &uri, unseen).await;
+    assert_eq!(
+        (refused.0, &refused.1["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let erased = anonymize(&router, &session, &ready.lia, "Lia Inventada").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+
+    let listed = read(&router, &session, &ready.rentals).await;
+    let rental = &listed["data"][0];
+    assert_eq!(rental["landlords"][0]["name"], "Rui Inventado");
+    assert_eq!(
+        (&rental["tenants"], &rental["removed_parties"]),
+        (&json!([]), &json!(1))
+    );
+    assert_eq!(
+        (&rental["ending"]["reason"], &rental["adjustment_index"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        (&rental["rent_cents"], &rental["starts_on"]),
+        (&json!(250_000), &json!("2018-01-01"))
+    );
+    assert_eq!(
+        (&rental["can_correct"], &rental["can_undo_ending"]),
+        (&json!(false), &json!(false))
+    );
+    let version = &rental["version"];
+    let correction = json!({ "version": version, "terms": terms });
+    for (method, uri, body) in [
+        ("PUT", one.clone(), correction),
+        (
+            "DELETE",
+            format!("{one}/ending?version={version}"),
+            Value::Null,
+        ),
+    ] {
+        let refused = call(&router, &session, method, &uri, body).await;
+        assert_eq!(
+            (refused.0, &refused.1["error"]["code"]),
+            (409, &json!("refused")),
+            "{method}"
+        );
+    }
+    let files: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.rental_files")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(files, 0);
+    let audit: Value = sqlx::query_scalar(
+        "SELECT payload->'changes' FROM kernel.outbox WHERE payload->>'entity_id' = $1 \
+         AND payload->'changes' ? 'anonymized'",
+    )
+    .bind(&ready.lia)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit["rental_file_ids"], json!([file]));
+
+    // The same person in another account is nobody.
+    let mut conn = pool.acquire().await.unwrap();
+    let rui = Uuid::parse_str(&ready.rui).unwrap();
+    for (account, expected) in [(ana.workspace_id, 1), (Uuid::now_v7(), 0)] {
+        let rentals = ::properties::list_party_rentals(&mut conn, account, rui).await;
+        assert_eq!(rentals.unwrap().len(), expected);
+        let exported = ::properties::export_party_rentals(&mut conn, account, rui).await;
+        assert_eq!(exported.unwrap().len(), expected);
+    }
+    drop(conn);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let (one, _) = ended_rental(&router, &session, &ready, long_ago(), "2026-01-15").await;
+    let caio = json!({ "name": "Caio Inventado", "whatsapp": "62900000007" });
+    let caio = contact(&router, &session, caio).await;
+    let id = ready.rentals.split('/').nth(3).unwrap();
+    let set = async |owner: &str| {
+        let version = read(&router, &session, &format!("/api/properties/{id}")).await;
+        let version = version["data"]["version"].as_i64().unwrap();
+        let set = set_owners(&router, &session, id, (version, &[owner])).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+    };
+    set(&caio).await;
+
+    // No screen leaves a property like this: rented by who does not own it any more.
+    let in_force = async |is_in_force: bool| {
+        let ended_on = (!is_in_force).then_some("2026-01-15");
+        let reason = (!is_in_force).then_some("Lia mudou de cidade");
+        sqlx::query("UPDATE properties.rentals SET ended_on = $1::date, ending_reason = $2")
+            .bind(ended_on)
+            .bind(reason)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    in_force(true).await;
+    let refused = anonymize(&router, &session, &caio, "Caio Inventado").await;
+    assert_eq!(refused.0, 409, "{}", refused.1);
+    assert_eq!(
+        refused.1["error"]["message"],
+        "O imóvel IM-0001 está alugado e esta pessoa é a única proprietária. Encerre a locação antes."
+    );
+    in_force(false).await;
+
+    let history = format!("{one}/changes");
+    let before = [ready.rentals.as_str(), &history].map(|uri| read(&router, &session, uri));
+    let [rentals, changes] = before;
+    let (rentals, changes) = (rentals.await, changes.await);
+    let erased = anonymize(&router, &session, &caio, "Caio Inventado").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+    let mut after = read(&router, &session, &ready.rentals).await;
+    // The property lost its data, and nobody undoes an ending there.
+    let mut expected = rentals.clone();
+    for list in [&mut after, &mut expected] {
+        for (field, value) in list["data"][0].as_object_mut().unwrap() {
+            if field.starts_with("can_") {
+                *value = Value::Null;
+            }
+        }
+    }
+    assert_eq!(after, expected);
+    assert_eq!(read(&router, &session, &history).await, changes);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_keeps_both_roles_of_the_person_and_moves_the_versions(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let body = ready.registration.clone();
+    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+    let property = ready.rentals.trim_end_matches("/rentals");
+    let version = async || read(&router, &session, property).await["data"]["version"].as_i64();
+    let before = version().await;
+
+    let merge = json!({ "version": 1, "other_id": ready.rui, "other_version": 1 });
+    let uri = format!("/api/contacts/{}/merge", ready.lia);
+    let merged = call(&router, &session, "POST", &uri, merge).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+    let listed = read(&router, &session, &ready.rentals).await;
+    let rental = &listed["data"][0];
+    for role in ["landlords", "tenants"] {
+        assert_eq!(rental[role][0]["contact_id"], *ready.lia, "{role}");
+    }
+    assert_eq!(rental["version"], 2);
+    assert!(version().await > before);
+    let ending = json!({ "version": 1, "ended_on": "2026-03-01" });
+    let uri = format!(
+        "{}/{}/ending",
+        ready.rentals,
+        rental["id"].as_str().unwrap()
+    );
+    let stale = call(&router, &session, "POST", &uri, ending).await;
+    assert_eq!(
+        (stale.0, &stale.1["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let ending = json!({ "version": 2, "ended_on": "2026-03-01" });
+    let ended = call(&router, &session, "POST", &uri, ending).await;
+    assert_eq!(ended.0, 200, "{}", ended.1);
+    // The landlord moved in the rental and in the property, so the ending can still be undone.
+    let uri = format!("{uri}?version=3");
+    let undone = call(&router, &session, "DELETE", &uri, json!({})).await;
+    assert_eq!(undone.0, 200, "{}", undone.1);
+    assert_eq!(undone.1["data"]["state"], "in_force");
+    app.close().await;
+}
+
+/// They stop at the properties, and go on in the order they are sent.
+async fn one_after_the_other(
+    pool: &PgPool,
+    (router, session): (&Router, &str),
+    requests: [(&'static str, String, Value); 2],
+) -> Vec<(u16, Value)> {
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM properties.properties ORDER BY id FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let mut sent = Vec::new();
+    for (method, uri, body) in requests {
+        sent.push(spawn(router, session, method, uri, body));
+        wait_for_locks(pool, sent.len() as i64).await;
+    }
+    held.commit().await.unwrap();
+    let mut answers = Vec::new();
+    for one in sent {
+        answers.push(one.await.unwrap());
+    }
+    answers
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_date_of_the_ending_and_an_erasure_wait_for_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for (correction_is_first, expected) in [(true, (200, 409)), (false, (409, 204))] {
+        let ready = ready(&router, &session).await;
+        let (one, terms) = ended_rental(&router, &session, &ready, long_ago(), "2020-06-01").await;
+        let correction = json!({ "version": 2, "terms": terms, "ended_on": "2026-03-01",
+            "confirms_new_ended_on": true });
+        let shown = shown_to_go(&router, &session, &ready.lia, "Lia Inventada").await;
+        let uri = format!("/api/contacts/{}/anonymize", ready.lia);
+        let mut requests = [("PUT", one, correction), ("POST", uri, shown)];
+        if !correction_is_first {
+            requests.reverse();
+        }
+        let mut answers = one_after_the_other(&pool, (&router, &session), requests).await;
+        if !correction_is_first {
+            answers.reverse();
+        }
+        let (correction, erasure) = (&answers[0], &answers[1]);
+        assert_eq!(
+            (correction.0, erasure.0),
+            expected,
+            "{correction:?} {erasure:?}"
+        );
+        if correction_is_first {
+            assert_eq!(erasure.1["error"]["closed_on"], "2026-03-01");
+        }
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_erasure_and_a_merge_in_the_same_two_properties_never_stop_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for erasure_is_first in [true, false] {
+        let person = async |name: &str| {
+            let body = json!({ "name": name, "whatsapp": "62900000006" });
+            contact(&router, &session, body).await
+        };
+        let mut one = ready(&router, &session).await;
+        let two = ready(&router, &session).await;
+        let (caio, twin) = (
+            person("Caio Inventado").await,
+            person("Caio Inventado").await,
+        );
+        let tenants = json!([one.lia, caio]);
+        let mut changes = long_ago();
+        changes["tenant_ids"] = tenants;
+        ended_rental(&router, &session, &one, changes.clone(), "2020-06-01").await;
+        // The same two people, in the other property.
+        changes["landlord_ids"] = json!([two.rui]);
+        one.rentals = two.rentals;
+        ended_rental(&router, &session, &one, changes, "2020-06-01").await;
+
+        let shown = shown_to_go(&router, &session, &one.lia, "Lia Inventada").await;
+        let erase = format!("/api/contacts/{}/anonymize", one.lia);
+        let merge = format!("/api/contacts/{twin}/merge");
+        let body = json!({ "version": 1, "other_id": caio, "other_version": 1 });
+        let (mut requests, mut expected) =
+            ([("POST", erase, shown), ("POST", merge, body)], [204, 200]);
+        if !erasure_is_first {
+            requests.reverse();
+            expected.reverse();
+        }
+        let answers = one_after_the_other(&pool, (&router, &session), requests).await;
+        assert_eq!([answers[0].0, answers[1].0], expected, "{answers:?}");
+        let listed = read(&router, &session, &one.rentals).await;
+        let tenants = &listed["data"][0]["tenants"];
+        assert_eq!(tenants.as_array().unwrap().len(), 1, "{tenants}");
+        assert_eq!(tenants[0]["contact_id"], *twin);
+    }
     app.close().await;
 }

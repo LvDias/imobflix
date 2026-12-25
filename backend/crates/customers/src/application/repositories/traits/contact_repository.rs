@@ -11,6 +11,9 @@ use crate::enterprise::value_objects::{
 
 pub const MATCH_LIMIT: usize = 5;
 pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
+/// To who may not read a rental.
+pub const CONTACT_IS_HELD: &str =
+    "Este cliente não pode ser removido agora. Peça a quem pode ver os documentos.";
 pub const CONTACT_OWNS_PROPERTIES: &str =
     "Este cliente é proprietário de um imóvel. Tire o cliente do imóvel antes de remover.";
 
@@ -147,7 +150,14 @@ pub trait ContactRepository: Send + Sync {
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    /// `reads_documents`: whether the refusal may say in what rental the customer is.
+    async fn remove(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        reads_documents: bool,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,

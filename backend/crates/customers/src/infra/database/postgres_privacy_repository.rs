@@ -28,7 +28,8 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
     ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty,
-    PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal, ShownToErase,
+    PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
+    ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -447,6 +448,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 .properties
                 .export_authorizations(&mut tx, workspace_id, id)
                 .await?,
+            rentals: self
+                .properties
+                .export_rentals(&mut tx, workspace_id, id)
+                .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,
@@ -574,6 +579,21 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::takes_a_request(&mut conn, scope, id).await
     }
 
+    async fn list_rentals(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let rentals = self
+            .properties
+            .list_rentals(&mut conn, scope.workspace_id(), id);
+        rentals.await
+    }
+
     async fn list_owned_properties(
         &self,
         scope: Scope,
@@ -687,7 +707,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let deal_ids = deals_of(&mut conn, workspace_id, id).await?;
         let closed_on =
             last_closing(&mut conn, workspace_id, id, &deal_ids, Closings::Every).await?;
-        if closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)) {
+        let today = clock::business_date(now);
+        let rentals = self.properties.list_rentals(&mut conn, workspace_id, id);
+        let is_kept = closed_on.is_some_and(|day| today < retention::may_erase_from(day))
+            || rentals.await?.iter().any(|one| one.keeps_data(today));
+        if is_kept {
             return Ok(Vec::new());
         }
         let rows = rows.into_iter();
@@ -727,15 +751,26 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
-        if let Some(closed_on) = closed_on
-            && clock::business_date(now) < retention::may_erase_from(closed_on)
+        // What follows may change while a property of theirs is not held.
+        self.properties.lock(&mut tx, workspace_id, id).await?;
+        let today = clock::business_date(now);
+        let rentals = self.properties.list_rentals(&mut tx, workspace_id, id);
+        let rentals = rentals.await?;
+        if let Some(refusal) = rentals.iter().find_map(|one| one.refusal(today)) {
+            return Err(UseCaseError::Refused(refusal));
+        }
+        let of_deals = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
+        let of_rentals = rentals.iter().filter_map(|one| one.ended_on).max();
+        if let Some(closed_on) = of_deals.max(of_rentals)
+            && today < retention::may_erase_from(closed_on)
         {
+            let of_rental = of_deals != Some(closed_on);
             let owned = closing_owners::list(&mut tx, workspace_id, id).await?;
-            let as_owner = owned.last() == Some(&closed_on);
+            let as_owner = !of_rental && owned.last() == Some(&closed_on);
             return Ok(AnonymizeResult::Retained {
                 closed_on,
                 as_owner,
+                of_rental,
             });
         }
         if !same_name {
