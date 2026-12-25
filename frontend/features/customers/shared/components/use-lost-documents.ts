@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { FormState } from "react-hook-form";
 import { toast } from "sonner";
+import { focusNext } from "@/components/shared/focus-next";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
 import { useCanSeeDocuments } from "./identity-fields";
@@ -27,7 +28,7 @@ export function useLostDocuments(sheet: { open: boolean; onOpenChange: (open: bo
     lose();
     // After the sheet that closed says where it leaves the focus.
     const timer = setTimeout(() => {
-      if (document.activeElement === document.body) shownTitle()?.focus();
+      focusNext(null, shownTitle());
     });
     return () => clearTimeout(timer);
   }, [canSee]);

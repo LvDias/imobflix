@@ -919,6 +919,38 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     });
   }
 
+  // The cursor stays in the field: hiding the page takes it away, and a blur then must not save the field as empty.
+  for (const { list, name, field, text, shown } of [
+    { list: "/clientes", name: "Editar Contato", field: "Nome", text: "Bia Digitada", shown: "Bia Digitada" },
+    { list: "/negocios", name: "Editar Imóvel e valores", field: "Valor em reais (opcional)", text: "400000", shown: /^400\.?000(,00)?$/ },
+    { list: "/negocios", name: "Novo follow-up", field: "O que fazer?", text: "Ligar", shown: "Ligar" },
+  ]) {
+    for (const waitsFor of [0, 1_000]) {
+      test(`${name}: left with the cursor in the field, ${waitsFor} ms away`, async ({ page }) => {
+        await page.clock.install();
+        await serve(page, { special });
+        await page.goto(list);
+        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+        await press(page, name);
+        const box = sheet(page).getByLabel(field, { exact: true });
+        await box.click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.type(text);
+        await expect(box).toBeFocused();
+        // Twice: the second time the page was already hidden and shown once.
+        for (const visit of [1, 2]) {
+          await page.goBack();
+          await expect(page).toHaveURL(new RegExp(`${list}$`));
+          await page.clock.runFor(waitsFor);
+          await page.goForward();
+          await expect(box, `visit ${visit}`).toHaveValue(shown);
+          await expect(sheet(page).locator("[aria-invalid=true]")).toHaveCount(0);
+          await box.focus();
+        }
+      });
+    }
+  }
+
   async function openPanel(page: Page, name = "Editar Contato", field: string | RegExp = "Nome") {
     await page.goto("/clientes");
     await toContact(page, "Bia Teste");
