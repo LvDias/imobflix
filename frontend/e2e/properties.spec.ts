@@ -611,7 +611,7 @@ for (const width of [320, 1280]) {
       await page.route(new RegExp(`/api/properties/${id(1)}(/|$)`), (route) => {
         const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
         const captor = { name: isCaptor ? "Ana Exemplo" : other };
-        const listing = { belongs_to: "agency", captor, is_captor: isCaptor, can_edit: isCaptor, can_change_captor: false };
+        const listing = { belongs_to: "agency", captor, is_captor: isCaptor, sees_everything: isCaptor, can_edit: isCaptor, can_change_captor: false };
         if (path === "/overview") return route.fulfill({ json: { data: { ...record, ...hidden, listing } } });
         if (!isCaptor) return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
         return path === "" ? route.fulfill({ json: { data: { ...record, listing } } }) : route.fallback();

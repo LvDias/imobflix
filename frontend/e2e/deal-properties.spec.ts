@@ -65,8 +65,26 @@ const stages = [
   { id: "perdido", name: "Perdido", kind: "lost" },
 ];
 
-async function serve(page: Page, { linked = false, closed = 0, enabled = true } = {}) {
-  let property = flat;
+const rui: Schemas["PropertyOwnerDto"] = { contact_id: "rui", name: "Rui Inventado", whatsapp: "+5562999990000", is_removed: false };
+// Of a customer that the captor does not open: a reference comes in place of the id.
+const unseen: Schemas["PropertyOwnerDto"] = {
+  contact_id: null,
+  reference: "0190a1b2-0000-8000-8000-000000000001",
+  name: "Lia Inventada de Sobrenome Bastante Comprido Para Caber",
+  whatsapp: "+5562999991111",
+  is_removed: false,
+};
+const captorOf: Schemas["PropertyListingDto"] = {
+  belongs_to: "agency",
+  captor: { name: "Ana Exemplo" },
+  is_captor: true,
+  sees_everything: true,
+  can_edit: true,
+  can_change_captor: false,
+};
+
+async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false } = {}) {
+  let property = inAgency ? { ...flat, listing: captorOf } : flat;
   let deal: Schemas["DealDto"] = start;
   const link = (lacks: boolean) => ({ id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: lacks });
   if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
@@ -87,6 +105,14 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true } 
   }));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
   const user = { ...owner, properties_enabled: enabled, can_register_properties: enabled, workspace: { ...owner.workspace, permissions } };
+  if (inAgency) {
+    const workspace = { ...user.workspace, id: owner.workspace!.id, role: "broker" as const };
+    const isOfBroker = (permission: string) => !["customer:manage", "property:manage"].includes(permission);
+    Object.assign(user, {
+      workspaces: [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "broker" }],
+      workspace: { ...workspace, permissions: permissions.filter(isOfBroker) },
+    });
+  }
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -116,13 +142,13 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true } 
     if (path === "deals") return list(url.searchParams.get("property_id") ? cards : []);
     if (path === "deals/negocio/checklist") return reply([]);
     if (path === "properties") return list(url.searchParams.get("status") === "all" ? [property, rented] : [property]);
-    if (path === "properties/imovel") return reply(property);
+    if (path === "properties/imovel" || (inAgency && path === "properties/imovel/overview")) return reply(property);
     if (path === "properties/imovel/status") {
       property = { ...property, status: request.postDataJSON().status, version: property.version + 1 };
       return reply(property);
     }
     if (path === "properties/imovel/owners") {
-      return reply({ property_version: 1, owners: [{ contact_id: "rui", name: "Rui Inventado", whatsapp: "+5562999990000", is_removed: false }] });
+      return reply({ property_version: 1, owners });
     }
     if (path === "properties/imovel/registry-number") return reply({ property_version: 1, masked: null });
     if (path === "stages") return reply(stages);
@@ -213,6 +239,42 @@ test("by keyboard, the owner enters before closing, and the closing leads to the
   await expect(page.getByText("Situação alterada para Vendido.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(page.getByText("Este imóvel tem um negócio fechado.")).toHaveCount(0);
+});
+
+for (const width of [320, 1280]) {
+  test(`a captor who opens the record of no owner is told who may include one, at ${width}px`, async ({ page }) => {
+    await serve(page, { linked: true, inAgency: true, owners: [unseen] });
+    const ownersRead = page.waitForResponse("**/api/properties/imovel/owners");
+    await open(page, "/negocios/negocio", width);
+    await expect(region(page, "Imóvel e valores").getByRole("link", { name: longTitle })).toBeVisible();
+    await openClosing(page);
+    await ownersRead;
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("O proprietário do imóvel não está neste negócio.");
+    await expect(sheet).toContainText("Peça ao titular ou a um administrador para incluir.");
+    await expect(sheet).not.toContainText("inclua antes de fechar");
+    // Neither in the closing nor in the deal behind it: it would open a sheet with nobody to choose.
+    await expect(page.getByRole("button", { name: "Incluir proprietário", includeHidden: true })).toHaveCount(0);
+    await expectAccessible(page, width);
+    // It is only a notice.
+    await sheet.getByRole("button", { name: "Fechar negócio" }).press("Enter");
+    await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+  });
+}
+
+test("a captor who opens the record of one of the owners includes that one", async ({ page }) => {
+  await serve(page, { linked: true, inAgency: true, owners: [unseen, rui] });
+  await open(page, "/negocios/negocio", 320);
+  await openClosing(page);
+  const sheet = page.getByRole("dialog");
+  const saved = page.waitForRequest((request) => request.method() === "PATCH");
+  await sheet.getByRole("button", { name: "Incluir proprietário" }).press("Enter");
+  expect((await saved).postDataJSON().parties).toEqual([
+    { contact_id: "bia", role: "buyer" },
+    { contact_id: "rui", role: "seller" },
+  ]);
+  await expect(sheet.getByText("não está neste negócio.")).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
 });
 
 test("a deal is created from the property and opens", async ({ page }) => {

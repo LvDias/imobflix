@@ -504,6 +504,36 @@ pub async fn export_rental_transfers(
     Ok(transfers.collect())
 }
 
+/// Nobody rents from themselves, and "Corrigir" would refuse every change of it. One that ended stays as the record
+/// of what happened. The caller holds the properties.
+pub(super) async fn refuse_both_sides(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    pair: [Uuid; 2],
+) -> Result<(), UseCaseError> {
+    let code_number: Option<i32> = sqlx::query_scalar(
+        "SELECT p.code_number FROM properties.rental_parties landlord \
+         JOIN properties.rental_parties tenant ON tenant.workspace_id = landlord.workspace_id \
+         AND tenant.rental_id = landlord.rental_id AND tenant.role = 'tenant' \
+         AND tenant.contact_id = ANY ($2) AND tenant.contact_id <> landlord.contact_id \
+         JOIN properties.rentals r ON r.workspace_id = landlord.workspace_id AND r.id = landlord.rental_id \
+         JOIN properties.properties p ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
+         WHERE landlord.workspace_id = $1 AND landlord.contact_id = ANY ($2) AND landlord.role = 'landlord' \
+         AND r.ended_on IS NULL ORDER BY p.code_number LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(pair.as_slice())
+    .fetch_optional(conn)
+    .await?;
+    let Some(code_number) = code_number else {
+        return Ok(());
+    };
+    let code = property_code(code_number);
+    Err(UseCaseError::Refused(format!(
+        "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel {code}. Corrija a locação antes."
+    )))
+}
+
 /// The transfers go too, also the ones of who already left the contract. The answer is the properties
 /// whose rental changed. The caller holds them.
 pub(super) async fn move_party(

@@ -121,6 +121,11 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
     events.into_iter().map(line).collect()
 }
 
+fn other_street(zip_code: &Option<String>, one: &Option<String>, other: &Option<String>) -> bool {
+    let is_of_a_town = zip_code.as_ref().is_some_and(|code| code.ends_with("000"));
+    is_of_a_town && differs(one, other)
+}
+
 fn same_address(one: &Property, other: &Property) -> bool {
     let (one, other) = (one.data(), other.data());
     one.zip_code.is_some()
@@ -128,7 +133,7 @@ fn same_address(one: &Property, other: &Property) -> bool {
         && one.zip_code == other.zip_code
         && one.number == other.number
         && one.complement == other.complement
-        && !differs(&one.street, &other.street)
+        && !other_street(&one.zip_code, &one.street, &other.street)
         && !differs(&one.block, &other.block)
         && !differs(&one.unit, &other.unit)
 }
@@ -383,7 +388,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
             let is_same = data.zip_code.as_ref() == Some(&address.zip_code)
                 && data.number.as_ref() == Some(&address.number)
                 && data.complement == address.complement
-                && !differs(&data.street, &address.street)
+                && !other_street(&data.zip_code, &data.street, &address.street)
                 && !differs(&data.block, &address.block)
                 && !differs(&data.unit, &address.unit)
                 && Some(property.record().id) != except_id;

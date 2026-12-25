@@ -135,6 +135,9 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
         { ...removed, id: "outro", name: "Caio Exemplo", takes_a_request: false },
       ] satisfies Schemas["RemovedContactDto"][]);
     }
+    if (path === "finance/charge-notices") {
+      return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] } });
+    }
     if (["contact-documents", "stages", "labels"].includes(path)) return reply([]);
     if (call.method() === "GET") return list([], path === "owner-notices" ? 12 : 0);
     sent.push(`${path.split("/").at(-1)} ${call.postData() ?? ""}`);
@@ -237,6 +240,9 @@ for (const width of [360, 1280]) {
         const { sent } = await serve(page, { open: ["waiting"], asks: question });
         await open(page, "/");
         await expect(page.getByRole("link", { name: /^Responder ao pedido/ })).toBeVisible();
+        // What has a term by law comes before a suggestion.
+        await expect(page.getByRole("region", { name: "Próximos passos" })).toBeVisible();
+        await expect(page.getByRole("main").getByRole("region").first()).toHaveAccessibleName(/^Pedidos para apagar dados/);
         await expectAccessible(page, width);
         await open(page, record);
         await expect(page.getByRole("heading", { name: /^Este pedido espera a sua resposta ?, Atrasado$/ })).toBeVisible();

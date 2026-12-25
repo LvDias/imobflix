@@ -943,6 +943,19 @@ async fn a_change_of_the_captor_waits_for_each_write_under_way(pool: PgPool) {
     }
 }
 
+/// An individual account has no captor. `SteadyMembers` fails if it is asked to lock a membership.
+#[sqlx::test(migrations = false)]
+async fn an_individual_account_writes_without_the_locks_of_an_agency(pool: PgPool) {
+    let mut hidden = Hidden::new(&pool).await;
+    hidden.open_to_agencies();
+    let twin = hidden.twin().await;
+    for route in writes() {
+        let (sent, to) = hidden.valid(&route, twin).await;
+        let (status, answer) = hidden.answer(&hidden.scene.owner, &route, sent, to).await;
+        assert!((200..300).contains(&status), "{route} {status} {answer}");
+    }
+}
+
 /// Changes the captor when the file is in the storage and is not recorded yet.
 struct GivesMeanwhile {
     storage: Arc<dyn Storage>,

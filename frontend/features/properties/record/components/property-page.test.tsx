@@ -375,7 +375,7 @@ describe("in an agency", () => {
   });
 
   it("is not asked in an individual account", async () => {
-    listing = captor;
+    server.use(http.get(at, () => HttpResponse.json({ data: saved })));
     open();
     await section("Preços");
     expect(others("Captação")).toBeNull();
@@ -725,7 +725,7 @@ describe("features, location and texts", () => {
       {
         method: "POST",
         path: "matches",
-        body: { zip_code: "74000-000", number: "10", complement: null, block: "B", unit: "302", except_id: flat.id },
+        body: { zip_code: "74000-000", street: "Rua Inventada", number: "10", complement: null, block: "B", unit: "302", except_id: flat.id },
       },
     ]);
     await userEvent.type(within(dialog).getByLabelText("Unidade"), "1");
@@ -740,10 +740,23 @@ describe("features, location and texts", () => {
   it("does not ask again about an address that did not change", async () => {
     open();
     const dialog = await edit("Localização");
-    await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
+    await retype(within(dialog).getByLabelText("Bairro"), "Bairro Corrigido");
     await save(dialog);
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: "PATCH", body: { street: "Rua Corrigida" } });
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { district: "Bairro Corrigido" } });
+  });
+
+  // In a town with a single postal code, only the street tells two apart.
+  it("asks about the address when only the street changes", async () => {
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toMatchObject([
+      { path: "matches", body: { street: "Rua Corrigida" } },
+      { method: "PATCH", body: { street: "Rua Corrigida" } },
+    ]);
   });
 
   it.each([

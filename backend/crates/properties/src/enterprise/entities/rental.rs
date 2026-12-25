@@ -84,6 +84,13 @@ impl RentalTerms {
         })
     }
 
+    /// Only two records merged after the rental ended leave the same person as landlord and tenant.
+    pub(super) fn has_both_sides(&self) -> bool {
+        self.tenant_ids
+            .iter()
+            .any(|id| self.landlord_ids.contains(id))
+    }
+
     fn check_parties(&self) -> Result<(), UseCaseError> {
         for (field, ids) in [
             ("landlord_ids", &self.landlord_ids),
@@ -101,11 +108,7 @@ impl RentalTerms {
         if self.tenant_ids.is_empty() {
             return refuse("tenant_ids", "Escolha o inquilino.");
         }
-        if self
-            .tenant_ids
-            .iter()
-            .any(|id| self.landlord_ids.contains(id))
-        {
+        if self.has_both_sides() {
             return refuse(
                 "tenant_ids",
                 "A mesma pessoa não pode ser proprietário e inquilino.",

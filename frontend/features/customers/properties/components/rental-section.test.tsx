@@ -696,6 +696,28 @@ describe("the adjustment of a rental", () => {
     expect(sheet.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  // What the page of the property reads then may close the sheet, and only one that is not sending says what was lost.
+  it("reads the property again after a refusal only when the form knows of it", async () => {
+    rentals = [rental];
+    answerToWrite = () =>
+      HttpResponse.json({ error: { code: "forbidden", field: null, message: "Sem permissão." } }, { status: 403 });
+    const { client } = open();
+    const wasSending: boolean[] = [];
+    client.setQueryData(["properties", "record", "imovel", "overview"], {});
+    client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "invalidate" || event.query.queryKey[0] !== "properties") return;
+      wasSending.push(document.querySelector("[data-slot=form-sheet-footer][data-pending]") !== null);
+    });
+    await press(/^Reajustar/);
+    const sheet = within(await screen.findByRole("dialog"));
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
+    day("Vale a partir de", "2027-01-01");
+    await saveIt(sheet);
+    await waitFor(() => expect(wasSending).not.toHaveLength(0));
+    expect(wasSending).not.toContain(true);
+  });
+
   it("brings the tick that only the API asked for, with the focus", async () => {
     answerToWrite = () =>
       HttpResponse.json(

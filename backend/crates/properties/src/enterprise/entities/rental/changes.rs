@@ -102,7 +102,8 @@ impl Rental {
             can_undo_ending: !is_in_force
                 && record.is_last
                 && record.is_of_the_owners
-                && record.anonymized_parties == 0,
+                && record.anonymized_parties == 0
+                && !record.terms.has_both_sides(),
         }
     }
 
@@ -396,6 +397,11 @@ impl Rental {
         }
         if !next.is_of_the_owners {
             return refused(NOT_THE_OWNER);
+        }
+        if next.terms.has_both_sides() {
+            return refused(
+                "A mesma pessoa está como proprietário e inquilino nesta locação. Corrija as pessoas antes de desfazer o encerramento.",
+            );
         }
         Ok(Self(RentalRecord {
             ending: None,
@@ -710,6 +716,14 @@ mod tests {
             },
             RentalRecord {
                 anonymized_parties: 1,
+                ..ended.record().clone()
+            },
+            // Two records of the same person were merged after it ended.
+            RentalRecord {
+                terms: RentalTerms {
+                    tenant_ids: ended.record().terms.landlord_ids.clone(),
+                    ..ended.record().terms.clone()
+                },
                 ..ended.record().clone()
             },
         ] {

@@ -1,4 +1,4 @@
-use super::customer_ownership::wait_for_locks;
+use super::customer_ownership::{agency, wait_for_locks};
 use super::deal_properties::{read, spawn};
 use super::property_owners::{
     Act, ActsMeanwhile, contact, property, set_owners, shown_to_go, takes_the_role,
@@ -601,49 +601,138 @@ async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_merge_keeps_both_roles_of_the_person_and_moves_the_versions(pool: PgPool) {
+async fn the_landlord_and_the_tenant_are_merged_only_after_the_rental_ends(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let session = Person::ana(&pool).await.sign_in(&router).await;
     let ready = ready(&router, &session).await;
-    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
-    let body = ready.registration.clone();
-    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
-    assert_eq!(status, 201, "{saved}");
+    let (one, _) = registered(&router, &session, &ready, json!({})).await;
+    let twin = json!({ "name": "Rui Repetido", "whatsapp": "62900000006" });
+    let twin = contact(&router, &session, twin).await;
     let property = ready.rentals.trim_end_matches("/rentals");
     let version = async || read(&router, &session, property).await["data"]["version"].as_i64();
-    let before = version().await;
+    let state = async || {
+        let rentals = read(&router, &session, &ready.rentals).await;
+        (rentals, version().await)
+    };
+    let merge = async |[kept, other]: [&str; 2], [version, other_version]: [i64; 2]| {
+        let body = json!({ "version": version, "other_id": other, "other_version": other_version });
+        let uri = format!("/api/contacts/{kept}/merge");
+        call(&router, &session, "POST", &uri, body).await
+    };
+    let ending = format!("{one}/ending");
+    let end = async |version: i64| {
+        let body = json!({ "version": version, "ended_on": "2026-03-01" });
+        call(&router, &session, "POST", &ending, body).await
+    };
+    let undo = async |version: i64| {
+        let uri = format!("{ending}?version={version}");
+        call(&router, &session, "DELETE", &uri, json!({})).await
+    };
+    let refused = "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0001. \
+                   Corrija a locação antes.";
 
-    let merge = json!({ "version": 1, "other_id": ready.rui, "other_version": 1 });
-    let uri = format!("/api/contacts/{}/merge", ready.lia);
-    let merged = call(&router, &session, "POST", &uri, merge).await;
+    let before = state().await;
+    for pair in [[&ready.lia, &ready.rui], [&ready.rui, &ready.lia]] {
+        let (status, answer) = merge(pair.map(String::as_str), [1, 1]).await;
+        assert_eq!(status, 409, "{answer}");
+        assert_eq!(answer["error"]["code"], "refused");
+        assert_eq!(answer["error"]["message"], refused);
+        assert_eq!(state().await, before);
+    }
+
+    // The landlord moves in the rental and in the property, so an ending can still be undone.
+    assert_eq!(end(1).await.0, 200);
+    let merged = merge([&twin, &ready.rui], [1, 1]).await;
     assert_eq!(merged.0, 200, "{}", merged.1);
+    let twin_version = merged.1["data"]["version"].as_i64().unwrap();
+    let undone = undo(3).await;
+    assert_eq!(undone.0, 200, "{}", undone.1);
+    assert_eq!(undone.1["data"]["state"], "in_force");
+    let again = merge([&ready.lia, &twin], [1, twin_version]).await;
+    assert_eq!(again.1["error"]["message"], refused, "{}", again.1);
+
+    assert_eq!(end(4).await.0, 200);
+    let before = version().await;
+    let merged = merge([&ready.lia, &twin], [1, twin_version]).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+    assert!(version().await > before);
     let listed = read(&router, &session, &ready.rentals).await;
     let rental = &listed["data"][0];
     for role in ["landlords", "tenants"] {
         assert_eq!(rental[role][0]["contact_id"], *ready.lia, "{role}");
     }
-    assert_eq!(rental["version"], 2);
-    assert!(version().await > before);
-    let ending = json!({ "version": 1, "ended_on": "2026-03-01" });
-    let uri = format!(
-        "{}/{}/ending",
-        ready.rentals,
-        rental["id"].as_str().unwrap()
-    );
-    let stale = call(&router, &session, "POST", &uri, ending).await;
     assert_eq!(
-        (stale.0, &stale.1["error"]["code"]),
-        (409, &json!("conflict"))
+        (&rental["version"], &rental["can_undo_ending"]),
+        (&json!(6), &json!(false))
     );
-    let ending = json!({ "version": 2, "ended_on": "2026-03-01" });
-    let ended = call(&router, &session, "POST", &uri, ending).await;
-    assert_eq!(ended.0, 200, "{}", ended.1);
-    // The landlord moved in the rental and in the property, so the ending can still be undone.
-    let uri = format!("{uri}?version=3");
-    let undone = call(&router, &session, "DELETE", &uri, json!({})).await;
-    assert_eq!(undone.0, 200, "{}", undone.1);
-    assert_eq!(undone.1["data"]["state"], "in_force");
+    for (version, code) in [(5, "conflict"), (6, "refused")] {
+        let (status, answer) = undo(version).await;
+        assert_eq!((status, &answer["error"]["code"]), (409, &json!(code)));
+    }
+    app.close().await;
+}
+
+/// Agencies cannot register a rental yet, so here one is stored by SQL.
+#[sqlx::test(migrations = false)]
+async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let mut pair = Vec::new();
+    for name in ["Rui Inventado", "Lia Inventada"] {
+        let body = json!({ "name": name, "whatsapp": "62900000008", "ownership": "me" });
+        let (status, saved) = call(&router, &of_bia, "POST", "/api/contacts", body).await;
+        assert_eq!(status, 201, "{saved}");
+        pair.push(saved["data"]["id"].as_str().unwrap().to_owned());
+    }
+    sqlx::query(
+        "WITH home AS (INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
+         registered_by_member_id, purpose, category, status, title, title_is_manual, guarantees, state, city, \
+         district, reference_points, version, created_at, updated_at) \
+         VALUES ($2, $1, $2, 7, $2, 'rent', 'house', 'rented', 'Casa Secreta', false, '{}', 'GO', 'Goiânia', \
+         'Centro', '{}', 1, now(), now()) RETURNING id), \
+         rental AS (INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, kind, starts_on, \
+         term_started_on, rent_cents, due_day, registered_by_member_id, created_at) \
+         SELECT id, $1, id, id, 'residential', '2026-01-01', '2026-01-01', 250000, 5, id, now() FROM home \
+         RETURNING id) \
+         INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role) \
+         SELECT $1, id, $3::uuid, 'landlord' FROM rental UNION ALL SELECT $1, id, $4::uuid, 'tenant' FROM rental",
+    )
+    .bind(workspace_id)
+    .bind(Uuid::now_v7())
+    .bind(&pair[0])
+    .bind(&pair[1])
+    .execute(&pool)
+    .await
+    .unwrap();
+    let merge = async |session: &str| {
+        let body = json!({ "version": 1, "other_id": pair[1], "other_version": 1 });
+        let uri = format!("/api/contacts/{}/merge", pair[0]);
+        call(&router, session, "POST", &uri, body).await
+    };
+    let (status, answer) = merge(&of_ana).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let expected = "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0007. \
+                    Corrija a locação antes.";
+    assert_eq!(answer["error"]["message"], expected);
+    let of_the_rental = merge(&of_bia).await;
+    assert_eq!(of_the_rental.0, 409, "{}", of_the_rental.1);
+
+    // Now a deal that the broker does not see stops it first, and the whole answer is the same.
+    let deal = json!({ "contact_id": pair[0], "property_title": "Casa Secreta" });
+    let (status, deal) = call(&router, &of_ana, "POST", "/api/deals", deal).await;
+    assert_eq!(status, 201, "{deal}");
+    let uri = format!("/api/deals/{}", deal["data"]["id"].as_str().unwrap());
+    let parties = json!({ "version": 1, "parties": [{ "contact_id": pair[0], "role": "buyer" },
+        { "contact_id": pair[1], "role": "seller" }] });
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, parties).await;
+    assert_eq!(status, 200, "{answer}");
+    let (_, answer) = merge(&of_ana).await;
+    assert_eq!(answer["error"]["code"], "opposite_sides");
+    assert_eq!(merge(&of_bia).await, of_the_rental);
     app.close().await;
 }
 
