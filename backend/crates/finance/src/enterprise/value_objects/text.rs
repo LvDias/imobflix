@@ -2,18 +2,39 @@ use shared_kernel::UseCaseError;
 
 pub const NAME_MAX: usize = 60;
 pub const DESCRIPTION_MAX: usize = 200;
-pub const NOTE_MAX: usize = 2_000;
-pub const EXTERNAL_REFERENCE_MAX: usize = 100;
+const NOTE_MAX: usize = 2_000;
+const EXTERNAL_REFERENCE_MAX: usize = 100;
 
 pub fn required(field: &str, value: &str, max: usize) -> Result<String, UseCaseError> {
     optional(field, Some(value), max)?
         .ok_or_else(|| UseCaseError::validation(field, "Preencha este campo."))
 }
 
+/// Two cells copied from a spreadsheet come with a tab between them, which nobody sees in the field.
 pub fn optional(
     field: &str,
     value: Option<&str>,
     max: usize,
+) -> Result<Option<String>, UseCaseError> {
+    let value = value.map(|value| value.replace('\t', " "));
+    text(field, value.as_deref(), max, |c| c == '\n')
+}
+
+pub fn note(value: Option<&str>) -> Result<Option<String>, UseCaseError> {
+    text("note", value, NOTE_MAX, |c| matches!(c, '\n' | '\t'))
+}
+
+/// The key of the record in another system: nothing inside it is changed.
+pub fn external_reference(value: Option<&str>) -> Result<Option<String>, UseCaseError> {
+    let field = "external_reference";
+    text(field, value, EXTERNAL_REFERENCE_MAX, |c| c == '\n')
+}
+
+fn text(
+    field: &str,
+    value: Option<&str>,
+    max: usize,
+    allowed_control: fn(char) -> bool,
 ) -> Result<Option<String>, UseCaseError> {
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
@@ -24,7 +45,7 @@ pub fn optional(
             &format!("Use até {max} caracteres."),
         ));
     }
-    if value.chars().any(|c| c.is_control() && c != '\n') {
+    if value.chars().any(|c| c.is_control() && !allowed_control(c)) {
         return Err(UseCaseError::validation(
             field,
             "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
@@ -54,5 +75,15 @@ mod tests {
             let error = required("name", value, 4).unwrap_err().body().error;
             assert_eq!(error.field.as_deref(), Some("name"));
         }
+    }
+
+    #[test]
+    fn a_pasted_tab_becomes_a_space_stays_in_a_note_and_is_refused_in_a_reference() {
+        let some = |value: &str| Some(value.to_string());
+        assert_eq!(required("name", "a\tb", 3).unwrap(), "a b");
+        assert_eq!(note(Some("a\tb\nc")).unwrap(), some("a\tb\nc"));
+        assert!(note(Some("a\0b")).is_err());
+        assert!(external_reference(Some("a\tb")).is_err());
+        assert_eq!(external_reference(Some(" a b ")).unwrap(), some("a b"));
     }
 }

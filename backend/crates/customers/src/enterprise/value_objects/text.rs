@@ -13,7 +13,13 @@ const STATES: [&str; 27] = [
 
 type Text = Result<Option<String>, UseCaseError>;
 
+/// Two cells copied from a spreadsheet come with a tab between them, which nobody sees in the field.
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
+    key(field, value.map(|value| value.replace('\t', " ")), max)
+}
+
+/// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
+pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
     text(field, value, max, |_| false)
 }
 
@@ -41,7 +47,7 @@ pub fn cents(field: &str, value: Option<i64>) -> Result<Option<i64>, UseCaseErro
 }
 
 pub fn https_url(field: &str, value: Option<String>) -> Text {
-    let Some(value) = line(field, value, LONG)? else {
+    let Some(value) = key(field, value, LONG)? else {
         return Ok(None);
     };
     let host = value
@@ -61,7 +67,7 @@ pub fn https_url(field: &str, value: Option<String>) -> Text {
 
 pub fn policy_url(value: Option<String>) -> Text {
     let field = "policy_url";
-    let url = line(field, https_url(field, value)?, POLICY_URL)?;
+    let url = key(field, https_url(field, value)?, POLICY_URL)?;
     if url
         .as_ref()
         .is_some_and(|url| url.contains(['"', '\'', '<', '>']))
@@ -75,7 +81,7 @@ pub fn policy_url(value: Option<String>) -> Text {
 }
 
 pub fn state(value: Option<String>) -> Text {
-    let value = line("state", value, SHORT)?.map(|value| value.to_uppercase());
+    let value = key("state", value, SHORT)?.map(|value| value.to_uppercase());
     match value {
         Some(state) if !STATES.contains(&state.as_str()) => Err(UseCaseError::validation(
             "state",
@@ -86,7 +92,7 @@ pub fn state(value: Option<String>) -> Text {
 }
 
 pub fn zip_code(value: Option<String>) -> Text {
-    let Some(value) = line("zip_code", value, SHORT)? else {
+    let Some(value) = key("zip_code", value, SHORT)? else {
         return Ok(None);
     };
     let digits: String = value
@@ -139,6 +145,13 @@ mod tests {
         assert_eq!(paragraph("notes", some("a\nb"), 3).unwrap(), some("a\nb"));
         assert_eq!(field_of(line("name", some("Anas"), 3)), some("name"));
         assert_eq!(field_of(line("name", some("a\nb"), 3)), some("name"));
+        assert_eq!(line("name", some("a\tb"), 3).unwrap(), some("a b"));
+        assert_eq!(
+            field_of(key("reference", some("a\tb"), 3)),
+            some("reference")
+        );
+        assert_eq!(field_of(zip_code(some("74000\t000"))), some("zip_code"));
+        assert_eq!(paragraph("notes", some("a\tb"), 3).unwrap(), some("a\tb"));
         assert_eq!(field_of(paragraph("notes", some("a\0b"), 3)), some("notes"));
         assert_eq!(field_of(required("name", " ".into(), 3, "x")), some("name"));
     }

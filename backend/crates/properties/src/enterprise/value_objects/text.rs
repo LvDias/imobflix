@@ -14,7 +14,13 @@ const STATES: [&str; 27] = [
 
 type Text = Result<Option<String>, UseCaseError>;
 
+/// Two cells copied from a spreadsheet come with a tab between them, which nobody sees in the field.
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
+    key(field, value.map(|value| value.replace('\t', " ")), max)
+}
+
+/// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
+pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
     text(field, value, max, |_| false)
 }
 
@@ -32,7 +38,7 @@ pub fn required(
 }
 
 pub fn state(value: Option<String>) -> Text {
-    let value = line("state", value, SHORT)?.map(|value| value.to_uppercase());
+    let value = key("state", value, SHORT)?.map(|value| value.to_uppercase());
     match value {
         Some(state) if !STATES.contains(&state.as_str()) => Err(UseCaseError::validation(
             "state",
@@ -43,7 +49,7 @@ pub fn state(value: Option<String>) -> Text {
 }
 
 pub fn zip_code(value: Option<String>) -> Text {
-    let Some(value) = line("zip_code", value, SHORT)? else {
+    let Some(value) = key("zip_code", value, SHORT)? else {
         return Ok(None);
     };
     let digits: String = value
@@ -75,4 +81,19 @@ fn text(field: &str, value: Option<String>, max: usize, allowed_control: fn(char
         ));
     }
     Ok((!value.is_empty()).then(|| value.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pasted_tab_becomes_a_space_and_is_refused_in_a_key() {
+        let some = |value: &str| Some(value.to_string());
+        assert_eq!(line("title", some("a\tb"), 3).unwrap(), some("a b"));
+        assert_eq!(paragraph("notes", some("a\tb"), 3).unwrap(), some("a\tb"));
+        assert!(line("title", some("a\0b"), 3).is_err());
+        assert!(key("registry_number", some("1\t2"), 3).is_err());
+        assert!(zip_code(some("74000\t000")).is_err());
+    }
 }

@@ -100,7 +100,7 @@ impl DevelopmentData {
                 "Informe o nome do empreendimento.",
             )?,
             developer_name: developer_name("developer_name", self.developer_name)?,
-            registration_number: text::line(
+            registration_number: text::key(
                 "registration_number",
                 self.registration_number,
                 text::SHORT,
