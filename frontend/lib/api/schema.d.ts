@@ -8128,21 +8128,6 @@ export interface components {
         MyFollowedDealListResponse: {
             data: components["schemas"]["MyFollowedDealDto"][];
         };
-        /** @description The other fields are as in FollowedDealDto */
-        MyFollowedDealDto: {
-            /** @example IM-0017 */
-            code: string;
-            customer_name?: string | null;
-            /** Format: uuid */
-            property_id: string;
-            /** Format: date-time */
-            since?: string | null;
-            stage: components["schemas"]["FollowedStageDto"];
-            title: string;
-        };
-        MyFollowedDealListResponse: {
-            data: components["schemas"]["MyFollowedDealDto"][];
-        };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
             /** Format: int64 */
@@ -8189,6 +8174,18 @@ export interface components {
             is_contact_removed: boolean;
             previous?: components["schemas"]["PreviousContactDto"] | null;
         };
+        NoticePropertyDto: {
+            code: string;
+            /** @description It is only in the list of the removed ones: show it without a link. */
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** @description What changed, never the value, in this order. Empty in property_status_changed. */
+            sections: components["schemas"]["NoticeSectionDto"][];
+            title: string;
+        };
+        /** @enum {string} */
+        NoticeSectionDto: "data" | "price" | "registry_number" | "photos" | "files" | "authorization" | "rental";
         OpenInvitationBody: {
             token?: string;
         };
@@ -8267,7 +8264,7 @@ export interface components {
             is_removed: boolean;
             title: string;
         };
-        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal */
+        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal. property only comes in property_edited and property_status_changed, whose about is always null. When the reader no longer sees the property it is null and the kind is always property_edited, so that nothing says what happened to it. occurred_at of a notice that joined several changes of the day is the one of the last */
         OwnerNoticeDto: {
             about?: components["schemas"]["NoticeAboutDto"] | null;
             /** Format: uuid */
@@ -8279,9 +8276,10 @@ export interface components {
             left_deal: boolean;
             /** Format: date-time */
             occurred_at: string;
+            property?: components["schemas"]["NoticePropertyDto"] | null;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request" | "property_edited" | "property_status_changed";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -26699,7 +26697,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin */
+            /** @description What other people did to the contacts the reader brought and to the properties of their own that they capture, newest first. Only their own, also for owner and admin */
             200: {
                 headers: {
                     [name: string]: unknown;
