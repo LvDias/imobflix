@@ -53548,7 +53548,8 @@
           "date",
           "description",
           "amount",
-          "kind"
+          "kind",
+          "status"
         ],
         "properties": {
           "amount": {
@@ -53568,6 +53569,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/SimilarKindDto"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto",
+            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled."
           }
         }
       },
