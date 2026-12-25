@@ -427,7 +427,7 @@ describe("removing", () => {
     preview = { ...base, member: caio, held_deals: [{ ...held, contact: null, customer_is_mine: false }] };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
     const deals = await region("Negócios retidos");
-    expect(deals).toHaveTextContent("Sem cliente informado.");
+    expect(deals).toHaveTextContent("Cliente que saiu da imobiliária ou sem cliente informado.");
     expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
     expect(deals).not.toHaveTextContent(/você não atende mais|Cliente da imobiliária/);
   });

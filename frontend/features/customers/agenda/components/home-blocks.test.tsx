@@ -311,10 +311,10 @@ describe("Início", () => {
   });
 
   it.each([
-    ["was removed", { is_contact_removed: true }],
-    ["left with a broker", { is_only_agency_copy: true, contact_name: null }],
-    ["left with a broker and still has a name", { is_only_agency_copy: true }],
-  ])("answers in the list of requests when the customer %s, whose record does not open", async (_, change) => {
+    ["was removed", { is_contact_removed: true }, "Bia Inventada"],
+    ["left with a broker", { is_only_agency_copy: true, contact_name: null }, "Cliente que saiu da imobiliária"],
+    ["left with a broker and still has a name", { is_only_agency_copy: true }, "Bia Inventada"],
+  ])("answers in the list of requests when the customer %s, whose record does not open", async (_, change, name) => {
     const request = { status: "waiting", contact_id: "bia", contact_name: "Bia Inventada", waits_for_answer: true };
     const checked = { ...request, status: "open", waits_for_answer: false, items_waiting_since: "2027-01-01T15:00:00Z" };
     server.use(
@@ -327,8 +327,9 @@ describe("Início", () => {
     );
     renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
     const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
-    for (const name of [/^Responder ao pedido/, /^Conferir o pedido/]) {
-      expect(block.getByRole("link", { name })).toHaveAttribute("href", "/clientes/apagamentos");
+    expect(block.getAllByText(name)).toHaveLength(2);
+    for (const answer of [/^Responder ao pedido/, /^Conferir o pedido/]) {
+      expect(block.getByRole("link", { name: answer })).toHaveAttribute("href", "/clientes/apagamentos");
     }
     expect(block.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument();
   });

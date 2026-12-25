@@ -142,7 +142,9 @@ export function ErasuresBlock() {
                   {request.contact_name}
                 </Link>
               ) : (
-                <span className="text-muted-foreground">Cliente que você não atende mais</span>
+                <span className="text-muted-foreground">
+                  {request.is_only_agency_copy ? "Cliente que saiu da imobiliária" : "Cliente que você não atende mais"}
+                </span>
               )}
             </p>
             <p>

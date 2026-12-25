@@ -149,7 +149,7 @@ Button "Anexar" / "Enviando… {N}%", destructive in the first case of 2. Succes
 
 **How a person finds out:** the e-mail (section 9); the block in Início; the notice in the record; the notices of section 8; a third tab. No fourth button in the header of Clientes.
 
-- **Início:** block "Pedidos para apagar dados ({N})", **first of the page**, only for what the reader can still contest, or has to attach after a contest. Up to 5: {o que}, customer (no link when removed or gone with a broker, and "Responder" / "Conferir" then go to this page: the record does not open), "Contestar até {data}" or "Anexar até {data}", earliest date first. "Ver pedidos". Not rendered while loading or failed.
+- **Início:** block "Pedidos para apagar dados ({N})", **first of the page**, only for what the reader can still contest, or has to attach after a contest. Up to 5: {o que}, customer (no link when removed or gone with a broker, and "Responder" / "Conferir" then go to this page: the record does not open; without a name, "Cliente que saiu da imobiliária" for who left), "Contestar até {data}" or "Anexar até {data}", earliest date first. "Ver pedidos". Not rendered while loading or failed.
 - **Tabs** of `/clientes/pedidos` and `/clientes/avisos`: "Pedidos", "Avisos", "Apagar dados", each with its number. The row wraps (`flex-wrap`): with two-digit numbers it does not fit in 360 px.
 
 **Layout:** "← Clientes"; `h1`; description "Pedidos feitos em nome do cliente. Nada é apagado antes do prazo de cada um."; tabs; `NativeSelect` "Situação" (`?situacao=`): "Em aberto" (default), "Dados apagados", "Cancelados", "Encerrados sem documento", "Todos". 20 per page, `Pagination`, API order.
