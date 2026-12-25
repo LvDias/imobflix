@@ -311,6 +311,8 @@ fn filtered() -> String {
         "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
          AND ($2::text IS NULL OR p.code_number = $4 \
               OR strpos(p.search_text, (SELECT properties.search_key($2))) > 0 \
+              OR strpos(properties.search_key(p.district || ' ' || p.city), \
+                        (SELECT properties.search_key($2))) > 0 \
               OR $2 ~ '[0-9]' AND strpos('im-' || lpad(p.code_number::text, \
                         greatest(4, length(p.code_number::text)), '0'), lower($2)) > 0) \
          AND ($3::text IS NULL OR p.purpose IN ($3, 'sale_and_rent')) \

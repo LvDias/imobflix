@@ -137,7 +137,7 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### Status and list
 
 22. **Status:** Disponível, Reservado, Vendido, Alugado, Fora do mercado. Changed by hand, with date and author in the history. Vendido needs a purpose with sale and Alugado one with rent: otherwise 422. [R]
-23. The list is paginated and shows title, code, neighborhood, price or rent, main features and status. Filters: purpose, category, status, city, neighborhood, price range, bedrooms, and text over title, code and condominium. They live in the URL, with the rule of the customers' list that keeps a CPF or CNPJ, whole or in part, out of it. The search inside a deal follows it too.
+23. The list is paginated and shows title, code, neighborhood, price or rent, main features and status. Filters: purpose, category, status, city, neighborhood, price range, bedrooms, and text over title, code, condominium, neighborhood and city, never over the street, the number or the postal code. They live in the URL, with the rule of the customers' list that keeps a CPF or CNPJ, whole or in part, out of it. The search inside a deal follows it too.
 24. The default list shows Disponível and Reservado. Sorting: last change, price, area. The filter and the order by price need Venda or Locação chosen, so that the two amounts are never mixed.
 25. Removing is a soft delete, with "Imóveis removidos" and restore. Nothing is erased by date.
 
