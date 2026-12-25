@@ -5,13 +5,24 @@ import { AuthorizationSection } from "@/features/customers/properties/components
 import { CaptorActions } from "@/features/customers/properties/components/captor-actions";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
+import { PropertyArrivalCard } from "@/features/customers/properties/components/property-arrival-card";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
 import { RentalEndAlert } from "@/features/customers/properties/components/rental-end-alert";
 import { RentalSection } from "@/features/customers/properties/components/rental-section";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
+import type { Property } from "@/features/properties/shared/api/use-properties";
 import { HeaderAction } from "./header-action";
 
 export const metadata: Metadata = { title: "Imóvel" };
+
+function Notices({ property }: { property: Property }) {
+  return (
+    <>
+      <PropertyArrivalCard property={property} />
+      <RentalEndAlert property={property} />
+    </>
+  );
+}
 
 const deals = { Create: HeaderAction, CreateOfTeam: CreateDeal, OfTeam: PropertyDeals, Counts: DealCounts };
 
@@ -66,7 +77,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
       {params.then(({ id }) => (
-        <PropertyPage key={id} id={id} extra={extra} deals={deals} Notice={RentalEndAlert} Captor={CaptorActions} />
+        <PropertyPage key={id} id={id} extra={extra} deals={deals} Notice={Notices} Captor={CaptorActions} />
       ))}
     </Suspense>
   );

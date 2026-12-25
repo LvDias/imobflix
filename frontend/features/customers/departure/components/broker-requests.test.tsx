@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -301,6 +301,12 @@ describe("what who left recorded for a customer", () => {
     expect(await form.findByText("IM-0001, Casa")).toBeInTheDocument();
     const send = () => form.getByRole("button", { name: "Apagar dados" });
     expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    // Another list read by itself: nothing is confirmed before it is read.
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    items = { ...items, properties: [...items.properties, owned("lote", "IM-0003")] };
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await form.findByText("IM-0003, Casa")).toBeInTheDocument();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
     respond = () => {
       items = { ...items, properties: [...items.properties, owned("sala", "IM-0002")] };
       return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
@@ -316,7 +322,7 @@ describe("what who left recorded for a customer", () => {
     await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(send());
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent.map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids)).toEqual([["casa"], ["casa", "sala"]]);
+    expect(sent.map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids)).toEqual([["casa", "lote"], ["casa", "lote", "sala"]]);
   });
 
   it("offers no yes before what leaves was read, and reads nothing of it to refuse", async () => {

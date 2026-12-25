@@ -13,6 +13,8 @@ import { Authorship } from "./authorship";
 
 export function PriceChangeText({ price }: { price: components["schemas"]["PropertyPriceDto"] }) {
   const { from_cents: from, to_cents: to } = price;
+  // Before it arrived, changed by somebody else.
+  if (typeof to !== "number" && typeof from !== "number") return "Preço alterado";
   if (typeof to !== "number") return "Preço retirado";
   if (typeof from !== "number") {
     return (

@@ -21,7 +21,7 @@ import { useCanEditProperty, type Property } from "../../shared/api/use-properti
 import { tooLong } from "../../shared/text";
 import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
-import { usePhotos, usePhotoWrites, type Photo } from "../api/use-photos";
+import { usePhotos, usePhotoWrites, type Photo, type PhotosWaiting } from "../api/use-photos";
 import { PhotoUpload } from "./photo-upload";
 import { RecordForm, RecordSheet, type RecordFormProps } from "./record-form";
 import { useEditors, type Editor } from "./use-editors";
@@ -103,6 +103,7 @@ export function AlbumPhotos({
   return (
     <>
       {canWrite && <PhotoUpload album={album} savedCount={query.data && photos.length} />}
+      {query.data?.meta.photos_waiting && <Waiting {...query.data.meta.photos_waiting} max={album.max} />}
       <RecordBlock query={query} headingRef={headingRef} what={`as ${album.many}`}>
         {() =>
           photos.length === 0 ? (
@@ -134,6 +135,18 @@ export function AlbumPhotos({
       </p>
     </>
   );
+}
+
+// Of a property that came from an agency. A state, and not a task: it leaves when none is missing.
+function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
+  const one = count === 1;
+  const missing = one ? "Falta 1 foto deste imóvel" : `Faltam ${count} fotos deste imóvel`;
+  const texts: Record<PhotosWaiting["reason"], string> = {
+    arriving: `${missing}. ${one ? "Ela chega sozinha" : "Elas chegam sozinhas"}.`,
+    no_space: `${missing}. Libere espaço para ${one ? "recebê-la" : "recebê-las"}.`,
+    too_many: `${missing}, que já tem ${max}. ${one ? "Remova uma para recebê-la" : "Remova alguma para receber as que faltam"}.`,
+  };
+  return <p className="text-sm">{texts[reason]}</p>;
 }
 
 function PhotoCard({

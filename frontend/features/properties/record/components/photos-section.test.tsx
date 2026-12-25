@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "@/test/server";
 import { broker, flat, refuse, renderSignedIn } from "../../shared/test-support";
-import type { Photo } from "../api/use-photos";
+import type { Photo, PhotosWaiting } from "../api/use-photos";
 import { PhotosSection } from "./photos-section";
 
 const push = vi.fn();
@@ -20,6 +20,7 @@ let photos: Photo[];
 let version: number;
 let sent: { action: string | null; batch: string | null; place: string | null }[];
 let signature: number;
+let photosWaiting: PhotosWaiting | null;
 
 const photo = (id: string, data: Partial<Photo> = {}): Photo => ({
   id,
@@ -41,7 +42,7 @@ const album = () => {
     is_cover: one.id === cover,
     versions: one.versions.map((size) => ({ ...size, url: `${size.url}?signature=${signature}` })),
   }));
-  return HttpResponse.json({ data, meta: { version } });
+  return HttpResponse.json({ data, meta: { version, photos_waiting: photosWaiting } });
 };
 
 function open(permissions = broker) {
@@ -70,6 +71,7 @@ beforeEach(() => {
   version = 5;
   sent = [];
   signature = 0;
+  photosWaiting = null;
   server.use(
     http.get(at, album),
     http.post(at, ({ request }) => {
@@ -87,6 +89,19 @@ beforeEach(() => {
 });
 
 describe("photos of a property", () => {
+  it.each<[PhotosWaiting, string]>([
+    [{ count: 1, reason: "arriving" }, "Falta 1 foto deste imóvel. Ela chega sozinha."],
+    [{ count: 3, reason: "arriving" }, "Faltam 3 fotos deste imóvel. Elas chegam sozinhas."],
+    [{ count: 1, reason: "no_space" }, "Falta 1 foto deste imóvel. Libere espaço para recebê-la."],
+    [{ count: 3, reason: "no_space" }, "Faltam 3 fotos deste imóvel. Libere espaço para recebê-las."],
+    [{ count: 1, reason: "too_many" }, "Falta 1 foto deste imóvel, que já tem 40. Remova uma para recebê-la."],
+    [{ count: 3, reason: "too_many" }, "Faltam 3 fotos deste imóvel, que já tem 40. Remova alguma para receber as que faltam."],
+  ])("says to everybody why some have not arrived: %o", async (waits, text) => {
+    photosWaiting = waits;
+    open(["property:read"]);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("shows the photos in order, with the cover, and only reading to who cannot write", async () => {
     photos = [waiting("a", "failed"), waiting("b", "preparing"), photo("c", { caption: "Sala" })];
     open(["property:read"]);

@@ -17,6 +17,7 @@ import { FirstStepsBook } from "@/features/finance/shared/components/first-steps
 import { AuthorizationNoticesBlock } from "@/features/properties/home/components/authorization-notices";
 import { FollowedDealsBlock } from "@/features/properties/home/components/followed-deals";
 import { FirstStepsProperties } from "@/features/properties/home/components/first-steps-properties";
+import { PropertyArrivalsBlock } from "@/features/properties/home/components/property-arrivals";
 import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
 import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
@@ -38,6 +39,7 @@ export default function Page() {
     <>
       <ErasuresBlock />
       <ArrivalsBlock />
+      <PropertyArrivalsBlock />
       <RequestsBlock />
       <NoticesBlock />
       <AuthorizationNoticesBlock />
