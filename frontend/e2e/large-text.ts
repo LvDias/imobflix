@@ -46,9 +46,19 @@ function findLost(width: number) {
       return position === "absolute" && ((each as HTMLElement).offsetWidth <= 1 || clipPath === "inset(50%)");
     });
 
+  // Columns side by side, as in the board: they scroll inside their own region, and each one has to fit in it.
+  const isRow = (element: Element) => getComputedStyle(element).scrollSnapType.startsWith("x");
+  const columnOf = (element: Element) => ancestors(element).find((each) => each.parentElement && isRow(each.parentElement));
+
   for (const box of [root, ...root.querySelectorAll("*")]) {
     const { overflowY } = getComputedStyle(box);
     if (!["auto", "scroll"].includes(overflowY) || !isShown(box) || box.closest("nav, textarea")) continue;
+    if (isRow(box)) {
+      for (const column of box.children) {
+        if (column.getBoundingClientRect().width > box.clientWidth + slack) lost.push(`wider than its region: ${nameOf(column)}`);
+      }
+      continue;
+    }
     if (box.scrollWidth > box.clientWidth + slack) lost.push(`scrolls to the side: ${nameOf(box)}`);
   }
 
@@ -64,7 +74,8 @@ function findLost(width: number) {
     const shown = range.getBoundingClientRect();
     const chain = ancestors(parent);
     const scrollsAside = chain.some((each) => each.matches("nav") && getComputedStyle(each).overflowX === "auto");
-    if (!scrollsAside && (shown.left < -slack || shown.right > width + slack)) lost.push(`out of the screen: ${nameOf(parent)}`);
+    const { left: start, right: end } = columnOf(parent)?.getBoundingClientRect() ?? { left: 0, right: width };
+    if (!scrollsAside && (shown.left < start - slack || shown.right > end + slack)) lost.push(`out of the screen: ${nameOf(parent)}`);
     // Nothing leaves its own button, not even over the space beside it.
     const own = parent.closest("button, a[href], [data-slot=badge]");
     const cutting = chain.filter((each) => {
@@ -86,11 +97,20 @@ function findLost(width: number) {
     .filter((control) => isShown(control) && !control.closest("[aria-hidden=true]"))
     .map((control) => ({ control, layer: layerOf(control), box: control.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 1 && box.height > 1);
+  // A button inside a field, as the one that shows the password, covers only the padding kept for it, and never what is typed.
+  const covered = (one: (typeof controls)[number], other: DOMRect) => {
+    const { left, right, top, bottom } = one.box;
+    const isInside = other.left >= left - slack && other.right <= right + slack && other.top >= top - slack && other.bottom <= bottom + slack;
+    if (!one.control.matches("input") || !isInside) return one.box;
+    const { paddingLeft, paddingRight } = getComputedStyle(one.control);
+    return { left: left + parseFloat(paddingLeft), right: right - parseFloat(paddingRight), top, bottom };
+  };
   controls.forEach((one, index) => {
     for (const other of controls.slice(index + 1)) {
       if (one.layer !== other.layer || one.control.contains(other.control)) continue;
-      const across = Math.min(one.box.right, other.box.right) - Math.max(one.box.left, other.box.left);
-      const down = Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.top, other.box.top);
+      const [first, second] = [covered(one, other.box), covered(other, one.box)];
+      const across = Math.min(first.right, second.right) - Math.max(first.left, second.left);
+      const down = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
       if (across > slack && down > slack) lost.push(`one over the other: ${nameOf(one.control)} and ${nameOf(other.control)}`);
     }
   });

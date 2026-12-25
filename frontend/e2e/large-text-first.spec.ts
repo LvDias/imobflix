@@ -306,6 +306,7 @@ const answers: [RegExp, unknown][] = [
   ],
   [/^two-factor$/, { data: { enabled: false, recovery_codes_left: 0 } }],
   [/^marketing-consent$/, { data: { granted: false } }],
+  [/^departures$/, listed([])],
   [/^me\/data-copy$/, { data: { available_at: null } }],
   [/^me\/security-events$/, listed([{ id: id(66), event: "bank_details_changed", channel: "web", occurred_at, is_current_session: true }])],
   [/^finance\/starting-categories$/, { data: [] }],
@@ -429,6 +430,8 @@ async function open(page: Page, path: string, own: typeof answers = []) {
     const address = new URL(request.url()).pathname.replace("/api/", "");
     const found = [...own, ...answers].find(([pattern]) => pattern.test(address));
     if (found && request.method() === "GET") return route.fulfill({ json: found[1] });
+    // The page of the notices says by itself that they were seen.
+    if (request.method() === "POST" && address === "owner-notices/seen") return route.fulfill({ status: 204 });
     if (/^(me|finance\/books|assistant|me\/rule-acceptances|sessions\/refresh|opened-invitation)$/.test(address)) return route.fallback();
     unknown.push(`${request.method()} ${address}`);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
@@ -517,6 +520,8 @@ const other: Schemas["ContactDto"] = {
   document: null,
   street: "Avenida Inventada de Nome Comprido",
   notes: "Prefere casa perto da escola, com quintal.",
+  // The other record does not have it.
+  external_reference: "CLIENTE-INVENTADA-2026-000123",
 };
 const ofPrivacy: typeof answers = [
   [/^contacts$/, listed([contact, other])],
@@ -653,7 +658,6 @@ const flows: [string, string | RegExp, typeof answers][] = [
   [`/clientes/${id(30)}`, "Exportar dados", ofPrivacy],
   [`/clientes/${id(30)}`, "Anonimizar", ofPrivacy],
   [`/negocios/${id(40)}`, "Fechar negócio", []],
-  [`/negocios/${id(40)}`, "Marcar como perdido", []],
   ["/financeiro/comissoes", /^Revisar /, []],
   [`/financeiro/cartoes?livro=empresa&cartao=${id(72)}&fatura=2026-01-05`, "Registrar pagamento", []],
 ];
@@ -665,6 +669,19 @@ for (const [path, name, own] of flows) {
     await expectNothingLost(page, submitOf(page));
   });
 }
+
+test("large text loses nothing while a deal is moved to Perdido", async ({ page }) => {
+  await open(page, `/negocios/${id(40)}`);
+  await button(page, "Mover para").click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Perdido", exact: true }).click();
+  await expectNothingLost(page, submitOf(page));
+  await submitOf(page).click();
+  await expect(page.getByRole("dialog", { name: /como perdido$/ })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await page.getByRole("radio", { name: "Outro", exact: true }).click();
+  await expect(page.getByLabel("Conte o que aconteceu")).toBeVisible();
+  await expectNothingLost(page, submitOf(page));
+});
 
 test("large text loses nothing while two records are merged", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`, ofPrivacy);

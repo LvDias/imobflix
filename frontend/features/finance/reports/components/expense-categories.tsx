@@ -87,7 +87,7 @@ function CategoryRow({
     <li className="space-y-1 text-sm">
       <div className="flex justify-between gap-4 large-text:flex-wrap">
         <span className="min-w-0 leading-6 wrap-anywhere">{name}</span>
-        <span className="shrink-0 text-right">
+        <span className="shrink-0 text-right large-text:shrink">
           <AmountLink label={name} part="total" cents={totals.counted} href={entries("contados")} />{" "}
           <Share part={totals.counted} whole={whole} />
         </span>
