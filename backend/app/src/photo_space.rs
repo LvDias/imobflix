@@ -55,7 +55,8 @@ impl SpaceAlert for OperatorAlert {
                     "O disco do servidor tem {} GB livres de {} GB.\n\n\
                      Com menos de 20% livres, ninguém envia arquivo. O arquivo de um pedido de \
                      apagar dados ainda entra até sobrarem 10%. Nada é apagado.\n\n\
-                     Aumente o disco ou libere espaço nele.\n",
+                     Aumente o disco ou libere espaço nele, como diz \"The disk is filling up\", no guia gateways.md. \
+                     O servidor é dividido com outros projetos: não use comandos que limpam tudo.\n",
                     gigabytes(disk.free_bytes),
                     gigabytes(disk.total_bytes),
                 ),

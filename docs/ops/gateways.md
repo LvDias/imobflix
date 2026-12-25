@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free, and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free (see "The disk is filling up", below), and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
 
 1. **See where the codes went.** On the server:
 
@@ -76,6 +76,35 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
    It must answer `UPDATE 1`. `UPDATE 0` means that the id is wrong, or that the event was already delivered: nothing changed.
 4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there. An event that can never be delivered keeps the e-mail coming every day: ask for help, and do not delete it or mark it as delivered by hand.
+
+## The disk is filling up
+
+`ALERT_EMAIL` receives "o disco do servidor está enchendo", at most once a day, with less than 25% free. Below 20% nobody can send a file. **The server is shared with other projects, so nothing here cleans more than Imobflix.** One of the team does it, with Luan's yes, never as part of a deploy.
+
+1. **See if it is the backup.** While `backup.sh` runs, the disk has one more copy of everything, and the script deletes it at the end. When the e-mail came at that hour and `df -h /` now shows room, read `PROPERTY_PHOTOS_TOTAL_GB` in `deploy.md`: the disk is small for the copy.
+2. **List the images of Imobflix.** Each deploy builds the API, the migrations and the site again, and the images of before stay. `<project>` is the Compose project, as in `backup.md`:
+
+   ```
+   project=<project>
+   used=$(docker ps -aq --filter label=com.docker.compose.project=$project | xargs docker inspect --format '{{.Image}}')
+   for id in $(docker images -aq --no-trunc --filter label=com.docker.compose.project=$project | sort -u); do
+     case "$used" in *$id*) state='IN USE' ;; *) state='' ;; esac
+     docker image inspect --format "{{index .Config.Labels \"com.docker.compose.service\"}}  {{.Created}}  {{.Id}}  $state" $id
+   done | grep '^imobflix-' | sort
+   ```
+
+   If it lists nothing, or nothing `IN USE`, stop and ask for help: the project is not that one, or its images have no label and cannot be told from the ones of the others.
+3. **Choose what goes.** For each service keep the one `IN USE` and the newest of the others, which is the one of the deploy before, to go back to. Only what is older may go.
+4. **Remove one at a time, by its id,** and see `df -h /` after each one:
+
+   ```
+   docker rmi <id>
+   ```
+
+   It refuses an image that a container uses. Never add `-f`.
+5. **Not enough?** Ask for a bigger disk.
+
+**Never here:** `docker system prune`, `docker image prune`, `docker builder prune`, which also clean the other projects, and any command with `volume`, which can erase the database and the files.
 
 ## Files that should have gone were not erased
 
