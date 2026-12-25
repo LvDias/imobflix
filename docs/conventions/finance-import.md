@@ -39,7 +39,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
   | `awaited_commission` | installment of a commission, still Aguardando | 60 (`AWAITED_COMMISSION_DAYS`) |
   | `charge`, `loan` | payment of a Conta a pagar or of an installment, already recorded | 10 (`PAYMENT_DAYS`) |
   | `invoice` | payment of a card invoice, already recorded, by this account | 3 (`SIMILAR_DAYS`) |
-  | `other` | any other entry, also a commission already settled | 3 |
+  | `other` | any other entry, also a commission already settled, or one linked to a transfer, which Lançamentos does not settle | 3 |
 
 - **An awaited commission:** it already counts in the total of the month, and importing the line too would count it twice. The screen asks for the commission to be settled with the day of the line. The 60 days are a choice, with no measure behind it.
 - **A payment of a charge or of a loan** is often recorded days after it was made. The limit is 10 days and not more, because the one of the next month has the same amount.

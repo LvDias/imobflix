@@ -166,8 +166,10 @@ impl Entry {
         }))
     }
 
+    /// Still to be received, and settled in Lançamentos: one linked to a transfer is refused there.
     pub fn is_awaited_commission(&self) -> bool {
         self.0.data.status == EntryStatus::Pending
+            && !self.is_linked()
             && matches!(self.0.data.origin, EntryOrigin::Commission(_))
     }
 

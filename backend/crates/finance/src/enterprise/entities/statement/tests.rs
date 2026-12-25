@@ -517,6 +517,36 @@ fn only_a_commission_still_awaited_is_searched_beyond_3_days() {
 }
 
 #[test]
+fn an_awaited_commission_linked_to_a_transfer_is_only_a_similar_entry() {
+    let mut ledger = Ledger::new();
+    let data = EntryData {
+        date: date!(2026 - 10 - 10),
+        amount: cents(500_000),
+        status: EntryStatus::Pending,
+        origin: EntryOrigin::Commission(Uuid::now_v7()),
+        ..ledger.catalog.entry(EntryGroup::Income)
+    };
+    let awaited = Entry::new(&ledger.catalog.book, data.clone()).unwrap();
+    assert_eq!(SimilarKind::of(&awaited), SimilarKind::AwaitedCommission);
+    let transfer_id = Some(Uuid::now_v7());
+    let linked = Entry::new(
+        &ledger.catalog.book,
+        EntryData {
+            transfer_id,
+            ..data
+        },
+    )
+    .unwrap();
+    assert_eq!(SimilarKind::of(&linked), SimilarKind::Other);
+    ledger.history.entries.push(linked);
+    // Its money is in the book, so a line of about the same day still starts unticked.
+    let near = [("20261013", "5000.00", "A")];
+    assert_eq!(ledger.situations(&near), [Similar]);
+    let far = [("20261014", "5000.00", "A")];
+    assert_eq!(ledger.situations(&far), [New]);
+}
+
+#[test]
 fn each_awaited_installment_explains_one_line_and_the_nearest_first() {
     let mut ledger = Ledger::new();
     let first = ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Pending);
