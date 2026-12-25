@@ -142,7 +142,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 ## 5. "Aluguéis do mês"
 
-Third link at the top of Imóveis, after "Empreendimentos", only for who may read it. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
+Third link at the top of Imóveis, after "Empreendimentos", only for who may read it. The filters show their numbers once they arrive. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
 - **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`. The API says which is the last month, the ones due next month: there "Próximo mês" is off, and keeps the focus.
@@ -162,8 +162,7 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
 | Case | Text |
 |---|---|
-| No rental with the control | "Nenhum aluguel com controle mês a mês." "Abra o imóvel alugado e, em Locação, toque em Controlar o mês a mês." + "Ver imóveis alugados" |
-| Month with nothing | "Nenhum aluguel vence em março de 2027." |
+| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Para ligar o controle de um aluguel, abra o imóvel alugado e, em Locação, toque em Controlar o mês a mês." † + "Ver imóveis alugados" |
 | "Em atraso" empty | "Nenhum aluguel em atraso." |
 | "A repassar" empty | "Nada para repassar agora." |
 | Loading | skeleton of the sums and five rows; changing the month keeps the header still |

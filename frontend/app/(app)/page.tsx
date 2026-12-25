@@ -9,6 +9,7 @@ import {
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
+import { MonthNoticesBlock } from "@/features/customers/properties/components/month-rentals";
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
@@ -35,6 +36,8 @@ export default function Page() {
       <NoticesBlock />
       <AuthorizationNoticesBlock />
       <RentalNoticesBlock />
+      <MonthNoticesBlock kind="late" />
+      <MonthNoticesBlock kind="transfer" />
       <FirstCustomer>
         <FirstStepsBook />
         <FirstStepsProfile />
