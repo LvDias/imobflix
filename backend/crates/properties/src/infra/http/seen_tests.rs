@@ -898,6 +898,36 @@ async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: 
     }
 }
 
+/// The exact address, which the overview keeps from the team, is found by nobody.
+#[sqlx::test(migrations = false)]
+async fn a_search_by_place_finds_only_what_the_person_sees(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor_id = Uuid::now_v7();
+    let captor = hidden.person(&BROKER, captor_id);
+    let other = hidden.person(&BROKER, Uuid::now_v7());
+    let total = async |who: &Actor, text: &str| {
+        let query = format!("?status=all&text={text}");
+        let (status, listed) = hidden
+            .answer(who, "GET /properties", only(&query), None)
+            .await;
+        assert_eq!(status, 200, "{listed}");
+        listed["meta"]["total"].as_u64().unwrap()
+    };
+    let place = "UPDATE properties.properties SET title = 'Refúgio', city = 'Anápolis', \
+                 district = 'Bairro Inventado', street = 'Rua do Segredo'";
+    sqlx::query(place).execute(&pool).await.unwrap();
+    for (belongs, found) in [("agency", 1), ("captor", 0)] {
+        hidden.belongs(belongs, captor_id).await;
+        for text in ["anapolis", "bairro%20inventado"] {
+            assert_eq!(total(&captor, text).await, 1, "{belongs} {text}");
+            assert_eq!(total(&other, text).await, found, "{belongs} {text}");
+        }
+        for who in [&captor, &other] {
+            assert_eq!(total(who, "segredo").await, 0, "{belongs}");
+        }
+    }
+}
+
 /// Whether a field anywhere offers something that `is_closed`, by its name.
 fn promises(answer: &Value, is_closed: fn(&str) -> bool) -> bool {
     match answer {

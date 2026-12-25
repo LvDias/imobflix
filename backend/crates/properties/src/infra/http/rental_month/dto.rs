@@ -304,6 +304,13 @@ struct PropertyRentalMonthLandlordDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct PropertyRentalMonthLateTenantDto {
+    contact_id: Uuid,
+    name: String,
+    whatsapp: String,
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
     description = "missing_cents is of the whole rental, and fits_cents what may be recorded in this month"
 )]
@@ -347,7 +354,7 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
 )]
 struct PropertyRentalMonthDetailDto {
     #[serde(flatten)]
@@ -366,6 +373,8 @@ struct PropertyRentalMonthDetailDto {
     #[schema(required)]
     by_contract: Option<PropertyRentalMonthByContractDto>,
     landlords: Vec<PropertyRentalMonthLandlordDto>,
+    #[schema(required)]
+    late_tenants: Option<Vec<PropertyRentalMonthLateTenantDto>>,
     #[schema(required)]
     brokerage: Option<PropertyRentalMonthBrokerageDto>,
     actions: Vec<PropertyRentalMonthActionDto>,
@@ -398,6 +407,12 @@ impl From<MonthView> for PropertyRentalMonthResponse {
             contact_id: contact.id,
             name: contact.name,
         };
+        let late_tenant = |contact: OwnerContact| PropertyRentalMonthLateTenantDto {
+            contact_id: contact.id,
+            name: contact.name,
+            whatsapp: contact.whatsapp,
+        };
+        let late_tenants: Vec<_> = view.late_tenants.into_iter().map(late_tenant).collect();
         let by_contract = sheet.by_contract(rental, &ledger.control);
         let brokerage = ledger.brokerage(rental, account);
         Self {
@@ -421,6 +436,7 @@ impl From<MonthView> for PropertyRentalMonthResponse {
                 by_contract: by_contract
                     .map(|contract| PropertyRentalMonthByContractDto::new(amounts, &contract)),
                 landlords: view.landlords.into_iter().map(landlord).collect(),
+                late_tenants: (!late_tenants.is_empty()).then_some(late_tenants),
                 brokerage: brokerage
                     .filter(|[missing_cents, _]| *missing_cents > 0)
                     .map(

@@ -103,6 +103,8 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
     | "Dispensado" | 10 |
 
     **"Pago em parte" is not a situation:** it is said beside one of the first two, "Faltam R$ 1.000,00" †, so that a late rest never looks solved.
+
+    **The WhatsApp of the tenant** comes only in the reading of one month, while it is late and the money goes through the broker, to write to who is late. Not for a tenant who was removed or anonymized, nor for one whose record the person may not open, and the answer does not say why. It is not in the rental, in any list, on Início, in the assistant, in a log or in Auditoria.
 14. **A record is not edited:** "Remover registro" † asks for a confirmation and the person records it again. The history keeps day, amount, author and that it was removed. The same for returns, deductions, transfers and fees. A receipt is not removed (409) when **the excess** would become less than what was already returned (11): the return goes first.
 15. **Late charges in this slice are typed.** The screen does not calculate nor suggest any. The calculation is P4c3 (28).
 
