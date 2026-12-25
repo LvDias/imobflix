@@ -149,6 +149,7 @@ impl ListPropertiesUseCase {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::super::WRITE;
     use super::super::changes::PropertyChanges;
     use super::super::scene::{Scene, status};
     use super::*;
