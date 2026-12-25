@@ -238,7 +238,14 @@ def during():
         while not stop.wait(0.5):
             health.append(shell("docker", "inspect", "-f", "{{.State.Status}} {{.State.Health.Status}}", container("imobflix-rustfs")).strip())
 
-    threads = [threading.Thread(target=work) for work in (send_files, send_files, remove_files, look)]
+    def without_silence(work):
+        """A thread that falls ends alone, and what it stopped looking at would count as right."""
+        try:
+            work()
+        except Exception as error:
+            answers.append((time.time(), 0, 0, f"{work.__name__}: {type(error).__name__} {error}"))
+
+    threads = [threading.Thread(target=without_silence, args=[work]) for work in (send_files, send_files, remove_files, look)]
     for thread in threads:
         thread.start()
     time.sleep(10)
@@ -408,7 +415,7 @@ def limits():
     expect(subjects.count("Imobflix: a cópia de segurança está ligada"), 1, "the first copy sends one e-mail")
     found = json.loads(shell("docker", "inspect", container(SERVICE)))[0]
     expect([one["Destination"] for one in found["Mounts"]], ["/rehearsal/ca.pem"], "it has no volume and no socket of Docker, only the certificate of the rehearsal")
-    expect((found["Config"]["User"], found["HostConfig"]["Privileged"], found["HostConfig"]["PortBindings"], list(found["NetworkSettings"]["Networks"])),
+    expect((found["Config"]["User"], found["HostConfig"]["Privileged"], found["HostConfig"]["PortBindings"] or {}, list(found["NetworkSettings"]["Networks"])),
            ("65534", False, {}, [NETWORK]), "it is a common user, without ports, in its own network")
     expect((found["HostConfig"]["Memory"], found["HostConfig"]["NanoCpus"], found["HostConfig"]["ReadonlyRootfs"]), (1024**3, 10**9, True),
            "with 1 GB, one processor and a disk that only reads")
@@ -484,7 +491,8 @@ def cut():
     shell("docker", "kill", "--signal", "KILL", container(SERVICE))
     expect({one["id"] for one in copies()}, had, "half a copy is not in the list")
     # The paths where the rehearsal and Docker mount something.
-    left = [line for line in shell("docker", "diff", container(SERVICE)).split("\n") if line and not re.search(r" /(rehearsal|dev|etc|proc|sys|run|tmp)(/|$)", line)]
+    left = [line for line in shell("docker", "diff", container(SERVICE)).split("\n") if line and not re.search(r" /(rehearsal|dev|etc|proc|sys|run|tmp)(/|$)", line)
+            and line not in ("C /usr", "C /usr/sbin", "A /usr/sbin/docker-init")]
     expect(left, [], "and nothing is left on the disk of the server")
     files = open_the_copy("first")
     expect({name: files.get(name, (None,))[0] for name in invented}, invented, "the one of before opens, with every file")
@@ -495,6 +503,8 @@ def cut():
     print("\n=== Replaced halfway, by a Deploy", flush=True)
     set_and_deploy(BACKUP_NOW="replaced")
     wait_until_it_copies()
+    # Slower, so that it does not finish before the Deploy takes it away.
+    shell("docker", "update", "--cpus", "0.05", container(SERVICE))
     copy_now("replacing")
     tags = [tag for one in copies() for tag in one.get("tags") or []]
     expect(sorted(tags), ["now-first", "now-killed", "now-replacing"], "only what finished is in the list")
