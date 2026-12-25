@@ -63,8 +63,32 @@ impl EraseOriginalsUseCase {
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
         let today = clock::business_date(now);
         let mut incomplete = self.told_on(today);
-        let (mut must_tell, mut unread) = self
-            .erase_properties(now, &mut incomplete.properties)
+        let mut must_tell = false;
+        let run = self.run(now, &mut incomplete, &mut must_tell).await;
+        // Whatever ended the run, the operation is told first of what stayed.
+        if let Err(error) = &run {
+            must_tell = true;
+            tracing::error!(%error, "the copy of the agency was kept: the run ended before its end, will run again");
+        }
+        if must_tell {
+            let alert = self.mailer.alert_of_originals(today).await;
+            if alert.is_ok() {
+                *self.told.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((today, incomplete));
+            }
+            return run.and(alert);
+        }
+        run
+    }
+
+    async fn run(
+        &self,
+        now: OffsetDateTime,
+        incomplete: &mut Incomplete,
+        must_tell: &mut bool,
+    ) -> Result<(), UseCaseError> {
+        let mut unread = self
+            .erase_properties(now, &mut incomplete.properties, must_tell)
             .await?;
         // The storage that does not answer for the properties is the one of the customers.
         let due = if unread == MAX_UNREAD_IN_A_ROW {
@@ -106,16 +130,16 @@ impl EraseOriginalsUseCase {
                 Ok(Fate::Erased) => erased += 1,
                 Ok(Fate::Waits | Fate::InAProperty) => {}
                 Ok(Fate::Unread) => {
-                    must_tell = true;
+                    *must_tell = true;
                     tracing::error!(%departure_id, %contact_id, "the copy of the agency was kept: a file outside it could not be read");
                 }
                 Ok(Fate::Incomplete) => {
-                    must_tell = true;
+                    *must_tell = true;
                     incomplete.customers.insert(departed);
                     tracing::error!(%departure_id, %contact_id, "the copy of the agency was kept: a file is missing outside it");
                 }
                 Err(error) => {
-                    must_tell = true;
+                    *must_tell = true;
                     tracing::error!(%departure_id, %contact_id, %error, "the copy of the agency was kept: the customer was not erased, will run again");
                 }
             }
@@ -131,23 +155,19 @@ impl EraseOriginalsUseCase {
                 "the storage does not answer: nothing else was erased by the term, will run again"
             );
         } else {
-            must_tell |= self.erase_shared_files(now).await?;
+            *must_tell |= self.erase_shared_files(now).await?;
         }
-        self.originals.forget_answered_contests().await?;
-        if must_tell {
-            self.mailer.alert_of_originals(today).await?;
-            *self.told.lock().unwrap_or_else(PoisonError::into_inner) = Some((today, incomplete));
-        }
-        Ok(())
+        self.originals.forget_answered_contests().await
     }
 
-    /// Whether the operation has to know, and how many of the last ones could not be read.
+    /// How many of the last ones could not be read.
     async fn erase_properties(
         &self,
         now: OffsetDateTime,
         incomplete: &mut HashSet<PropertyToCopy>,
-    ) -> Result<(bool, usize), UseCaseError> {
-        let (mut erased, mut unread, mut must_tell) = (0, 0, false);
+        must_tell: &mut bool,
+    ) -> Result<usize, UseCaseError> {
+        let (mut erased, mut unread) = (0, 0);
         // An error of the database ends the properties of this run, and says nothing of the storage of the customers.
         let mut failed = 0;
         for property in self.originals.properties_due(now).await? {
@@ -173,16 +193,16 @@ impl EraseOriginalsUseCase {
                 Ok(Fate::Erased) => erased += 1,
                 Ok(Fate::Waits | Fate::InAProperty) => {}
                 Ok(Fate::Unread) => {
-                    must_tell = true;
+                    *must_tell = true;
                     tracing::error!(%departure_id, %property_id, "the copy of the agency was kept: a file of the property could not be read");
                 }
                 Ok(Fate::Incomplete) => {
-                    must_tell = true;
+                    *must_tell = true;
                     incomplete.insert(property);
                     tracing::error!(%departure_id, %property_id, "the copy of the agency was kept: a file of the property is missing outside it");
                 }
                 Err(error) => {
-                    must_tell = true;
+                    *must_tell = true;
                     tracing::error!(%departure_id, %property_id, %error, "the copy of the agency was kept: the property was not erased, will run again");
                 }
             }
@@ -203,7 +223,7 @@ impl EraseOriginalsUseCase {
                 tracing::error!(%error, "the properties without a copy were not counted, will run again");
             }
         }
-        Ok((must_tell, unread))
+        Ok(unread)
     }
 
     async fn erase_property(
@@ -245,7 +265,7 @@ impl EraseOriginalsUseCase {
         }
     }
 
-    /// Whether one of them was kept for being the last copy.
+    /// Whether one of them was kept, for being the last copy or for an error.
     async fn erase_shared_files(&self, now: OffsetDateTime) -> Result<bool, UseCaseError> {
         let (mut was_kept, mut unread) = (false, 0);
         for of in self.originals.shared_files().await? {
@@ -253,7 +273,7 @@ impl EraseOriginalsUseCase {
                 Ok(lost) => lost,
                 Err(error) => {
                     let deal_id = of.deal_id;
-                    tracing::error!(%deal_id, %error, "the files of who left were not erased, will run again");
+                    tracing::error!(%deal_id, %error, "the copy of the agency was kept: the files of who left were not erased, will run again");
                     was_kept = true;
                     continue;
                 }
@@ -268,7 +288,7 @@ impl EraseOriginalsUseCase {
                 }
                 was_kept = true;
                 let document_id = file.document_id;
-                tracing::error!(%document_id, "a file of who left was kept: it was decided as lost, and the agency may have it");
+                tracing::error!(%document_id, "the copy of the agency was kept: a file of who left was decided as lost, and the agency may have it");
                 if unread == MAX_UNREAD_IN_A_ROW {
                     return Ok(was_kept);
                 }
@@ -277,7 +297,8 @@ impl EraseOriginalsUseCase {
                 Ok(keys) => self.delete(of.workspace_id, &keys).await,
                 Err(error) => {
                     let deal_id = of.deal_id;
-                    tracing::error!(%deal_id, %error, "the files of who left were not erased, will run again");
+                    tracing::error!(%deal_id, %error, "the copy of the agency was kept: the files of who left were not erased, will run again");
+                    was_kept = true;
                 }
             }
         }
@@ -400,6 +421,18 @@ mod tests {
         keys: Mutex<Vec<String>>,
         deletes: Mutex<usize>,
         cannot_count: Mutex<bool>,
+        /// The step that the database refuses.
+        refused: Mutex<&'static str>,
+        shared: Mutex<Vec<SharedFiles>>,
+    }
+
+    impl World {
+        fn step(&self, step: &str) -> Result<(), UseCaseError> {
+            if *self.refused.lock().unwrap() == step {
+                return Err(UseCaseError::ExternalService(step.into()));
+            }
+            Ok(())
+        }
     }
 
     fn outside(key: &str) -> CopyOutside {
@@ -420,6 +453,7 @@ mod tests {
     #[async_trait]
     impl OriginalTermRepository for World {
         async fn due(&self, _: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError> {
+            self.step("due")?;
             Ok(self.due.lock().unwrap().iter().map(|(of, _)| *of).collect())
         }
 
@@ -495,7 +529,8 @@ mod tests {
 
         async fn shared_files(&self) -> Result<Vec<SharedFiles>, UseCaseError> {
             *self.sweeps.lock().unwrap() += 1;
-            Ok(Vec::new())
+            self.step("shared files")?;
+            Ok(self.shared.lock().unwrap().clone())
         }
 
         async fn lost_shared_files(
@@ -503,7 +538,7 @@ mod tests {
             _: SharedFiles,
             _: OffsetDateTime,
         ) -> Result<Vec<LostSharedFile>, UseCaseError> {
-            unreachable!()
+            Ok(Vec::new())
         }
 
         async fn erase_shared_files(
@@ -512,11 +547,12 @@ mod tests {
             _: &[Uuid],
             _: OffsetDateTime,
         ) -> Result<Vec<String>, UseCaseError> {
-            unreachable!()
+            self.step("one of the shared files")?;
+            Ok(Vec::new())
         }
 
         async fn forget_answered_contests(&self) -> Result<(), UseCaseError> {
-            Ok(())
+            self.step("contests")
         }
     }
 
@@ -698,6 +734,36 @@ mod tests {
         assert_eq!(*world.reads.lock().unwrap(), 5);
         assert_eq!(world.alerts.lock().unwrap().len(), 1);
         assert_eq!(*world.sweeps.lock().unwrap(), 1);
+    }
+
+    /// Also of what the properties found before the run ended.
+    #[tokio::test]
+    async fn an_error_that_ends_the_run_is_told_before_it_goes_up() {
+        for step in ["due", "shared files", "contests"] {
+            let (world, originals) = with_properties(&[], &["gone"]);
+            *world.refused.lock().unwrap() = step;
+            let now = clock::now();
+            for alerts in 1..=2 {
+                let ended = originals.handle(now).await.unwrap_err();
+                assert!(ended.to_string().contains(step), "{step}: {ended}");
+                assert_eq!(world.alerts.lock().unwrap().len(), alerts, "{step}");
+            }
+            assert_eq!(*world.reads.lock().unwrap(), 1, "{step}: once a day");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_deal_that_the_database_refuses_are_told() {
+        for (step, alerts) in [("", 0), ("one of the shared files", 1)] {
+            let (world, originals) = of(&[]);
+            *world.refused.lock().unwrap() = step;
+            world.shared.lock().unwrap().push(SharedFiles {
+                workspace_id: Uuid::now_v7(),
+                deal_id: Uuid::now_v7(),
+            });
+            originals.handle(clock::now()).await.unwrap();
+            assert_eq!(world.alerts.lock().unwrap().len(), alerts, "{step}");
+        }
     }
 
     #[tokio::test]
