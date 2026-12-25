@@ -8120,6 +8120,21 @@ export interface components {
             /** @description Of the broker, by code. Nothing else is said of them. */
             properties: components["schemas"]["MyDepartedPropertyDto"][];
         };
+        /** @description The other fields are as in FollowedDealDto */
+        MyFollowedDealDto: {
+            /** @example IM-0017 */
+            code: string;
+            customer_name?: string | null;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: date-time */
+            since?: string | null;
+            stage: components["schemas"]["FollowedStageDto"];
+            title: string;
+        };
+        MyFollowedDealListResponse: {
+            data: components["schemas"]["MyFollowedDealDto"][];
+        };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
             /** Format: int64 */
