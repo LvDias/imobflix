@@ -824,6 +824,9 @@ describe("saving a part", () => {
     await press("Editar Imóvel e valores");
     const dialog = await screen.findByRole("dialog");
     const title = () => within(dialog).getByLabelText("Título do imóvel (opcional)");
+    expect(title()).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     await userEvent.type(title(), " 2");
     await save(dialog);
     const reload = await within(dialog).findByRole("button", { name: "Recarregar" });

@@ -12,7 +12,7 @@ Title: "Fechar negócio de {cliente}".
 
 | Field | Label | Notes |
 |---|---|---|
-| property title | "Título do imóvel" | filled if known |
+| property title | "Título do imóvel" | filled if known; the help of `phase-2-deal.md` |
 | sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. Zero or empty: "Informe o valor de venda." |
 | fee | "Honorários em reais" and "Honorários em %" | below |
 | close date | "Data de fechamento" | today by default; future: "A data não pode ser futura." |

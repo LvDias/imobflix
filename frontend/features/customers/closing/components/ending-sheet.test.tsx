@@ -278,6 +278,9 @@ describe("closing", () => {
     expect(screen.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
     release();
     await waitFor(() => expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Título atual"));
+    expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     expect(screen.getByLabelText("Valor de venda em reais")).toHaveValue("100.000");
     expect(screen.getByLabelText("Honorários em %")).toHaveValue("2,6");
     expect(screen.getByLabelText("Honorários em reais")).toHaveValue("2.600,00");
@@ -1275,7 +1278,7 @@ it("leads from the closing to the development, and asks nothing about an owner",
   // The field is there before the deal, which says what is linked.
   await waitFor(() =>
     expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
-      "Escreva o número da unidade na descrição, não no título.",
+      "Escreva o número da unidade na descrição, não no título. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
     ),
   );
   expect(screen.queryByText(/proprietário/)).not.toBeInTheDocument();
