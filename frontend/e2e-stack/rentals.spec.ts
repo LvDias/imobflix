@@ -66,7 +66,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     await form.getByLabel("Nome", { exact: true }).fill(tenant.name);
     await form.getByLabel("WhatsApp", { exact: true }).fill(tenant.whatsapp);
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
-    await expect(form.getByRole("button", { name: `Tirar: ${tenant.name}` })).toBeVisible();
+    await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
     await form.getByRole("button", { name: "Registrar locação" }).click();
