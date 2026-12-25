@@ -63,8 +63,9 @@ pub use departure_request_repository::{
 };
 pub use erasure_request_repository::{
     ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
-    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
-    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, KeptBy,
+    KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,

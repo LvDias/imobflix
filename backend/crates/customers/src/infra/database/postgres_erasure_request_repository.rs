@@ -28,7 +28,8 @@ use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
     CustomerRequestAnswer, Departed, DueErasure, Erased, ErasureAnswer, ErasureChange,
     ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, ExportedErasureRequest,
-    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -299,6 +300,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             attached_at: shown.attached_at,
             attached_by: shown.attached_by_member_id,
             retained_until: shown.retained_until,
+            kept_by: None,
             question_since: shown.question_since,
             kept_anyway_until: None,
             refused_at: shown.closing_refused_at,
@@ -459,9 +461,7 @@ enum MayOpen {
         broker: Uuid,
         held_by: Option<Uuid>,
     },
-    Retained {
-        closed_on: Date,
-    },
+    Retained(KeptFrom),
 }
 
 fn columns_of(target: ErasureTarget) -> (Option<&'static str>, Option<Uuid>) {
@@ -638,7 +638,10 @@ async fn may_open(
     if let Some(closed_on) = of_deals.max(rented.ended_on)
         && clock::business_date(now) < retention::may_erase_from(closed_on)
     {
-        return Ok(MayOpen::Retained { closed_on });
+        return Ok(MayOpen::Retained(KeptFrom {
+            closed_on,
+            of_rental: of_deals != Some(closed_on),
+        }));
     }
     let was_contested: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests \
@@ -716,7 +719,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .await?
         {
             MayOpen::Yes { broker, held_by } => (broker, held_by),
-            MayOpen::Retained { closed_on } => return Ok(OpenErasure::Retained { closed_on }),
+            MayOpen::Retained(from) => return Ok(OpenErasure::Retained(from)),
         };
         let id = Uuid::now_v7();
         let mut terms = ErasureTerms::starting(now, attachment.is_some());
@@ -783,7 +786,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         contact_id: Uuid,
         target: ErasureTarget,
         now: OffsetDateTime,
-    ) -> Result<Option<Date>, UseCaseError> {
+    ) -> Result<Option<KeptFrom>, UseCaseError> {
         let who = manager_of(scope)?;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let asked = Asked {
@@ -795,7 +798,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let may = may_open(&mut tx, properties, scope.workspace_id(), who, asked, now).await?;
         Ok(match may {
             MayOpen::Yes { .. } => None,
-            MayOpen::Retained { closed_on } => Some(closed_on),
+            MayOpen::Retained(from) => Some(from),
         })
     }
 
@@ -984,6 +987,20 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             if let Some(erasure) = listed.iter_mut().find(of_request) {
                 erasure.closings.push(closing.into());
             }
+        }
+        let seen = |erasure: &&mut ListedErasure| {
+            erasure.status == ErasureStatus::Open && erasure.contact_name.is_some()
+        };
+        for erasure in listed.iter_mut().filter(seen) {
+            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
+            let properties = self.properties.as_ref();
+            let rented = rented(&mut conn, properties, workspace_id, contact_id, now).await?;
+            let of_rental = rented.ended_on.map(retention::may_erase_from);
+            erasure.kept_by = match erasure.retained_until {
+                _ if rented.refusal.is_some() => Some(KeptBy::RentalInForce),
+                Some(until) if of_rental == Some(until) => Some(KeptBy::EndedRental),
+                until => until.map(|_| KeptBy::Deal),
+            };
         }
         let waits = |erasure: &&mut ListedErasure| {
             erasure.status == ErasureStatus::Open && erasure.question_since.is_some()

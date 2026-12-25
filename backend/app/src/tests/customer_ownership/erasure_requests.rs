@@ -582,6 +582,7 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
         let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
         assert_eq!(status, expected, "{answer}");
         assert_eq!(answer["data"]["allowed_on"].is_string(), years == 4);
+        assert_eq!(answer["data"]["of_rental"], json!(years == 4));
     }
 
     // The rental changes after the request, and the routine follows it.
@@ -603,6 +604,8 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
         assert!(!is_erased().await, "{years:?}");
         let seen = closing_questions::read(&router, &of_ana).await;
         assert_eq!(seen["retained_until"].is_string(), has_date, "{seen}");
+        let kept_by = ["rental_in_force", "ended_rental"][usize::from(has_date)];
+        assert_eq!(seen["kept_by"], kept_by);
     }
     sqlx::query("DELETE FROM properties.rentals")
         .execute(&pool)

@@ -97,7 +97,7 @@ impl Scene {
             .map_err(told)?
         {
             OpenErasure::Opened(id) => Ok(id),
-            OpenErasure::Retained { closed_on } => Err(closed_on.to_string()),
+            OpenErasure::Retained(from) => Err(from.closed_on.to_string()),
         }
     }
 
