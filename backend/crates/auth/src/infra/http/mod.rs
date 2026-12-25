@@ -19,6 +19,7 @@ pub mod workspace;
 
 use axum::{Router, middleware};
 use shared_kernel::UseCaseError;
+use tracing::Instrument;
 use utoipa::OpenApi;
 
 use crate::context::AuthContext;
@@ -28,7 +29,7 @@ pub use protection::{TermsOutdated, protect};
 async fn finish_even_if_disconnected<T: Send + 'static>(
     work: impl Future<Output = Result<T, UseCaseError>> + Send + 'static,
 ) -> Result<T, UseCaseError> {
-    tokio::spawn(work)
+    tokio::spawn(work.in_current_span())
         .await
         .map_err(|_| UseCaseError::Internal("request task stopped".into()))?
 }

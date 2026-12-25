@@ -7,6 +7,7 @@ use axum::routing::{post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use shared_kernel::{ErrorBody, SignedInUser, UseCaseError};
+use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::application::usecases::password::change::{
@@ -163,7 +164,7 @@ async fn request_password_recovery(
             })
             .await?
             .data;
-        tokio::spawn(async move {
+        let sending = async move {
             let sent = state
                 .send_recovery_link
                 .handle(SendRecoveryLinkRequest { email })
@@ -171,7 +172,8 @@ async fn request_password_recovery(
             if let Err(error) = sent {
                 tracing::error!(%error, "password recovery link was not sent");
             }
-        });
+        };
+        tokio::spawn(sending.in_current_span());
         Ok(())
     })
     .await?;
