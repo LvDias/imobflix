@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { usePropertyWrites, type Property } from "../../shared/api/use-properties";
+import { useIsRented } from "../api/use-is-rented";
 import { hasRent, hasSale, keysOf, statuses, type PropertyStatus } from "../../shared/options";
 import type { DealSlots } from "./deal-slots";
 import { PropertyForm, PropertySheet, type PropertyFormProps } from "./property-form";
@@ -37,12 +39,20 @@ function StatusForm({ Deals, ...props }: PropertyFormProps & { Deals: DealSlots[
   const { setStatus } = usePropertyWrites();
   const form = useForm<{ status: PropertyStatus }>({ defaultValues: { status: property.status } });
   const chosen = useWatch({ control: form.control, name: "status" });
+  const isRented = useIsRented(property);
   const options = keysOf(statuses)
+    .filter((status) => !isRented || ["rented", "sold", property.status].includes(status))
     .filter((status) => (status !== "sold" || hasSale(property.purpose)) && (status !== "rented" || hasRent(property.purpose)))
     .map((value) => ({
       value,
       label: `${statuses[value].label}${value === property.status ? " (situação atual)" : ""}`,
     }));
+  // The rental may answer after the choice, and takes it out of the options.
+  const isOffered = options.some(({ value }) => value === chosen);
+  const { resetField } = form;
+  useEffect(() => {
+    if (!isOffered) resetField("status");
+  }, [isOffered, resetField]);
   return (
     <PropertyForm
       {...props}
@@ -69,6 +79,9 @@ function StatusForm({ Deals, ...props }: PropertyFormProps & { Deals: DealSlots[
           />
         )}
       />
+      {isRented && (
+        <p className="text-sm">Há uma locação em vigor. Para voltar ao mercado, encerre a locação.</p>
+      )}
       {Deals && (
         <Deals propertyId={property.id}>
           {({ open }) => (

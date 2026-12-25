@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { erasedIds } from "@/features/customers/shared/api/use-erasures";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -11,7 +12,7 @@ export type Compared = { contact: Contact; deals: number };
 export type DifferentField = Schemas["RevealableFieldDto"];
 export type DealLink = Schemas["DealLinkDto"];
 export type AnonymizationPreview = Schemas["AnonymizationPreviewDto"];
-export type Retention = { closed_on: string; allowed_on: string; as_owner: boolean };
+export type Retention = { closed_on: string; allowed_on: string; as_owner: boolean; of_rental: boolean };
 
 async function readCompared(id: string, signal: AbortSignal): Promise<Compared> {
   const [contact, deals] = await Promise.all([
@@ -100,17 +101,13 @@ export async function anonymizeContact(
 ): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },
-    body: {
-      name,
-      erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
-      erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
-    },
+    body: { name, ...erasedIds(shown) },
   });
   if (response.ok) return {};
   const detail = error?.error;
   if (detail && "closed_on" in detail && detail.closed_on && detail.allowed_on) {
-    const { closed_on, allowed_on, as_owner } = detail;
-    return { retention: { closed_on, allowed_on, as_owner: as_owner === true } };
+    const { closed_on, allowed_on, as_owner, of_rental } = detail;
+    return { retention: { closed_on, allowed_on, as_owner: as_owner === true, of_rental: of_rental === true } };
   }
   throw new ApiError(response, error);
 }

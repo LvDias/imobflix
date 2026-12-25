@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { Activity } from "react";
 import { vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
@@ -172,14 +173,20 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
     http.put(`${base}/*`, write),
     http.delete(`${base}/*`, write),
   );
-  render(
-    <QueryClientProvider client={createQueryClient()}>
+  const client = createQueryClient();
+  const at = (mode: "visible" | "hidden") => (
+    <QueryClientProvider client={client}>
       <NuqsTestingAdapter searchParams={search} hasMemory>
-        <EntriesPage />
+        <Activity mode={mode}>
+          <EntriesPage />
+        </Activity>
       </NuqsTestingAdapter>
       <Toaster />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(at("visible"));
+  // Next hides the page left behind, and shows the same one on the way back.
+  return { leave: () => rerender(at("hidden")), comeBack: () => rerender(at("visible")) };
 }
 
 export const atWidth = (wide: boolean) =>

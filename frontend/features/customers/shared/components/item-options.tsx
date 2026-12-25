@@ -32,7 +32,7 @@ export function ItemOptions({
       </Button>
       <div
         id={id}
-        className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1", !open && "max-md:hidden")}
+        className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1 large-text:grid-cols-1", !open && "max-md:hidden")}
       >
         {children}
       </div>
@@ -45,6 +45,7 @@ export function ItemAction({
   label,
   item,
   disabled = false,
+  className,
   onClick,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "children"> & { icon: LucideIcon; label: string; item: string }) {
@@ -55,7 +56,7 @@ export function ItemAction({
       title={label}
       aria-label={`${label} ${item}`}
       aria-disabled={disabled}
-      className="h-11 aria-disabled:opacity-50 md:size-9 md:p-0"
+      className={cn("h-11 aria-disabled:opacity-50 md:size-9 md:p-0", className)}
       onClick={disabled ? undefined : onClick}
     >
       <Icon aria-hidden />

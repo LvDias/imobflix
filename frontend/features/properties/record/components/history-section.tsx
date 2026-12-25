@@ -20,11 +20,14 @@ const sectionTexts: Record<components["schemas"]["PropertySectionDto"], string> 
   private_notes: "Anotações internas alteradas",
   owners: "Proprietários alterados",
   registry_number: "Matrícula alterada",
+  captor: "Captador alterado",
+  side: "Mudou de quem é o imóvel",
 };
 
 function EntryText({ entry }: { entry: HistoryEntry }) {
   const { from_status, kind, price, sections, to_status } = entry;
   if (kind === "registered") return "Imóvel cadastrado";
+  if (kind === "arrived") return "Imóvel chegou de uma imobiliária";
   if (kind === "removed") return "Imóvel removido";
   if (kind === "restored") return "Imóvel restaurado";
   if (kind === "price_changed" && price) {
@@ -34,7 +37,9 @@ function EntryText({ entry }: { entry: HistoryEntry }) {
       </>
     );
   }
-  if (kind === "status_changed" && to_status) {
+  if (kind === "status_changed") {
+    // Before it arrived, changed by somebody else.
+    if (!to_status) return "Situação alterada";
     return `Situação alterada${from_status ? ` de ${statuses[from_status].label}` : ""} para ${statuses[to_status].label}`;
   }
   return (sections ?? []).map((section) => sectionTexts[section]).join(". ") || "Imóvel alterado";
@@ -55,7 +60,7 @@ export function HistorySection({ propertyId, ...section }: { id: string; title: 
                   <p>
                     <EntryText entry={entry} />
                   </p>
-                  <Authorship {...entry} />
+                  <Authorship {...entry} isBySystem={entry.kind === "arrived"} />
                 </li>
               ))}
             </ol>

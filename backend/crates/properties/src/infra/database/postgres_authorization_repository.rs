@@ -7,13 +7,17 @@ use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::OwnerLock;
+use super::captor_notice::{Told, tell_captor};
+use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
+use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::WriteDoor;
 use crate::application::repositories::traits::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Terms, noticed_until, property_code,
 };
@@ -28,26 +32,37 @@ const SELECT: &str = "SELECT a.*, ARRAY(SELECT s.contact_id FROM properties.auth
 
 pub struct PostgresAuthorizationRepository {
     pool: PgPool,
+    door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
 }
 
 impl PostgresAuthorizationRepository {
-    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
-        Self { pool, owner_lock }
+    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            owner_lock,
+        }
     }
 
-    /// Customers first, then the property (ADR 0004).
+    /// After the door, the customers first and then the property (ADR 0004).
     async fn hold(
         &self,
         conn: &mut PgConnection,
         update: &AuthorizationUpdate<'_>,
     ) -> Result<(), UseCaseError> {
+        let (writer, entering) = (update.writer, update.entering);
         let record = update.authorization.record();
-        let held = self
-            .owner_lock
-            .hold(conn, update.actor, update.added_signers);
-        held.await.map_err(gone)?;
-        hold_property(conn, record.workspace_id, record.property_id).await?;
+        let held = self.owner_lock.hold(conn, writer.actor, entering).await?;
+        if !has_all(&held, &entering.seen) {
+            return Err(UseCaseError::validation("signer_ids", GONE));
+        }
+        if !has_all(&held, &entering.referred) {
+            return Err(UseCaseError::Refused(NOT_NOW.into()));
+        }
+        hold_property(conn, writer, record.property_id).await?;
+        refuse_brought_by_another(writer, &held, ("signer_ids", &entering.ids()), OF_ANOTHER)?;
         check_signers(conn, update).await?;
         if update.is_new_purpose {
             check_purpose(conn, record).await?;
@@ -79,20 +94,19 @@ impl PostgresAuthorizationRepository {
     }
 }
 
-fn gone(error: UseCaseError) -> UseCaseError {
-    match error {
-        UseCaseError::NotFound(_) => {
-            UseCaseError::validation("signer_ids", "Este cliente não está mais cadastrado.")
-        }
-        error => error,
-    }
-}
+const GONE: &str = "Este cliente não está mais cadastrado.";
+/// One text for every reason: the person does not see who it is about.
+const NOT_NOW: &str = "Este proprietário não pode entrar na autorização agora. Fale com o titular ou um administrador.";
+const OF_ANOTHER: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.";
+const NOT_AN_OWNER: &str =
+    "Esta pessoa não é mais proprietária deste imóvel. Confira quem deu a autorização.";
 
 async fn check_signers(
     conn: &mut PgConnection,
     update: &AuthorizationUpdate<'_>,
 ) -> Result<(), UseCaseError> {
-    if update.added_signers.is_empty() {
+    let (added, referred) = (update.entering.ids(), &update.entering.referred);
+    if added.is_empty() {
         return Ok(());
     }
     let record = update.authorization.record();
@@ -104,10 +118,14 @@ async fn check_signers(
     .fetch_all(conn)
     .await?;
     let refuse = |message| Err(UseCaseError::validation("signer_ids", message));
+    // They were an owner when the page gave their reference.
+    if !referred.iter().all(|id| owners.contains(id)) {
+        return Err(UseCaseError::Refused(NOT_AN_OWNER.into()));
+    }
     if owners.is_empty() {
         return refuse("Adicione um proprietário ao imóvel antes de registrar a autorização.");
     }
-    if !update.added_signers.iter().all(|id| owners.contains(id)) {
+    if !added.iter().all(|id| owners.contains(id)) {
         return refuse("Escolha entre os proprietários deste imóvel.");
     }
     Ok(())
@@ -221,7 +239,7 @@ impl TryFrom<AuthorizationRow> for Authorization {
 struct ChangeRow {
     kind: String,
     fields: Vec<String>,
-    member_id: Uuid,
+    member_id: Option<Uuid>,
     occurred_at: OffsetDateTime,
 }
 
@@ -328,11 +346,15 @@ async fn record_event(
     .bind(clock::now())
     .execute(&mut *conn)
     .await?;
+    let told = [Told::Authorization];
+    tell_captor(&mut *conn, update.writer, record.property_id, &told).await?;
     outbox::publish(conn, &update.audit).await
 }
 
 /// The one that counts is the one of `situations`: the last to start of the ones that started.
-const NOTICED: &str = "SELECT property_id, code_number, title, ends_on, \
+fn noticed() -> String {
+    format!(
+        "SELECT property_id, code_number, title, ends_on, \
      array_agg(kind ORDER BY kind DESC) AS kinds FROM (\
      SELECT DISTINCT ON (p.id, kind.name) a.id, a.ends_on, a.ended_on, kind.name AS kind, \
      p.id AS property_id, p.code_number, p.title \
@@ -341,10 +363,13 @@ const NOTICED: &str = "SELECT property_id, code_number, title, ends_on, \
      JOIN (VALUES ('sale'), ('rent')) AS kind (name) \
      ON a.purpose IN (kind.name, 'sale_and_rent') AND p.purpose IN (kind.name, 'sale_and_rent') \
      WHERE a.workspace_id = $1 AND a.starts_on <= $2 AND p.deleted_at IS NULL \
-     AND p.status IN ('available', 'reserved') \
+     AND p.status IN ('available', 'reserved') AND {} \
      ORDER BY p.id, kind.name, a.starts_on DESC, a.created_at DESC, a.id DESC) current \
      WHERE ended_on IS NULL AND ends_on <= $3 \
-     GROUP BY id, property_id, code_number, title, ends_on";
+     GROUP BY id, property_id, code_number, title, ends_on",
+        seen_by("p", 4)
+    )
+}
 
 #[derive(sqlx::FromRow)]
 struct NoticeRow {
@@ -397,7 +422,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
     }
 
     async fn check(&self, update: &AuthorizationUpdate<'_>) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold_room(&mut tx, update).await?;
         tx.rollback().await?;
         Ok(())
@@ -408,7 +433,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         update: AuthorizationUpdate<'_>,
     ) -> Result<Authorization, UseCaseError> {
         let record = update.authorization.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold_room(&mut tx, &update).await?;
         if let Some(earlier) = repeated(&mut *tx, record).await? {
             return Ok(earlier);
@@ -436,7 +461,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
 
     async fn save(&self, update: AuthorizationUpdate<'_>) -> Result<(), UseCaseError> {
         let record = update.authorization.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
         let query = sqlx::query(
             "UPDATE properties.authorizations SET version = $3, purpose = $4, given_to = $5, \
@@ -461,7 +486,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         .bind(&record.signer_ids)
         .execute(&mut *tx)
         .await?;
-        insert_signers(&mut tx, record, update.added_signers).await?;
+        insert_signers(&mut tx, record, &update.entering.ids()).await?;
         record_event(&mut tx, &update).await?;
         tx.commit().await?;
         Ok(())
@@ -498,22 +523,23 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
 
     async fn list_notices(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         today: Date,
         page: PageRequest,
     ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError> {
-        let sql = format!("SELECT count(*) FROM ({NOTICED}) noticed");
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
-            .bind(workspace_id)
+        let noticed = noticed();
+        let sql = format!("SELECT count(*) FROM ({noticed}) noticed");
+        let total = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
             .bind(today)
-            .bind(noticed_until(today))
-            .fetch_one(&self.pool)
-            .await?;
-        let sql = format!("{NOTICED} ORDER BY ends_on, property_id, id LIMIT $4 OFFSET $5");
-        let rows: Vec<NoticeRow> = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
+            .bind(noticed_until(today));
+        let total: i64 = bind_seen!(total, seen).fetch_one(&self.pool).await?;
+        let sql = format!("{noticed} ORDER BY ends_on, property_id, id LIMIT $6 OFFSET $7");
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
             .bind(today)
-            .bind(noticed_until(today))
+            .bind(noticed_until(today));
+        let rows: Vec<NoticeRow> = bind_seen!(rows, seen)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(&self.pool)

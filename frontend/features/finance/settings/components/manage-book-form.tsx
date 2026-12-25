@@ -3,16 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { roleLabels } from "@/components/shared/role-labels";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
-import type { Book } from "../../shared/api/use-books";
+import { booksKey, type Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
-import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { removeBook, saveBook, useFinanceMembers } from "../api/books";
 import { bookSchema } from "../schemas/settings";
 import { RowsSkeleton } from "../../shared/components/rows";
@@ -34,7 +34,7 @@ export function ManageBookForm(props: Props) {
 }
 
 function Fields({ book, members, headingRef, onClose }: Props & { members: FinanceMember[] }) {
-  const { livro, setAddress } = useFinanceAddress();
+  const client = useQueryClient();
   const [opened] = useState(book);
   const form = useForm({
     resolver: zodResolver(bookSchema),
@@ -55,7 +55,8 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
         done: "Livro excluído.",
         run: async () => {
           await removeBook(opened.id);
-          if (livro === opened.id) await setAddress({ livro: null }, { history: "replace" });
+          // Until the list is read again, a page that looks for its first book must not find this one.
+          client.setQueryData<Book[]>(booksKey, (books) => books?.filter(({ id }) => id !== opened.id));
         },
       }}
       headingRef={headingRef}

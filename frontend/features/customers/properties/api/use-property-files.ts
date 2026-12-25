@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
@@ -19,15 +20,19 @@ export function usePropertyFiles(id: string) {
 
   const upload: UploadDocument<PropertyFileKind> = async ({ file, kind }, { onProgress, signal }) => {
     try {
-      await answer(
-        api.POST("/api/properties/{id}/documents", {
-          params: { path, query: { kind }, header: { "X-File-Name": encodeURIComponent(file.name) } },
-          body: "",
-          bodySerializer: () => file,
-          headers: { "Content-Type": "application/octet-stream" },
-          fetch: sendWithProgress(onProgress),
-          signal,
-        }),
+      await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(
+          api.POST("/api/properties/{id}/documents", {
+            params: { path, query: { kind }, header: { "X-File-Name": encodeURIComponent(file.name) } },
+            body: "",
+            bodySerializer: () => file,
+            headers: { "Content-Type": "application/octet-stream" },
+            fetch: sendWithProgress(onProgress),
+            signal,
+          }),
+        ),
       );
     } catch (error) {
       // The property was removed, or lost the data of its owner, after the page was read.
@@ -43,10 +48,15 @@ export function usePropertyFiles(id: string) {
     reload,
     upload,
     async remove(document_id: string) {
-      const { error, response } = await api.DELETE("/api/properties/{id}/documents/{document_id}", {
-        params: { path: { id, document_id } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
+      await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        api
+          .DELETE("/api/properties/{id}/documents/{document_id}", { params: { path: { id, document_id } } })
+          .then(({ error, response }) => {
+            if (!response.ok) throw new ApiError(response, error);
+          }),
+      );
       await reload();
     },
     async addressOf(document_id: string) {

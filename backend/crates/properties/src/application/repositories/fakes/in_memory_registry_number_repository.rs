@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::InMemoryPropertyRepository;
@@ -7,6 +7,7 @@ use super::in_memory_property_repository::Row;
 use crate::application::repositories::traits::{
     AddressMatch, HistoryEvent, RegistryNumberRepository, RegistryNumberUpdate,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::value_objects::{RegistryNumber, Section};
 
 #[async_trait]
@@ -23,7 +24,7 @@ impl RegistryNumberRepository for InMemoryPropertyRepository {
         Ok(self.read(workspace_id, false, number).pop())
     }
 
-    async fn save(&self, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
+    async fn save(&self, _: &Actor, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
         let event = HistoryEvent::Updated(vec![Section::RegistryNumber]);
         self.change(
             &update.before,
@@ -40,7 +41,7 @@ impl RegistryNumberRepository for InMemoryPropertyRepository {
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         registry_number: &RegistryNumber,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
@@ -56,7 +57,7 @@ impl RegistryNumberRepository for InMemoryPropertyRepository {
                 district: property.data().district.clone(),
             })
         };
-        Ok(self.read(workspace_id, false, same))
+        Ok(self.read_seen(seen, false, same))
     }
 
     async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError> {

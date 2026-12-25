@@ -23,7 +23,10 @@ const limits = {
 
 export type LocationValues = Record<keyof typeof limits | "zip_code" | "state", string>;
 
-export function toLocation(property: Property): LocationValues {
+type Place = Pick<Property, "city" | "district" | "state" | "reference_points"> &
+  Partial<Pick<Property, "zip_code" | "street" | "number" | "complement" | "block" | "unit" | "condominium_name">>;
+
+export function toLocation(property: Place): LocationValues {
   const [point_1 = "", point_2 = "", point_3 = ""] = property.reference_points;
   const { city, district, state } = property;
   return {
@@ -55,27 +58,36 @@ export const locationSchema = z.custom<LocationValues>().superRefine((values, co
   for (const field of Object.keys(limits) as (keyof typeof limits)[]) report(field, tooLong(values[field], limits[field]));
 });
 
-const typed = (text: string) => text.trim() || null;
+export const typed = (text: string) => text.trim() || null;
 
-type AddressValues = Pick<LocationValues, "zip_code" | "number" | "complement" | "block" | "unit">;
+type AddressValues = Pick<LocationValues, "zip_code" | "street" | "number" | "complement" | "block" | "unit">;
 
-export const toAddress = ({ zip_code, number, complement, block, unit }: AddressValues): Address => ({
+export const toAddress = ({ zip_code, street, number, complement, block, unit }: AddressValues): Address => ({
   zip_code: typed(zip_code),
+  street: typed(street),
   number: typed(number),
   complement: typed(complement),
   block: typed(block),
   unit: typed(unit),
 });
 
+// Two with the same one may be the same property. As in the API, the street only tells them apart under the single postal
+// code of a town, which ends in 000: elsewhere the code already is of one street.
+export function addressKey(values: AddressValues) {
+  const { street, ...address } = toAddress(values);
+  return JSON.stringify(address.zip_code?.endsWith("000") ? { ...address, street } : address);
+}
+
+export const toPoints = (values: LocationValues) => pointFields.map((field) => values[field].trim()).filter(Boolean);
+
 export function toLocationChange(values: LocationValues, category: Category): PropertyChange {
-  const { city, condominium_name, district, state, street } = values;
+  const { city, condominium_name, district, state } = values;
   return {
     ...toAddress(values),
-    street: typed(street),
     district: district.trim(),
     city: city.trim(),
     state,
-    reference_points: pointFields.map((field) => values[field].trim()).filter(Boolean),
+    reference_points: toPoints(values),
     ...(hasField(category, "condominium_name") && { condominium_name: typed(condominium_name) }),
   };
 }

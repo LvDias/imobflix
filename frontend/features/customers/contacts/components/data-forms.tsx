@@ -17,6 +17,7 @@ import { AddressFields } from "@/features/customers/shared/components/address-fi
 import { RgField, RgIssuerField, TaxDocumentField } from "@/features/customers/shared/components/identity-fields";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
+import { useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
 import { addressSchema, type AddressValues } from "@/features/customers/shared/schemas/identity";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, revealField, useContactWrites, type Contact } from "../api/use-contacts";
@@ -63,8 +64,14 @@ export function DocumentsForm({
   first,
   locked,
   onMerge,
+  onTyped,
   ...props
-}: SectionFormProps & { first?: NumberField; locked?: boolean; onMerge?: (other: Person) => void }) {
+}: SectionFormProps & {
+  first?: NumberField;
+  locked?: boolean;
+  onMerge?: (other: Person) => void;
+  onTyped: OnTyped;
+}) {
   const { contact } = props;
   const type = taxDocumentType(contact);
   const company = contact.contact_type === "company";
@@ -77,6 +84,7 @@ export function DocumentsForm({
       rg_issuer: contact.rg_issuer ?? "",
     },
   });
+  useTyped(form.formState, onTyped);
   const document = useWatch({ control: form.control, name: "document" });
   const taken = owner?.document === document ? owner : undefined;
 

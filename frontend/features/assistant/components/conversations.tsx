@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
-import { useAfterRedraw } from "@/components/shared/focus-next";
+import { isFocusAround, useAfterRedraw, useKeptFocus } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline"
+      className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm text-primary underline"
       onClick={onClick}
     >
       <ArrowLeft className="size-4" aria-hidden />
@@ -81,7 +81,7 @@ export function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, on
         apagar as suas conversas.
       </p>
       {can_manage && (
-        <Link href={settingsPath} onClick={onSamePage} className="inline-flex h-11 items-center text-primary underline">
+        <Link href={settingsPath} onClick={onSamePage} className="inline-flex min-h-11 items-center text-primary underline">
           Ler e aceitar
         </Link>
       )}
@@ -89,11 +89,22 @@ export function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, on
   );
 }
 
-export function Failure({ children, retrying, onRetry }: { children: string; retrying: boolean; onRetry: () => void }) {
+export function Failure({
+  children,
+  retrying,
+  onRetry,
+  buttonRef,
+}: {
+  children: string;
+  retrying: boolean;
+  onRetry: () => void;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+}) {
   return (
     <FormAlert>
       <p>{children}</p>
       <Button
+        ref={buttonRef}
         type="button"
         variant="outline"
         className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
@@ -119,6 +130,7 @@ export function ConversationList({ currentId, onOpen, onErased, onNew, notice }:
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
+  const { buttonRef: moreRef, moveOn } = useKeptFocus();
   const { data, isError, isFetching, refetch, ...more } = useConversations();
   useEffect(() => headingRef.current?.focus(), []);
   const loadMore = async () => {
@@ -127,7 +139,7 @@ export function ConversationList({ currentId, onOpen, onErased, onNew, notice }:
     if (failed) return;
     afterRedraw(() => {
       const row = listRef.current?.children[shown];
-      if (row instanceof HTMLElement) row.focus();
+      if (row instanceof HTMLElement) moveOn(row);
     });
   };
   return (
@@ -166,12 +178,13 @@ export function ConversationList({ currentId, onOpen, onErased, onNew, notice }:
             ))}
           </ul>
           {more.isFetchNextPageError && !more.isFetchingNextPage && (
-            <Failure retrying={false} onRetry={() => void loadMore()}>
+            <Failure buttonRef={moreRef} retrying={false} onRetry={() => void loadMore()}>
               Não foi possível carregar mais.
             </Failure>
           )}
           {more.hasNextPage && (more.isFetchingNextPage || !more.isFetchNextPageError) && (
             <Button
+              ref={moreRef}
               variant="outline"
               className="h-11 w-full aria-disabled:opacity-50"
               aria-disabled={more.isFetchingNextPage}
@@ -213,7 +226,7 @@ export function Loading({ children }: { children: string }) {
 
 // The sheet takes the focus of a row that leaves, so it moves on from there.
 function landOnHeading(row: HTMLElement | null, { current: heading }: HeadingRef) {
-  if (!row?.isConnected && heading && document.activeElement?.contains(heading)) heading.focus();
+  if (!row?.isConnected && heading && isFocusAround(heading)) heading.focus();
 }
 
 function Row({

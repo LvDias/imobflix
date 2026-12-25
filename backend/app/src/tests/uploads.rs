@@ -8,7 +8,7 @@ use futures_util::stream::pending;
 use tokio::sync::{Notify, Semaphore};
 
 use super::*;
-use crate::uploads;
+use crate::uploads::{self, FILE_ROUTES};
 
 const PHOTO: &str = "/api/profile/photo";
 const CRECI_CARD: &str = "/api/profile/creci-card";
@@ -51,7 +51,7 @@ fn every_route_that_takes_a_file_has_the_limits() {
             }
         }
     }
-    let mut limited: Vec<(String, String)> = uploads::FILE_ROUTES
+    let mut limited: Vec<(String, String)> = FILE_ROUTES
         .iter()
         .filter(|(_, path, _)| *path != uploads::STATEMENT_CONFIRMATION)
         .map(|(method, path, _)| (method.to_string(), path.to_string()))
@@ -111,12 +111,12 @@ async fn files_are_limited_per_person_and_per_account_before_they_are_read(pool:
 }
 
 #[sqlx::test(migrations = false)]
-async fn photos_of_properties_have_a_limit_of_their_own_for_each_person(pool: PgPool) {
+async fn photos_of_properties_and_developments_share_a_limit_for_each_person(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let limits = UploadLimits {
         per_person_per_day: 1,
         per_account_per_day: 2,
-        photos_per_person_per_hour: 2,
+        photos_per_person_per_hour: uploads::PHOTOS.len(),
         ..UploadLimits::default()
     };
     let router = showing_the_active_account(limited_router(
@@ -129,18 +129,19 @@ async fn photos_of_properties_have_a_limit_of_their_own_for_each_person(pool: Pg
     let property = super::properties::body();
     let (_, created) = call(&router, &ana, "POST", "/api/properties", property).await;
     let id = created["data"]["id"].as_str().unwrap();
-    let send = async |place: u8| {
-        let uri = format!(
-            "/api/properties/{id}/photos?action_id={}&batch_id={id}&place={place}",
-            Uuid::now_v7()
-        );
-        let bytes = [JPG, &[place]].concat();
-        upload(&router, &ana, ("POST", &uri), bytes).await
+    let send = async |route: &str| {
+        let path = route.replace("{id}", id).replace("{floor_plan_id}", id);
+        let uri = format!("{path}?action_id={}&batch_id={id}&place=1", Uuid::now_v7());
+        upload(&router, &ana, ("POST", &uri), JPG.to_vec()).await
     };
-    for place in 1..=2 {
-        assert_eq!(send(place).await, (201, Value::Null, false));
+    // The id is only of a property: what is not found counts all the same.
+    for (route, status) in uploads::PHOTOS.iter().zip([201, 404, 404]) {
+        assert_eq!(send(route).await.0, status, "{route}");
     }
-    assert_eq!(send(3).await, (429, json!("rate_limited"), true));
+    for route in uploads::PHOTOS {
+        let refused = send(route).await;
+        assert_eq!(refused, (429, json!("rate_limited"), true), "{route}");
+    }
     let saved = upload(&router, &ana, ("PUT", PHOTO), JPG.to_vec()).await;
     assert_eq!(saved.0, 200);
 }
@@ -169,7 +170,12 @@ async fn files_sent_at_the_same_time_are_limited_until_each_one_ends(pool: PgPoo
             let _permit = finish.acquire().await.unwrap();
         }
     };
-    let app = uploads::limit(Router::new().route(PHOTO, put(handler)), limits, limiter);
+    let app = uploads::limit(
+        Router::new().route(PHOTO, put(handler)),
+        limits,
+        limiter,
+        Arc::new(RoomyDisk),
+    );
     let send = |(user_id, workspace_id): (Uuid, Uuid)| {
         let actor = Actor::new(user_id, workspace_id, Vec::new(), Channel::Web);
         let app = app.clone().layer(Extension(actor));
@@ -223,7 +229,7 @@ async fn a_file_that_never_ends_gives_its_place_back_at_the_deadline(pool: PgPoo
     };
     let api = Router::new().route(PHOTO, put(async |_: Bytes| {}));
     let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), Vec::new(), Channel::Web);
-    let app = uploads::limit(api, limits, limiter).layer(Extension(actor));
+    let app = uploads::limit(api, limits, limiter, Arc::new(RoomyDisk)).layer(Extension(actor));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let service = app.clone();
@@ -269,7 +275,7 @@ async fn a_statement_waits_for_its_place_with_the_other_files_and_does_not_count
     let api = Router::new()
         .route(STATEMENTS, routing::post(async |_: Bytes| {}))
         .route(PHOTO, put(async |_: Bytes| {}));
-    let limited = uploads::limit(api, limits, limiter);
+    let limited = uploads::limit(api, limits, limiter, Arc::new(RoomyDisk));
     let of_a_person = |permissions: Vec<String>| {
         let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, Channel::Web);
         limited.clone().layer(Extension(actor))
@@ -309,4 +315,153 @@ async fn a_statement_waits_for_its_place_with_the_other_files_and_does_not_count
         send(&ana, "PUT", PHOTO, Body::from("abc")).await.status(),
         StatusCode::OK
     );
+}
+
+/// With this percent free: a file would take from what is kept.
+struct FullDisk(u64);
+
+impl Disk for FullDisk {
+    fn space(&self) -> Result<DiskSpace, UseCaseError> {
+        Ok(DiskSpace {
+            total_bytes: 100_000_000_000,
+            free_bytes: 1_000_000_000 * self.0,
+        })
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_the_disk_almost_full_no_route_takes_a_file_and_a_form_without_one_goes_on(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let limiter = auth_context(
+        pool,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+    .rate_limiter();
+    let mut api = Router::new();
+    for (method, path, _) in FILE_ROUTES {
+        let taken = async || StatusCode::OK;
+        api = api.route(
+            path,
+            match method {
+                "PUT" => put(taken),
+                _ => routing::post(taken),
+            },
+        );
+    }
+    let permissions = FILE_ROUTES.iter().filter_map(|route| route.2);
+    let permissions = permissions.map(String::from).collect();
+    let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, Channel::Web);
+    let limits = UploadLimits::default();
+    let app = uploads::limit(api, limits, limiter, Arc::new(FullDisk(10))).layer(Extension(actor));
+    let send = async |method: &str, path: &str, length: Option<&str>| {
+        let mut request = Request::builder().method(method).uri(path);
+        if let Some(length) = length {
+            request = request.header(header::CONTENT_LENGTH, length);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        (status, body["error"]["code"].clone())
+    };
+    for (method, path, _) in FILE_ROUTES {
+        // The photos answer for themselves, and the confirmation brings no file.
+        let has_none = path.ends_with("/photos") || path == uploads::STATEMENT_CONFIRMATION;
+        let expected = match has_none {
+            true => (200, Value::Null),
+            false => (409, json!("server_full")),
+        };
+        // Without its size, only what is free now is known.
+        let expected_without_size = match path.contains("erasure-requests") {
+            true => (200, Value::Null),
+            false => expected.clone(),
+        };
+        assert_eq!(
+            send(method, path, None).await,
+            expected_without_size,
+            "{path}"
+        );
+        assert_eq!(send(method, path, Some("16385")).await, expected, "{path}");
+        let form = send(method, path, Some("16384")).await;
+        assert_eq!(form, (200, Value::Null), "{path}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_api_checks_the_disk_before_a_file_and_does_not_count_the_refused_one(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let with_disk = |disk: Arc<dyn Disk>| {
+        let auth = auth_context(
+            pool.clone(),
+            Arc::new(InMemoryEmailGateway::default()),
+            Arc::new(InMemoryWhatsAppGateway::default()),
+        );
+        let customers = customers_context(&pool, &auth);
+        let space = PhotoSpace { disk, ..roomy() };
+        let limits = UploadLimits {
+            per_person_per_day: 1,
+            ..UploadLimits::default()
+        };
+        showing_the_active_account(http::router(
+            pool.clone(),
+            auth,
+            customers,
+            assistant_on(),
+            space,
+            limits,
+            BodyLimits::default(),
+        ))
+    };
+    let full = with_disk(Arc::new(FullDisk(19)));
+    let ana = Person::ana(&pool).await.sign_in(&full).await;
+    for route in [("PUT", PHOTO), ("POST", DOCUMENTS)] {
+        let refused = upload(&full, &ana, route, JPG.to_vec()).await;
+        assert_eq!(refused, (409, json!("server_full"), false), "{route:?}");
+    }
+    let roomy = with_disk(Arc::new(RoomyDisk));
+    let saved = upload(&roomy, &ana, ("PUT", PHOTO), JPG.to_vec()).await;
+    assert_eq!(saved.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_15_percent_free_only_the_file_of_a_request_to_erase_enters(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let limiter = auth_context(
+        pool,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+    .rate_limiter();
+    async fn taken(_: Bytes) {}
+    let [documents, request, attachment] = [
+        "/api/contact-documents",
+        "/api/contacts/{id}/erasure-requests",
+        "/api/erasure-requests/{id}/attachment",
+    ];
+    let api = Router::new()
+        .route(documents, routing::post(taken))
+        .route(request, routing::post(taken))
+        .route(attachment, routing::post(taken));
+    let permissions = ["customer:document", "customer:manage"].map(String::from);
+    let actor = Actor::new(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        permissions.to_vec(),
+        Channel::Web,
+    );
+    let limits = UploadLimits::default();
+    let app = uploads::limit(api, limits, limiter, Arc::new(FullDisk(15))).layer(Extension(actor));
+    for (path, expected) in [(documents, 409), (request, 200), (attachment, 200)] {
+        let file = vec![0; 100_000];
+        let request = Request::post(path)
+            .header(header::CONTENT_LENGTH, file.len())
+            .body(Body::from(file))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{path}");
+    }
 }

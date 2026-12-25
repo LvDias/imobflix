@@ -12,19 +12,20 @@ import { FormField } from "@/components/shared/form-field";
 import { RecordBlock } from "@/components/shared/record-block";
 import { RecordSection } from "@/components/shared/record-section";
 import { shownElement } from "@/components/shared/shown-element";
+import { useLostReading, useTyped, type OnTyped } from "@/components/shared/use-lost-reading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { useCanEditProperty, type Property } from "../../shared/api/use-properties";
 import { tooLong } from "../../shared/text";
+import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
-import { usePhotos, usePhotoWrites, type Photo } from "../api/use-photos";
+import { usePhotos, usePhotoWrites, type Photo, type PhotosWaiting } from "../api/use-photos";
 import { PhotoUpload } from "./photo-upload";
-import { PropertyForm, PropertySheet, type PropertyFormProps } from "./property-form";
+import { RecordForm, RecordSheet, type RecordFormProps } from "./record-form";
 import { useEditors, type Editor } from "./use-editors";
 
-const orderChanged = "As fotos deste imóvel mudaram em outro lugar. Confira a ordem e tente de novo.";
 const captionSchema = z.object({
   caption: z.string().superRefine((caption, context) => {
     const message = tooLong(caption, 120);
@@ -33,11 +34,43 @@ const captionSchema = z.object({
 });
 
 export function PhotosSection({ property, ...section }: { id: string; title: string; property: Property }) {
+  return <AlbumSection {...section} album={propertyAlbum(property.id)} canWrite={useCanEditProperty(property)} />;
+}
+
+export function AlbumSection({
+  album,
+  canWrite,
+  ...section
+}: {
+  id: string;
+  title: string;
+  album: PhotoAlbum;
+  canWrite: boolean;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { canWrite } = usePropertyPermissions();
-  const query = usePhotos(property.id);
-  const { reorder } = usePhotoWrites(property.id);
+  return (
+    <RecordSection {...section} headingRef={headingRef}>
+      <AlbumPhotos album={album} canWrite={canWrite} headingRef={headingRef} />
+    </RecordSection>
+  );
+}
+
+// `headingRef` takes the focus when the photo that had it is gone.
+export function AlbumPhotos({
+  album,
+  canWrite,
+  headingRef,
+}: {
+  album: PhotoAlbum;
+  canWrite: boolean;
+  headingRef: React.RefObject<HTMLElement | null>;
+}) {
+  const query = usePhotos(album);
+  const { reorder } = usePhotoWrites(album);
   const editorOf = useEditors();
+  const [captioned, setCaptioned] = useState("");
+  const [isTyped, setTyped] = useState(false);
+  useLostReading({ ...editorOf(captioned), isTyped }, Boolean(query.data), headingRef);
   const afterRedraw = useAfterRedraw();
   const [moving, setMoving] = useState(false);
   const [moved, setMoved] = useState("");
@@ -45,11 +78,8 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
 
   function land(id: string, label: string) {
     const row = shownElement(`[id="${id}"]`);
-    if (!row) {
-      if (document.activeElement === document.body) headingRef.current?.focus();
-      return;
-    }
-    focusNext(row, row.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`) ?? row);
+    const button = row?.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`);
+    focusNext(row, button ?? row ?? headingRef.current);
   }
 
   async function move(id: string, label: string, to: number) {
@@ -60,10 +90,10 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
     setMoved("");
     try {
       await reorder(query.data.meta.version, ids);
-      setMoved(`Foto movida para a posição ${to + 1} de ${ids.length}.`);
+      setMoved(`${capitalized(album.one)} movida para a posição ${to + 1} de ${ids.length}.`);
     } catch (error) {
       const changed = error instanceof ApiError && (error.detail?.code === "conflict" || error.status === 422);
-      toast.error(changed ? orderChanged : photoFailure(error));
+      toast.error(changed ? `As ${album.many} ${album.ofPlace} mudaram em outro lugar. Confira a ordem e tente de novo.` : photoFailure(error));
     } finally {
       setMoving(false);
       afterRedraw(() => land(id, label));
@@ -71,64 +101,87 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
   }
 
   return (
-    <RecordSection {...section} headingRef={headingRef}>
-      {canWrite && <PhotoUpload propertyId={property.id} savedCount={query.data && photos.length} />}
-      <RecordBlock query={query} headingRef={headingRef} what="as fotos">
+    <>
+      {canWrite && <PhotoUpload album={album} savedCount={query.data && photos.length} />}
+      {query.data?.meta.photos_waiting && <Waiting {...query.data.meta.photos_waiting} max={album.max} />}
+      <RecordBlock query={query} headingRef={headingRef} what={`as ${album.many}`}>
         {() =>
           photos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma foto.</p>
+            <p className="text-sm text-muted-foreground">Nenhuma {album.one}.</p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-              {photos.map((photo, index) => (
-                <PhotoCard
-                  key={photo.id}
-                  photo={photo}
-                  position={index + 1}
-                  count={photos.length}
-                  property={property}
-                  canWrite={canWrite}
-                  moving={moving}
-                  editor={editorOf(photo.id)}
-                  headingRef={headingRef}
-                  onMove={(label, to) => void move(photo.id, label, to)}
-                />
-              ))}
-            </ul>
+            // By the room of the section, and not of the screen: at 1024px the column beside it takes half.
+            <div className="@container">
+              <ul className="grid gap-4 @sm:grid-cols-2 @min-[44rem]:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <PhotoCard
+                    key={photo.id}
+                    photo={photo}
+                    position={index + 1}
+                    count={photos.length}
+                    album={album}
+                    canWrite={canWrite}
+                    moving={moving}
+                    editor={editorOf(photo.id)}
+                    onCaption={setCaptioned}
+                    onTyped={setTyped}
+                    headingRef={headingRef}
+                    onMove={(label, to) => void move(photo.id, label, to)}
+                  />
+                ))}
+              </ul>
+            </div>
           )
         }
       </RecordBlock>
       <p role="status" className="sr-only">
         {moved}
       </p>
-    </RecordSection>
+    </>
   );
+}
+
+// Of a property that came from an agency. A state, and not a task: it leaves when none is missing.
+function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
+  const one = count === 1;
+  const missing = one ? "Falta 1 foto deste imóvel" : `Faltam ${count} fotos deste imóvel`;
+  const texts: Record<PhotosWaiting["reason"], string> = {
+    arriving: `${missing}. ${one ? "Ela chega sozinha" : "Elas chegam sozinhas"}.`,
+    no_space: `${missing}. Libere espaço para ${one ? "recebê-la" : "recebê-las"}.`,
+    too_many: `${missing}, que já tem ${max}. ${one ? "Remova uma para recebê-la" : "Remova alguma para receber as que faltam"}.`,
+  };
+  return <p className="text-sm">{texts[reason]}</p>;
 }
 
 function PhotoCard({
   photo,
   position,
   count,
-  property,
+  album,
   canWrite,
   moving,
   editor,
+  onCaption,
+  onTyped,
   headingRef,
   onMove,
 }: {
   photo: Photo;
   position: number;
   count: number;
-  property: Property;
+  album: PhotoAlbum;
   canWrite: boolean;
   moving: boolean;
   editor: Editor;
+  onCaption: (id: string) => void;
+  onTyped: OnTyped;
   headingRef: React.RefObject<HTMLElement | null>;
   onMove: (label: string, to: number) => void;
 }) {
   const { caption, id, is_cover, status } = photo;
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const { prepareAgain, remove } = usePhotoWrites(property.id);
+  const { prepareAgain, reload, remove } = usePhotoWrites(album);
+  const name = `${album.one} ${position}`;
   const [busy, setBusy] = useState(false);
 
   async function act(action: () => Promise<unknown>, done?: string) {
@@ -146,7 +199,7 @@ function PhotoCard({
   function confirmRemoval() {
     const row = rowRef.current;
     landingRef.current = (row && rowAfter(row)) ?? headingRef.current;
-    void act(() => remove(id), "Foto removida.");
+    void act(() => remove(id), `${capitalized(album.one)} removida.`);
   }
 
   const mover = (label: string, to: number) => {
@@ -155,7 +208,7 @@ function PhotoCard({
       <Button
         variant="outline"
         className="h-11 aria-disabled:opacity-50 md:h-9"
-        aria-label={`${label} foto ${position}`}
+        aria-label={`${label} ${name}`}
         aria-disabled={off}
         data-move={label}
         onClick={() => {
@@ -172,21 +225,22 @@ function PhotoCard({
       id={id}
       ref={rowRef}
       tabIndex={-1}
-      aria-label={`Foto ${position} de ${count}`}
+      aria-label={`${capitalized(name)} de ${count}`}
       className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-sm"
     >
-      <div className="relative flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
-        <PhotoImage photo={photo} position={position} />
+      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
+        <PhotoImage photo={photo} position={position} album={album} />
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>
       {caption && <p className="wrap-anywhere">{caption}</p>}
+      {canWrite && status === "failed" && <p>Se tentar de novo não resolver, remova e envie um print dela.</p>}
       {canWrite && (
         <div className="mt-auto flex flex-wrap gap-2">
           {status === "failed" && (
             <Button
               variant="outline"
               className="h-11 aria-disabled:opacity-50 md:h-9"
-              aria-label={`Tentar novamente foto ${position}`}
+              aria-label={`Tentar novamente ${name}`}
               aria-disabled={busy}
               onClick={() => {
                 if (!busy) void act(() => prepareAgain(id));
@@ -205,8 +259,11 @@ function PhotoCard({
           <Button
             variant="outline"
             className="h-11 md:h-9"
-            aria-label={`Legenda da foto ${position}`}
-            onClick={(event) => editor.show(event.currentTarget)}
+            aria-label={`Legenda da ${name}`}
+            onClick={(event) => {
+              onCaption(id);
+              editor.show(event.currentTarget);
+            }}
           >
             Legenda
           </Button>
@@ -215,57 +272,87 @@ function PhotoCard({
               <Button
                 variant="outline"
                 className="h-11 aria-disabled:opacity-50 md:h-9"
-                aria-label={`Remover foto ${position}`}
+                aria-label={`Remover ${name}`}
                 aria-disabled={busy}
               >
                 Remover
               </Button>
             }
-            title="Remover esta foto?"
+            title={`Remover esta ${album.one}?`}
             description="Ela será apagada de vez. Não é possível restaurar."
-            confirmLabel="Remover foto"
+            confirmLabel={`Remover ${album.one}`}
             onConfirm={confirmRemoval}
             headingRef={landingRef}
           />
-          <PropertySheet title={`Legenda da foto ${position}`} property={property} editor={editor}>
-            {(props) => <CaptionForm {...props} photo={photo} />}
-          </PropertySheet>
+          <RecordSheet
+            title={`Legenda da ${name}`}
+            record={photo}
+            reload={async () => (await reload())?.data.find((other) => other.id === id)}
+            editor={editor}
+          >
+            {(props) => <CaptionForm {...props} album={album} onTyped={onTyped} />}
+          </RecordSheet>
         </div>
       )}
     </li>
   );
 }
 
-function PhotoImage({ photo, position }: { photo: Photo; position: number }) {
+function PhotoImage({ photo, position, album }: { photo: Photo; position: number; album: PhotoAlbum }) {
   const { caption, status, versions } = photo;
   if (status === "preparing") return <p className="text-muted-foreground">Preparando…</p>;
-  if (status === "failed") return <FieldProblem>Não foi possível preparar esta foto.</FieldProblem>;
-  return (
+  if (status === "failed") return <FieldProblem>Não foi possível preparar esta {album.one}.</FieldProblem>;
+  const image = (
     // The browser asks the storage directly: the image cache of Next would keep a copy.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={versions[0]?.url}
       srcSet={versions.map(({ url, width }) => `${url} ${width}w`).join(", ")}
       sizes="(min-width: 640px) 24rem, 90vw"
-      alt={caption || `Foto ${position}`}
+      alt={caption || album.altOf(position)}
       loading="lazy"
       className="absolute inset-0 size-full object-contain"
     />
   );
+  const whole = versions.at(-1);
+  if (!album.opensWhole || !whole) return image;
+  return (
+    <a
+      href={whole.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
+      {image}
+      <span className="sr-only"> (abre em outra aba)</span>
+    </a>
+  );
 }
 
-function CaptionForm({ photo, ...props }: PropertyFormProps & { photo: Photo }) {
-  const { saveCaption } = usePhotoWrites(props.property.id);
+function CaptionForm({
+  record: photo,
+  album,
+  onTyped,
+  ...props
+}: RecordFormProps<Photo> & { album: PhotoAlbum; onTyped: OnTyped }) {
+  const { readRecord, saveCaption } = usePhotoWrites(album);
   const form = useForm({ resolver: zodResolver(captionSchema), defaultValues: { caption: photo.caption ?? "" } });
+  useTyped(form.formState, onTyped);
   return (
-    <PropertyForm {...props} form={form} save={({ caption }) => saveCaption(photo.id, caption)} done="Legenda salva.">
+    <RecordForm
+      {...props}
+      form={form}
+      onGone={() => void readRecord()}
+      save={({ caption }) => saveCaption(photo.id, caption)}
+      done="Legenda salva."
+    >
       <FormField
         label="Legenda"
-        help="Não escreva nome, telefone nem o número do imóvel."
+        help={album.captionHelp}
         error={form.formState.errors.caption?.message}
       >
         {(aria) => <Input {...aria} {...form.register("caption")} autoComplete="off" />}
       </FormField>
-    </PropertyForm>
+    </RecordForm>
   );
 }

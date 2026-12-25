@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CircleAlert, CreditCard } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { isValidDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
+import { focusNext } from "@/components/shared/focus-next";
 import { Meter } from "@/components/shared/meter";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
@@ -43,7 +45,7 @@ export function CardsPage() {
 }
 
 function CardsContent({ book }: { book: Book }) {
-  const [{ cartao, fatura }] = useQueryStates({ cartao: parseAsString, fatura: parseAsString });
+  const { cartao, fatura } = useOwnAddress(useQueryStates({ cartao: parseAsString, fatura: parseAsString })[0]);
   const place = `${cartao} ${fatura}`;
   const [firstPlace, setFirstPlace] = useState<string | null>(place);
   const moved = firstPlace === null;
@@ -101,12 +103,21 @@ function CardNotFound() {
 }
 
 function CardList({ cards, moved }: { cards: CardUsage[]; moved: boolean }) {
-  const { href } = useFinanceAddress();
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (moved && document.activeElement === document.body) document.querySelector("h1")?.focus();
+    if (moved) focusNext(ref.current, document.querySelector("h1"));
   }, [moved]);
 
+  return (
+    <div ref={ref}>
+      <Cards cards={cards} />
+    </div>
+  );
+}
+
+function Cards({ cards }: { cards: CardUsage[] }) {
+  const { href } = useFinanceAddress();
   if (cards.length === 0) {
     return (
       <EmptyState

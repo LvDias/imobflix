@@ -33,6 +33,7 @@ const row = (id: string, over: Partial<ErasureRequest> = {}): ErasureRequest => 
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: false,
+  waits_for_property_copy: false,
   ...over,
 });
 const closed = { closed_at: "2027-01-05T15:00:00Z" };
@@ -336,6 +337,15 @@ describe("attaching", () => {
     await press("Anexar");
     expect(await screen.findByText("Pedido escrito anexado.")).toBeInTheDocument();
     expect(sent[0]).not.toContain("current_password");
+  });
+
+  it("does not say that attaching erases the data while a rental lasts", async () => {
+    rows = [row("1", { ...late, attach_needs_password: true, kept_by: "rental_in_force" })];
+    open();
+    await press("Anexar pedido escrito");
+    expect(await screen.findByRole("button", { name: "Anexar" })).toHaveAccessibleDescription(
+      "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar.",
+    );
   });
 
   it("warns and asks for the password when attaching erases soon after", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -20,10 +21,11 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { useTellsOfFormerOwners, WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
-import { WhatHappensToProperties } from "./what-happens-to-properties";
+import { useFreshOnReturn } from "./use-fresh-on-return";
 import { WhatIsErased } from "./what-is-erased";
 
 const otherName = "O nome não confere.";
@@ -69,7 +71,10 @@ const unread =
   "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
+function retentionText({ closed_on, allowed_on, as_owner, of_rental }: Retention) {
+  if (of_rental) {
+    return `Esta pessoa estava em uma locação encerrada em ${formatDay(closed_on)}. Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.`;
+  }
   const reason = as_owner
     ? "Esta pessoa era proprietária do imóvel de um negócio fechado em"
     : "Este cliente participou de um negócio fechado em";
@@ -77,9 +82,14 @@ function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
 }
 
 type Props = { contact: Person; list?: CustomerList; onExport?: () => void; onAsk?: () => void };
+type FormProps = Props & { busyRef: React.RefObject<boolean>; isTold: boolean; onTold: () => void };
 
 export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetControl["sheet"] }) {
   const busyRef = useRef(false);
+  const opening = useFreshOnReturn(busyRef);
+  // Out of the form, which starts again when the person leaves the page: the request was sent all the same.
+  const [toldAbout, setToldAbout] = useState<string>();
+  const { id } = props.contact;
   return (
     <FormSheet
       title={`Anonimizar ${props.contact.name}`}
@@ -89,7 +99,7 @@ export function AnonymizeSheet({ sheet, ...props }: Props & { sheet: SheetContro
         if (!busyRef.current) sheet.onOpenChange(open);
       }}
     >
-      <Anonymization {...props} busyRef={busyRef} />
+      <Anonymization key={opening} {...props} busyRef={busyRef} isTold={toldAbout === id} onTold={() => setToldAbout(id)} />
     </FormSheet>
   );
 }
@@ -100,7 +110,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
       <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
         {title}
       </h3>
-      <p>{children}</p>
+      <div className="space-y-4">{children}</div>
       <SheetClose asChild>
         <Button className="h-11 md:h-9">Entendi</Button>
       </SheetClose>
@@ -108,7 +118,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: Props & { busyRef: React.RefObject<boolean> }) {
+function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, isTold, onTold }: FormProps) {
   const query = useAnonymizationPreview(contact.id);
   const [retention, setRetention] = useState<string>();
 
@@ -128,6 +138,14 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       />
     );
   }
+  const { rentals, kept_until, waits_for_rental } = query.data;
+  if (rentals.length > 0 || kept_until || waits_for_rental) {
+    return (
+      <Notice title="Ainda não é possível anonimizar">
+        <HoldingRentals preview={query.data} isRemoved={list !== customers} />
+      </Notice>
+    );
+  }
   return (
     <AnonymizeForm
       contact={contact}
@@ -141,7 +159,72 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
         return isSuccess ? data : undefined;
       }}
       busyRef={busyRef}
+      isTold={isTold}
+      onTold={onTold}
     />
+  );
+}
+
+const whileItLasts = "Os dados dela só podem ser apagados depois que a locação acabar.";
+
+type HoldingRental = AnonymizationPreview["rentals"][number];
+
+// Without the area there is no rental to end: it says only until when the person is held.
+function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental, canRead: boolean) {
+  if (ended_on) {
+    const kept = allowed_on ? ` Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.` : "";
+    return `Esta pessoa estava na locação do imóvel ${code}, encerrada em ${formatDay(ended_on)}.${kept}`;
+  }
+  if (has_end_passed && ends_on) {
+    const term = `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}`;
+    return canRead
+      ? `${term}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`
+      : `${term}, e não há registro de que ela acabou. ${whileItLasts}`;
+  }
+  return `Esta pessoa está na locação em vigor do imóvel ${code}. ${canRead ? "Encerre a locação antes." : whileItLasts}`;
+}
+
+// Never the other parties of the rental.
+function HoldingRentals({
+  preview: { rentals, kept_until, waits_for_rental },
+  isRemoved,
+}: {
+  preview: AnonymizationPreview;
+  isRemoved: boolean;
+}) {
+  const { canRead } = usePropertyAccess();
+  return (
+    <>
+      {/* Of a property that is not in this account yet: it has no code to say. */}
+      {waits_for_rental && (
+        <p>
+          Esta pessoa está na locação em vigor de um imóvel que ainda não chegou a esta conta. Os dados dela só podem ser
+          apagados depois que a locação acabar.
+        </p>
+      )}
+      {!waits_for_rental && kept_until && (
+        <p>
+          Esta pessoa estava numa locação encerrada de um imóvel que ainda não chegou a esta conta. Os dados dela só podem
+          ser apagados a partir de {formatDay(kept_until)}.
+        </p>
+      )}
+      <ul className="space-y-4 empty:hidden">
+        {rentals.map((rental) => (
+          <li key={`${rental.property_id} ${rental.ended_on}`} className="space-y-1">
+            <p>{holdingText(rental, canRead)}</p>
+            {canRead && !rental.ended_on && !rental.is_property_removed && (
+              <Link
+                href={`/imoveis/${rental.property_id}`}
+                className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+              >
+                Ver imóvel<span className="sr-only"> {rental.code}</span>
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!isRemoved && <p>E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.</p>}
+    </>
   );
 }
 
@@ -154,12 +237,13 @@ function AnonymizeForm({
   onRetained,
   onReread,
   busyRef,
-}: Props & {
+  isTold,
+  onTold,
+}: FormProps & {
   list: CustomerList;
   preview: AnonymizationPreview;
   onRetained: (text: string) => void;
   onReread: () => Promise<AnonymizationPreview | undefined>;
-  busyRef: React.RefObject<boolean>;
 }) {
   const id = useId();
   const { pending, run } = useFinalWrite("Anonimizar", busyRef, list);
@@ -168,15 +252,14 @@ function AnonymizeForm({
   const [change, setChange] = useState<string>();
   const [failure, setFailure] = useState<Error>();
   const [untold, setUntold] = useState<string>();
-  const [isTold, setTold] = useState(false);
   const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "", tells_agency: false } });
   const { errors, isDirty } = form.formState;
   // The agencies this customer came from. Empty for any other customer.
   const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
-  const { canRead } = usePropertyAccess();
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
+  const tellsOfFormerOwners = useTellsOfFormerOwners(preview);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -200,7 +283,7 @@ function AnonymizeForm({
           const failed = await tellAgencies(arrivedFrom);
           if (failed) return { text: failed, show: () => setUntold(failed) };
           wasSent = true;
-          setTold(true);
+          onTold();
           // The box leaves the screen, and what is not there cannot make the sheet ask before closing.
           form.resetField("tells_agency");
         }
@@ -300,7 +383,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, tellsOfFormerOwners && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

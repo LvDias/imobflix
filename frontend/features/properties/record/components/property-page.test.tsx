@@ -4,9 +4,12 @@ import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
-import { propertyKey, type Property } from "../../shared/api/use-properties";
-import { broker, flat, list, refuse, renderSignedIn, servePlaces } from "../../shared/test-support";
+import { overviewKey, propertyKey, type Property, type PropertyListing } from "../../shared/api/use-properties";
+import { PropertiesWatch } from "../../shared/components/properties-watch";
+import { broker, flat, flatOverview, list, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
 import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
 
@@ -30,6 +33,7 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   );
 }
 
+const notFound = () => refuse(404, "Não encontrado", null, "not_found");
 const section = (name: string) => screen.findByRole("region", { name });
 
 async function edit(name: string) {
@@ -54,6 +58,7 @@ beforeEach(() => {
   server.use(
     http.get(at, () => HttpResponse.json({ data: saved })),
     http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
+    http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: false } })),
     http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
     http.patch(at, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
@@ -104,7 +109,7 @@ describe("record", () => {
   });
 
   it("says that it is gone, or offers to try again", async () => {
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, notFound));
     const { unmount } = open();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
@@ -135,6 +140,319 @@ describe("record", () => {
     expect(titles.slice(titles.indexOf("Localização"), titles.indexOf("Descrição"))).toEqual(["Localização", "Depois"]);
     const jumps = within(screen.getByLabelText("Ir para")).getAllByRole("option").map((option) => option.textContent);
     expect(jumps.slice(1)).toEqual(titles);
+  });
+});
+
+describe("in an agency", () => {
+  const captor: PropertyListing = { ...teamListing, captor: { name: "Ana Exemplo" }, is_captor: true, sees_everything: true, can_edit: true };
+  const captors = [...broker, "customer:document"];
+  let listing: PropertyListing;
+  let asked: string[];
+
+  const openIn = (to: PropertyListing, permissions = captors, canRegister = false) => {
+    listing = to;
+    saved = { ...flat, listing: to };
+    return renderSignedIn(
+      <>
+        <PropertyPage id={flat.id} />
+        <Toaster />
+      </>,
+      permissions,
+      true,
+      false,
+      "agency",
+      canRegister,
+    );
+  };
+  const titles = () => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  const answerAll = () => {
+    asked.push("record");
+    return listing.sees_everything ? HttpResponse.json({ data: { ...saved, listing } }) : notFound();
+  };
+
+  beforeEach(() => {
+    asked = [];
+    server.use(
+      http.get(at, answerAll),
+      http.get(`${at}/overview`, () => {
+        asked.push("overview");
+        return HttpResponse.json({ data: { ...flatOverview, listing } });
+      }),
+    );
+  });
+
+  it("shows a colleague what the team reads, and who to talk to", async () => {
+    openIn(teamListing);
+    const location = await section("Localização");
+    expect(location).toHaveTextContent(
+      "O proprietário e o endereço exato ficam com o captador. Para saber ou marcar uma visita, fale com Caio Exemplo.",
+    );
+    expect(titles()).toEqual(["Captação", "Preços", "Características", "Localização", "Descrição"]);
+    const listed = await section("Captação");
+    expect(within(listed).getByText("Imobiliária")).toBeInTheDocument();
+    expect(within(listed).getByText("Caio Exemplo")).toBeInTheDocument();
+    expect(within(listed).queryByText("Quem vê")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Remover|Criar/ })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(flat.street!);
+    expect(asked).toEqual(["overview"]);
+  });
+
+  it.each([
+    ["for sale", "sale" as const, 1],
+    ["only for rent", "rent" as const, 0],
+  ])("gives a colleague the deals of a property %s", async (_, purpose, buttons) => {
+    const deals: DealSlots = {
+      Create: () => null,
+      CreateOfTeam: ({ property }) => <button type="button">Criar negócio de {property.code}</button>,
+      OfTeam: ({ id, title }) => <h2 id={id}>{title}</h2>,
+      Counts: ({ children }) => children({ open: 0, closed: 0, total: 0 }),
+    };
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: { ...flatOverview, purpose } })));
+    renderSignedIn(<PropertyPage id={flat.id} deals={deals} />, [...broker, "customer:read"], true, false, "agency");
+    expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
+    expect(titles().slice(0, 3)).toEqual(["Captação", "Negócios", "Preços"]);
+    expect(screen.queryAllByRole("button", { name: `Criar negócio de ${flat.code}` })).toHaveLength(buttons);
+  });
+
+  it("sends a colleague to the titular when nobody is the captor", async () => {
+    openIn({ ...teamListing, captor: null });
+    expect(await section("Localização")).toHaveTextContent("fale com o titular ou um administrador.");
+    expect(within(await section("Captação")).getByText("Ninguém")).toBeInTheDocument();
+  });
+
+  it("shows everything to the captor of their own, without a way to change it yet", async () => {
+    openIn({ ...captor, belongs_to: "captor", can_edit: false });
+    const listed = await section("Captação");
+    await section("Anotações internas");
+    expect(within(listed).getByText("Você, como captador")).toBeInTheDocument();
+    expect(within(listed).getByText("Ana Exemplo (você)")).toBeInTheDocument();
+    expect(within(listed).getByText("Você, o titular e os administradores")).toBeInTheDocument();
+    expect(await section("Localização")).toHaveTextContent(
+      "O endereço exato só aparece para o captador, o titular e os administradores.",
+    );
+    expect(titles()[0]).toBe("Captação");
+    expect(others("Remover imóvel")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Remover/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["who manages the account", { belongs_to: "captor" as const, is_captor: false }, [...captors, "property:manage"], true],
+    ["the captor", { belongs_to: "captor" as const, is_captor: true }, [...captors, "property:manage"], false],
+    ["who manages, in one of the agency", { is_captor: false }, [...captors, "property:manage"], false],
+    ["who does not manage", { belongs_to: "captor" as const, is_captor: false }, captors, false],
+  ])("says that the captor is told of a change: %s", async (_, over, permissions, said) => {
+    openIn({ ...captor, captor: { name: "Caio Exemplo" }, ...over }, permissions);
+    const listed = await section("Captação");
+    await section("Anotações internas");
+    const text = "Caio Exemplo recebe um aviso quando outra pessoa muda este imóvel.";
+    if (said) expect(listed).toHaveTextContent(text);
+    else expect(listed).not.toHaveTextContent("recebe um aviso");
+  });
+
+  it("offers the changes when the API takes them", async () => {
+    openIn(captor, captors, true);
+    expect(within(await section("Preços")).getByRole("button", { name: "Editar Preços" })).toBeInTheDocument();
+    expect(others("Remover imóvel")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the overview says so", overviewKey(flat.id)],
+    ["the whole record is refused first", propertyKey(flat.id)],
+  ])("takes away what only the captor reads when somebody else is the captor: %s", async (_, queryKey) => {
+    const { client } = openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    const owners = ["customers", "property-owners", flat.id];
+    client.setQueryData(owners, "read before");
+    client.setQueryData(propertyKey("outro"), { ...saved, id: "outro" });
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey, exact: true }));
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Localização" })).toHaveTextContent("fale com Caio Exemplo."),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const lost = "Você não é mais o captador deste imóvel. O que você digitou não foi salvo.";
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1, name: flat.title });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(document.body).not.toHaveTextContent(flat.street!);
+    await waitFor(() => expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined());
+    expect(client.getQueryData(owners)).toBeUndefined();
+    expect(client.getQueryData(propertyKey("outro"))).toBeDefined();
+  });
+
+  it("does not say it of a property that was removed, when the whole record is refused before the overview", async () => {
+    const { client } = openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    let answerOverview = () => {};
+    const held = new Promise<void>((resolve) => (answerOverview = resolve));
+    server.use(
+      http.get(at, notFound),
+      http.get(`${at}/overview`, async () => {
+        await held;
+        return notFound();
+      }),
+    );
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText(/não foi salvo|captador deste imóvel/)).not.toBeInTheDocument();
+    answerOverview();
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    expect(screen.queryByText(/captador deste imóvel/)).not.toBeInTheDocument();
+  });
+
+  it("reads the overview again when removing is refused", async () => {
+    openIn({ ...captor, is_captor: false }, captors, true);
+    await userEvent.click(await screen.findByRole("button", { name: "Remover imóvel" }));
+    server.use(
+      http.delete(at, () => {
+        listing = teamListing;
+        return refuse(403);
+      }),
+    );
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover imóvel" }));
+    await waitFor(() => expect(others("Anotações internas")).toBeNull());
+    expect(await section("Captação")).toHaveTextContent("Caio Exemplo");
+  });
+
+  it("follows what the API says of this property, and not of the account", async () => {
+    openIn({ ...captor, can_edit: false }, captors, true);
+    await section("Anotações internas");
+    expect(others("Remover imóvel")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Enviar fotos/ })).not.toBeInTheDocument();
+  });
+
+  it("forgets the properties of a customer that list the one the person does not see any more", async () => {
+    const { client } = openIn(captor);
+    await section("Anotações internas");
+    const of = (id: string) => ["customers", "contact-properties", id];
+    const page = (id: string) => ({ pages: [{ data: [{ id }], meta: { page: 1, per_page: 20, total: 1 } }], pageParams: [1] });
+    client.setQueryData(of("bia"), page(flat.id));
+    client.setQueryData(of("caio"), page("outro"));
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    await waitFor(() => expect(client.getQueryData(of("bia"))).toBeUndefined());
+    expect(client.getQueryData(of("caio"))).toBeDefined();
+  });
+
+  it.each([
+    ["lists it", flat.id, true],
+    ["lists only others", "outro", false],
+  ])("forgets the deals followed on Início and the notices once somebody else is the captor, when it %s", async (_, property_id, isForgotten) => {
+    const { client } = openIn(captor);
+    await section("Anotações internas");
+    const followed = ["properties", "followed-deals"];
+    client.setQueryData(followed, [{ property_id, customer_name: "Rui I." }]);
+    const told = ["customers", "owner-notices", "list", 1];
+    client.setQueryData(told, { data: [{ property: { property_id, title: flat.title } }], meta: { page: 1, per_page: 20, total: 1 } });
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    await waitFor(() => expect(others("Remover imóvel")).toBeNull());
+    await waitFor(() => expect(client.getQueryData(followed) === undefined).toBe(isForgotten));
+    expect(client.getQueryData(told) === undefined).toBe(isForgotten);
+  });
+
+  it("links the ones that may be the same, also after a change that does not speak of them", async () => {
+    const other = { id: "outro", code: "IM-0017", title: "Apartamento igual", district: "Setor Bueno" };
+    openIn(captor, captors, true);
+    let reads = 0;
+    server.use(
+      // Only the first reading: the next one waits, as the page does after saving.
+      http.get(at, () =>
+        reads++ ? new Promise<never>(() => {}) : HttpResponse.json({ data: { ...saved, may_be_repeated_of: [other] } }),
+      ),
+    );
+    const link = await screen.findByRole("link", { name: "IM-0017: Apartamento igual" });
+    expect(link).toHaveAttribute("href", "/imoveis/outro");
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("link", { name: "IM-0017: Apartamento igual" })).toBeInTheDocument();
+  });
+
+  it("says it also when saving is what finds out", async () => {
+    server.use(
+      http.patch(at, () => {
+        listing = teamListing;
+        return refuse(403);
+      }),
+    );
+    openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(
+      await screen.findByText("Você não é mais o captador deste imóvel. O que você digitou não foi salvo."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("leaves it to the form when the overview says it while the change is still being sent", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch(at, async () => {
+        await held;
+        return refuse(403, "Você não pode mudar isto.");
+      }),
+    );
+    const { client } = openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    expect(await screen.findByText("Você não é mais o captador deste imóvel.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByText("O envio de “Editar Preços” falhou.")).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salvo/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["says only that to a captor who typed nothing", captor, true],
+    ["says nothing about it to who was not the captor", { ...captor, is_captor: false }, false],
+  ])("%s", async (_, before, isSaid) => {
+    const { client } = openIn(before);
+    await section("Anotações internas");
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    await waitFor(() => expect(others("Anotações internas")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    expect(screen.queryAllByText("Você não é mais o captador deste imóvel.")).toHaveLength(isSaid ? 1 : 0);
+  });
+
+  it("closes the page when the person does not see the property any more", async () => {
+    const { client } = openIn(captor);
+    await section("Anotações internas");
+    server.use(http.get(at, notFound), http.get(`${at}/overview`, notFound));
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    for (const key of [propertyKey(flat.id), overviewKey(flat.id)]) expect(client.getQueryData(key)).toBeUndefined();
+  });
+
+  it("keeps what the team reads when the rest does not come", async () => {
+    server.use(http.get(at, () => refuse(400)));
+    openIn(captor);
+    expect(await screen.findByText("Não foi possível carregar o resto da ficha.")).toBeInTheDocument();
+    expect(await section("Localização")).not.toHaveTextContent("fale com");
+    server.use(http.get(at, answerAll));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await section("Anotações internas")).toBeInTheDocument();
+    expect(screen.queryByText("Não foi possível carregar o resto da ficha.")).not.toBeInTheDocument();
+  });
+
+  it("is not asked in an individual account", async () => {
+    server.use(http.get(at, () => HttpResponse.json({ data: saved })));
+    open();
+    await section("Preços");
+    expect(others("Captação")).toBeNull();
+    expect(asked).not.toContain("overview");
   });
 });
 
@@ -233,6 +551,41 @@ describe("situation", () => {
     await waitFor(() => expect(button).toHaveFocus());
   });
 
+  it.each([
+    ["rent", ["Alugado (situação atual)"]],
+    ["sale_and_rent", ["Vendido", "Alugado (situação atual)"]],
+  ] as const)("leaves only what a rental in force allows, for %s", async (purpose, labels) => {
+    server.use(http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: true } })));
+    open({ purpose, status: "rented" });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mudar situação" });
+    expect(
+      await within(dialog).findByText("Há uma locação em vigor. Para voltar ao mercado, encerre a locação."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("radio").map((radio) => (radio as HTMLButtonElement).labels[0]?.textContent)).toEqual(labels);
+  });
+
+  it("drops the choice that the rental in force takes away", async () => {
+    let answerRental = () => {};
+    const held = new Promise<void>((resolve) => (answerRental = resolve));
+    server.use(
+      http.get(`${at}/rentals/situation`, async () => {
+        await held;
+        return HttpResponse.json({ data: { is_rented: true } });
+      }),
+    );
+    open({ purpose: "rent", status: "rented" });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mudar situação" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Disponível" }));
+    answerRental();
+    await waitFor(() => expect(within(dialog).queryByRole("radio", { name: "Disponível" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Alugado/ })).toBeChecked());
+    await save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toEqual([]);
+  });
+
   it("sends nothing when it does not change, and never offers Vendido for a rent", async () => {
     open({ purpose: "rent" });
     await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
@@ -312,7 +665,7 @@ describe("purpose, category and title", () => {
     let dialog = await edit("Finalidade e título");
     const title = within(dialog).getByLabelText("Título");
     expect(title).toHaveAccessibleDescription(
-      "Você escreveu este título. Ele não muda com os dados. Não escreva nome, telefone nem o número do imóvel.",
+      "Você escreveu este título. Ele não muda com os dados. Não escreva nome de pessoa: o título também aparece nos negócios e no Financeiro. Não escreva telefone nem o número do imóvel.",
     );
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Loft");
     expect(title).toHaveValue("Vista para o parque");
@@ -445,7 +798,7 @@ describe("features, location and texts", () => {
       {
         method: "POST",
         path: "matches",
-        body: { zip_code: "74000-000", number: "10", complement: null, block: "B", unit: "302", except_id: flat.id },
+        body: { zip_code: "74000-000", street: "Rua Inventada", number: "10", complement: null, block: "B", unit: "302", except_id: flat.id },
       },
     ]);
     await userEvent.type(within(dialog).getByLabelText("Unidade"), "1");
@@ -457,8 +810,41 @@ describe("features, location and texts", () => {
     expect(sent[2]).toMatchObject({ method: "PATCH", body: { unit: "3021", reference_points: ["A 200 m do parque"], zip_code: "74000-000" } });
   });
 
+  it("knows that nothing was sent when only the check of the address failed", async () => {
+    server.use(http.post("*/api/properties/matches", () => HttpResponse.error()));
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Número"), "11");
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    expect(sent).toEqual([]);
+    expect(dialog.querySelector("[data-unconfirmed]")).toBeNull();
+  });
+
   it("does not ask again about an address that did not change", async () => {
     open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Bairro"), "Bairro Corrigido");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { district: "Bairro Corrigido" } });
+  });
+
+  // In a town with a single postal code, only the street tells two apart.
+  it("asks about the address when only the street changes", async () => {
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent).toMatchObject([
+      { path: "matches", body: { street: "Rua Corrigida" } },
+      { method: "PATCH", body: { street: "Rua Corrigida" } },
+    ]);
+  });
+
+  it("does not ask when only the street changes under the postal code of a street", async () => {
+    open({ zip_code: "74230010" });
     const dialog = await edit("Localização");
     await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
     await save(dialog);
@@ -541,8 +927,7 @@ describe("features, location and texts", () => {
 
 describe("removed by somebody else while a sheet is open", () => {
   beforeEach(() => {
-    const gone = () => refuse(404, "Não encontrado", null, "not_found");
-    server.use(http.patch(at, gone), http.put(`${at}/status`, gone));
+    server.use(http.patch(at, notFound), http.put(`${at}/status`, notFound));
   });
   const landsOnTitle = async () => {
     const title = await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" });
@@ -553,7 +938,7 @@ describe("removed by somebody else while a sheet is open", () => {
     open();
     const dialog = await edit("Preços");
     await retype(within(dialog).getByLabelText("Preço de venda"), "1");
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, notFound));
     await save(dialog);
     await landsOnTitle();
   });
@@ -563,19 +948,20 @@ describe("removed by somebody else while a sheet is open", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Reservado" }));
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, notFound));
     await save(dialog);
     await landsOnTitle();
   });
 });
 
 describe("a property that the API refuses after it was read", () => {
-  const families = ["property-owners", "property-registry-number", "property-files", "property-authorizations"];
+  const families = ["property-owners", "property-registry-number", "property-files", "property-authorizations", "linked-owners"];
   const readings = (id: string) => [
     ...families.map((family) => ["customers", family, id]),
     [...propertyKey(id), "history"],
   ];
   const list = ["properties", "list", {}, 1, 20];
+  const ofCustomer = ["customers", "contact-properties", "bia"];
   const contact = ["customers", "contact", "bia"];
   // A whole page, because the history on the screen reads it by pages.
   const before = { pages: [{ data: [], meta: { page: 1, per_page: 20, total: 0 } }], pageParams: [1] };
@@ -588,7 +974,7 @@ describe("a property that the API refuses after it was read", () => {
   ])("%s: takes away what was read, and it does not come back after a failure", async (_, answer, title, keepsOthers) => {
     const { client } = open();
     await section("Preços");
-    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, contact]) {
+    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, ofCustomer, contact]) {
       client.setQueryData(key, before);
     }
     server.use(http.get(at, answer));
@@ -597,7 +983,7 @@ describe("a property that the API refuses after it was read", () => {
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
     expect(screen.queryByRole("region", { name: "Preços" })).not.toBeInTheDocument();
     for (const key of [propertyKey(flat.id), ...readings(flat.id)]) expect(client.getQueryData(key), String(key)).toBeUndefined();
-    for (const key of [propertyKey("outro"), ...readings("outro"), list]) {
+    for (const key of [propertyKey("outro"), ...readings("outro"), list, ofCustomer]) {
       expect(client.getQueryData(key) !== undefined, String(key)).toBe(keepsOthers);
     }
     expect(client.getQueryData(contact)).toBeDefined();
@@ -607,17 +993,74 @@ describe("a property that the API refuses after it was read", () => {
     expect(document.body).not.toHaveTextContent(flat.title);
   });
 
-  it("goes on after new terms, which are only a question", async () => {
+  it.each([
+    ["new terms, which are only a question", () => refuse(403, "Aceite os termos", null, "terms_outdated")],
+    ["a 404 that is not from the API", () => new HttpResponse("Not found", { status: 404 })],
+  ])("goes on after %s", async (_, answer) => {
     const { client } = open();
     await section("Preços");
-    server.use(http.get(at, () => refuse(403, "Aceite os termos", null, "terms_outdated")));
+    server.use(http.get(at, answer));
     await reread(client);
     expect(screen.getByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(client.getQueryData(propertyKey(flat.id))).toBeDefined();
   });
+
+  it.each([
+    ["forbidden", () => refuse(403, "Sem permissão", null, "forbidden"), "Acesso não permitido", false],
+    ["gone", notFound, "Não encontramos este imóvel", true],
+  ])("%s: closes the sheet, says that the text was lost and does not come back after a failure", async (_, refused, title, keepsOthers) => {
+    const { client } = open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    client.setQueryData(propertyKey("outro"), { ...saved, id: "outro" });
+    client.setQueryData(list, "read before");
+    server.use(http.get(at, refused));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    const heading = await screen.findByRole("heading", { level: 1, name: title });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined();
+    expect(client.getQueryData(propertyKey("outro")) !== undefined).toBe(keepsOthers);
+    expect(client.getQueryData(list) !== undefined).toBe(keepsOthers);
+    server.use(http.get(at, () => refuse(400)));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    await screen.findByText("Não foi possível carregar este imóvel.");
+    expect(document.body).not.toHaveTextContent(flat.title);
+  });
+
+  it("new terms are only a question: the page and the text stay", async () => {
+    const { client } = open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    server.use(http.get(at, () => refuse(403, "Aceite os termos", null, "terms_outdated")));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    expect(within(dialog).getByLabelText("Preço de venda")).toHaveValue("1");
+  });
 });
 
 describe("history", () => {
+  it("says that it arrived, without an author, and what is known of before", async () => {
+    server.use(
+      http.get(`${at}/history`, () =>
+        list([
+          { kind: "arrived", changed_at: "2026-12-23T17:05:00Z", changed_by: null },
+          { kind: "status_changed", changed_at: "2026-12-22T17:05:00Z", changed_by: null },
+          { kind: "price_changed", changed_at: "2026-12-21T17:05:00Z", changed_by: null, price: { kind: "sale" } },
+          { kind: "updated", changed_at: "2026-12-20T17:05:00Z", changed_by: null, sections: [] },
+        ]),
+      ),
+    );
+    open();
+    const rows = within(await screen.findByRole("region", { name: "Histórico" }));
+    expect((await rows.findAllByRole("listitem")).map(({ textContent }) => textContent)).toEqual([
+      "Imóvel chegou de uma imobiliária23/12/2026 14:05",
+      "Situação alteradaAutor não disponível, 22/12/2026 14:05",
+      "Venda: Preço alteradoAutor não disponível, 21/12/2026 14:05",
+      "Imóvel alteradoAutor não disponível, 20/12/2026 14:05",
+    ]);
+  });
+
   it("tells what changed, without the address", async () => {
     const by = { changed_by: { name: "Ana Exemplo" } };
     server.use(
@@ -716,6 +1159,8 @@ describe("with deals", () => {
   const show = (counts: { open: number; closed: number }, property: Partial<Property> = {}, permissions = broker) => {
     const deals: DealSlots = {
       Create: () => <button type="button">Criar negócio</button>,
+      CreateOfTeam: () => null,
+      OfTeam: () => null,
       Counts: ({ children }) => children({ ...counts, total: counts.open + counts.closed }),
     };
     const extra: ExtraSection[] = [
@@ -775,5 +1220,84 @@ describe("with deals", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+});
+
+it("stops showing the property on the screen once the role changed and the API refuses it", async () => {
+  const { client } = renderSignedIn(<><PropertiesWatch /><PropertyPage id={flat.id} /></>, broker);
+  expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+  server.use(http.get(at, notFound));
+  act(() => {
+    client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>
+      user?.workspace ? { ...user, workspace: { ...user.workspace, role: "assistant" } } : undefined,
+    );
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(flat.title);
+});
+
+describe("the deals of others, for the captor", () => {
+  const listing: PropertyListing = { ...teamListing, captor: { name: "Ana Exemplo" }, following_captor_id: "membro-ana", is_captor: true, sees_everything: true };
+  const followed = `${at}/followed-deals`;
+  const show = (of: PropertyListing) => {
+    saved = { ...flat, listing: of };
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: { ...flatOverview, listing: of } })));
+    return renderSignedIn(<PropertyPage id={flat.id} />, broker, true, false, "agency");
+  };
+
+  it("says the stage and since when, and nothing that leads to the deal", async () => {
+    const deals = [
+      // The night before, in São Paulo.
+      { stage: "visit", since: "2026-12-24T01:30:00Z", customer_name: "Rui I." },
+      { stage: "closed", since: "2026-12-20T15:00:00Z", customer_name: "Bia T." },
+      { stage: "proposal", since: null, customer_name: null },
+    ];
+    server.use(
+      http.get(followed, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json({ data: deals.slice((page - 1) * 2, page * 2), meta: { page, per_page: 2, total: 3 } });
+      }),
+    );
+    show(listing);
+    const block = within(await section("Negócios de outras pessoas"));
+    await userEvent.click(await block.findByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(block.getAllByRole("listitem")).toHaveLength(3));
+    expect(block.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "Rui I.Visita desde 23/12/2026",
+      "Bia T.Fechado em 20/12/2026",
+      "ClienteProposta ",
+    ]);
+    expect(block.getAllByRole("listitem")[2]).toHaveFocus();
+    expect(block.queryByRole("link")).toBeNull();
+  });
+
+  it("says when there is none, and fails by itself", async () => {
+    server.use(http.get(followed, () => refuse(500)));
+    show(listing);
+    const block = within(await section("Negócios de outras pessoas"));
+    expect(await block.findByText("Não foi possível carregar os negócios de outras pessoas.")).toBeInTheDocument();
+    server.use(http.get(followed, () => list([])));
+    await userEvent.click(block.getByRole("button", { name: "Tentar novamente" }));
+    expect(await block.findByText("Nenhum negócio de outra pessoa com este imóvel.")).toBeInTheDocument();
+  });
+
+  it("leaves once the API says that somebody else is the captor", async () => {
+    server.use(http.get(followed, () => refuse(403, "Sem permissão", null, "forbidden")));
+    show(listing);
+    await section("Negócios de outras pessoas");
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: flatOverview })));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["who is not the captor", { is_captor: false }],
+    ["a captor who sees every deal", { following_captor_id: null }],
+  ])("is not there nor asked for %s", async (_, change) => {
+    const asked = vi.fn();
+    server.use(http.get(followed, asked));
+    show({ ...listing, ...change });
+    await section("Preços");
+    expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
   });
 });

@@ -3,8 +3,9 @@ use std::sync::Arc;
 use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 
+use super::property_link::linked_floor_plans;
 use super::{CardView, DealSearch};
-use crate::application::ports::MemberDirectory;
+use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::queries::DealQuery;
 use crate::application::repositories::traits::StageRepository;
 use crate::enterprise::entities::Stage;
@@ -29,6 +30,7 @@ pub struct GetBoardUseCase {
     stage_repository: Arc<dyn StageRepository>,
     deal_query: Arc<dyn DealQuery>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
     stopped_after: Duration,
 }
 
@@ -37,12 +39,14 @@ impl GetBoardUseCase {
         stage_repository: Arc<dyn StageRepository>,
         deal_query: Arc<dyn DealQuery>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
         stopped_after: Duration,
     ) -> Self {
         Self {
             stage_repository,
             deal_query,
             members,
+            properties,
             stopped_after,
         }
     }
@@ -62,6 +66,9 @@ impl GetBoardUseCase {
             .deal_query
             .board(actor.into(), &filter, i64::from(CARDS_PER_STAGE))
             .await?;
+        let cards = pages.iter().flat_map(|page| &page.cards);
+        let ids = cards.filter_map(|card| card.floor_plan_id).collect();
+        let floor_plans = linked_floor_plans(self.properties.as_ref(), actor, ids).await?;
         let now = clock::now();
         let data = stages
             .into_iter()
@@ -76,7 +83,9 @@ impl GetBoardUseCase {
                     total,
                     cards: cards
                         .into_iter()
-                        .map(|card| CardView::new(card, &members, now, self.stopped_after))
+                        .map(|card| {
+                            CardView::new(card, &members, now, self.stopped_after, &floor_plans)
+                        })
                         .collect(),
                 }
             })
@@ -91,7 +100,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::queries::DealCard;
     use crate::application::queries::fakes::{InMemoryDealQuery, card};
     use crate::application::repositories::fakes::InMemoryStageRepository;
@@ -118,6 +127,7 @@ mod tests {
                     .with(workspace_id, here.clone())
                     .with(workspace_id, left),
             ),
+            Arc::new(InMemoryPropertyDirectory::default()),
             Duration::days(7),
         );
         let request = || GetBoardRequest {

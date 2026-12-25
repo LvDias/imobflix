@@ -4,13 +4,14 @@ use time::Date;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::HoldTakes;
+use crate::application::repositories::traits::{DepartureProperty, HoldTakes};
 use crate::application::usecases::departure::customer::{
     DepartureItem, GetDepartureCustomerResponse,
 };
 use crate::application::usecases::departure::customers::ListDepartureCustomersResponse;
 use crate::application::usecases::departure::preview::{
     Amount, ContestableDeal, DealShown, HeldCustomer, HeldDeal, PreviewDepartureResponse,
+    PropertiesAtDeparture, PropertiesShown,
 };
 use crate::application::usecases::departure::release::ReleaseHoldRequest;
 use crate::infra::http::options::{
@@ -67,6 +68,35 @@ struct DeparturePreviewDto {
     contestable_total: usize,
     agency_copy_days: Option<i64>,
     ownership_reviews: Option<DepartureReviewsDto>,
+    properties: DeparturePropertiesDto,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Only the ones this person looks after. goes: of the broker, and nobody of the agency reads them any more. held: of the broker too, and they wait for a held customer. stays: of the agency, without anyone who looks after them. removed: of the broker, already removed: they do not go, and nobody can restore them after the departure. leaves_private_notes: one that goes or is held has internal notes, which stay in the agency"
+)]
+struct DeparturePropertiesDto {
+    goes: DeparturePropertyListDto,
+    held: DeparturePropertyListDto,
+    stays: DeparturePropertyListDto,
+    removed: usize,
+    leaves_private_notes: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(description = "The first 100, the rented ones before: total counts all")]
+struct DeparturePropertyListDto {
+    data: Vec<DeparturePropertyDto>,
+    total: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DeparturePropertyDto {
+    id: Uuid,
+    code: String,
+    title: String,
+    city: String,
+    has_rental_in_force: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -146,6 +176,39 @@ struct ContestableDealDto {
     #[serde(serialize_with = "iso_date::serialize")]
     #[schema(value_type = String, format = Date)]
     happened_on: Date,
+}
+
+impl From<DepartureProperty> for DeparturePropertyDto {
+    fn from(property: DepartureProperty) -> Self {
+        Self {
+            id: property.id,
+            code: property.code,
+            title: property.title,
+            city: property.city,
+            has_rental_in_force: property.has_rental_in_force,
+        }
+    }
+}
+
+impl From<PropertiesShown> for DeparturePropertyListDto {
+    fn from(shown: PropertiesShown) -> Self {
+        Self {
+            data: shown.first.into_iter().map(Into::into).collect(),
+            total: shown.total,
+        }
+    }
+}
+
+impl From<PropertiesAtDeparture> for DeparturePropertiesDto {
+    fn from(properties: PropertiesAtDeparture) -> Self {
+        Self {
+            goes: properties.goes.into(),
+            held: properties.held.into(),
+            stays: properties.stays.into(),
+            removed: properties.removed,
+            leaves_private_notes: properties.leaves_private_notes,
+        }
+    }
 }
 
 impl From<Amount> for DepartureAmountDto {
@@ -241,6 +304,7 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 held_customers: preview.held_customers.into_iter().map(Into::into).collect(),
                 contestable_total: preview.contestable_total,
                 agency_copy_days: preview.agency_copy_days,
+                properties: preview.properties.into(),
                 held_customers_total: preview.held_customers_total,
                 contestable_deals: preview
                     .contestable_deals
@@ -404,6 +468,8 @@ pub struct ReleaseDealBody {
     confirms_customer_leaves: Option<bool>,
     /// hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes.
     confirms_deal_leaves: Option<bool>,
+    /// hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes.
+    confirms_property_leaves: Option<bool>,
 }
 
 impl ReleaseDealBody {
@@ -414,6 +480,7 @@ impl ReleaseDealBody {
             confirmed: HoldTakes {
                 deal: self.confirms_deal_leaves.unwrap_or_default(),
                 customer: self.confirms_customer_leaves.unwrap_or_default(),
+                property: self.confirms_property_leaves.unwrap_or_default(),
             },
         }
     }

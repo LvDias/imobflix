@@ -1,9 +1,11 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{ContestReason, HoldReason};
+use crate::enterprise::entities::{ContestReason, HoldReason, WaitingTerm};
 use crate::enterprise::value_objects::Fee;
 
 /// Who reads or answers: the person who left, in no account, or the agency.
@@ -132,6 +134,46 @@ pub struct SettledDeal {
     pub contest: Option<Contest>,
 }
 
+/// Of the broker. Only the code, and the same whatever the agency does with what it kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepartedProperty {
+    pub code: String,
+    pub has_left: bool,
+    /// Never said to the agency.
+    pub arrived_as: Option<ArrivedAs>,
+}
+
+/// In the individual account of who left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArrivedAs {
+    pub property_id: Uuid,
+    pub code: String,
+}
+
+/// How the customers and the properties of one departure arrive. Only for who left: the agency never learns
+/// whether they have an individual account.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ArrivalProgress {
+    pub properties: PropertiesOnTheWay,
+    pub customers_waiting: i64,
+    pub customers_arrived: i64,
+    /// Of the ones that wait, whose documents were already erased by the term.
+    pub customers_without_documents: i64,
+    /// Of the customers and of the properties already copied: since when the first one could arrive.
+    pub waiting_since: Option<OffsetDateTime>,
+    /// Empty with the term off.
+    pub terms: Vec<WaitingTerm>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PropertiesOnTheWay {
+    /// The same number always, whatever the agency erases.
+    pub total: i64,
+    pub arrived: i64,
+    /// The copy that waits longest. One without a copy, as with a rental in force, does not count.
+    pub waiting_since: Option<OffsetDateTime>,
+}
+
 /// One deal of one departure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettlementKey {
@@ -152,7 +194,14 @@ pub trait DepartureRecordRepository: Send + Sync {
         &self,
         side: DepartureSide,
         departure_id: Uuid,
-    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>)>, UseCaseError>;
+    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>, Vec<DepartedProperty>)>, UseCaseError>;
+
+    /// By departure, of pairs of the account and the departure.
+    async fn progress(
+        &self,
+        departures: &[(Uuid, Uuid)],
+        has_term: bool,
+    ) -> Result<HashMap<Uuid, ArrivalProgress>, UseCaseError>;
 
     /// The newest one counts, and may be recorded again until the person accepts it.
     /// `replaces`: the newest one the page showed, so two people do not overwrite each other.

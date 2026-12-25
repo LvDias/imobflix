@@ -79,6 +79,9 @@ struct PackagedDeal {
     due_on: Option<Date>,
     stage_name: String,
     stage_kind: String,
+    /// Absent in a package from before it.
+    #[serde(default)]
+    simple_stage_since: Option<OffsetDateTime>,
     loss_reason: Option<String>,
     #[sqlx(skip)]
     labels: Vec<PackagedLabel>,
@@ -169,7 +172,7 @@ pub async fn files_of(
 async fn hold_people(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
     let people = people_of("mine.deal_id");
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND (id = $2 OR id IN ( \
+        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = ANY (ARRAY(SELECT $2 UNION ALL \
          SELECT person.contact_id FROM customers.deal_parties mine CROSS JOIN LATERAL ({people}) AS person \
          WHERE mine.workspace_id = $1 AND mine.contact_id = $2)) ORDER BY id FOR NO KEY UPDATE"
     )))
@@ -350,6 +353,7 @@ pub async fn insert(
     .bind(contact_id)
     .fetch_all(&mut *conn)
     .await?;
+    let (mut names, mut days, mut values) = (Vec::new(), Vec::new(), Vec::new());
     for (block, changed_on, kept_value) in blocks {
         let block = stored("departure_fields.block", DataBlock::parse(&block))?;
         let value = match kept_value {
@@ -363,18 +367,21 @@ pub async fn insert(
             "customers.departure_package:{package_id}:{}",
             block.as_str()
         );
-        sqlx::query(
-            "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, changed_on, value) \
-             VALUES ($1, $2, $3, $4, $5)",
-        )
-        .bind(workspace_id)
-        .bind(package_id)
-        .bind(block.as_str())
-        .bind(changed_on)
-        .bind(sealed(encryption, &context, &value)?)
-        .execute(&mut *conn)
-        .await?;
+        names.push(block.as_str());
+        days.push(changed_on);
+        values.push(sealed(encryption, &context, &value)?);
     }
+    sqlx::query(
+        "INSERT INTO customers.departure_package_fields (workspace_id, package_id, block, changed_on, value) \
+         SELECT $1, $2, * FROM unnest($3::text[], $4::date[], $5::bytea[])",
+    )
+    .bind(workspace_id)
+    .bind(package_id)
+    .bind(names)
+    .bind(days)
+    .bind(values)
+    .execute(&mut *conn)
+    .await?;
 
     for file in files_of(conn, departed).await? {
         let copy = copies
@@ -434,7 +441,8 @@ async fn deal(
 ) -> Result<PackagedDeal, UseCaseError> {
     let mut deal: PackagedDeal = sqlx::query_as(
         "SELECT d.property_title, d.development, d.floor_plan, d.property_use, d.property_type, d.value_cents, \
-         d.due_on, s.name AS stage_name, s.kind AS stage_kind, d.loss_reason FROM customers.deals d \
+         d.due_on, s.name AS stage_name, s.kind AS stage_kind, d.simple_stage_since, \
+         d.loss_reason FROM customers.deals d \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
          WHERE d.workspace_id = $1 AND d.id = $2",
     )
@@ -527,7 +535,8 @@ mod tests {
     use super::*;
     use crate::application::audit::contact_anonymized;
     use crate::application::repositories::traits::{
-        AnonymizeResult, Arriving, Erased, OriginalTermRepository, PrivacyRepository, ShownToErase,
+        AnonymizeResult, Arriving, CustomerRequestAnswer, Erased, OriginalTermRepository,
+        PrivacyRepository, ShownToErase,
     };
     use crate::application::scope::Scope;
     use crate::enterprise::entities::{Contact, Deal};
@@ -756,7 +765,7 @@ mod tests {
             tx.commit().await.unwrap();
             gone.unwrap()
         };
-        assert!(erase().await.is_empty());
+        assert!(matches!(erase().await, request::Taken::Kept));
         assert_eq!(
             left.goes_with_bia(&pool).await,
             (1, true),
@@ -777,9 +786,15 @@ mod tests {
 
         let mut tx = pool.begin().await.unwrap();
         request::hold(&mut tx, of_ana).await.unwrap();
-        request::erase_what_waits(&mut tx, of_ana, clock::now())
-            .await
-            .unwrap();
+        request::erase_what_waits(
+            &mut tx,
+            no_properties().as_ref(),
+            of_ana,
+            CustomerRequestAnswer::Done,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         let after = kept().await;
         assert_eq!((after.0, after.1), (0, 0));
@@ -798,9 +813,15 @@ mod tests {
 
         let mut tx = pool.begin().await.unwrap();
         request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
-        request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
-            .await
-            .unwrap();
+        request::erase_what_waits(
+            &mut tx,
+            no_properties().as_ref(),
+            left.of(&left.ana),
+            CustomerRequestAnswer::Done,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(left.goes_with_bia(&pool).await, (0, false));
         let kept: bool =
@@ -858,9 +879,15 @@ mod tests {
             // Then Ana asks.
             let mut tx = pool.begin().await.unwrap();
             request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
-            request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
-                .await
-                .unwrap();
+            request::erase_what_waits(
+                &mut tx,
+                no_properties().as_ref(),
+                left.of(&left.ana),
+                CustomerRequestAnswer::Done,
+                clock::now(),
+            )
+            .await
+            .unwrap();
             tx.commit().await.unwrap();
             assert_eq!(left.goes_with_bia(&pool).await, (0, false), "{was_merged}");
             let reasons =
@@ -983,7 +1010,7 @@ mod tests {
                 let keys =
                     request::erase_copy(&mut tx, &*no_properties(), ana, recorded, clock::now())
                         .await;
-                assert!(keys.unwrap().is_empty());
+                assert!(matches!(keys.unwrap(), request::Taken::Erased(keys) if keys.is_empty()));
                 tx.commit().await.unwrap();
             }
             assert_eq!(left.goes_with_bia(&pool).await, goes, "{kind}");

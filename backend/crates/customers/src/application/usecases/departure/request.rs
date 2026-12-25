@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::application::ports::{Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     CustomerRequest, CustomerRequestKey, CustomerRequestKind, CustomerRequestReply,
-    DepartureRequestRepository, NewCustomerRequest, SearchedNumber,
+    DepartureRequestRepository, KeptByRental, NewCustomerRequest, SearchedNumber, ShownToErase,
 };
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::{
@@ -41,6 +41,7 @@ pub struct RecordCustomerRequest {
     pub contact_id: Uuid,
     pub kind: CustomerRequestKind,
     pub note: Option<String>,
+    pub shown: ShownToErase,
     pub current_password: Option<String>,
     pub ip_subject: String,
 }
@@ -179,6 +180,7 @@ impl CustomerRequestUseCase {
             contact_id: request.contact_id,
             kind: request.kind,
             note,
+            shown: request.shown,
         };
         for key in self.requests.record(actor, new, clock::now()).await? {
             delete_file(self.storage.as_ref(), actor.workspace_id(), &key).await;
@@ -191,12 +193,18 @@ impl CustomerRequestUseCase {
         user_id: Uuid,
         departure_id: Uuid,
     ) -> Result<Vec<CustomerRequest>, UseCaseError> {
-        let today = clock::business_date(clock::now());
-        let requests = self.requests.list(user_id, departure_id, today).await?;
+        let requests = self
+            .requests
+            .list(user_id, departure_id, clock::now())
+            .await?;
         requests.ok_or(UseCaseError::NotFound("departure"))
     }
 
-    pub async fn answer(&self, request: AnswerCustomerRequest) -> Result<(), UseCaseError> {
+    /// The rental that still keeps what waits, if any.
+    pub async fn answer(
+        &self,
+        request: AnswerCustomerRequest,
+    ) -> Result<Option<KeptByRental>, UseCaseError> {
         let AnswerCustomerRequest {
             user_id,
             key,

@@ -4,8 +4,10 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::StoredProperty;
-use crate::enterprise::entities::{Property, PropertyData, PropertyRecord};
-use crate::enterprise::value_objects::{Category, Guarantee, Purpose, Status, TaxPeriod};
+use crate::enterprise::entities::{Listing, Property, PropertyData, PropertyRecord};
+use crate::enterprise::value_objects::{
+    BelongsTo, Category, Guarantee, Purpose, Status, TaxPeriod,
+};
 
 pub const DATA_COLUMNS: [&str; 38] = [
     "purpose",
@@ -115,9 +117,12 @@ pub struct PropertyRow {
     workspace_id: Uuid,
     code_number: i32,
     registered_by_member_id: Uuid,
+    belongs_to: Option<String>,
+    captor_member_id: Option<Uuid>,
     status: String,
     version: i64,
     anonymized_at: Option<OffsetDateTime>,
+    is_leaving: bool,
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
     has_price_history: bool,
@@ -163,12 +168,26 @@ pub struct PropertyRow {
 
 pub fn columns() -> String {
     format!(
-        "p.id, p.workspace_id, p.code_number, p.registered_by_member_id, p.status, p.version, p.anonymized_at, \
-         p.created_at, p.updated_at, EXISTS (SELECT 1 FROM properties.price_changes c \
+        "p.id, p.workspace_id, p.code_number, p.registered_by_member_id, \
+         p.belongs_to, p.captor_member_id, p.status, p.version, p.anonymized_at, \
+         p.leaving_since IS NOT NULL AS is_leaving, p.created_at, p.updated_at, EXISTS (SELECT 1 FROM properties.price_changes c \
          WHERE c.workspace_id = p.workspace_id AND c.property_id = p.id \
          AND c.from_cents IS NOT NULL) AS has_price_history, p.{}",
         DATA_COLUMNS.join(", p.")
     )
+}
+
+pub(super) fn listing(
+    belongs_to: Option<String>,
+    captor_member_id: Option<Uuid>,
+) -> Result<Option<Listing>, UseCaseError> {
+    let Some(value) = belongs_to else {
+        return Ok(None);
+    };
+    Ok(Some(Listing {
+        belongs_to: stored("properties.belongs_to", BelongsTo::parse(&value))?,
+        captor_member_id,
+    }))
 }
 
 impl TryFrom<PropertyRow> for StoredProperty {
@@ -221,15 +240,18 @@ impl TryFrom<PropertyRow> for StoredProperty {
             description: row.description,
             private_notes: row.private_notes,
         };
+        let listing = listing(row.belongs_to, row.captor_member_id)?;
         Ok(Self {
             property: Property::restore(PropertyRecord {
                 id: row.id,
                 workspace_id: row.workspace_id,
                 code_number: row.code_number,
                 registered_by_member_id: row.registered_by_member_id,
+                listing,
                 status: stored("properties.status", Status::parse(&row.status))?,
                 version: row.version,
                 anonymized_at: row.anonymized_at,
+                is_leaving: row.is_leaving,
                 data,
             }),
             has_price_history: row.has_price_history,

@@ -61,6 +61,42 @@ export const flat: Schemas["PropertyDto"] = {
   updated_at: "2026-12-20T15:00:00Z",
 };
 
+export const teamListing: Schemas["PropertyListingDto"] = {
+  belongs_to: "agency",
+  captor: { name: "Caio Exemplo" },
+  is_captor: false,
+  sees_everything: false,
+  can_edit: false,
+  can_change_captor: false,
+};
+
+// What the whole team of an agency reads of `flat`.
+export const flatOverview: Schemas["PropertyOverviewDto"] = {
+  id: flat.id,
+  code: flat.code,
+  status: flat.status,
+  title: flat.title,
+  purpose: flat.purpose,
+  category: flat.category,
+  sale_price_cents: flat.sale_price_cents,
+  accepts_financing: flat.accepts_financing,
+  guarantees: [],
+  condominium_fee_cents: flat.condominium_fee_cents,
+  property_tax_cents: flat.property_tax_cents,
+  property_tax_period: flat.property_tax_period,
+  private_area: flat.private_area,
+  total_area: flat.total_area,
+  total_area_unit: flat.total_area_unit,
+  bedrooms: flat.bedrooms,
+  floor: flat.floor,
+  condominium_name: flat.condominium_name,
+  district: flat.district,
+  city: flat.city,
+  state: flat.state,
+  description: flat.description,
+  listing: teamListing,
+};
+
 export const summary = (data: Partial<Schemas["PropertySummaryDto"]> = {}): Schemas["PropertySummaryDto"] => ({
   id: flat.id,
   code: flat.code,
@@ -77,6 +113,7 @@ export const summary = (data: Partial<Schemas["PropertySummaryDto"]> = {}): Sche
   bedrooms: 3,
   parking_spaces: 2,
   updated_at: flat.updated_at,
+  is_new_arrival: false,
   ...data,
 });
 
@@ -95,7 +132,15 @@ export const servePlaces = () => server.use(http.get("*/api/properties/places", 
 
 export const broker = ["property:read", "property:write"];
 
-export function renderSignedIn(ui: React.ReactNode, permissions = broker, properties_enabled = true) {
+export function renderSignedIn(
+  ui: React.ReactNode,
+  permissions = broker,
+  properties_enabled = true,
+  developments_enabled = false,
+  kind: "individual" | "agency" = "individual",
+  // In an agency the API does not take a new property yet.
+  can_register_properties = kind === "individual" && properties_enabled && permissions.includes("property:write"),
+) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   client.setQueryData(currentUserKey, {
@@ -104,8 +149,11 @@ export function renderSignedIn(ui: React.ReactNode, permissions = broker, proper
     email: "ana@exemplo.com",
     phone: "+5511912345678",
     properties_enabled,
+    can_register_properties,
+    developments_enabled,
+    rental_months_enabled: false,
     workspace: { id: "conta", role: "broker", permissions },
-    workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind: "individual" }],
+    workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });
   client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
   const wrapper = ({ children }: { children: React.ReactNode }) => (

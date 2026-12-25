@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
@@ -19,7 +19,9 @@ import { useCurrentUser } from "@/lib/session";
 import { maxOwners, usePropertyOwners, usePropertyWrites, type Property, type PropertyOwner, type PropertyOwners } from "../api/use-property";
 import type { Customer } from "../schemas/property";
 import { NewOwnerForm } from "./new-owner-form";
+import { CaptorsOnly, NotYoursToRemove, useNewPersonOrigin } from "./new-person-origin";
 import { PropertySheet } from "./property-form";
+import { personId } from "./person-name";
 
 type Section = {
   id: string;
@@ -39,7 +41,10 @@ export function OwnersSection(section: Section) {
 function Owners({ property, onMissing, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePropertyOwners(property);
-  const canEdit = usePropertyAccess().canWrite;
+  const canChange = useCanChangeProperty(property);
+  const origin = useNewPersonOrigin(property);
+  // Who manages the agency changes everything else in a broker's own property.
+  const canEdit = canChange && !origin.captorsOnly;
   const addRef = useRef<HTMLButtonElement>(null);
   const isMissing = canEdit && !query.isError && query.data?.owners.length === 0;
   const { id } = section;
@@ -64,6 +69,7 @@ function Owners({ property, onMissing, ...section }: Section) {
           />
         )}
       </RecordBlock>
+      {canChange && <CaptorsOnly origin={origin} action="incluir" />}
     </RecordSection>
   );
 }
@@ -91,26 +97,31 @@ function OwnerList({
   const { setOwners } = usePropertyWrites(property);
 
   useEffect(() => {
-    if (!landingRef.current || document.activeElement !== document.body) return;
-    (landingRef.current.isConnected ? landingRef.current : headingRef.current)?.focus();
+    const landing = landingRef.current;
     landingRef.current = null;
+    if (landing) focusNext(null, landing.isConnected ? landing : headingRef.current);
   }, [headingRef, owners]);
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
-    landingRef.current = rowAfter(row) ?? headingRef.current;
-    setRemoving(owner.contact_id);
+    const landing = rowAfter(row) ?? headingRef.current;
+    landingRef.current = landing;
+    const forgetUnlessGone = (current?: PropertyOwners) => {
+      const isGone = current && !current.owners.some((other) => personId(other) === personId(owner));
+      if (!isGone && landingRef.current === landing) landingRef.current = null;
+    };
+    setRemoving(personId(owner));
     try {
       await setOwners(
         property_version,
-        owners.map(({ contact_id }) => contact_id).filter((id) => id !== owner.contact_id),
+        owners.map(personId).filter((id) => id !== personId(owner)),
       );
     } catch (error) {
       // After a refusal the list is read again, and the row may be gone from it.
-      if (!(error instanceof ApiError)) landingRef.current = null;
+      if (!(error instanceof ApiError)) forgetUnlessGone();
       if (!(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
       toast.error(isStale ? changeNotSaved : failureText(error));
-      if (error instanceof ApiError) void reload().catch(() => {});
+      if (error instanceof ApiError) void reload().catch(() => undefined).then(forgetUnlessGone);
       return;
     } finally {
       setRemoving(undefined);
@@ -125,15 +136,16 @@ function OwnerList({
         <ul className="divide-y">
           {owners.map((owner) => (
             <OwnerRow
-              key={owner.contact_id}
+              key={personId(owner)}
               owner={owner}
               removing={removing}
-              onRemove={canEdit ? (row) => void remove(owner, row) : undefined}
+              onRemove={canEdit && owner.contact_id ? (row) => void remove(owner, row) : undefined}
               landingRef={landingRef}
             />
           ))}
         </ul>
       )}
+      {canEdit && owners.some(({ contact_id }) => !contact_id) && <NotYoursToRemove />}
       {canEdit && owners.length >= maxOwners && (
         <p className="text-sm text-muted-foreground">Este imóvel já tem o máximo de proprietários.</p>
       )}
@@ -154,11 +166,12 @@ function OwnerList({
         {({ start, ...props }) => (
           <NewOwnerForm
             {...props}
-            ownerIds={start.owners.map(({ contact_id }) => contact_id)}
+            property={property}
+            ownerIds={start.owners.map(personId)}
             registered={registered}
             onRegistered={setRegistered}
             onAdd={(contactId) =>
-              setOwners(start.property_version, [...start.owners.map(({ contact_id }) => contact_id), contactId])
+              setOwners(start.property_version, [...start.owners.map(personId), contactId])
             }
             landingOf={(contactId) => shownElement(`#${rowId(contactId)}`)}
           />
@@ -169,7 +182,7 @@ function OwnerList({
 }
 
 function OwnerRow({
-  owner: { contact_id, is_removed, name, whatsapp },
+  owner,
   removing,
   onRemove,
   landingRef,
@@ -180,12 +193,16 @@ function OwnerRow({
   onRemove?: (row: HTMLElement) => void;
   landingRef: React.RefObject<HTMLElement | null>;
 }) {
+  const { contact_id, is_removed, name, whatsapp } = owner;
+  const id = personId(owner);
   const rowRef = useRef<HTMLLIElement>(null);
+  // Of the row: the dialog may still be closing when the list has already used its own.
+  const afterRef = useRef<HTMLElement>(null);
   return (
-    <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
+    <li ref={rowRef} id={rowId(id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
         <p>
-          {is_removed ? (
+          {is_removed || !contact_id ? (
             <span className="font-semibold wrap-anywhere">{name}</span>
           ) : (
             <Link href={`/clientes/${contact_id}`} className="font-semibold text-primary underline wrap-anywhere">
@@ -207,16 +224,18 @@ function OwnerRow({
                 if (removing !== undefined) event.preventDefault();
               }}
             >
-              {removing === contact_id ? "Tirando…" : "Tirar deste imóvel"}<span className="sr-only">: {name}</span>
+              {removing === id ? "Tirando…" : "Tirar deste imóvel"}<span className="sr-only">: {name}</span>
             </Button>
           }
           title={`Tirar ${name} deste imóvel?`}
           description="O cadastro do cliente continua. As autorizações que ele já deu não mudam."
           confirmLabel="Tirar"
           onConfirm={() => {
-            if (rowRef.current) onRemove(rowRef.current);
+            if (!rowRef.current) return;
+            onRemove(rowRef.current);
+            afterRef.current = landingRef.current;
           }}
-          headingRef={landingRef}
+          headingRef={afterRef}
         />
       )}
     </li>

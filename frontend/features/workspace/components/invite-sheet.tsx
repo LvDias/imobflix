@@ -1,13 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { AccountKind } from "@/components/shared/account-kind";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +52,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
   });
   const { errors } = formState;
   const saidLate = useLateFailure();
-  const formRef = useRef<HTMLFormElement>(null);
+  const placeOf = useSheetPlace();
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
   const submit = (event: React.FormEvent) => handleSubmit(async (values) => {
@@ -68,11 +68,11 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
     }
     toast.success(`Convite enviado para ${values.email}.`);
     // A late answer must not close a sheet opened after this one was discarded.
-    if (formRef.current) onDone();
+    if (placeOf() !== "closed") onDone();
   })(event);
 
   return (
-    <form ref={formRef} noValidate method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
+    <form noValidate method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
       {error && !field && <ActionFailure error={error} onReload={onDone} />}
       <FormField label="E-mail" error={errors.email?.message}>
         {(props) => (

@@ -14,11 +14,25 @@ macro_rules! options {
                 }
             }
 
+            /// Not every option is read back from its text.
+            #[allow(dead_code)]
             pub fn parse(value: &str) -> Option<Self> {
                 Self::ALL.iter().copied().find(|option| option.as_str() == value)
             }
         }
     };
+}
+
+/// The stage of a deal, as much as the captor of its property is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FollowedStage {
+    Received,
+    InContact,
+    Visit,
+    Proposal,
+    Documentation,
+    Closed,
+    NotAdvanced,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +41,11 @@ pub enum AreaUnit {
     Hectare,
 }
 
+// What became of the authorization that was in force when the property left an agency.
+options!(ArrivedAuthorization {
+    EndedWithDeparture = "ended_with_departure",
+    GivenToCaptor = "given_to_captor",
+});
 options!(Purpose { Sale = "sale", Rent = "rent", SaleAndRent = "sale_and_rent" });
 options!(Status {
     Available = "available",
@@ -54,6 +73,13 @@ options!(Category {
     CountryPlace = "country_place",
     Farm = "farm",
 });
+options!(BelongsTo { Agency = "agency", Captor = "captor" });
+options!(SideRequestStatus {
+    Open = "open",
+    Accepted = "accepted",
+    Refused = "refused",
+    Cancelled = "cancelled",
+});
 options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
 options!(Guarantee {
     Deposit = "deposit",
@@ -69,6 +95,7 @@ options!(HistoryKind {
     StatusChanged = "status_changed",
     Removed = "removed",
     Restored = "restored",
+    Arrived = "arrived",
 });
 options!(Section {
     PurposeAndTitle = "purpose_and_title",
@@ -79,6 +106,8 @@ options!(Section {
     PrivateNotes = "private_notes",
     Owners = "owners",
     RegistryNumber = "registry_number",
+    Captor = "captor",
+    Side = "side",
 });
 
 options!(DocumentKind {
@@ -103,6 +132,101 @@ options!(AuthorizationEventKind {
     FileReplaced = "file_replaced",
     Ended = "ended",
 });
+options!(RentalKind {
+    Residential = "residential",
+    Commercial = "commercial",
+    Vacation = "vacation",
+});
+options!(RentalGuarantee {
+    None = "none",
+    Deposit = "deposit",
+    Guarantor = "guarantor",
+    RentInsurance = "rent_insurance",
+    CapitalizationBond = "capitalization_bond",
+    InvestmentFundShares = "investment_fund_shares",
+});
+options!(RentalRole {
+    Landlord = "landlord",
+    Tenant = "tenant",
+    Guarantor = "guarantor",
+});
+options!(RentalFileKind { Contract = "contract", Inspection = "inspection" });
+options!(RentReceiver { Broker = "broker", Landlord = "landlord" });
+options!(RentalFeeBase { Rent = "rent", RentAndCharges = "rent_and_charges" });
+options!(RentalEventKind {
+    Registered = "registered",
+    Corrected = "corrected",
+    Adjusted = "adjusted",
+    AdjustmentUndone = "adjustment_undone",
+    Renewed = "renewed",
+    WentOnWithoutEnd = "went_on_without_end",
+    Ended = "ended",
+    EndingUndone = "ending_undone",
+});
+options!(RentalField {
+    Kind = "kind",
+    Landlords = "landlords",
+    Tenants = "tenants",
+    Guarantors = "guarantors",
+    Start = "start",
+    End = "end",
+    Rent = "rent",
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    DueDay = "due_day",
+    Guarantee = "guarantee",
+    GuaranteeEnd = "guarantee_end",
+    AdjustmentIndex = "adjustment_index",
+    NextAdjustment = "next_adjustment",
+    Management = "management",
+    Brokerage = "brokerage",
+    EndedOn = "ended_on",
+});
+options!(Works {
+    Planned = "planned",
+    UnderConstruction = "under_construction",
+    Ready = "ready",
+});
+options!(Availability {
+    Available = "available",
+    FewUnits = "few_units",
+    Unavailable = "unavailable",
+});
+options!(DevelopmentEventKind {
+    Registered = "registered",
+    Updated = "updated",
+    Removed = "removed",
+    Restored = "restored",
+    FloorPlanAdded = "floor_plan_added",
+    FloorPlanChanged = "floor_plan_changed",
+    FloorPlanRemoved = "floor_plan_removed",
+    PriceListAdded = "price_list_added",
+    PriceListCorrected = "price_list_corrected",
+    PriceListRemoved = "price_list_removed",
+});
+options!(DevelopmentSection {
+    Data = "data",
+    Location = "location",
+    Description = "description",
+    PrivateNotes = "private_notes",
+});
+options!(ChargedMonth { Previous = "previous", Current = "current" });
+options!(ChargePayer { Tenant = "tenant", WithRent = "with_rent" });
+options!(MonthRecordKind {
+    Receipt = "receipt",
+    Return = "return",
+    Deduction = "deduction",
+    Transfer = "transfer",
+    Fee = "fee",
+});
+options!(DeductionReason {
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    Repair = "repair",
+    Brokerage = "brokerage",
+    Other = "other",
+});
+options!(MonthFeeKind { Administration = "administration", Brokerage = "brokerage" });
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {

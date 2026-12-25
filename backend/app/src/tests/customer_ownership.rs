@@ -1,5 +1,7 @@
+mod closing_owner_questions;
 mod closing_questions;
 mod departures;
+mod erasure_items;
 pub(super) mod erasure_requests;
 mod owner_notices;
 mod ownership_requests;
@@ -269,6 +271,18 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
             "/api/contacts/{id}/erasure-requests",
             at("/api/contacts/{id}/erasure-requests", contact),
             json!({}),
+        ),
+        (
+            "GET",
+            "/api/contacts/{id}/erasure-items",
+            at("/api/contacts/{id}/erasure-items", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/erasure-items",
+            at("/api/contacts/{id}/erasure-items", contact),
+            json!({ "current_password": "x" }),
         ),
         (
             "POST",
@@ -657,12 +671,13 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
 ];
 
 // Proved in departures.rs: one side is the person who left, and the other owner and admin.
-const OF_A_DEPARTURE: [&str; 16] = [
+const OF_A_DEPARTURE: [&str; 17] = [
     "POST /api/departures/{id}/customers/search",
     "POST /api/departures/{id}/customers/{contact_id}/requests",
     "GET /api/broker-requests",
     "POST /api/broker-requests/{id}/answer",
     "POST /api/member-departures/search",
+    "GET /api/member-departures/erasures-to-confirm",
     "POST /api/member-departures/{id}/customers/{contact_id}/requests",
     "GET /api/departures/{id}/requests",
     "POST /api/departures/{id}/requests/{request_id}/answer",
@@ -775,6 +790,7 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
                 let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
                 let manager_only = [
                     "/erasure-requests",
+                    "/erasure-items",
                     "/attachment",
                     "/reveals",
                     "/closing-answer",
@@ -941,11 +957,16 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
                 continue;
             }
-            let is_restricted = route.ends_with("/anonymize") || *route == "/api/contact-documents";
+            let is_restricted = ["/anonymize", "/erasure-items", "/contact-documents"]
+                .iter()
+                .any(|end| route.ends_with(end));
             assert!(
                 status == StatusCode::OK || (is_restricted && status == StatusCode::FORBIDDEN),
                 "{role} {route} {status}"
             );
+            if route.ends_with("/erasure-items") {
+                assert_eq!(status, StatusCode::FORBIDDEN, "{role} {route}");
+            }
             assert!(
                 shown["data"] != json!([])
                     || route.ends_with("/consents")
@@ -962,6 +983,10 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 assert!(!shown.contains(field), "{role} {route} {field}");
             }
         }
+        let items = format!("{uri}/erasure-items");
+        let body = json!({ "current_password": PASSWORD });
+        let (status, answer) = call(&router, &session, "POST", &items, body).await;
+        assert_eq!(status, 403, "{role} {answer}");
         if role == "finance" {
             continue;
         }

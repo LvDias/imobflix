@@ -3,7 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Erased;
+use super::{Erased, ItemsToErase, ShownToErase};
 use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget, ErasureTerms};
@@ -22,13 +22,31 @@ pub struct NewErasureRequest<'a> {
     pub target: ErasureTarget,
     pub reason: &'a str,
     pub attachment: Option<ErasureAttachment>,
+    /// Only counts for the whole customer.
+    pub shown: &'a ShownToErase,
     pub people: &'a AccountPeople,
+}
+
+/// The day the 5 years are counted from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptFrom {
+    pub closed_on: Date,
+    /// The end of a rental, and not of a deal.
+    pub of_rental: bool,
+}
+
+/// What keeps the data that an open request would erase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptBy {
+    Deal,
+    RentalInForce,
+    EndedRental,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenErasure {
     Opened(Uuid),
-    Retained { closed_on: Date },
+    Retained(KeptFrom),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +69,10 @@ pub struct ErasureChange {
 
 pub type ErasureRequestAudit<'a> =
     &'a (dyn Fn(ErasureChange) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
+/// Also what was confirmed, as the server found it.
+pub type ConfirmedItemsAudit<'a> =
+    &'a (dyn Fn(ErasureChange, &ShownToErase) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
 
 /// What the routine did to one request, for the audit and the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,6 +122,8 @@ pub struct ListedErasure {
     pub is_contact_removed: bool,
     /// The customer left with the broker: nothing here changes any more.
     pub is_only_agency_copy: bool,
+    /// Open, and with a property of who left that names the person and has no copy yet.
+    pub waits_for_property_copy: bool,
     pub target: ErasureTarget,
     pub status: ErasureStatus,
     pub broker_member_id: Uuid,
@@ -112,7 +136,11 @@ pub struct ListedErasure {
     pub attached_at: Option<OffsetDateTime>,
     pub attached_by: Option<Uuid>,
     pub retained_until: Option<Date>,
+    /// None when the reader does not see the customer now.
+    pub kept_by: Option<KeptBy>,
     pub question_since: Option<OffsetDateTime>,
+    /// What leaves of the properties changed, and waits to be confirmed again.
+    pub items_since: Option<OffsetDateTime>,
     /// While it waits for an answer: what another closed deal does even if the answer is no.
     pub kept_anyway_until: Option<Date>,
     pub refused_at: Option<OffsetDateTime>,
@@ -140,8 +168,28 @@ pub trait ErasureRequestRepository: Send + Sync {
         scope: Scope,
         contact_id: Uuid,
         target: ErasureTarget,
+        shown: &ShownToErase,
         now: OffsetDateTime,
-    ) -> Result<Option<Date>, UseCaseError>;
+    ) -> Result<Option<KeptFrom>, UseCaseError>;
+
+    /// Also of a customer who is held, was removed or left with the broker.
+    async fn items_to_erase(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ItemsToErase, UseCaseError>;
+
+    /// What was seen for the request about the whole customer, open or waiting for the copy of who left, in
+    /// place of what was seen before.
+    async fn confirm_items(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        shown: &ShownToErase,
+        now: OffsetDateTime,
+        audit: ConfirmedItemsAudit<'_>,
+    ) -> Result<(), UseCaseError>;
 
     /// Answers as attaching now would, before the file is stored.
     async fn check_attachment(

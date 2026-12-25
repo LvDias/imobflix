@@ -1,6 +1,18 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { cn } from "cn";
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,14 +26,42 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { failureText, isTermsOutdated } from "./failure-text";
+import { failureText, isStale, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
+import { mayBeSaved, sheetWasRefused } from "./text-loss";
 
-const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
-const SheetState = createContext({ open: true, asking: false, title: "" });
+// Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
+export const SheetPage = createContext<string | undefined>(undefined);
+// A new number closes every sheet of the page, without asking about what was typed.
+export const SheetsClosed = createContext(0);
+const AskBeforeClosing = createContext<(asks: boolean) => void>(() => {});
+const SheetState = createContext<{
+  open: boolean;
+  asking: boolean;
+  title: string;
+  startOver: () => void;
+  refused: (error?: unknown, unconfirmed?: string) => void;
+}>({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {} });
+const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
+
+const discardQuestion = {
+  title: "Descartar o que você digitou?",
+  description: "O que você digitou será perdido.",
+  leaveLabel: "Descartar",
+};
+
+// The sheet around asks before closing. A question on the screen leaves when there is nothing to ask any more.
+export function useAskBeforeClosing(asks: boolean) {
+  const setAsks = useContext(AskBeforeClosing);
+  useLayoutEffect(() => {
+    if (!asks) return;
+    setAsks(true);
+    return () => setAsks(false);
+  }, [asks, setAsks]);
+}
 
 // Closed, or asking whether to discard.
 export function useLeavingSheet() {
@@ -29,61 +69,231 @@ export function useLeavingSheet() {
   return asking || !open;
 }
 
+type SheetPlace = "shown" | "hidden" | "closed" | "gone";
+
+// Where an answer finds the form: on screen, on a page left behind that Next keeps hidden, in a sheet that was closed, or
+// gone while the person was on its page.
+export function useSheetPlace() {
+  const { open } = useContext(SheetState);
+  const isShown = useRef(false);
+  const isClosed = useRef(false);
+  const isGone = useRef(false);
+  // Hiding a page does not undo this one, and it goes before the others.
+  useInsertionEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = isShown.current;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    isClosed.current = !open;
+  }, [open]);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  return (): SheetPlace => {
+    if (isClosed.current) return "closed";
+    if (isGone.current) return "gone";
+    return isShown.current ? "shown" : "hidden";
+  };
+}
+
+// For a form that shows a failure by itself, without useLateFailure: it says so as soon as it takes the failure.
+// With the error of what was typed, a page that takes the sheet away knows whether it may have been saved.
+export function useSheetRefused() {
+  return useContext(SheetState).refused;
+}
+
+// For what comes after a success and changes the address, which is of the page on screen. On a page left behind it does
+// not happen: `onReturn` runs when that page is shown again. In a sheet that was closed, nothing is left to do.
+// It has to be called inside the sheet, or it takes the next one for the one that was sent.
+export function useAfterSuccess() {
+  const placeOf = useSheetPlace();
+  const { startOver } = useContext(SheetState);
+  const waiting = useRef<(() => void)[]>([]);
+  const cameBackTo = useRef("");
+  const isInAddress = useRef(false);
+  // Hiding a page does not undo this one: it hears the button of the browser that brings the page back.
+  useInsertionEffect(() => {
+    const note = () => {
+      cameBackTo.current = window.location.href;
+    };
+    window.addEventListener("popstate", note);
+    return () => window.removeEventListener("popstate", note);
+  }, []);
+  useEffect(() => {
+    const wasInAddress = isInAddress.current;
+    // The address that brings the page back may start the sheet over, and this form goes away.
+    const timer = setTimeout(() => {
+      if (waiting.current.length === 0) return;
+      const ends = waiting.current.splice(0);
+      // A link that asks for the sheet wants an empty one, and not the one that was saved.
+      if (wasInAddress && asksForSheet() && cameBackTo.current !== window.location.href) return startOver();
+      for (const end of ends) end();
+    });
+    return () => {
+      clearTimeout(timer);
+      cameBackTo.current = "";
+    };
+  }, [startOver]);
+  useEffect(() => {
+    isInAddress.current = asksForSheet();
+  });
+  return (onShown: () => void, onReturn: () => void) => {
+    const place = placeOf();
+    if (place === "shown") onShown();
+    if (place === "hidden") waiting.current.push(onReturn);
+  };
+}
+
 export function lateText(error: Error) {
-  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
-  return stale ? changeNotSaved : failureText(error);
+  return isStale(error) ? changeNotSaved : failureText(error);
+}
+
+const failedBefore = new WeakSet<Error>();
+
+// For what a form reads before it sends anything, such as who is already registered: when that fails, nothing was saved.
+export async function beforeSending<Answer>(reading: Promise<Answer>) {
+  try {
+    return await reading;
+  } catch (error) {
+    if (error instanceof Error) failedBefore.add(error);
+    throw error;
+  }
 }
 
 // The request may have been done: the answer was lost.
 export const isUnconfirmed = (error: Error) =>
-  !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
+  !failedBefore.has(error) && !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
+const ifUnconfirmed = (error: unknown, text: string) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
 
-// Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
-export function useLateFailure(unconfirmed?: string) {
-  const { open, title } = useContext(SheetState);
-  const closed = useRef(false);
+const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
+
+// Tells which form it was, in the notice of a failure.
+export function useLateDescription(name?: string) {
+  const { title } = useContext(SheetState);
+  return (place: SheetPlace) => `O envio de “${name ?? title}” falhou${howLate[place]}.`;
+}
+
+// Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
+// behind the form is still there, so it keeps the failure too, for whoever comes back.
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `outside` is for a form that
+// is not in a sheet.
+export function useLateFailure(
+  unconfirmed?: string,
+  outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
+) {
+  const describe = useLateDescription(outside?.name);
+  const placeOf = useSheetPlace();
+  const refused = useSheetRefused();
+  // React lets go of the ref when the page is left behind, with the form still in the document.
+  const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    closed.current = !open;
-    return () => {
-      closed.current = true;
-    };
-  }, [open]);
+    form.current = outside?.formRef?.current ?? null;
+  });
   return (error: unknown, unconfirmedNow = unconfirmed) => {
-    if (closed.current && error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
-    else if (closed.current && error instanceof Error) {
-      toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
+    const place = placeOf();
+    if (place === "shown" || place === "hidden") {
+      if (outside?.formRef) {
+        sheetWasRefused(form.current, ifUnconfirmed(error, unconfirmedNow ?? mayBeSaved(outside.name)));
+      } else refused(error, unconfirmedNow);
     }
-    return closed.current;
+    if (place === "shown") return false;
+    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
+    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    return place !== "hidden";
   };
 }
 
 export function FormSheet({
   trigger,
   title,
+  noticeName = title,
   description,
   open,
   startsAtTitle = false,
+  returnsToChoice = false,
   readOnly = false,
+  roomy = false,
+  question = discardQuestion,
   onOpenChange,
   onCloseAutoFocus,
+  titleRef: givenRef,
   children,
 }: {
   trigger?: React.ReactElement;
   title: string;
+  // What the notices call it, when the title has the name of a person: they may stay after the person who reads them
+  // cannot see that one any more.
+  noticeName?: string;
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
+  // The first field is a choice, which a key does not erase: whoever comes back to the page finds the focus on it.
+  returnsToChoice?: boolean;
   // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
   readOnly?: boolean;
+  // Fields side by side, when the screen has room.
+  roomy?: boolean;
+  question?: { title: string; description: string; leaveLabel: string; stayLabel?: string };
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  // For who takes the focus there.
+  titleRef?: React.RefObject<HTMLHeadingElement | null>;
   children: React.ReactNode;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const ownRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
+  const isShown = useRef(false);
   const [asking, setAsking] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const startOver = useCallback(() => {
+    setAsking(false);
+    setTurn((last) => last + 1);
+  }, []);
+  // The last one: React lets go of a ref when the page is left behind, with the sheet still in the document.
+  const body = useRef<HTMLDivElement>(null);
+  const keepBody = useCallback((element: HTMLDivElement | null) => {
+    if (element) body.current = element;
+  }, []);
+  const refused = useCallback(
+    (error?: unknown, unconfirmed = mayBeSaved(noticeName)) =>
+      sheetWasRefused(body.current?.querySelector("[data-slot=form-sheet-footer]"), ifUnconfirmed(error, unconfirmed)),
+    [noticeName],
+  );
+  // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
+  const wasLeftOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) wasLeftOpen.current = false;
+    return () => {
+      wasLeftOpen.current = open;
+    };
+  }, [open]);
+  const closed = useContext(SheetsClosed);
+  const seen = useRef(closed);
+  const close = useEffectEvent(() => {
+    if (seen.current !== closed && open) onOpenChange(false);
+    seen.current = closed;
+  });
+  useEffect(() => close(), [closed]);
+  const setAsks = useCallback((asks: boolean) => {
+    dirty.current = asks;
+    // Hiding the page undoes the effects of the form too, after the ones here: that takes no question away.
+    if (!asks && isShown.current) setAsking(false);
+  }, []);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    // Back on the page, the form has already said whether there is still something to ask.
+    if (!dirty.current) setAsking(false);
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);
   return (
@@ -97,11 +307,18 @@ export function FormSheet({
       {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side={wide ? "right" : "bottom"}
-        className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
+        className={cn("max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]", roomy && "lg:max-w-[48rem]")}
         onOpenAutoFocus={(event) => {
-          if (!startsAtTitle) return;
+          // Also when Next shows the page again: a failure that arrived meanwhile comes first.
+          const content = event.target instanceof HTMLElement ? event.target : undefined;
+          const refused = wasLeftOpen.current ? "[data-slot=save-failure], [aria-invalid=true]" : "[data-slot=save-failure]";
+          const failure = content?.querySelector<HTMLElement>(refused);
+          // The field that had the focus comes back selected, and one key would erase it.
+          if (!startsAtTitle && !failure && (!wasLeftOpen.current || returnsToChoice)) return;
           event.preventDefault();
-          titleRef.current?.focus();
+          failure?.focus();
+          // A field in a closed part does not take it.
+          if (!failure || document.activeElement !== failure) titleRef.current?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={(event) => {
@@ -116,11 +333,14 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div
+          ref={keepBody}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
-          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
-          <SheetState value={{ open, asking, title }}>
-            <DirtyRef value={dirty}>{children}</DirtyRef>
+          <SheetState value={{ open, asking, title: noticeName, startOver, refused }}>
+            <AskBeforeClosing value={setAsks}>
+              <Fragment key={turn}>{children}</Fragment>
+            </AskBeforeClosing>
           </SheetState>
         </div>
         <LeaveDialog
@@ -131,9 +351,7 @@ export function FormSheet({
             onOpenChange(false);
           }}
           fallbackFocus={titleRef}
-          title="Descartar o que você digitou?"
-          description="O que você digitou será perdido."
-          leaveLabel="Descartar"
+          {...question}
         />
       </SheetContent>
     </Sheet>
@@ -145,6 +363,7 @@ export function FormSheetFooter({
   destructive,
   dirty,
   pending,
+  isChecking = false,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
   describedBy,
@@ -154,24 +373,24 @@ export function FormSheetFooter({
   destructive?: boolean;
   dirty: boolean;
   pending: boolean;
+  // The button waits for a reading: nothing was sent.
+  isChecking?: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
   describedBy?: string;
   children?: React.ReactNode;
 }) {
-  const dirtyRef = useContext(DirtyRef);
-  useLayoutEffect(() => {
-    dirtyRef.current = dirty;
-    return () => {
-      dirtyRef.current = false;
-    };
-  }, [dirty, dirtyRef]);
+  const page = useContext(SheetPage);
+  useAskBeforeClosing(dirty);
   return (
     <>
       <TermsChanged dirty={dirty} />
       <div
+        data-slot="form-sheet-footer"
+        data-page={page}
         data-dirty={dirty || undefined}
-        className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
+        data-pending={(pending && !isChecking) || undefined}
+        className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
       >
         <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
           {children}

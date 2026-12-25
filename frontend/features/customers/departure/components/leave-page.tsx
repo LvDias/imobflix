@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { newAccounts } from "@/components/shared/account-kind";
+import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/shared/error-state";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
@@ -11,30 +13,38 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useDeparturePreview, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
+import { useDeparturePreview, useRereadDeparture, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
+import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingCustomers } from "./departing-customers";
+import { DepartingProperties, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
 import {
   customersText,
   dealName,
   dealsText,
   firstOnesText,
+  leaveEffect,
+  lowerFirst,
   seenDealsText,
   unseenCustomer,
   unseenDeal,
 } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
+import { useOwnAccount } from "./my-arrivals";
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
 
 export function LeavePage() {
   const { data: user } = useCurrentUser();
   const inAgency = useIsInAgency();
   const account = user?.workspaces?.find(({ id }) => id === user.workspace?.id);
+  const accountName = account?.name ?? "imobiliária";
   // The owner has no departure.
-  const allowed = inAgency && user?.workspace?.role !== "owner";
+  const isOn = Boolean(user?.departures_enabled);
+  const allowed = isOn && inAgency && user?.workspace?.role !== "owner";
   const query = useDeparturePreview(undefined, allowed);
+  const reread = useRereadDeparture(query);
+  if (user && !isOn) notFound();
   const forbidden = !allowed || (query.error instanceof ApiError && query.error.status === 403);
 
   return (
@@ -55,20 +65,51 @@ export function LeavePage() {
           onRetry={() => void query.refetch()}
         />
       )}
-      {!forbidden && query.data && <Preview preview={query.data} />}
+      {!forbidden && query.data && (
+        <ConfirmDeparture
+          preview={query.data}
+          onReread={reread}
+          changed={[
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Confira de novo antes de sair.",
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Não foi possível carregar os dados novos: recarregue a página antes de sair.",
+          ]}
+          texts={{
+            button: "Sair da imobiliária",
+            title: `Sair de ${accountName}?`,
+            effect: leaveEffect(query.data),
+            submit: "Sair da imobiliária",
+            pending: "Saindo…",
+            notDone: `Você não saiu de ${accountName}.`,
+            unsure: "Não deu para confirmar se você saiu. Confira em Suas saídas antes de tentar de novo.",
+            proof: { label: "Ver suas saídas", href: "/configuracoes/seguranca/saidas" },
+            done: { path: "/configuracoes/seguranca/saidas", notice: `Você saiu de ${accountName}.` },
+            gone: { path: "/configuracoes/seguranca/saidas", notice: `Você já não faz parte de ${accountName}.` },
+          }}
+        >
+          <Preview preview={query.data} />
+        </ConfirmDeparture>
+      )}
     </div>
   );
 }
 
 function Preview({ preview }: { preview: DeparturePreview }) {
-  const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers } = preview;
+  const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
   const { held_customers, held_customers_total, contestable_total } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
   return (
     <>
       <DepartureSummary
         rows={[
-          { label: "Vão com você", value: `${customersText(goes.customers)} e ${lowerFirst(seenDealsText(goes.deals))}` },
+          {
+            label: "Vão com você",
+            value: (
+              <>
+                <p>{`${customersText(goes.customers)} e ${lowerFirst(seenDealsText(goes.deals))}`}</p>
+                <PropertiesTotal total={properties.goes.total} />
+              </>
+            ),
+          },
           {
             label: "Ficam retidos",
             value:
@@ -80,6 +121,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
                     {dealsText(held.deals)}
                     {held.customers > 0 && `, com ${customersText(held.customers)} ${held.customers === 1 ? "seu" : "seus"}`}
                   </p>
+                  <PropertiesTotal total={properties.held.total} />
                   {held_until && (
                     <p className="font-normal">Prazo da retenção: até o fim do dia {formatDay(held_until)}</p>
                   )}
@@ -88,10 +130,16 @@ function Preview({ preview }: { preview: DeparturePreview }) {
           },
           {
             label: "Ficam na imobiliária",
-            value: `${customersText(stays.customers)} que você atende e ${lowerFirst(seenDealsText(stays.deals))}`,
+            value: (
+              <>
+                <p>{`${customersText(stays.customers)} que você atende e ${lowerFirst(seenDealsText(stays.deals))}`}</p>
+                <PropertiesTotal total={properties.stays.total} suffix=" em que você é captador" />
+              </>
+            ),
           },
         ]}
       />
+      <GoToEnd />
       <Section title="O que acontece quando você sair">
         <WhatHappens preview={preview} />
       </Section>
@@ -118,6 +166,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
       {(stays.customers > 0 || stays.deals > 0) && (
         <DepartingCustomers group="stays" title="Ficam na imobiliária" />
       )}
+      <DepartingProperties properties={properties} />
       {contestable_deals.length > 0 && (
         <Section title="Negócios que você pode contestar">
           <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
@@ -129,9 +178,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
 }
 
 function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
-  const { data: user } = useCurrentUser();
-  // The person may also help in the individual account of somebody else.
-  const own = user?.workspaces?.find(({ kind, role }) => kind === "individual" && role === "owner");
+  const { own } = useOwnAccount();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
       <li>
@@ -146,7 +193,7 @@ function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until }
           Você ainda não tem conta individual. Os seus clientes esperam por você até você criar uma, que é grátis.
           {documents_kept_until &&
             ` Crie até o fim do dia ${formatDay(documents_kept_until)}: depois, os documentos e arquivos podem ser apagados.`}{" "}
-          <Link href="/criar-conta" className="text-primary underline">
+          <Link href={newAccounts.individual.path} className="text-primary underline">
             Criar conta individual
           </Link>
         </li>

@@ -45,7 +45,10 @@ notice_kinds! {
     ErasureTermEnding = "erasure_term_ending",
     ErasureQuestion = "erasure_question",
     ErasureRetained = "erasure_retained",
+    ErasureItems = "erasure_items",
     CustomerRequest = "customer_request",
+    PropertyEdited = "property_edited",
+    PropertyStatusChanged = "property_status_changed",
 }
 
 /// What the customer was called and where they answered before the change. Without it the broker
@@ -86,5 +89,9 @@ pub struct OwnerNotice {
     pub left_deal: bool,
     pub occurred_at: OffsetDateTime,
     pub is_seen: bool,
+    /// What it asks to confirm is of who left, and not in the list of the requests to erase.
+    pub waits_in_departures: bool,
     pub about: Option<NoticeAbout>,
+    /// Its id and the sections that changed, whether or not the reader still sees it.
+    pub property: Option<(Uuid, Vec<String>)>,
 }

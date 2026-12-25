@@ -1,11 +1,10 @@
 "use client";
 
 import { cn } from "cn";
-import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
+import { Building2, PackageOpen, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormSheet } from "@/components/shared/form-sheet";
@@ -18,14 +17,17 @@ import { SearchField } from "@/components/shared/search-field";
 import { Button } from "@/components/ui/button";
 import {
   propertiesPerPage,
+  useInAgency,
   useProperties,
   usePropertyPermissions,
   type Property,
 } from "../../shared/api/use-properties";
 import { useRemovedProperties } from "../../shared/api/use-removed";
+import { PropertyAreas } from "../../shared/components/property-areas";
 import { searchRefusal } from "../../shared/text";
+import type { PriceRangeHandle } from "./filter-fields";
 import { NewPropertyForm } from "./new-property-form";
-import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
+import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-filters";
 import { PropertyList } from "./property-list";
 import { usePropertyAddress } from "./use-property-address";
 
@@ -34,6 +36,7 @@ export function PropertiesPage() {
   const address = usePropertyAddress();
   const { chosen, filters, page, refused, search } = address;
   const { canManage, canWrite } = usePropertyPermissions();
+  const inAgency = useInAgency();
   // Who cannot manage every property may still restore the ones they registered.
   const canRestore = (useRemovedProperties(1, 1).data?.meta.total ?? 0) > 0 || canManage;
   const [filtering, setFiltering] = useState(false);
@@ -50,6 +53,9 @@ export function PropertiesPage() {
   const total = awaited ? undefined : query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / propertiesPerPage));
   const filtered = search !== "" || chosen > 0;
+  const { chegada } = address.values;
+  const onlyArrived = chegada !== null && chosen === 1 && !search;
+  const allChecked = "Você já conferiu todos.";
   const nothingOnMarket = total === 0 && !filtered;
   // Tells an account that has nothing from one whose properties the default filter hides.
   const everything = useProperties({ filters: { status: "all" }, page: 1, perPage: 1, enabled: nothingOnMarket });
@@ -66,8 +72,7 @@ export function PropertiesPage() {
     void address.setAdding(true);
   }
 
-  async function goToRecord({ code, id }: Property) {
-    toast.success(`Imóvel cadastrado: ${code}.`);
+  async function goToRecord({ id }: Property) {
     await address.setAdding(false);
     router.push(`/imoveis/${id}`);
   }
@@ -75,6 +80,7 @@ export function PropertiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
+      <PropertyAreas active="properties" />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
@@ -98,13 +104,31 @@ export function PropertiesPage() {
           {refused && searchRefusal}
         </p>
       </div>
+      {chegada && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-sm font-semibold">Imóveis que chegaram</p>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              void address.change({ chegada: null });
+              // This button goes away.
+              searchRef.current?.focus();
+            }}
+          >
+            Ver todos os imóveis
+          </Button>
+        </div>
+      )}
       <ResultMessage
         scope={JSON.stringify(filters)}
         text={
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
             : total === 0
-              ? "Nenhum imóvel encontrado."
+              ? onlyArrived
+                ? allChecked
+                : "Nenhum imóvel encontrado."
               : `${total} ${total === 1 ? "imóvel encontrado" : "imóveis encontrados"}.`
         }
       />
@@ -130,7 +154,11 @@ export function PropertiesPage() {
             <EmptyState
               icon={Building2}
               title="Nenhum imóvel ainda"
-              description="Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios."
+              description={
+                inAgency
+                  ? "Os imóveis da imobiliária aparecem aqui."
+                  : "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio."
+              }
               action={canWrite && <NewButton variant="outline" onClick={openNew} />}
             />
           )}
@@ -153,7 +181,8 @@ export function PropertiesPage() {
               }
             />
           )}
-          {total === 0 && filtered && (
+          {total === 0 && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {total === 0 && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"
@@ -226,7 +255,7 @@ export function PropertiesPage() {
           opener?.focus();
         }}
       >
-        <NewPropertyForm onCreated={(property) => void goToRecord(property)} />
+        <NewPropertyForm onCreated={(property) => void goToRecord(property)} onClose={() => void address.setAdding(false)} />
       </FormSheet>
       <FormSheet
         title="Filtros"

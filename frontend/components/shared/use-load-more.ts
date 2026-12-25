@@ -6,6 +6,7 @@ export function useLoadMore(
     fetchNextPage: () => Promise<{ isError: boolean }>;
   },
   rows: () => HTMLElement[],
+  moveOn: (row: HTMLElement) => void,
 ) {
   const shown = useRef<Set<HTMLElement>>(null);
   const wasFetching = useRef(false);
@@ -16,7 +17,7 @@ export function useLoadMore(
     if (!shown.current) return;
     const added = rows().find((row) => !shown.current?.has(row));
     if (added || finished) shown.current = null;
-    added?.focus();
+    if (added) moveOn(added);
   });
 
   return async () => {

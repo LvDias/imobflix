@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
-import { expect, financeBooks, test } from "./test";
+import { expect, financeBooks, owner, test } from "./test";
 
 const missing = ["document", "creci", "photo", "address"];
 
@@ -51,6 +51,56 @@ for (const width of [360, 1280]) {
       await shot(page, `novo-negocio-${at}`);
     });
 
+    test(`after the first customer it goes on with what is missing, at ${at}`, async ({ page }) => {
+      const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
+      const user = { ...owner, properties_enabled: true, can_register_properties: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+      );
+      let properties = 0;
+      await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
+        const { pathname, searchParams } = new URL(route.request().url());
+        const total = pathname === "/api/properties" && !searchParams.has("arrival") ? properties : 0;
+        return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total } } });
+      });
+      await open(page, "/", width, colorScheme);
+      const steps = page.getByRole("region", { name: "Próximos passos" });
+      await expect(steps.getByRole("link")).toHaveText(["Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
+      await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("region").last()).toHaveAccessibleName("Próximos passos");
+      await expectAccessible(page, width);
+      await shot(page, `proximos-passos-${at}`);
+
+      // With the property and the book there, nothing is left to say.
+      properties = 1;
+      await serveCharges(page, 0);
+      await page.reload();
+      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(steps).toHaveCount(0);
+    });
+
+    test(`the next steps wait for the blocks of the day, at ${at}`, async ({ page }) => {
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+      );
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/deals?*", async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await open(page, "/", width, colorScheme);
+      const steps = page.getByRole("region", { name: "Próximos passos" });
+      // In the page and out of sight: what comes above would push it.
+      await expect(page.getByRole("link", { name: "Criar livro", includeHidden: true })).toHaveCount(1);
+      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(steps).toHaveCount(0);
+      release();
+      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expect(steps.getByRole("link")).toHaveText(["Criar livro"]);
+    });
+
     test(`registering is always offered in the search, at ${at}`, async ({ page }) => {
       await page.route("**/api/contacts?*", (route) =>
         route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 7 } } }),
@@ -98,7 +148,8 @@ for (const width of [320, 360]) {
         expect(await nav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }
       const root = page.locator("html");
-      expect(await root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      // The charts take their width after the first drawing.
+      await expect.poll(() => root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       for (const item of await bar.getByRole("link").all()) {
         expect(await item.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }

@@ -31,7 +31,7 @@ use crate::application::usecases::photo::set_caption::{
     SetPhotoCaptionRequest, SetPhotoCaptionUseCase,
 };
 use crate::application::usecases::property::WRITE;
-use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile};
+use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile, PhotoKind, PhotoOwner};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -44,8 +44,9 @@ use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile};
 ))]
 pub struct ApiDoc;
 
+/// The same answers for the photos of a property, of a development and of a floor plan.
 #[derive(Clone)]
-struct PhotoState {
+pub struct PhotoState {
     list: Arc<ListPhotosUseCase>,
     send: Arc<SendPhotoUseCase>,
     reorder: Arc<ReorderPhotosUseCase>,
@@ -54,15 +55,99 @@ struct PhotoState {
     prepare_again: Arc<PreparePhotoAgainUseCase>,
 }
 
+impl PhotoState {
+    pub fn new(desk: PhotoDesk) -> Self {
+        Self {
+            list: Arc::new(ListPhotosUseCase::new(desk.clone())),
+            send: Arc::new(SendPhotoUseCase::new(desk.clone())),
+            reorder: Arc::new(ReorderPhotosUseCase::new(desk.clone())),
+            set_caption: Arc::new(SetPhotoCaptionUseCase::new(desk.clone())),
+            remove: Arc::new(RemovePhotoUseCase::new(desk.clone())),
+            prepare_again: Arc::new(PreparePhotoAgainUseCase::new(desk)),
+        }
+    }
+
+    pub async fn list(
+        &self,
+        actor: &Actor,
+        owner: PhotoOwner,
+    ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
+        let response = self.list.handle(actor, ListPhotosRequest { owner }).await?;
+        Ok(Json(response.data.into()))
+    }
+
+    /// After the permission, because it reads the whole file.
+    pub async fn send(
+        &self,
+        actor: &Actor,
+        owner: PhotoOwner,
+        query: SendPropertyPhotoQuery,
+        request: Request,
+    ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
+        let bytes = Bytes::from_request(request, &())
+            .await
+            .map_err(|rejection| unreadable_file(&rejection, owner.kind()))?;
+        let request = SendPhotoRequest {
+            owner,
+            action_id: query.action_id,
+            batch_id: query.batch_id,
+            batch_place: query.place,
+            bytes: bytes.into(),
+        };
+        let data = self.send.handle(actor, request).await?.data.into();
+        Ok((StatusCode::CREATED, Json(PropertyPhotoResponse { data })))
+    }
+
+    pub async fn order(
+        &self,
+        actor: &Actor,
+        owner: PhotoOwner,
+        body: OrderPropertyPhotosBody,
+    ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
+        let request = ReorderPhotosRequest {
+            owner,
+            version: body.version,
+            photo_ids: body.photo_ids,
+        };
+        let response = self.reorder.handle(actor, request).await?;
+        Ok(Json(response.data.into()))
+    }
+
+    pub async fn update(
+        &self,
+        actor: &Actor,
+        (owner, id): (PhotoOwner, Uuid),
+        body: UpdatePropertyPhotoBody,
+    ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
+        let caption = body.caption;
+        let request = SetPhotoCaptionRequest { owner, id, caption };
+        let data = self.set_caption.handle(actor, request).await?.data.into();
+        Ok(Json(PropertyPhotoResponse { data }))
+    }
+
+    pub async fn remove(
+        &self,
+        actor: &Actor,
+        (owner, id): (PhotoOwner, Uuid),
+    ) -> Result<StatusCode, UseCaseError> {
+        let request = RemovePhotoRequest { owner, id };
+        self.remove.handle(actor, request).await?;
+        Ok(StatusCode::NO_CONTENT)
+    }
+
+    pub async fn prepare_again(
+        &self,
+        actor: &Actor,
+        (owner, id): (PhotoOwner, Uuid),
+    ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
+        let request = PreparePhotoAgainRequest { owner, id };
+        let data = self.prepare_again.handle(actor, request).await?.data;
+        let data = data.into();
+        Ok(Json(PropertyPhotoResponse { data }))
+    }
+}
+
 pub fn router(desk: PhotoDesk) -> Router {
-    let state = PhotoState {
-        list: Arc::new(ListPhotosUseCase::new(desk.clone())),
-        send: Arc::new(SendPhotoUseCase::new(desk.clone())),
-        reorder: Arc::new(ReorderPhotosUseCase::new(desk.clone())),
-        set_caption: Arc::new(SetPhotoCaptionUseCase::new(desk.clone())),
-        remove: Arc::new(RemovePhotoUseCase::new(desk.clone())),
-        prepare_again: Arc::new(PreparePhotoAgainUseCase::new(desk)),
-    };
     Router::new()
         .route(
             "/properties/{id}/photos",
@@ -79,17 +164,19 @@ pub fn router(desk: PhotoDesk) -> Router {
             "/properties/{id}/photos/{photo_id}/preparation",
             post(prepare_property_photo_again),
         )
-        .with_state(state)
+        .with_state(PhotoState::new(desk))
 }
 
-fn photo_ids(ids: Result<Path<(Uuid, Uuid)>, PathRejection>) -> Result<(Uuid, Uuid), UseCaseError> {
-    ids.map(|Path(ids)| ids)
+fn photo_ids(
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+) -> Result<(PhotoOwner, Uuid), UseCaseError> {
+    ids.map(|Path((property_id, id))| (PhotoOwner::Property(property_id), id))
         .map_err(|_| UseCaseError::NotFound("photo"))
 }
 
-fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
+fn unreadable_file(rejection: &BytesRejection, kind: PhotoKind) -> UseCaseError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        PhotoFile::too_large()
+        PhotoFile::too_large(kind)
     } else {
         UseCaseError::validation("file", "O envio falhou. Tente de novo.")
     }
@@ -105,7 +192,7 @@ fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
         (status = 200, description = "Every photo in the order of the property; not paginated, because it has at most 40. The cover is the first one that is ready", body = PropertyPhotoListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn list_property_photos(
@@ -113,11 +200,8 @@ async fn list_property_photos(
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-    let request = ListPhotosRequest {
-        property_id: property_id(id)?,
-    };
-    let response = state.list.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    let owner = PhotoOwner::Property(property_id(id)?);
+    state.list(&actor, owner).await
 }
 
 #[utoipa::path(
@@ -130,9 +214,9 @@ async fn list_property_photos(
     responses(
         (status = 201, description = "Saved and waiting to be prepared: the list says when it is ready", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the same photo is already in this property, or the property was removed", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused: the same photo is already in this property, or the property was removed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large or already 40 photos. Field place: out of range", body = ErrorBody),
         (status = 429, description = "Too many photos in this hour or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -146,21 +230,9 @@ async fn send_property_photo(
     request: Request,
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
-    let property_id = property_id(id)?;
+    let owner = PhotoOwner::Property(property_id(id)?);
     let Query(query) = query?;
-    let bytes = Bytes::from_request(request, &state)
-        .await
-        .map_err(unreadable_file)?;
-    let request = SendPhotoRequest {
-        property_id,
-        action_id: query.action_id,
-        batch_id: query.batch_id,
-        batch_place: query.place,
-        bytes: bytes.into(),
-    };
-    let response = state.send.handle(&actor, request).await?;
-    let data = response.data.into();
-    Ok((StatusCode::CREATED, Json(PropertyPhotoResponse { data })))
+    state.send(&actor, owner, query, request).await
 }
 
 #[utoipa::path(
@@ -173,9 +245,9 @@ async fn send_property_photo(
     responses(
         (status = 200, description = "The photos in the new order. The first one that is ready is the cover", body = PropertyPhotoListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "A photo came in, left or moved meanwhile", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "A photo came in, left or moved meanwhile. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "photo_ids does not have every photo once", body = ErrorBody),
     )
 )]
@@ -185,15 +257,9 @@ async fn order_property_photos(
     id: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<OrderPropertyPhotosBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-    let property_id = property_id(id)?;
+    let owner = PhotoOwner::Property(property_id(id)?);
     let Json(body) = body?;
-    let request = ReorderPhotosRequest {
-        property_id,
-        version: body.version,
-        photo_ids: body.photo_ids,
-    };
-    let response = state.reorder.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    state.order(&actor, owner, body).await
 }
 
 #[utoipa::path(
@@ -206,8 +272,9 @@ async fn order_property_photos(
     responses(
         (status = 200, description = "Saved", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
         (status = 422, description = "Field caption: longer than 120 characters", body = ErrorBody),
     )
 )]
@@ -217,16 +284,9 @@ async fn update_property_photo(
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<UpdatePropertyPhotoBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-    let (property_id, id) = photo_ids(ids)?;
+    let ids = photo_ids(ids)?;
     let Json(body) = body?;
-    let request = SetPhotoCaptionRequest {
-        property_id,
-        id,
-        caption: body.caption,
-    };
-    let response = state.set_caption.handle(&actor, request).await?;
-    let data = response.data.into();
-    Ok(Json(PropertyPhotoResponse { data }))
+    state.update(&actor, ids, body).await
 }
 
 #[utoipa::path(
@@ -238,8 +298,9 @@ async fn update_property_photo(
     responses(
         (status = 204, description = "Erased with all its versions. There is no restore"),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn remove_property_photo(
@@ -247,10 +308,7 @@ async fn remove_property_photo(
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    let (property_id, id) = photo_ids(ids)?;
-    let request = RemovePhotoRequest { property_id, id };
-    state.remove.handle(&actor, request).await?;
-    Ok(StatusCode::NO_CONTENT)
+    state.remove(&actor, photo_ids(ids)?).await
 }
 
 #[utoipa::path(
@@ -262,8 +320,9 @@ async fn remove_property_photo(
     responses(
         (status = 200, description = "A photo that failed waits to be prepared again. Any other stays as it is", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn prepare_property_photo_again(
@@ -271,9 +330,5 @@ async fn prepare_property_photo_again(
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-    let (property_id, id) = photo_ids(ids)?;
-    let request = PreparePhotoAgainRequest { property_id, id };
-    let response = state.prepare_again.handle(&actor, request).await?;
-    let data = response.data.into();
-    Ok(Json(PropertyPhotoResponse { data }))
+    state.prepare_again(&actor, photo_ids(ids)?).await
 }

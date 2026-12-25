@@ -34,11 +34,13 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
-use crate::photo_space::{EmailSpaceAlert, ServerDisk};
+use crate::photo_space::{OperatorAlert, ServerDisk};
 use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod agency_deal_links;
+mod agency_property_people;
 mod assistant_chat;
 mod assistant_conversations;
 mod assistant_locks;
@@ -46,12 +48,16 @@ mod assistant_reading;
 mod assistant_settings;
 mod bodies;
 mod busy_tables;
+mod captor_notices;
 mod closing_owners;
 mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod deal_developments;
 mod deal_properties;
+mod followed_deals;
+mod grants;
 mod old_data;
 mod own_data;
 mod person_record;
@@ -60,9 +66,14 @@ mod properties;
 mod property_authorizations;
 mod property_files;
 mod property_owners;
+mod property_rental_months;
+mod property_rentals;
+mod property_side_requests;
+mod rental_money;
 mod restore;
 mod restore_owners;
 mod site_forms;
+mod stuck_queue;
 mod terms;
 mod uploads;
 
@@ -70,6 +81,7 @@ const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
 
+#[derive(Clone, Copy)]
 struct Person {
     email: &'static str,
     user_id: Uuid,
@@ -261,6 +273,8 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        is_open_to_agencies: auth.agency_properties_enabled(),
+        has_developments: auth.developments_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
@@ -269,6 +283,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            photo_space: Some(roomy()),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
@@ -310,8 +325,12 @@ fn auth_config() -> AuthConfig {
         web_url: "http://localhost:3000".into(),
         support_email: None,
         agency_creation_enabled: false,
+        departures_enabled: false,
         sign_up_open: true,
         properties_enabled: true,
+        developments_enabled: true,
+        rental_months_enabled: true,
+        agency_properties_enabled: false,
         person_event_retention: None,
     }
 }
@@ -705,6 +724,7 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}/requests/{request_id}/answer",
         "/api/member-departures",
         "/api/member-departures/search",
+        "/api/member-departures/erasures-to-confirm",
         "/api/member-departures/{id}/customers/{contact_id}/requests",
         "/api/member-departures/{id}",
         "/api/member-departures/{id}/deals/{deal_id}/commission",
@@ -1532,8 +1552,15 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
         "DELETE FROM properties.properties",
+        "DELETE FROM properties.side_requests",
         "UPDATE properties.price_changes SET to_cents = 1",
         "DELETE FROM properties.history",
+        "DELETE FROM properties.developments",
+        "DELETE FROM properties.floor_plans",
+        "UPDATE properties.development_history SET kind = 'removed'",
+        "DELETE FROM properties.development_history",
+        "UPDATE properties.price_list_changes SET to_price_cents = 1",
+        "DELETE FROM properties.price_list_changes",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",

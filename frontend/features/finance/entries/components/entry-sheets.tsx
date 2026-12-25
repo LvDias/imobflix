@@ -1,19 +1,20 @@
 "use client";
 
 import { cn } from "cn";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, FileUp, Wallet, type LucideIcon } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { businessDate } from "@/components/shared/business-date";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { bookLabel } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
-import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
+import { focusHeadingIfLost, useClosedWhenGone, type HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import type { Period } from "../../shared/periods";
 import { EntryForm, type EntryDraft } from "./entry-form";
@@ -35,10 +36,11 @@ type Shown =
 export type ShowFrom = (trigger: HTMLElement, next: Shown) => void;
 
 export function useEntrySheets() {
-  const [novo, setNovo] = useQueryState("novo", parseAsString);
+  const [asksNew, setNovo] = useQueryState("novo", parseAsString);
+  const novo = useOwnAddress(asksNew);
   const isNew = novo === "1";
   const isMore = novo === "acoes";
-  const [origem] = useQueryState("origem", parseAsString);
+  const origem = useOwnAddress(useQueryState("origem", parseAsString)[0]);
   const address = `${novo} ${origem}`;
   const [lastAddress, setLastAddress] = useState(address);
   // This hook asked for the address that is about to arrive, and already chose what it shows.
@@ -51,7 +53,7 @@ export function useEntrySheets() {
   const triggerRef = useRef<HTMLElement>(null);
 
   const change = (next: Shown) => setView((last) => ({ shown: next, opening: last.opening + 1 }));
-  // The page is kept while another one is open: a link that comes back starts over, without the old draft.
+  // A link that comes back to the page with another request starts over, without the old draft.
   if (address !== lastAddress) {
     setLastAddress(address);
     setAsked(false);
@@ -118,7 +120,7 @@ export function EntrySheets({
   period: Period;
   headingRef: HeadingRef;
 }) {
-  useEffect(() => () => setOpened(false), [setOpened]);
+  useClosedWhenGone(setOpened);
 
   const catalog = useCatalog(book.id);
   const { origem } = useEntryFilters().filters;
@@ -126,6 +128,7 @@ export function EntrySheets({
   return (
     <FormSheet
       title={titleOf(shown)}
+      noticeName={shown.kind === "entry" && shown.entry.has_hidden_side ? "Lançamento" : undefined}
       description={descriptionOf(shown, book)}
       open={open}
       onOpenChange={(next) => !next && close()}
@@ -174,7 +177,7 @@ export function EntrySheets({
   );
 }
 
-const rowClass = "flex h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base hover:bg-accent hover:text-accent-foreground";
+const rowClass = "flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base hover:bg-accent hover:text-accent-foreground";
 
 function MoreActions({ book, onChoose }: { book: Book; onChoose: (kind: "transfer" | "personal") => void }) {
   const { href } = useFinanceAddress();
@@ -191,7 +194,7 @@ function MoreActions({ book, onChoose }: { book: Book; onChoose: (kind: "transfe
       {action("transfer", ArrowLeftRight, "Transferência entre livros")}
       {book.kind === "business" && action("personal", Wallet, "Gasto pago com dinheiro pessoal")}
       <li>
-        <Link href={href("/financeiro/importar")} className={cn(rowClass, "h-auto min-h-12 py-1")}>
+        <Link href={href("/financeiro/importar")} className={cn(rowClass, "py-1")}>
           <FileUp className="size-5" aria-hidden />
           <span>
             Importar extrato

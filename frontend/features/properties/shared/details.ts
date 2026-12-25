@@ -57,7 +57,10 @@ export function parseArea(text: string, decimals: number) {
 
 const decimalsOf = (field: AreaField) => (field === "total_area_ha" ? 4 : 2);
 
-export function toDetails(property: Property): Details {
+type Detailed = Pick<Property, "total_area_unit"> &
+  Partial<Pick<Property, CountField | ChoiceField | "private_area" | "total_area">>;
+
+export function toDetails(property: Detailed): Details {
   const count = (field: CountField) => [field, property[field] === null ? "" : String(property[field] ?? "")];
   return {
     ...emptyDetails,

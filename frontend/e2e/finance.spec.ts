@@ -86,6 +86,15 @@ test("period and book live in the address, with the keyboard, and the back butto
   await expect(page.getByRole("combobox", { name: "Mês" })).toBeFocused();
 });
 
+test("opening today in another tab leaves this one, and its focus, as they were", async ({ page }) => {
+  await open(page, `${gallery}?livro=empresa&ano=2025&mes=1`, 1280);
+  const opened = page.context().waitForEvent("page");
+  await page.getByRole("link", { name: "Ir para hoje" }).click({ modifiers: ["ControlOrMeta"] });
+  await opened;
+  await expect(page.getByRole("combobox", { name: "Mês" })).not.toBeFocused();
+  await expect(page).toHaveURL(/livro=empresa&ano=2025&mes=1$/);
+});
+
 test("going to today right after another book is chosen keeps that book", async ({ page }) => {
   await open(page, `${gallery}?livro=empresa&ano=2025&mes=1&categoria=c1`, 1280);
   const book = page.getByRole("combobox", { name: "Livro" });

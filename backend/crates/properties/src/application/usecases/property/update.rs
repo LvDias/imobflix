@@ -5,7 +5,8 @@ use super::changes::PropertyChanges;
 use super::{PropertyDesk, PropertyDetails, WRITE};
 use crate::application::audit;
 use crate::application::repositories::traits::PropertyChange;
-use crate::enterprise::value_objects::HistoryKind;
+use crate::enterprise::entities::RENTAL_IN_FORCE;
+use crate::enterprise::value_objects::{HistoryKind, Status};
 
 pub struct UpdatePropertyRequest {
     pub id: Uuid,
@@ -34,8 +35,19 @@ impl UpdatePropertyUseCase {
     ) -> Result<UpdatePropertyResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let before = self.desk.find(actor, request.id).await?.property;
+        let before = self.desk.find_to_write(actor, request.id).await?.property;
         let data = request.changes.apply(before.data().clone());
+        let loses_rent = before.record().status == Status::Rented && !data.purpose.has_rent();
+        let repository = &self.desk.property_repository;
+        let workspace_id = actor.workspace_id();
+        // Otherwise the answer sends the person to the status, which the rental does not let change.
+        if loses_rent
+            && repository
+                .has_rental_in_force(workspace_id, request.id)
+                .await?
+        {
+            return Err(UseCaseError::Refused(RENTAL_IN_FORCE.into()));
+        }
         let today = clock::business_date(clock::now());
         let after = before.changed(request.version, data, request.accepts_loss, today)?;
         if after.data() != before.data() {
@@ -48,7 +60,7 @@ impl UpdatePropertyUseCase {
                 after,
                 audit,
             };
-            self.desk.property_repository.save(change).await?;
+            repository.save(actor, change).await?;
         }
         let data = self.desk.details(actor, request.id).await?;
         Ok(UpdatePropertyResponse { data })

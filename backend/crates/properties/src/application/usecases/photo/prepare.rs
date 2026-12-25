@@ -51,7 +51,9 @@ impl PreparePhotoUseCase {
             return self.photo_repository.record_failure(photo).await;
         };
         let preparer = self.preparer.clone();
-        let prepared = tokio::task::spawn_blocking(move || preparer.prepare(original)).await;
+        let kind = photo.record().owner.kind();
+        let prepared = tokio::task::spawn_blocking(move || preparer.prepare(original, kind));
+        let prepared = prepared.await;
         let Ok(Ok(versions)) = prepared else {
             return self.photo_repository.record_failure(photo).await;
         };

@@ -11,8 +11,25 @@ use crate::enterprise::value_objects::{
 
 pub const MATCH_LIMIT: usize = 5;
 pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
+/// To who may not read a rental.
+pub const CONTACT_IS_HELD: &str =
+    "Este cliente não pode ser removido agora. Peça a quem pode ver os documentos.";
 pub const CONTACT_OWNS_PROPERTIES: &str =
     "Este cliente é proprietário de um imóvel. Tire o cliente do imóvel antes de remover.";
+/// To who may not see the property that keeps the customer: the same for a rental and for an ownership.
+pub const CONTACT_IS_KEPT: &str =
+    "Este cliente não pode ser removido agora. Fale com o titular ou um administrador da conta.";
+
+/// How much the refusal to remove says of the properties that keep a customer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefusalDetail {
+    /// Which rental, and that the customer owns a property.
+    Whole,
+    /// That the customer owns a property, and nothing of a rental.
+    WithoutRentals,
+    /// Not even whether it is a rental or an ownership.
+    Neutral,
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct LabelTag {
@@ -147,7 +164,13 @@ pub trait ContactRepository: Send + Sync {
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
 
-    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        detail: RefusalDetail,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,

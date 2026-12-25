@@ -1,11 +1,44 @@
 //! What the customers need of the properties a person owns, inside their transaction (ADR 0004).
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
+mod arrival;
 mod authorizations;
+mod copy;
+mod departure;
+mod lost;
+mod package_erasure;
+mod rentals;
 
+pub use arrival::{
+    ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty, PropertyArrival, arrive_photo,
+    arrive_property, erase_package, hold_package, list_arriving, list_photos_to_arrive,
+    open_account, package_people, papers_to_arrive, photo_to_arrive,
+};
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,
+};
+pub use copy::{
+    CopiedPropertyFile, PropertyFile, PropertyPackage, PropertyToCopy, files_to_copy, last_copies,
+    list_to_copy, package_keys_in_use, people_to_copy, store_package,
+};
+pub use departure::{
+    CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, list_captured, list_departed,
+    list_only_copies, lock_waiting, on_the_way, wait_for_who_left, waiting_leave,
+    would_waiting_leave,
+};
+pub use lost::{
+    FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,
+    give_up_file, undo_loss,
+};
+pub use package_erasure::{
+    PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
+};
+pub use rentals::{
+    LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
+    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt,
+    export_party_rentals, export_rental_transfers, has_pending_money, list_party_rental_files,
+    list_party_rentals, list_pending_rentals,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
@@ -16,6 +49,7 @@ use uuid::Uuid;
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
+use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::{Photo, property_code};
@@ -91,7 +125,7 @@ struct OwnedRow {
     data: OwnedPropertyData,
 }
 
-/// Without the removed ones.
+/// Without the removed ones and the ones that left with their broker, which nobody could take the person out of.
 pub async fn owns_any(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -100,7 +134,8 @@ pub async fn owns_any(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
-         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL)",
+         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL \
+         AND p.transferred_at IS NULL)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -108,7 +143,8 @@ pub async fn owns_any(
     .await?)
 }
 
-/// An owner, or who gave an authorization, also of a removed property.
+/// An owner, who gave an authorization, who is in a rental or who received a transfer of one, also of a
+/// removed property.
 pub async fn is_named(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -116,7 +152,9 @@ pub async fn is_named(
 ) -> Result<bool, UseCaseError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.owners WHERE workspace_id = $1 AND contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.authorization_signers WHERE workspace_id = $1 AND contact_id = $2)",
+         OR EXISTS (SELECT 1 FROM properties.authorization_signers WHERE workspace_id = $1 AND contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.rental_parties WHERE workspace_id = $1 AND contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.rental_month_records WHERE workspace_id = $1 AND contact_id = $2)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -191,27 +229,110 @@ pub async fn export_owned(
         .collect()
 }
 
-/// Also the ones that the person authorized and does not own any more. Nobody can become an owner,
-/// or give an authorization, meanwhile, because the caller holds the contact.
-async fn lock_owned(
+/// Everybody whom the property names, by id.
+pub(super) async fn list_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT o.contact_id AS id FROM properties.owners o WHERE o.workspace_id = $1 AND o.property_id = $2 \
+         UNION SELECT s.contact_id FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = $1 AND a.property_id = $2 \
+         UNION SELECT t.contact_id FROM properties.rentals r JOIN properties.rental_parties t \
+         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 \
+         UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND m.contact_id IS NOT NULL ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own.
+/// Nobody can become an owner, give an authorization or enter a rental meanwhile, because the caller holds the
+/// contact.
+pub async fn lock_owned(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
-         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
-         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2)) \
-         ORDER BY p.id FOR UPDATE",
+    lock_linked(conn, workspace_id, &[contact_id], None).await
+}
+
+/// All that a departure may change: the ones of the customers it holds, the ones that `leaver` captures, of both
+/// sides and also removed, and the ones of others that they asked to change side.
+pub async fn lock_for_departure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    leaver: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    lock_linked(conn, workspace_id, contact_ids, Some(leaver)).await
+}
+
+/// Whether one of the people `contact_ids` owns the property `p`, authorized it, is in a rental of it or was paid
+/// by one, in the account $1. From the people to the property: asked of each property, the estimate of a large account
+/// was high enough for Postgres to compile the query, and that took 0.1 to 0.2 s for a single person.
+fn linked_to(contact_ids: &str) -> String {
+    format!(
+        "p.id IN (SELECT o.property_id FROM properties.owners o \
+         WHERE o.workspace_id = $1 AND o.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT a.property_id FROM properties.authorization_signers s \
+         JOIN properties.authorizations a ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
+         WHERE s.workspace_id = $1 AND s.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT r.property_id FROM properties.rental_parties t \
+         JOIN properties.rentals r ON r.workspace_id = t.workspace_id AND r.id = t.rental_id \
+         WHERE t.workspace_id = $1 AND t.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT r.property_id FROM properties.rental_month_records m \
+         JOIN properties.rentals r ON r.workspace_id = m.workspace_id AND r.id = m.rental_id \
+         WHERE m.workspace_id = $1 AND m.contact_id = ANY ({contact_ids}))"
     )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .execute(conn)
-    .await?;
+}
+
+/// All in one statement, by id: a second one could wait for who waits for the first.
+async fn lock_linked(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    captor: Option<Uuid>,
+) -> Result<(), UseCaseError> {
+    let lock = format!(
+        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
+         AND (p.captor_member_id = $3 OR p.id IN (SELECT s.property_id FROM properties.side_requests s \
+         WHERE s.workspace_id = $1 AND s.requested_by_member_id = $3 AND s.status = 'open') OR {}) \
+         ORDER BY p.id FOR UPDATE",
+        linked_to("$2")
+    );
+    sqlx::query(AssertSqlSafe(lock))
+        .bind(workspace_id)
+        .bind(contact_ids)
+        .bind(captor)
+        .execute(conn)
+        .await?;
     Ok(())
+}
+
+/// The captors of the brokers' own properties, also of removed ones and of the ones that wait to leave, that name any
+/// of these people. The caller holds them, so nobody enters another one meanwhile.
+pub async fn captors_naming(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.belongs_to = 'captor' AND p.transferred_at IS NULL AND ({})",
+        linked_to("$2")
+    )))
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_all(conn)
+    .await?)
 }
 
 async fn advance(
@@ -232,7 +353,8 @@ async fn advance(
     Ok(())
 }
 
-/// What the merged customer owned, and authorized, becomes of the one that stays.
+/// What the merged customer owned, authorized and rented becomes of the one that stays. Its only refusal is of a rental
+/// in force between the two, and names the property.
 pub async fn move_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -240,7 +362,8 @@ pub async fn move_owner(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     lock_owned(conn, workspace_id, removed).await?;
-    let moved: Vec<Uuid> = sqlx::query_scalar(
+    rentals::refuse_both_sides(conn, workspace_id, [kept, removed]).await?;
+    let mut moved: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.owners WHERE workspace_id = $1 AND contact_id = $3 \
          RETURNING property_id, linked_by_member_id, linked_at), \
          kept AS (INSERT INTO properties.owners \
@@ -253,6 +376,7 @@ pub async fn move_owner(
     .bind(removed)
     .fetch_all(&mut *conn)
     .await?;
+    moved.extend(rentals::move_party(conn, workspace_id, [kept, removed]).await?);
     advance(conn, workspace_id, &moved, now).await?;
     authorizations::move_signer(conn, workspace_id, [kept, removed]).await
 }
@@ -262,12 +386,14 @@ pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
     /// Also of properties that the person did not own.
     pub authorization_ids: Vec<Uuid>,
+    /// The files of the rentals that the person was in.
+    pub rental_file_ids: Vec<Uuid>,
     /// The files of what was erased, for the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
 
 /// Takes the person out of every property, and empties the ones that nobody else owns, which are
-/// the answer.
+/// the answer. The rentals of an emptied property stay: they are the proof of who is in them.
 pub async fn erase_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -291,7 +417,9 @@ pub async fn erase_owner(
     .bind(&left)
     .fetch_all(&mut *conn)
     .await?;
-    advance(conn, workspace_id, &shared, now).await?;
+    let party = rentals::erase_party(conn, workspace_id, contact_id).await?;
+    let changed = [shared.as_slice(), &party.property_ids].concat();
+    advance(conn, workspace_id, &changed, now).await?;
 
     let rows: Vec<PropertyRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {} FROM properties.properties p \
@@ -337,14 +465,18 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
+    cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    package_erasure::forget_waiting_photos(conn, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =
         authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
     storage_keys.extend(signed);
+    storage_keys.extend(party.storage_keys);
     Ok(ErasedProperties {
         ids: erased,
         authorization_ids,
+        rental_file_ids: party.file_ids,
         storage_keys,
     })
 }

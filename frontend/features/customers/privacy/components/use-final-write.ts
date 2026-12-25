@@ -5,7 +5,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { replaceDocument } from "@/lib/session";
-import { announceErasure, forgetHere, type Erasure } from "@/features/customers/shared/api/erasure";
+import { announceErasure, forgetHere, sayingSheetsAreLost, type Erasure } from "@/features/customers/shared/api/erasure";
 
 type Refusal = { text: string; show: () => void };
 type Written = { path: string; notice: string };
@@ -70,7 +70,8 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>,
       if (!("text" in result)) {
         announceErasure(erasure);
         if (here.current) {
-          replaceDocument(result.path, result.notice);
+          // The sheet that did this is not typed in any more: these are of other pages.
+          replaceDocument(result.path, sayingSheetsAreLost(result.notice));
           return;
         }
         forgetHere(erasure, result.notice);
@@ -82,7 +83,7 @@ export function useFinalWrite(action: string, busyRef: React.RefObject<boolean>,
       if (error instanceof ApiError && error.status === 404) {
         announceErasure(erasure);
         if (here.current) {
-          replaceDocument(list.path, { warning: goneText(list) + alsoDone });
+          replaceDocument(list.path, sayingSheetsAreLost({ warning: goneText(list) + alsoDone }));
           return;
         }
         forgetHere(erasure, { warning: `${action}: ${goneText(list)}${alsoDone}` });

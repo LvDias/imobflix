@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { propertyPrices, propertyStatuses } from "@/components/shared/property-text";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -15,26 +16,43 @@ const shownAtFirst = 5;
 
 export function PropertiesBlock({
   query,
+  hadFocusRef,
   ...section
 }: {
   id: string;
   title: string;
   query: ReturnType<typeof useContactProperties>;
+  hadFocusRef: React.RefObject<boolean>;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
   const [all, setAll] = useState(false);
+  const { seesOnlySome } = usePropertyAccess();
+  // Runs with the block still on the page, so it knows whether the focus leaves with it.
+  useLayoutEffect(() => {
+    const block = headingRef.current?.closest("section");
+    hadFocusRef.current = false;
+    return () => {
+      hadFocusRef.current = block?.contains(document.activeElement) ?? false;
+    };
+  }, [hadFocusRef]);
   return (
     <RecordSection {...section} headingRef={headingRef}>
+      {seesOnlySome && (
+        <p className="text-sm text-muted-foreground">Aqui aparecem só os imóveis cujo proprietário você pode ver.</p>
+      )}
       <RecordBlock query={query} headingRef={headingRef} what="os imóveis deste cliente">
         {({ rows, total }) => (
           <>
-            <ul ref={listRef} className="divide-y">
-              {(all ? rows : rows.slice(0, shownAtFirst)).map((property) => (
-                <PropertyRow key={property.id} property={property} />
-              ))}
-            </ul>
+            {rows.length === 0 && <p className="text-sm text-muted-foreground">Nenhum imóvel para mostrar.</p>}
+            {rows.length > 0 && (
+              <ul ref={listRef} className="divide-y">
+                {(all ? rows : rows.slice(0, shownAtFirst)).map((property) => (
+                  <PropertyRow key={property.id} property={property} />
+                ))}
+              </ul>
+            )}
             {!all && total > shownAtFirst && (
               <Button
                 variant="outline"

@@ -3,7 +3,7 @@ use shared_kernel::{Actor, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{CustomerRequestKind, DueRequest, SearchedNumber};
+use super::{CustomerRequestKind, DueRequest, SearchedNumber, ShownToErase};
 use crate::application::ports::AccountPeople;
 
 /// Where the customer is for the agency. The person who left is never told which.
@@ -58,16 +58,31 @@ pub struct BrokerRequest {
     pub place: CustomerPlace,
     /// By its term, before anybody answered. The person is still in a property or an authorization.
     pub is_copy_erased: bool,
+    /// An erasure that would wait: a property of who left names the person, and its copy is not made.
+    pub waits_for_property_copy: bool,
     pub kind: CustomerRequestKind,
     pub customer_name: String,
     pub note: Option<String>,
     pub recorded_at: OffsetDateTime,
 }
 
+/// Of who left. Nothing goes until somebody confirms, or until a property has its copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingErasure {
+    pub contact_id: Uuid,
+    /// None: the agency has no copy of the customer any more.
+    pub customer_name: Option<String>,
+    pub departure_id: Uuid,
+    /// Who left.
+    pub user_id: Uuid,
+    pub left_at: OffsetDateTime,
+}
+
 pub enum BrokerRequestAnswer {
-    /// `saw_held`: whether the page said that everything is erased. Required to erase.
+    /// `saw_held`: whether the page said that everything is erased. Required to erase. `shown` only counts then.
     Done {
         saw_held: Option<bool>,
+        shown: ShownToErase,
     },
     Refused {
         reason: String,
@@ -98,6 +113,20 @@ pub trait BrokerRequestRepository: Send + Sync {
 
     /// The open ones, the oldest first.
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<BrokerRequest>, UseCaseError>;
+
+    /// More would leave of the properties than was confirmed. The first to leave first.
+    async fn list_to_confirm(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError>;
+
+    /// Recorded after they left: the agency keeps the only copy of a property that names them. Not who a closed deal
+    /// keeps, nor who is in `list_to_confirm`. The first to leave first.
+    async fn list_waiting_for_property_copy(
+        &self,
+        workspace_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError>;
 
     /// None: not an open request of the account.
     async fn kind_of(
@@ -142,10 +171,12 @@ pub trait BrokerRequestRepository: Send + Sync {
     /// Confirmed, and the agency still has its copy.
     async fn due(&self) -> Result<Vec<DueRequest>, UseCaseError>;
 
-    /// Answers the files of the agency to delete.
+    /// Answers the files of the agency to delete. None when more would leave than was confirmed: `people` are
+    /// asked to confirm again.
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
 }

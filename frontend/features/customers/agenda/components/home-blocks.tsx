@@ -15,12 +15,13 @@ import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contact
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
+import { useSideRequestsToAnswer } from "@/features/customers/properties/api/use-side-requests";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
-import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
+import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -44,8 +45,11 @@ function BlockLink({ href, children }: { href: string; children: string }) {
 export function RequestsBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useRequestsToAnswer();
-  const total = query.data?.meta.total;
-  if (!query.data || !total) return null;
+  const sides = useSideRequestsToAnswer().data;
+  const ofCustomers = query.data?.meta.total ?? 0;
+  const total = ofCustomers + (sides?.meta.total ?? 0);
+  if (!total) return null;
+  const moreSides = sides ? sides.meta.total - sides.data.length : 0;
   return (
     <HomeBlock
       title="Pedidos para responder"
@@ -53,10 +57,10 @@ export function RequestsBlock() {
       empty=""
       query={query}
       headingRef={headingRef}
-      action={<BlockLink href="/clientes/pedidos">Ver pedidos</BlockLink>}
+      action={ofCustomers > 0 && <BlockLink href="/clientes/pedidos">Ver pedidos</BlockLink>}
     >
       <ul className="divide-y">
-        {query.data.data.map((request) => (
+        {query.data?.data.map((request) => (
           <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <Link
               href={`/clientes/${request.contact_id}#atendimento`}
@@ -68,7 +72,24 @@ export function RequestsBlock() {
             <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(request.created_at).date)}</p>
           </li>
         ))}
+        {sides?.data.map(({ id, property, belongs_to, captor, created_at }) => (
+          <li key={id} className="space-y-1 py-3 text-sm wrap-anywhere">
+            <Link
+              href={`/imoveis/${property.id}#captacao`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"
+            >
+              {property.code}: passar o imóvel para {belongs_to === "agency" ? "a imobiliária" : (captor?.name ?? "o captador")}
+            </Link>
+            <p>{property.title}</p>
+            <p className="text-muted-foreground">Pedido em {formatDay(localDateTime(created_at).date)}</p>
+          </li>
+        ))}
       </ul>
+      {moreSides > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {moreSides === 1 ? "Há mais 1 pedido sobre um imóvel." : `Há mais ${moreSides} pedidos sobre imóveis.`}
+        </p>
+      )}
     </HomeBlock>
   );
 }
@@ -82,7 +103,8 @@ export function ErasuresBlock() {
   const rows = query.data.data
     .map((request) => ({
       request,
-      isQuestion: request.waits_for_answer && !request.can_contest,
+      isQuestion: (request.waits_for_answer || Boolean(request.items_waiting_since)) && !request.can_contest,
+      since: request.waiting_since ?? request.items_waiting_since ?? "",
       until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
     }))
     // A question waits forever, so it is the one that only ends with an answer: the oldest first.
@@ -90,7 +112,7 @@ export function ErasuresBlock() {
       (a, b) =>
         Number(b.isQuestion) - Number(a.isQuestion) ||
         (a.isQuestion
-          ? (a.request.waiting_since ?? "").localeCompare(b.request.waiting_since ?? "")
+          ? a.since.localeCompare(b.since)
           : a.until.localeCompare(b.until)),
     )
     .slice(0, 5);
@@ -128,7 +150,10 @@ export function ErasuresBlock() {
                     href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
                     className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
                   >
-                    Responder <span className="sr-only">ao pedido para apagar {erasedItem(request)}</span>
+                    {request.waits_for_answer ? "Responder" : "Conferir"}{" "}
+                    <span className="sr-only">
+                      {request.waits_for_answer ? "ao" : "o"} pedido para apagar {erasedItem(request)}
+                    </span>
                   </Link>
                   {request.is_late && (
                     <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
@@ -181,7 +206,7 @@ export function NoticesBlock() {
         {query.data.data.map((notice) => (
           <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">{noticeTitle(notice)}</p>
-            <p><NoticeCustomer notice={notice} /></p>
+            <p><NoticeSubject notice={notice} /></p>
             <p className="text-muted-foreground">{noticeMoment(notice)}</p>
           </li>
         ))}
@@ -319,6 +344,24 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
           </Button>
         )}
         <div className="border-t pt-2 empty:hidden">{children}</div>
+      </Card>
+    </section>
+  );
+}
+
+// After the first customer, below the work of the day. The steps know by themselves when they are over, and without any the card is not there.
+export function NextSteps({ children }: { children: React.ReactNode }) {
+  const id = useId();
+  const { data: user } = useCurrentUser();
+  const { data: noContacts } = useHasNoContacts(user?.workspace?.permissions.includes("customer:read") ?? false);
+  if (noContacts !== false) return null;
+  return (
+    <section aria-labelledby={id} className="not-has-[a]:hidden">
+      <Card className="gap-2 p-4">
+        <h2 id={id} className="text-base font-semibold">
+          Próximos passos
+        </h2>
+        <div>{children}</div>
       </Card>
     </section>
   );

@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
 import { pageForbidden } from "@/components/shared/messages";
 import { Pagination } from "@/components/shared/pagination";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { peoplePerPage } from "../api/use-people";
@@ -16,7 +17,13 @@ const pageParser = createParser({
   serialize: String,
 }).withDefault(1);
 
-export const usePage = (param: string) => useQueryState(param, pageParser);
+export function usePage(param: string) {
+  const [page, setPage] = useQueryState(param, pageParser);
+  return [useOwnAddress(page), setPage] as const;
+}
+
+export const isRefused = (error: unknown) =>
+  error instanceof ApiError && (error.status === 401 || error.status === 403);
 
 type People<Row> = { data: Row[]; meta: components["schemas"]["PageMeta"] };
 
@@ -36,7 +43,7 @@ export function PeopleSection<Row>({
   children: (rows: Row[], caption: string) => React.ReactNode;
 }) {
   const { data, error, isFetching, isPlaceholderData, refetch } = query;
-  const refused = error instanceof ApiError && (error.status === 401 || error.status === 403);
+  const refused = isRefused(error);
   const totalPages = data ? Math.max(1, Math.ceil(data.meta.total / peoplePerPage)) : 1;
   const beyondEnd = Boolean(data) && !isPlaceholderData && page > totalPages;
 

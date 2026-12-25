@@ -6,7 +6,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep,
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep, ShownToErase,
 };
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
@@ -277,6 +277,24 @@ pub fn erasure_request_event(
         .into_event(actor.workspace_id())
 }
 
+pub fn erasure_items_confirmed(
+    actor: &Actor,
+    change: ErasureChange,
+    items: &ShownToErase,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut event = erasure_request_event(actor, "items_confirmed", change)?;
+    for (name, ids) in [
+        ("property_ids", &items.property_ids),
+        ("authorization_ids", &items.authorization_ids),
+        ("rental_file_ids", &items.rental_file_ids),
+    ] {
+        if !ids.is_empty() {
+            event.payload["changes"][name] = json!(ids);
+        }
+    }
+    Ok(event)
+}
+
 pub fn erasure_document_opened(
     actor: &Actor,
     change: ErasureChange,
@@ -325,6 +343,9 @@ pub fn contact_anonymized(
     if !erased.authorization_ids.is_empty() {
         changes = changes.value("authorization_ids", ids(&erased.authorization_ids));
     }
+    if !erased.rental_file_ids.is_empty() {
+        changes = changes.value("rental_file_ids", ids(&erased.rental_file_ids));
+    }
     if !erased.erasure_request_ids.is_empty() {
         let cancelled = ids(&erased.erasure_request_ids);
         changes = changes.value("cancelled_erasure_request_ids", cancelled);
@@ -345,6 +366,10 @@ pub fn stage_event(
     }
     if before.map(Stage::position) != Some(after.position()) {
         changes = changes.value("position", after.position());
+    }
+    let is_in_agency = actor.agency_member_id().is_some();
+    if is_in_agency && before.map(Stage::simple) != Some(after.simple()) {
+        changes = changes.value("simple_stage", after.simple().as_str());
     }
     AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
 }
@@ -453,6 +478,16 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             "property_id",
             old.map(|data| json!(data.property.id)),
             json!(new.property.id),
+        ),
+        (
+            "development_id",
+            old.map(|data| json!(data.property.development_id)),
+            json!(new.property.development_id),
+        ),
+        (
+            "floor_plan_id",
+            old.map(|data| json!(data.property.floor_plan_id)),
+            json!(new.property.floor_plan_id),
         ),
         (
             "property_use",

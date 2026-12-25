@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from "react";
 import { Gauge } from "lucide-react";
+import { focusNext } from "@/components/shared/focus-next";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,7 +44,7 @@ function PlanContent({ assistantPercent }: AssistantPercent) {
   const restoreFocus = useCallback((element: HTMLElement | null) => {
     if (!element || !reloaded.current) return;
     reloaded.current = false;
-    if (document.activeElement === document.body) element.focus();
+    focusNext(null, element);
   }, []);
 
   if (error) return <QueryError ref={restoreFocus} error={error} retrying={isFetching} onRetry={reload} />;

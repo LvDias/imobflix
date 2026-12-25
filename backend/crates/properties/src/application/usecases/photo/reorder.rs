@@ -1,13 +1,14 @@
-use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
+use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use super::{AlbumView, PhotoDesk};
-use crate::application::audit::property_event;
+use crate::application::audit::photo_order_event;
 use crate::application::repositories::traits::PhotoOrder;
 use crate::application::usecases::property::WRITE;
+use crate::enterprise::value_objects::PhotoOwner;
 
 pub struct ReorderPhotosRequest {
-    pub property_id: Uuid,
+    pub owner: PhotoOwner,
     pub version: i64,
     pub photo_ids: Vec<Uuid>,
 }
@@ -32,19 +33,18 @@ impl ReorderPhotosUseCase {
     ) -> Result<ReorderPhotosResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let property_id = request.property_id;
-        let property = self.desk.property_desk.find(actor, property_id).await?;
-        let changes = AuditChanges::new().changed("photo_order");
-        let audit = property_event(actor, AuditAction::Updated, &property.property, changes)?;
+        let ReorderPhotosRequest { owner, version, .. } = request;
+        let workspace_id = actor.workspace_id();
+        let repository = &self.desk.photo_repository;
+        let writer = self.desk.writer(actor, owner).await?;
+        repository.album(workspace_id, owner).await?;
+        let audit = photo_order_event(actor, owner)?;
         let order = PhotoOrder {
-            version: request.version,
+            version,
             ids: request.photo_ids,
         };
-        self.desk
-            .photo_repository
-            .reorder(actor.workspace_id(), property_id, order, audit)
-            .await?;
-        let data = self.desk.album(actor, property_id).await?;
+        repository.reorder(&writer, owner, order, audit).await?;
+        let data = self.desk.album(actor, owner).await?;
         Ok(ReorderPhotosResponse { data })
     }
 }

@@ -102,7 +102,11 @@ describe("switcher", () => {
       phone: "",
       workspaces,
       agency_creation_enabled,
+      departures_enabled: false,
       properties_enabled: false,
+      can_register_properties: false,
+      developments_enabled: false,
+      rental_months_enabled: false,
     };
     expect(newAccountsFor(person)).toEqual(kinds);
   });

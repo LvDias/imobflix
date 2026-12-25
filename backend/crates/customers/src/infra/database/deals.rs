@@ -25,6 +25,8 @@ struct DealRow {
     stage_id: Uuid,
     position: i64,
     property_id: Option<Uuid>,
+    development_id: Option<Uuid>,
+    floor_plan_id: Option<Uuid>,
     property_title: Option<String>,
     development: Option<String>,
     floor_plan: Option<String>,
@@ -66,6 +68,8 @@ impl TryFrom<DealRow> for Deal {
             position: row.position,
             property: Property {
                 id: row.property_id,
+                development_id: row.development_id,
+                floor_plan_id: row.floor_plan_id,
                 title: row.property_title,
                 development: row.development,
                 floor_plan: row.floor_plan,
@@ -137,7 +141,7 @@ pub struct DealUpdate<'a> {
     pub outcome: Option<HistoryChange>,
 }
 
-const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_id, d.property_title, d.development, \
+const SELECT: &str = "SELECT d.id, d.workspace_id, d.version, d.stage_id, d.position, d.property_id, d.development_id, d.floor_plan_id, d.property_title, d.development, \
          d.floor_plan, d.property_use, d.property_type, d.value_cents, d.fee_cents, \
          d.fee_percentage, d.contract_url, d.closing_id, d.closed_on, d.loss_reason, d.description, d.due_on, \
          d.external_reference, \
@@ -258,15 +262,17 @@ pub async fn insert(
     let people = contact_ids(&data.parties);
     contacts::hold(conn, scope, &people).await?;
     departure_hold::refuse_another_deal(conn, scope.workspace_id(), &people).await?;
-    let (_, stage_kind) = hold_stage(conn, deal.workspace_id(), data.stage_id).await?;
+    let stage_kind = hold_stage(conn, deal.workspace_id(), data.stage_id)
+        .await?
+        .kind;
     let columns = ClosingColumns::from(data);
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, \
          development, floor_plan, property_use, property_type, value_cents, description, due_on, \
          external_reference, created_at, updated_at, fee_cents, fee_percentage, contract_url, closing_id, \
-         closed_on, loss_reason, property_id) \
+         closed_on, loss_reason, property_id, development_id, floor_plan_id, simple_stage_since) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $16, $17, $18, \
-         $19, $20, $21, $22)",
+         $19, $20, $21, $22, $23, $24, $15)",
     )
     .bind(deal.id())
     .bind(deal.workspace_id())
@@ -290,6 +296,8 @@ pub async fn insert(
     .bind(columns.closing.map(|closing| closing.closed_on))
     .bind(columns.loss_reason)
     .bind(data.property.id)
+    .bind(data.property.development_id)
+    .bind(data.property.floor_plan_id)
     .execute(&mut *conn)
     .await?;
     insert_parties(conn, deal).await?;
@@ -322,10 +330,14 @@ pub async fn update(
         refuse_main_of_another_owner(conn, before, after).await?;
     }
     let mut kinds = None;
+    let mut simple_since = None;
     if before.data().stage_id != data.stage_id {
-        let (from, from_kind) = named_stage(conn, workspace_id, before.data().stage_id).await?;
-        let (to, to_kind) = hold_stage(conn, workspace_id, data.stage_id).await?;
-        kinds = Some([from_kind, to_kind]);
+        let from = named_stage(conn, workspace_id, before.data().stage_id).await?;
+        let to = hold_stage(conn, workspace_id, data.stage_id).await?;
+        kinds = Some([from.kind, to.kind]);
+        // Who only reads the simple stage is not told of a move inside it.
+        simple_since = (from.simple != to.simple).then_some(now);
+        let (from, to) = (from.name, to.name);
         if outcome.is_none() {
             history.insert(0, HistoryChange::StageChanged { from, to, kinds });
         }
@@ -345,7 +357,8 @@ pub async fn update(
          development = $8, floor_plan = $9, property_use = $10, property_type = $11, value_cents = $12, \
          description = $13, due_on = $14, external_reference = $15, updated_at = $16, \
          fee_cents = $17, fee_percentage = $18, contract_url = $19, closing_id = $20, closed_on = $21, \
-         loss_reason = $22, property_id = $23 \
+         loss_reason = $22, property_id = $23, development_id = $24, floor_plan_id = $25, \
+         simple_stage_since = coalesce($26, simple_stage_since) \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
@@ -371,6 +384,9 @@ pub async fn update(
     .bind(columns.closing.map(|closing| closing.closed_on))
     .bind(columns.loss_reason)
     .bind(data.property.id)
+    .bind(data.property.development_id)
+    .bind(data.property.floor_plan_id)
+    .bind(simple_since)
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 0 {
@@ -577,13 +593,38 @@ fn contact_ids(parties: &[DealParty]) -> Vec<Uuid> {
     parties.iter().map(|party| party.contact_id).collect()
 }
 
+#[derive(sqlx::FromRow)]
+struct StageRow {
+    name: String,
+    kind: String,
+    simple_stage: String,
+}
+
+struct NamedStage {
+    name: String,
+    kind: StageKind,
+    simple: String,
+}
+
+impl TryFrom<StageRow> for NamedStage {
+    type Error = UseCaseError;
+
+    fn try_from(row: StageRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            kind: stored("stages.kind", StageKind::parse(&row.kind))?,
+            name: row.name,
+            simple: row.simple_stage,
+        })
+    }
+}
+
 async fn hold_stage(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage_id: Uuid,
-) -> Result<(String, StageKind), UseCaseError> {
-    let stage = sqlx::query_as(
-        "SELECT name, kind FROM customers.stages \
+) -> Result<NamedStage, UseCaseError> {
+    let stage: StageRow = sqlx::query_as(
+        "SELECT name, kind, simple_stage FROM customers.stages \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR SHARE",
     )
     .bind(workspace_id)
@@ -591,26 +632,22 @@ async fn hold_stage(
     .fetch_optional(conn)
     .await?
     .ok_or(UseCaseError::NotFound("stage"))?;
-    named_kind(stage)
-}
-
-fn named_kind((name, kind): (String, String)) -> Result<(String, StageKind), UseCaseError> {
-    Ok((name, stored("stages.kind", StageKind::parse(&kind))?))
+    stage.try_into()
 }
 
 async fn named_stage(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage_id: Uuid,
-) -> Result<(String, StageKind), UseCaseError> {
-    let stage = sqlx::query_as(
-        "SELECT name, kind FROM customers.stages WHERE workspace_id = $1 AND id = $2",
+) -> Result<NamedStage, UseCaseError> {
+    let stage: StageRow = sqlx::query_as(
+        "SELECT name, kind, simple_stage FROM customers.stages WHERE workspace_id = $1 AND id = $2",
     )
     .bind(workspace_id)
     .bind(stage_id)
     .fetch_one(conn)
     .await?;
-    named_kind(stage)
+    stage.try_into()
 }
 
 async fn insert_parties(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
@@ -732,7 +769,9 @@ mod tests {
                 stage_id: stages[2].id(),
                 position: 7,
                 property: Property {
-                    id: Some(Uuid::now_v7()),
+                    development_id: Some(Uuid::now_v7()),
+                    floor_plan_id: Some(Uuid::now_v7()),
+                    id: None,
                     title: Some("Casa Inventada".into()),
                     development: Some("Residencial".into()),
                     floor_plan: Some("Tipo A".into()),

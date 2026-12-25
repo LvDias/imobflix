@@ -4,13 +4,15 @@ use uuid::Uuid;
 use super::changes::PropertyChanges;
 use super::{PropertyDesk, PropertyDetails, WRITE};
 use crate::application::audit;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Property, PropertyData};
-use crate::enterprise::value_objects::{Category, Purpose};
+use crate::enterprise::value_objects::{BelongsTo, Category, Purpose};
 
 pub struct RegisterPropertyRequest {
     pub action_id: Uuid,
     pub purpose: Purpose,
     pub category: Category,
+    pub belongs_to: Option<BelongsTo>,
     pub place: [String; 3],
     pub changes: PropertyChanges,
 }
@@ -34,18 +36,20 @@ impl RegisterPropertyUseCase {
         request: RegisterPropertyRequest,
     ) -> Result<RegisterPropertyResponse, UseCaseError> {
         actor.require(WRITE)?;
+        let listing = Scope::from(actor).listing(request.belongs_to)?;
 
         let data = PropertyData::new(request.purpose, request.category, request.place);
         let property = Property::new(
             actor.workspace_id(),
             self.desk.member_id(actor).await?,
+            listing,
             request.changes.apply(data),
             clock::business_date(clock::now()),
         )?;
         let audit = audit::registered(actor, &property)?;
         let repository = &self.desk.property_repository;
         let id = repository
-            .register(&property, request.action_id, audit)
+            .register(actor, &property, request.action_id, audit)
             .await?;
         let data = self.desk.details(actor, id).await?;
         Ok(RegisterPropertyResponse { data })
@@ -55,6 +59,7 @@ impl RegisterPropertyUseCase {
 #[cfg(test)]
 mod tests {
     use super::super::scene::{Scene, status};
+    use super::super::{MANAGE, READ, READ_DOCUMENTS};
     use super::*;
     use crate::enterprise::value_objects::Status;
 
@@ -91,6 +96,26 @@ mod tests {
         let recorded = scene.properties.events()[0].payload.to_string();
         assert!(recorded.contains("45000000"), "{recorded}");
         assert!(!recorded.contains("nventad"), "{recorded}");
+    }
+
+    #[tokio::test]
+    async fn in_an_agency_the_action_of_a_colleague_finds_nothing() {
+        let scene = Scene::new();
+        let whole = [READ, WRITE, MANAGE, READ_DOCUMENTS];
+        let owner = scene.in_agency("Titular", &whole).await;
+        let bia = scene.in_agency("Bia Inventada", &[READ, WRITE, READ_DOCUMENTS]);
+        let bia = bia.await;
+        let action_id = Uuid::now_v7();
+        let send = async |who: &Actor| {
+            let belongs_to = Some(BelongsTo::Agency);
+            let changes = PropertyChanges::default();
+            let sent = scene.register_as(who, action_id, belongs_to, changes);
+            Ok::<_, UseCaseError>(sent.await?.stored.property.record().id)
+        };
+        let first = send(&bia).await.unwrap();
+        assert_eq!(status(send(&owner).await), 404);
+        assert_eq!(send(&bia).await.unwrap(), first);
+        assert_eq!(scene.properties.events().len(), 1);
     }
 
     #[tokio::test]

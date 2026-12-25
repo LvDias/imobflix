@@ -9,12 +9,12 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Closing, OwnerNoticeKind};
 
 /// The hour is the one of the record in the history, which is how `last_closing` finds both.
-/// The open requests that this closing now holds, or asks about. The caller holds the contacts and
-/// already closed the deal.
+/// The open requests that this closing now holds, or asks about: of who is in the deal and of the owners
+/// of its property. The caller holds the contacts and already closed the deal.
 pub async fn record(
     conn: &mut PgConnection,
     scope: Scope,
-    (deal_id, closing): (Uuid, Closing),
+    (deal_id, closing, owner_ids): (Uuid, Closing, &[Uuid]),
     (people, shown): (&AccountPeople, &[Uuid]),
     now: OffsetDateTime,
 ) -> Result<Vec<Uuid>, UseCaseError> {
@@ -30,8 +30,9 @@ pub async fn record(
          CASE WHEN born.confirmed THEN $5::timestamptz END, CASE WHEN born.confirmed THEN $4::uuid END \
          FROM customers.erasure_requests r CROSS JOIN LATERAL (SELECT $6::boolean AND r.id = ANY ($7) AND r.broker_member_id <> $4::uuid \
          AND r.closing_refused_at IS NULL AS confirmed) AS born \
-         WHERE r.workspace_id = $1 AND r.status = 'open' AND EXISTS (SELECT FROM customers.deal_parties p \
-         WHERE p.workspace_id = r.workspace_id AND p.deal_id = $2 AND p.contact_id = r.contact_id) \
+         WHERE r.workspace_id = $1 AND r.status = 'open' AND (r.contact_id = ANY ($8) \
+         OR EXISTS (SELECT FROM customers.deal_parties p \
+         WHERE p.workspace_id = r.workspace_id AND p.deal_id = $2 AND p.contact_id = r.contact_id)) \
          RETURNING request_id",
     )
     .bind(scope.workspace_id())
@@ -41,6 +42,7 @@ pub async fn record(
     .bind(now)
     .bind(who.is_manager)
     .bind(shown)
+    .bind(owner_ids)
     .fetch_all(&mut *conn)
     .await?;
     let closed = Some(closing.id);
@@ -179,8 +181,11 @@ pub async fn needs_answer_of(
 ) -> Result<bool, UseCaseError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = $1 \
-         AND r.status = 'open' AND r.question_since IS NOT NULL AND r.broker_member_id <> $2 \
-         AND NOT EXISTS (SELECT FROM unnest($3::uuid[]) AS other(id) WHERE other.id <> r.broker_member_id))",
+         AND r.status = 'open' AND (r.question_since IS NOT NULL OR r.items_since IS NOT NULL) \
+         AND r.broker_member_id <> $2 \
+         AND NOT EXISTS (SELECT FROM unnest($3::uuid[]) AS other(id) WHERE other.id <> r.broker_member_id)) \
+         OR cardinality($3::uuid[]) = 0 AND EXISTS (SELECT FROM customers.departure_contacts l \
+         WHERE l.workspace_id = $1 AND l.items_told_on IS NOT NULL)",
     )
     .bind(workspace_id)
     .bind(member_id)

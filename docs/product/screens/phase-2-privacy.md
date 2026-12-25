@@ -31,7 +31,7 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 
 ## Exportar dados
 
-`FormSheet` "Exportar dados de {nome}": "O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.". Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
+`FormSheet` "Exportar dados de {nome}": "O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela." † Then what the file does not even list: "Quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta não entram, nem como lista." †; in an agency, also "O pedido escrito da pessoa, anexado em Pedir para apagar, também não entra." †; with Imóveis on, "O contrato e as vistorias das locações não entram no arquivo, nem como lista." † With Imóveis off, this last one only comes after the download, with the focus, when the file has a rental. Limit: whether the files of rentals should be listed waits for the lawyer (`properties.md`, "For the legal review"). Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
 
 Below, "Arquivos desta pessoa": the list with "Abrir", as in the record; the JSON lists them but does not contain them. Text: "A exportação fica registrada na auditoria.".
 
@@ -45,11 +45,12 @@ Failure: "Não foi possível preparar o arquivo. Tente de novo." Closing the she
 
 - "Apaga de vez:" nome, contatos, documentos, endereço, nascimento, anotações, arquivos, dados do interesse e o texto da linha do tempo e dos follow-ups.
 - "Continua:" os negócios, com valor, datas e etapa, em nome de "Pessoa removida". "A descrição, o checklist e os comentários também são apagados quando não há outra pessoa no negócio."
-- When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos e arquivos ficam; confira se citam quem pediu." and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.".
+- When `GET /contacts/{id}/anonymize` brings deals, two lists with links, each only if it has items: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu." † and, for the removed ones, without link, "Estes negócios removidos serão apagados, mesmo com outra pessoa neles.".
 - Always, one sentence: "Negócios de que esta pessoa já saiu não aparecem aqui e podem ainda citar o nome dela.". Then "Confira também se a pessoa está em Clientes ou em Removidos com outro cadastro.": erasing one record does not erase the other. It is linked to the field by `aria-describedby`.
 - "Não dá para desfazer. Se a pessoa pediu uma cópia, exporte antes." with the link "Exportar dados".
 - Field "Digite {nome} para confirmar". Case, accents and extra spaces do not matter; pasting is allowed. Wrong: "O nome não confere.". The button is never disabled for this; the error appears on submit.
 - **In the individual account, a customer who arrived from an agency** (`arrived_from`): the checkbox "O cliente pediu para apagar também na imobiliária", not ticked. Ticked, a request goes to each agency first. The name typed is checked before that, as the API compares it. If one is not sent, nothing is anonymized and the sheet says why, and whether to try again or untick it. Sent, and then not anonymized: "O pedido à imobiliária já foi enviado. Os dados daqui ainda não foram apagados.", without the second part when the answer was lost; it is not sent again. Who left the page before the answer, or finds the customer gone, reads that the request was sent too. With more than one agency, "Uma das imobiliárias já recebeu o pedido." when only some did.
+- Leaving the page and coming back empties the name. "Unir cadastros" goes back to its first step, with nothing typed or chosen.
 - Destructive button "Anonimizar" / "Anonimizando…". No second dialog: typing the name is the confirmation. Success: `/clientes`, toast "Dados apagados.".
 
 **Closed deal under 5 years (409).** The form gives way to: "Ainda não é possível anonimizar", "Este cliente participou de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.", "Entendi". **[confirmar]** the period with the legal review; until then the text does not cite a law.

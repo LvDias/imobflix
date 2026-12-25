@@ -3,7 +3,9 @@ use shared_kernel::clock;
 use super::*;
 use crate::enterprise::entities::{Contact, StayReason};
 use crate::enterprise::value_objects::{Origin, Ownership};
-use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, encryption, full_contact_data, insert_contact, insert_deal, no_properties,
+};
 
 #[sqlx::test(migrations = "./migrations")]
 async fn another_workspace_reads_nothing_of_who_leaves(pool: PgPool) {
@@ -22,7 +24,7 @@ async fn another_workspace_reads_nothing_of_who_leaves(pool: PgPool) {
     contacts::insert(&mut conn, &encryption(), &contact, Some(origin))
         .await
         .unwrap();
-    let repository = PostgresDepartureRepository::new(pool.clone(), encryption());
+    let repository = PostgresDepartureRepository::new(pool.clone(), encryption(), no_properties());
 
     for (workspace_id, expected) in [(own, 1), (foreign, 0)] {
         let reader = Scope::from(&actor(workspace_id, &[]).in_agency(Uuid::now_v7()));
@@ -42,7 +44,7 @@ async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
         user_id: Uuid::now_v7(),
     };
     let mine = insert_contact(&pool, workspace_id, "Ana Inventada").await;
-    let agencys = insert_contact(&pool, workspace_id, "Caio Inventado").await;
+    let caio = insert_contact(&pool, workspace_id, "Caio Inventado").await;
     let deal = insert_deal(&pool, &[&mine]).await;
     for sql in [
         "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $4 WHERE id = $2 AND $1 <> $3",
@@ -59,7 +61,7 @@ async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
             .await
             .unwrap();
     }
-    let repository = PostgresDepartureRepository::new(pool.clone(), encryption());
+    let repository = PostgresDepartureRepository::new(pool.clone(), encryption(), no_properties());
     let seen = async || {
         let reader = Scope::everything_in(workspace_id);
         let detail = repository.contact(reader, leaver, mine.id()).await.unwrap();
@@ -75,10 +77,26 @@ async fn who_was_taken_out_of_a_deal_is_still_someone_else_in_it(pool: PgPool) {
     .bind(Uuid::now_v7())
     .bind(workspace_id)
     .bind(deal.id())
-    .bind(agencys.id())
+    .bind(caio.id())
     .bind(serde_json::json!({ "role": { "role": "seller" } }))
     .execute(&pool)
     .await
     .unwrap();
     assert_eq!(seen().await, (Some(StayReason::NamesSomeoneElse), true));
+
+    // A customer another broker brought is as much someone else as one of the agency.
+    for (owner, expected) in [
+        (Uuid::now_v7(), (Some(StayReason::NamesSomeoneElse), true)),
+        (leaver.member_id, (None, false)),
+    ] {
+        sqlx::query(
+            "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $2 WHERE id = $1",
+        )
+        .bind(caio.id())
+        .bind(owner)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(seen().await, expected);
+    }
 }

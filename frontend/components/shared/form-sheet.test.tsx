@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { Activity, useEffect, useState } from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure } from "./form-sheet";
 
 function NameForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
@@ -100,11 +101,273 @@ describe("FormSheet", () => {
     }
   });
 
+  it("takes the question away when there is nothing left to discard", async () => {
+    const onOpenChange = vi.fn();
+    const sheet = (dirty: boolean) => (
+      <FormSheet title="Contato" open onOpenChange={onOpenChange}>
+        <input aria-label="Nome" />
+        <FormSheetFooter dirty={dirty} pending={false} />
+      </FormSheet>
+    );
+    const { rerender } = render(sheet(true));
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    rerender(sheet(false));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Contato" })).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it.each([
+    ["is still there on the way back", true],
+    ["is gone on the way back when there is nothing left to discard", false],
+  ])("the question of a page left behind %s", async (_, stillDirty) => {
+    const page = (mode: "visible" | "hidden", dirty: boolean) => (
+      <Activity mode={mode}>
+        <FormSheet title="Contato" open onOpenChange={() => undefined}>
+          <input aria-label="Nome" />
+          <FormSheetFooter dirty={dirty} pending={false} />
+        </FormSheet>
+      </Activity>
+    );
+    const { rerender } = render(page("visible", true));
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    rerender(page("hidden", true));
+    rerender(page("hidden", stillDirty));
+    rerender(page("visible", stillDirty));
+    if (stillDirty) {
+      await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await userEvent.keyboard("{Escape}");
+      expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    } else await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Nome")).toBeInTheDocument();
+  });
+
   it("closes without asking after a save", async () => {
     await openSheet();
     await userEvent.type(screen.getByLabelText("Nome"), "Ana");
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await expectClosed();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("useLateFailure", () => {
+  const sending = { fail: () => {} };
+  function Sending({ name }: { name?: string }) {
+    const saidLate = useLateFailure(undefined, name ? { name } : undefined);
+    const [said, setSaid] = useState("");
+    useEffect(() => {
+      sending.fail = () => setSaid(saidLate(new Error("Falhou")) ? "only in the notice" : "in the form");
+    });
+    return (
+      <>
+        <p>{said}</p>
+        {!name && <FormSheetFooter dirty={false} pending={false} />}
+      </>
+    );
+  }
+  function Page({ isLeft = false, isClosed = false }) {
+    return (
+      <>
+        <Toaster />
+        <Activity mode={isLeft ? "hidden" : "visible"}>
+          <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+            <Sending />
+          </FormSheet>
+        </Activity>
+      </>
+    );
+  }
+
+  it("says nothing while the form is on screen", async () => {
+    render(<Page />);
+    act(() => sending.fail());
+    expect(screen.getByText("in the form")).toBeInTheDocument();
+    expect(screen.queryByText(/falhou depois/)).not.toBeInTheDocument();
+  });
+
+  it("still knows, on the page left behind, that the answer was lost", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isLeft />);
+    act(() => sending.fail());
+    expect(document.querySelector("[data-unconfirmed]")).toHaveAttribute(
+      "data-unconfirmed",
+      "O envio de “Contato” pode ter sido salvo. Confira antes de repetir.",
+    );
+  });
+
+  it("says it on another page, and the form that was left keeps the failure", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isLeft />);
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou depois que você saiu da página.")).toBeInTheDocument();
+    rerender(<Page />);
+    expect(await screen.findByText("in the form")).toBeInTheDocument();
+  });
+
+  it("is the only one to say it when the sheet was closed", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isClosed />);
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou depois que você fechou.")).toBeInTheDocument();
+    expect(screen.queryByText("in the form")).not.toBeInTheDocument();
+  });
+
+  it("takes the name of a form that is not in a sheet", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <>
+        <Toaster />
+        <Activity mode={mode}>
+          <Sending name="Descrição" />
+        </Activity>
+      </>
+    );
+    const { rerender } = render(page("visible"));
+    rerender(page("hidden"));
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Descrição” falhou depois que você saiu da página.")).toBeInTheDocument();
+  });
+
+  it("does not say that the person left when the form went away with the page in sight", async () => {
+    const page = (isGone: boolean) => (
+      <>
+        <Toaster />
+        <FormSheet title="Contato" open onOpenChange={() => undefined}>
+          {!isGone && <Sending />}
+        </FormSheet>
+      </>
+    );
+    const { rerender } = render(page(false));
+    rerender(page(true));
+    act(() => sending.fail());
+    expect(await screen.findByText("O envio de “Contato” falhou.")).toBeInTheDocument();
+  });
+});
+
+describe("useAfterSuccess", () => {
+  const saving = { finish: () => {} };
+  const onShown = vi.fn();
+  const onReturn = vi.fn();
+  function Saving() {
+    const afterSuccess = useAfterSuccess();
+    useEffect(() => {
+      saving.finish = () => afterSuccess(onShown, onReturn);
+    });
+    return null;
+  }
+  const page = ({ isLeft = false, isClosed = false, opening = 1 }) => (
+    <Activity mode={isLeft ? "hidden" : "visible"}>
+      <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+        <Saving key={opening} />
+      </FormSheet>
+    </Activity>
+  );
+  const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  beforeEach(() => {
+    onShown.mockClear();
+    onReturn.mockClear();
+  });
+
+  it("goes on when the form is on screen", () => {
+    render(page({}));
+    act(() => saving.finish());
+    expect(onShown).toHaveBeenCalledOnce();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("waits on a page left behind, and ends once when it is shown again", async () => {
+    const { rerender } = render(page({}));
+    rerender(page({ isLeft: true }));
+    act(() => saving.finish());
+    await wait();
+    expect(onReturn).not.toHaveBeenCalled();
+    rerender(page({}));
+    await wait();
+    rerender(page({ isLeft: true }));
+    rerender(page({}));
+    await wait();
+    expect(onReturn).toHaveBeenCalledOnce();
+    expect(onShown).not.toHaveBeenCalled();
+  });
+
+  it("does not close the sheet that starts over on the way back", async () => {
+    const { rerender } = render(page({}));
+    rerender(page({ isLeft: true }));
+    act(() => saving.finish());
+    rerender(page({ opening: 2 }));
+    await wait();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for a sheet that was closed, or a form that another one replaced", async () => {
+    const { rerender } = render(page({}));
+    const { finish } = saving;
+    rerender(page({ opening: 2 }));
+    act(() => finish());
+    rerender(page({ opening: 2, isClosed: true }));
+    act(() => saving.finish());
+    await wait();
+    expect(onShown).not.toHaveBeenCalled();
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  describe("in a sheet that is in the address", () => {
+    const onOpenChange = vi.fn();
+    const inAddress = (isLeft = false) => (
+      <Activity mode={isLeft ? "hidden" : "visible"}>
+        <FormSheet title="Contato" open onOpenChange={onOpenChange}>
+          <NameForm onDone={() => undefined} />
+          <Saving />
+        </FormSheet>
+      </Activity>
+    );
+    beforeEach(() => {
+      onOpenChange.mockClear();
+      window.history.replaceState(null, "", "/clientes?novo=1");
+      return () => window.history.replaceState(null, "", "/");
+    });
+
+    async function saveWithThePageLeft(isAsking = false) {
+      const { rerender } = render(inAddress());
+      await wait();
+      await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+      if (isAsking) {
+        await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+        await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+      } else await userEvent.tab();
+      rerender(inAddress(true));
+      act(() => saving.finish());
+      return () => rerender(inAddress());
+    }
+
+    it("starts over empty when a link asks for it", async () => {
+      const comeBack = await saveWithThePageLeft();
+      comeBack();
+      await wait();
+      expect(screen.getByLabelText("Nome")).toHaveValue("");
+      expect(onReturn).not.toHaveBeenCalled();
+    });
+
+    it("ends when the button of the browser brings the page back", async () => {
+      const comeBack = await saveWithThePageLeft();
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      comeBack();
+      await wait();
+      expect(onReturn).toHaveBeenCalledOnce();
+    });
+
+    it("does not keep the question about discarding what was saved", async () => {
+      const comeBack = await saveWithThePageLeft(true);
+      comeBack();
+      await wait();
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      expect(screen.getByLabelText("Nome")).toHaveValue("");
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
   });
 });

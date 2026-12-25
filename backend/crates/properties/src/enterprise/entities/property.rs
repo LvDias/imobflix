@@ -4,13 +4,18 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::{
-    AreaUnit, Category, Field, Guarantee, PriceKind, Purpose, Section, Status, TaxPeriod, text,
+    AreaUnit, BelongsTo, Category, Field, Guarantee, PriceKind, Purpose, Section, Status,
+    TaxPeriod, text,
 };
 
-const MAX_CENTS: i64 = 99_999_999_999;
+pub(super) const MAX_CENTS: i64 = 99_999_999_999;
 const MAX_COUNT: i16 = 999;
 const MAX_AREA: Decimal = Decimal::from_parts(1_000_000_000, 0, 0, false, 0);
 const REFERENCE_POINTS: usize = 3;
+/// Of a change that a rental does not allow.
+pub const RENTAL_IN_FORCE: &str = "Este imóvel tem uma locação em vigor. Encerre a locação antes.";
+/// For who may not know that there is money in a rental.
+pub const NOT_REMOVED_NOW: &str = "Este imóvel não pode ser removido agora.";
 const ANONYMIZED: &str =
     "Os dados deste imóvel foram apagados com os do proprietário. Ele não muda mais.";
 
@@ -147,12 +152,7 @@ impl PropertyData {
     }
 
     fn checked(mut self, today: Date) -> Result<Self, UseCaseError> {
-        if let Some(field) = self.unfit_fields().first() {
-            return Err(invalid(
-                field.as_str(),
-                "Este campo não existe para esta finalidade ou categoria.",
-            ));
-        }
+        self.check_measures()?;
         let price = "Informe um valor maior que zero, até R$ 999.999.999,99.";
         within(
             "sale_price_cents",
@@ -179,36 +179,6 @@ impl PropertyData {
             return Err(invalid(
                 "property_tax_period",
                 "Informe o valor do IPTU e se ele é por mês ou por ano.",
-            ));
-        }
-        area("private_area", self.private_area, AreaUnit::SquareMeter)?;
-        area(
-            "total_area",
-            self.total_area,
-            self.category.total_area_unit(),
-        )?;
-        for (field, count) in [
-            ("bedrooms", self.bedrooms),
-            ("suites", self.suites),
-            ("bathrooms", self.bathrooms),
-            ("parking_spaces", self.parking_spaces),
-            ("rooms", self.rooms),
-            ("floors", self.floors),
-        ] {
-            within(
-                field,
-                count,
-                (0, MAX_COUNT),
-                "Informe um número de 0 a 999.",
-            )?;
-        }
-        if self
-            .suites
-            .is_some_and(|suites| suites > self.bedrooms.unwrap_or(suites))
-        {
-            return Err(invalid(
-                "suites",
-                "As suítes não podem passar do número de quartos.",
             ));
         }
         within(
@@ -266,6 +236,47 @@ impl PropertyData {
         self.manual_title = text::line("title", self.manual_title, text::TITLE)?
             .filter(|title| *title != automatic_title);
         Ok(self)
+    }
+
+    /// The fields of the category, the areas and what is counted.
+    pub(super) fn check_measures(&self) -> Result<(), UseCaseError> {
+        if let Some(field) = self.unfit_fields().first() {
+            return Err(invalid(
+                field.as_str(),
+                "Este campo não existe para esta finalidade ou categoria.",
+            ));
+        }
+        area("private_area", self.private_area, AreaUnit::SquareMeter)?;
+        area(
+            "total_area",
+            self.total_area,
+            self.category.total_area_unit(),
+        )?;
+        for (field, count) in [
+            ("bedrooms", self.bedrooms),
+            ("suites", self.suites),
+            ("bathrooms", self.bathrooms),
+            ("parking_spaces", self.parking_spaces),
+            ("rooms", self.rooms),
+            ("floors", self.floors),
+        ] {
+            within(
+                field,
+                count,
+                (0, MAX_COUNT),
+                "Informe um número de 0 a 999.",
+            )?;
+        }
+        if self
+            .suites
+            .is_some_and(|suites| suites > self.bedrooms.unwrap_or(suites))
+        {
+            return Err(invalid(
+                "suites",
+                "As suítes não podem passar do número de quartos.",
+            ));
+        }
+        Ok(())
     }
 
     pub fn unfit_fields(&self) -> Vec<Field> {
@@ -499,15 +510,26 @@ pub fn property_code(number: i32) -> String {
     format!("IM-{number:04}")
 }
 
+/// Only in an agency: whose the property is and who looks after it today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub belongs_to: BelongsTo,
+    /// Nobody, after the captor left.
+    pub captor_member_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyRecord {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub code_number: i32,
     pub registered_by_member_id: Uuid,
+    pub listing: Option<Listing>,
     pub status: Status,
     pub version: i64,
     pub anonymized_at: Option<OffsetDateTime>,
+    /// Its broker left the agency, and it waits for a customer to go too: only read.
+    pub is_leaving: bool,
     pub data: PropertyData,
 }
 
@@ -518,6 +540,7 @@ impl Property {
     pub fn new(
         workspace_id: Uuid,
         registered_by_member_id: Uuid,
+        listing: Option<Listing>,
         data: PropertyData,
         today: Date,
     ) -> Result<Self, UseCaseError> {
@@ -526,9 +549,11 @@ impl Property {
             workspace_id,
             code_number: 0,
             registered_by_member_id,
+            listing,
             status: Status::Available,
             version: 1,
             anonymized_at: None,
+            is_leaving: false,
             data: data.checked(today)?,
         }))
     }
@@ -594,6 +619,40 @@ impl Property {
         Ok(Self(PropertyRecord { status, ..next.0 }))
     }
 
+    /// Only of one that has a side, in an agency.
+    pub fn with_captor(
+        &self,
+        expected_version: i64,
+        member_id: Uuid,
+    ) -> Result<Self, UseCaseError> {
+        let next = self.touched(expected_version)?;
+        let listing = self.0.listing.as_ref().map(|listing| Listing {
+            belongs_to: listing.belongs_to,
+            captor_member_id: Some(member_id),
+        });
+        Ok(Self(PropertyRecord { listing, ..next.0 }))
+    }
+
+    /// As `with_captor`. No version is asked: who accepts agrees to the side, and not to the data.
+    pub fn with_side(&self, belongs_to: BelongsTo) -> Result<Self, UseCaseError> {
+        let next = self.touched(self.0.version)?;
+        let listing = self.0.listing.as_ref().map(|listing| Listing {
+            belongs_to,
+            captor_member_id: listing.captor_member_id,
+        });
+        Ok(Self(PropertyRecord { listing, ..next.0 }))
+    }
+
+    /// A sold property stays sold, whatever happens to its rental.
+    pub fn with_rental(&self, expected_version: i64, status: Status) -> Result<Self, UseCaseError> {
+        let next = self.touched(expected_version)?;
+        let status = match self.0.status {
+            Status::Sold => Status::Sold,
+            _ => status,
+        };
+        Ok(Self(PropertyRecord { status, ..next.0 }))
+    }
+
     pub fn touched(&self, expected_version: i64) -> Result<Self, UseCaseError> {
         if self.0.anonymized_at.is_some() {
             return Err(UseCaseError::Refused(ANONYMIZED.into()));
@@ -652,7 +711,7 @@ mod tests {
     const TODAY: Date = date!(2026 - 12 - 23);
 
     fn property(data: PropertyData) -> Result<Property, UseCaseError> {
-        Property::new(Uuid::now_v7(), Uuid::now_v7(), data, TODAY)
+        Property::new(Uuid::now_v7(), Uuid::now_v7(), None, data, TODAY)
     }
 
     fn field(result: Result<Property, UseCaseError>) -> Option<String> {

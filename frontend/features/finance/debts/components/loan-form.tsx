@@ -68,7 +68,7 @@ export function LoanForm({
       <FormField label="Valor da parcela em reais" error={form.formState.errors.installment?.message}>
         {(control) => <MoneyField {...control} {...form.register("installment")} />}
       </FormField>
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="grid grid-cols-2 items-start gap-4 large-text:grid-cols-1">
         <TextField form={form} name="total_installments" label="Total de parcelas" numeric />
         <TextField form={form} name="paid_installments" label="Parcelas já pagas" numeric />
       </div>

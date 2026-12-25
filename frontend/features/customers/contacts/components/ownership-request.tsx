@@ -2,17 +2,18 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeftRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,9 +23,11 @@ import { useAllMembers, useCurrentMember } from "@/features/customers/shared/api
 import type { Origin } from "@/features/customers/shared/api/use-ownership";
 import { useRequestWrites, type RequestAction } from "@/features/customers/shared/api/use-ownership-requests";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { sayingSheetsAreLost } from "@/features/customers/shared/api/erasure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
+import { customerOpenedBefore } from "@/features/customers/shared/components/opened-before";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
@@ -40,6 +43,7 @@ const changedText = "O cliente mudou. Confira e tente de novo.";
 const changedWhileReading = "O cliente mudou. Leia de novo antes de aceitar.";
 const requestOver = "Este pedido não vale mais.";
 const recordLost = "Pedido aceito. O cliente agora é da imobiliária, e você não vê mais o cadastro.";
+const whereToCheck = "Confira na ficha do cliente antes de repetir.";
 const isConflict = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
@@ -140,10 +144,7 @@ export function OwnershipRequestPart({
   );
 }
 
-const done: Record<RequestAction, string> = {
-  accept: "Pedido aceito.",
-  refuse: "Pedido recusado.", cancel: "Pedido cancelado.",
-};
+const done: Record<RequestAction, string> = { accept: "aceito", refuse: "recusado", cancel: "cancelado" };
 
 const asks: Record<RequestAction, string> = {
   accept: "Aceitar pedido",
@@ -171,8 +172,10 @@ function RequestNotice({
   onQuestion: (open: boolean) => void;
 }) {
   const writes = useRequestWrites(contact.id);
+  const router = useRouter();
   const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
+  const question = useWhenClosed();
   const name = broker && <MemberName id={broker} />;
 
   // A question closed by itself leaves the focus on the alert that says why.
@@ -182,32 +185,44 @@ function RequestNotice({
     },
   };
 
-  async function end(action: RequestAction, write: () => Promise<unknown>, losesRecord = false) {
+  // The question of accepting leaves the focus on the alert by itself.
+  async function end(
+    action: RequestAction,
+    write: () => Promise<unknown>,
+    { losesRecord = false, closed }: { losesRecord?: boolean; closed?: Promise<void> },
+  ) {
     landingRef.current = headingRef.current;
     setPending(action);
     onFailure(undefined);
     try {
       await write();
       if (!losesRecord) {
-        toast.success(done[action]);
+        toast.success(`Pedido ${done[action]}.`);
         await writes.readAgain();
       } else if (here.current) {
         // A new document: nothing of the customer stays in memory, and no "not found" shows in between.
-        replaceDocument("/clientes", { warning: recordLost });
+        replaceDocument("/clientes", sayingSheetsAreLost({ warning: recordLost }));
         return;
       } else {
         toast.warning(recordLost, lastingNotice);
         writes.forget();
       }
     } catch (error) {
-      if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
       if (!(error instanceof Error)) return;
-      if (here.current) onFailure(error);
+      const isLost = isUnconfirmed(error);
+      if (isLost || (error instanceof ApiError && [403, 404, 409].includes(error.status))) await writes.readAgain();
+      await closed;
+      const unsure = `Não deu para confirmar se o pedido foi ${done[action]}.`;
+      const elsewhere = (description: string) =>
+        openRecordNotice(`${description} ${customerOpenedBefore}`.trim(), () => router.push(`/clientes/${contact.id}`));
+      if (isLost && writes.isGone()) toast.error(`${unsure} Você não vê mais o cadastro deste cliente.`, lastingNotice);
+      else if (here.current) onFailure(isLost ? `${unsure} ${whereToCheck}` : error);
+      else if (isLost) toast.error(`${unsure} ${whereToCheck}`, elsewhere(""));
       else {
-        toast.error(isConflict(error) ? changedText : failureText(error), {
-          ...lastingNotice,
-          description: `A resposta de “${asks[action]}” chegou depois que você saiu da página.`,
-        });
+        toast.error(
+          isConflict(error) ? changedText : failureText(error),
+          elsewhere(`A resposta de “${asks[action]}” chegou depois que você saiu da página.`),
+        );
       }
     }
     setPending(undefined);
@@ -256,7 +271,7 @@ function RequestNotice({
               readAgain={writes.readAgain}
               onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
-                void end("accept", () => writes.accept(request.id, version), losesRecord)
+                void end("accept", () => writes.accept(request.id, version), { losesRecord })
               }
               onChanged={() => onFailure(changedWhileReading)}
               headingRef={headingRef}
@@ -269,7 +284,8 @@ function RequestNotice({
               description="Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois."
               confirmLabel={asks.refuse}
               destructive={false}
-              onConfirm={() => void end("refuse", () => writes.refuse(request.id))}
+              onConfirm={() => void end("refuse", () => writes.refuse(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />
@@ -282,7 +298,8 @@ function RequestNotice({
               confirmLabel={asks.cancel}
               cancelLabel="Voltar"
               destructive={false}
-              onConfirm={() => void end("cancel", () => writes.cancel(request.id))}
+              onConfirm={() => void end("cancel", () => writes.cancel(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />
@@ -327,7 +344,7 @@ function AskForm({ contact, origin, onSaved }: { contact: Contact; origin: Origi
         <form noValidate className="space-y-6" onSubmit={submit}>
           {failure &&
             (isConflict(failure) ? (
-              <div ref={focusOnMount} tabIndex={-1}>
+              <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
                 <FormAlert>{changedText}</FormAlert>
               </div>
             ) : (

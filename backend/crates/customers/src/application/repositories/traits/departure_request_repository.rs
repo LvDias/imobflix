@@ -3,7 +3,8 @@ use shared_kernel::{Actor, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Departed;
+use super::{Departed, ShownToErase};
+use crate::application::ports::AccountPeople;
 use crate::enterprise::entities::DataBlock;
 use crate::enterprise::value_objects::DocumentKind;
 
@@ -76,6 +77,26 @@ pub struct NewCustomerRequest {
     pub kind: CustomerRequestKind,
     /// What to correct.
     pub note: Option<String>,
+    /// Only counts for an erasure.
+    pub shown: ShownToErase,
+}
+
+/// Why what waits is not erased yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum KeptByRental {
+    /// One that ended less than 5 years ago. The first day when it no longer keeps the customer.
+    Until(Date),
+    /// Without a day, because nobody knows when it ends [to confirm by legal].
+    InForce,
+}
+
+impl KeptByRental {
+    pub fn until(self) -> Option<Date> {
+        match self {
+            Self::Until(day) => Some(day),
+            Self::InForce => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -92,6 +113,8 @@ pub struct CustomerRequest {
     /// In the individual account of the person.
     pub arrived_contact_id: Option<Uuid>,
     pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
+    /// It was answered or expired, and a rental still keeps the customer.
+    pub kept_by: Option<KeptByRental>,
     pub contest_reason: Option<String>,
     /// Both None: the whole customer.
     pub block: Option<DataBlock>,
@@ -172,7 +195,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
-        today: Date,
+        now: OffsetDateTime,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError>;
 
     async fn kind_of(
@@ -181,14 +204,15 @@ pub trait DepartureRequestRepository: Send + Sync {
         key: CustomerRequestKey,
     ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
 
-    /// Once. A customer who arrived is only erased in the account they are in.
+    /// Once. A customer who arrived is only erased in the account they are in. Answers the day when what waits is
+    /// erased, if a rental still keeps it.
     async fn answer(
         &self,
         user_id: Uuid,
         key: CustomerRequestKey,
         reply: CustomerRequestReply,
         now: OffsetDateTime,
-    ) -> Result<(), UseCaseError>;
+    ) -> Result<Option<KeptByRental>, UseCaseError>;
 
     async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError>;
 
@@ -205,12 +229,25 @@ pub trait DepartureRequestRepository: Send + Sync {
     /// The ones past the term, and the ones whose copy the agency still has.
     async fn due(&self, today: Date) -> Result<Vec<DueRequest>, UseCaseError>;
 
-    /// Answers the files of the agency to delete.
+    /// Answers the files of the agency to delete. None when more would leave than was confirmed: `people` are
+    /// asked to confirm again.
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
+
+    /// The customers to erase from what waits, that a rental kept when it was answered.
+    async fn kept(&self) -> Result<Vec<(Departed, CustomerRequestAnswer)>, UseCaseError>;
+
+    /// Nothing while the rental still keeps them, or when they are no longer there.
+    async fn erase_kept(
+        &self,
+        departed: Departed,
+        answer: CustomerRequestAnswer,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
 
     /// What still found who left after the term of the copy of the agency, and only for so many days.
     async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError>;

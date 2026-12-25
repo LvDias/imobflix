@@ -1,18 +1,25 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use audit::AuditRecordedConsumer;
 use billing::WorkspaceCreatedConsumer;
+use customers::CaptorToldConsumer;
 use finance::DealConsumer;
 use shared_kernel::{
-    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, UseCaseError, WORKSPACE_CREATED,
-    outbox,
+    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD, UseCaseError,
+    WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
+use time::OffsetDateTime;
+
+use crate::photo_space::OperatorAlert;
 
 const BATCH_SIZE: i64 = 50;
 const IDLE_DELAY: Duration = Duration::from_secs(1);
+const WATCH_DELAY: Duration = Duration::from_secs(600);
+const STUCK_AFTER: Duration = Duration::from_secs(3_600);
 
 #[async_trait]
 pub trait EventConsumer: Send + Sync {
@@ -40,6 +47,13 @@ impl EventConsumer for DealConsumer {
     }
 }
 
+#[async_trait]
+impl EventConsumer for CaptorToldConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.handle(event).await
+    }
+}
+
 #[derive(Default)]
 pub struct Consumers {
     by_type: BTreeMap<&'static str, Box<dyn EventConsumer>>,
@@ -51,6 +65,7 @@ impl Consumers {
             .with(AUDIT_RECORDED, AuditRecordedConsumer::new(pool.clone()))
             .with(DEAL_CLOSED, DealConsumer::new(pool.clone()))
             .with(DEAL_REOPENED, DealConsumer::new(pool.clone()))
+            .with(PROPERTY_CAPTOR_TOLD, CaptorToldConsumer::new(pool.clone()))
             .with(
                 WORKSPACE_CREATED,
                 WorkspaceCreatedConsumer::new(pool.clone()),
@@ -82,6 +97,45 @@ pub async fn run(pool: PgPool, consumers: Consumers) {
             }
         }
     }
+}
+
+/// A task of its own, because `run` may be what stopped. It waits first: what was pending while the server
+/// was off is delivered in the meantime.
+pub async fn watch(pool: PgPool, event_types: Vec<&'static str>, alert: Arc<OperatorAlert>) {
+    loop {
+        tokio::time::sleep(WATCH_DELAY).await;
+        if let Err(error) = warn_if_stuck(&pool, &event_types, &alert, clock::now()).await {
+            tracing::error!(%error, "the outbox was not checked, will run again");
+        }
+    }
+}
+
+pub async fn warn_if_stuck(
+    pool: &PgPool,
+    event_types: &[&str],
+    alert: &OperatorAlert,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let mut conn = pool.acquire().await?;
+    let since = now - STUCK_AFTER;
+    let (waiting, gave_up) = outbox::count_stuck(&mut conn, event_types, since).await?;
+    drop(conn);
+    if waiting == 0 && gave_up == 0 {
+        return Ok(());
+    }
+    let text = format!(
+        "Eventos esperando há mais de 1 hora: {waiting}.\n\
+         Eventos que saíram da fila sem ser entregues: {gave_up}.\n\n\
+         Até serem entregues, podem faltar registros na auditoria, comissões de negócios fechados, avisos de \
+         mudança em imóveis e a assinatura de contas novas.\n\n\
+         Procure \"outbox\" no log da API e conserte a causa. Um evento que falha é tentado por cerca \
+         de 4 horas e depois sai da fila. O que saiu só volta com o comando de docs/ops/gateways.md, e \
+         este aviso se repete todo dia até lá.\n"
+    );
+    let subject = "Imobflix: a fila de eventos está parada";
+    alert
+        .send_once_a_day("app.stuck_queue_alerts", subject, text)
+        .await
 }
 
 pub async fn dispatch_once(pool: &PgPool, consumers: &Consumers) -> Result<usize, UseCaseError> {

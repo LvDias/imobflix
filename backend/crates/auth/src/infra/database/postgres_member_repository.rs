@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{Actor, Channel, OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -14,6 +14,19 @@ use crate::infra::database::workspace_kind;
 /// Another module may still need the last owner or admin of an account.
 #[async_trait]
 pub trait ManagerGuard: Send + Sync {
+    /// Takes the membership of `changing` alone and shares the one of `author`, before any row (ADR 0003). The
+    /// writes of `changing` under way end first, and the next ones see the new role.
+    async fn hold_member(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        changing: Uuid,
+        author: Uuid,
+    ) -> Result<(), UseCaseError>;
+
+    /// Runs with the membership of `after` held, which is what the person will be, before any row.
+    async fn check_role(&self, conn: &mut PgConnection, after: &Actor) -> Result<(), UseCaseError>;
+
     /// Runs in the transaction that takes the role away, with every manager held.
     async fn check(
         &self,
@@ -22,6 +35,36 @@ pub trait ManagerGuard: Send + Sync {
         leaving: Uuid,
         others: &[Uuid],
     ) -> Result<(), UseCaseError>;
+}
+
+/// What a member may do now. The caller holds the membership, so that no role changes until the end.
+pub async fn current_actor(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    member_id: Uuid,
+) -> Result<Option<Actor>, UseCaseError> {
+    let row: Option<(Uuid, String, String, bool)> = sqlx::query_as(
+        "SELECT user_id, kind, role, finance_granted FROM auth.members \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .fetch_optional(conn)
+    .await?;
+    let Some((user_id, kind, role, finance_granted)) = row else {
+        return Ok(None);
+    };
+    let member = Member::restore(
+        member_id,
+        MemberData {
+            workspace_id,
+            workspace_kind: workspace_kind(&kind)?,
+            user_id,
+            role: Role::parse(&role)?,
+            finance_granted,
+        },
+    );
+    Ok(Some(member.actor(Channel::Web)))
 }
 
 pub struct PostgresMemberRepository {
@@ -168,6 +211,20 @@ impl MemberRepository for PostgresMemberRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        if let (Some(guard), Some(author)) = (&self.guard, actor.agency_member_id()) {
+            sqlx::query("SET LOCAL lock_timeout = '5s'")
+                .execute(&mut *tx)
+                .await?;
+            let held = guard.hold_member(&mut tx, before.workspace_id(), before.id(), author);
+            held.await?;
+            // Another manager may have changed who asks, while this one waited.
+            let now = current_actor(&mut tx, before.workspace_id(), author).await?;
+            if !now.is_some_and(|now| actor.still_holds(&now)) {
+                return Ok(false);
+            }
+            let next = after.actor(Channel::Web);
+            guard.check_role(&mut tx, &next).await?;
+        }
         if !is_manager(after) {
             self.check_leaving(&mut tx, before).await?;
         }
@@ -225,7 +282,7 @@ impl MemberRepository for PostgresMemberRepository {
 mod tests {
     use serde_json::json;
 
-    use shared_kernel::{AUDIT_RECORDED, Channel};
+    use shared_kernel::AUDIT_RECORDED;
 
     use super::*;
     use crate::enterprise::value_objects::WorkspaceKind;

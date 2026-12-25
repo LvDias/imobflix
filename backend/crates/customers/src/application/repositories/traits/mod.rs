@@ -18,11 +18,14 @@ mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
 mod lost_file_repository;
+mod lost_property_file_repository;
 mod original_term_repository;
 mod owner_notice_repository;
 mod ownership_repository;
 mod ownership_request_repository;
 mod privacy_repository;
+mod property_arrival_repository;
+mod property_copy_repository;
 mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
@@ -32,39 +35,42 @@ pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalSte
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace, KnownCustomer,
-    NewBrokerRequest, OwnDeparture,
+    NewBrokerRequest, OwnDeparture, WaitingErasure,
 };
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
-    ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
-    MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_IS_KEPT, CONTACT_OWNS_PROPERTIES,
+    ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
+    ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
 pub use deal_repository::{
-    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
+    RequestsToErase,
 };
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
 };
 pub use departure_record_repository::{
-    CommissionAnswer, Contest, ContestAnswer, DepartureRecordRepository, DepartureSide,
-    DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold, SettlementKey,
+    ArrivalProgress, ArrivedAs, CommissionAnswer, Contest, ContestAnswer, DepartedProperty,
+    DepartureRecordRepository, DepartureSide, DepartureSummary, HoldState, PropertiesOnTheWay,
+    RecordedCommission, SettledDeal, SettledHold, SettlementKey,
 };
 pub use departure_repository::{
-    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
-    DepartureSnapshot, Leaver,
+    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureProperty,
+    DepartureRepository, DepartureSnapshot, Leaver,
 };
 pub use departure_request_repository::{
     CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,
-    CustomerRequestReply, DepartedCustomer, DepartureRequestRepository, DueRequest,
+    CustomerRequestReply, DepartedCustomer, DepartureRequestRepository, DueRequest, KeptByRental,
     NewCustomerRequest, SearchedNumber, UntoldRequest,
 };
 pub use erasure_request_repository::{
-    ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
-    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
-    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    ClosingAnswer, ClosingAnswerRepository, ConfirmedItemsAudit, DueErasure, ErasureAnswer,
+    ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest,
+    OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
@@ -75,6 +81,9 @@ pub use lead_form_repository::{LeadFormRepository, ListedLeadForm};
 pub use lead_repository::LeadRepository;
 pub use lost_file_repository::{
     FileOfWhoLeft, FilesOfWhoLeft, Loss, LostFileRepository, LostReason,
+};
+pub use lost_property_file_repository::{
+    FilesOfProperty, LostPropertyFileRepository, PropertyLoss, StoredPropertyFile,
 };
 pub use original_term_repository::{
     CopyOutside, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles, StoredFile,
@@ -88,11 +97,20 @@ pub use ownership_request_repository::{
 pub use privacy_repository::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
     ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
-    ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PrivacyRepository,
-    PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
-    ShownToErase,
+    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
+    ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental,
+    PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations,
+    RemovedContact, RentalLink, SamePerson, SharedDeal, ShownToErase,
+};
+pub use property_arrival_repository::{
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,
+    PropertyFileArriving,
+};
+pub use property_copy_repository::{
+    PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

@@ -41,7 +41,7 @@ export function SearchField({
   return (
     <FormField label={label}>
       {(control) => (
-        <div className="flex gap-3">
+        <div className="flex gap-3 large-text:flex-wrap">
           <Input
             {...control}
             ref={ref}

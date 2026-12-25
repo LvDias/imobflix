@@ -1,11 +1,14 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
+import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { rentalsKey } from "./use-rentals";
 
 type Schemas = components["schemas"];
 
-export type Property = Pick<Schemas["PropertyDto"], "id" | "version">;
+export type Property = Pick<Schemas["PropertyDto"], "id" | "version" | "listing">;
 export type PropertyOwners = Schemas["PropertyOwnersDto"];
 export type PropertyOwner = Schemas["PropertyOwnerDto"];
 export type RegistryNumber = Schemas["MaskedRegistryNumberDto"];
@@ -22,6 +25,7 @@ export function usePropertyOwners({ id, version }: Property) {
     queryKey: [...ownersKey(id), version],
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal })),
     placeholderData: keepPreviousData,
+    ...keptForReturn,
   });
 }
 
@@ -34,7 +38,7 @@ export function useRegistryNumber({ id, version }: Property) {
   });
 }
 
-export const registerOwner = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "source">) =>
+export const registerOwner = (body: Pick<Schemas["RegisterContactBody"], "name" | "whatsapp" | "source" | "ownership">) =>
   answer(api.POST("/api/contacts", { body }));
 
 export const findRegistryNumber = (id: string, registry_number: string) =>
@@ -45,6 +49,26 @@ export async function revealRegistryNumber(id: string) {
     api.POST("/api/properties/{id}/registry-number/reveals", { params: { path: { id } } }),
   );
   return value;
+}
+
+export function useCaptorChange(id: string) {
+  const queryClient = useQueryClient();
+  const recordKey = ["properties", "record", id];
+  return {
+    async change(version: number, member_id: string) {
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(api.PUT("/api/properties/{id}/captor", { params: { path: { id } }, body: { version, member_id } })),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      return saved;
+    },
+    async readAgain() {
+      await queryClient.refetchQueries({ queryKey: recordKey, exact: true }, { throwOnError: true });
+      return queryClient.getQueryData<Property>(recordKey);
+    },
+  };
 }
 
 export function usePropertyWrites({ id, version }: Property) {
@@ -61,17 +85,25 @@ export function usePropertyWrites({ id, version }: Property) {
 
   return {
     async setOwners(from: number, contact_ids: string[]) {
-      const saved = await answer(
-        api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } })),
       );
       await keep(ownersKey(id), saved);
+      // `can_register` of the rentals depends on there being an owner.
+      void queryClient.invalidateQueries({ queryKey: [...rentalsKey, id] });
     },
     async setRegistryNumber(from: number, registry_number: string) {
-      const saved = await answer(
-        api.PUT("/api/properties/{id}/registry-number", {
-          params: { path: { id } },
-          body: { version: from, registry_number: registry_number || null },
-        }),
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(
+          api.PUT("/api/properties/{id}/registry-number", {
+            params: { path: { id } },
+            body: { version: from, registry_number: registry_number || null },
+          }),
+        ),
       );
       await keep(registryNumberKey(id), saved);
     },

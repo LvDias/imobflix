@@ -21,6 +21,16 @@ pub(super) struct Before {
     pub(super) is_closed: bool,
     /// Bia removed the customer after the request.
     pub(super) is_removed: bool,
+    /// The person entered a rental after the request.
+    pub(super) rental: Option<Rental>,
+}
+
+/// When it is in force or ended, against the term of the request.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Rental {
+    InForceBefore,
+    InForceAfter,
+    EndedAfter,
 }
 
 pub(super) fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -90,6 +100,18 @@ impl Left {
                 "UPDATE customers.contacts SET deleted_at = now()",
             ] {
                 sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+        }
+        if let Some(rental) = before.rental {
+            erasure_requests::rental_of(&pool, workspace_id, contact).await;
+            if rental == Rental::EndedAfter {
+                erasure_requests::rental_ended(&pool, Some(4)).await;
+            }
+            if rental != Rental::InForceBefore {
+                let late =
+                    "UPDATE customers.erasure_requests SET contest_until = contest_until - 10";
+                sqlx::query(late).execute(&pool).await.unwrap();
+                erasure_requests::days_later(&app, 0).await;
             }
         }
         let sales: &[Uuid] = if before.is_held { &[sale] } else { &[] };
@@ -215,7 +237,7 @@ async fn a_contest_from_before_leaving_is_asked_again(pool: PgPool) {
 
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(left.bia(), contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     left.agency_settles(1).await;
     asked.settle(20).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
@@ -236,7 +258,7 @@ async fn one_item_leaves_what_waits_and_the_customer_still_arrives(pool: PgPool)
     assert_eq!(left.professions().await, "agency 1, listed 1, waits 0");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(left.professions().await, "agency 1, listed 0, waits 0");
 
     left.agency_settles(1).await;
@@ -291,7 +313,7 @@ async fn a_contest_about_a_held_customer_counts_in_the_agency(pool: PgPool) {
         (409, &json!("conflict"))
     );
     let (status, answer) = asked.answer(left.bia(), contest(false)).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let shown = left.shown_to_the_agency().await;
     assert_eq!(shown["contest_reason"], "Ainda atendo", "{shown}");
     assert_eq!(shown["can_attach"], true);
@@ -299,6 +321,61 @@ async fn a_contest_about_a_held_customer_counts_in_the_agency(pool: PgPool) {
     left.agency_settles(11).await;
     assert_eq!(left.status().await, "fallen");
     assert_eq!(asked.read(left.bia()).await["answer"], "contested");
+}
+
+/// How many days the broker who left has from today in the request of the agency.
+/// Whether the page of who left asks them, and how many days the agency still gives.
+async fn asked_and_days(pool: PgPool, rental: Rental, is_held: bool) -> (Left, usize, i32) {
+    let before = Before {
+        is_held,
+        rental: Some(rental),
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let days = "SELECT contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date \
+                FROM customers.erasure_requests WHERE status = 'open'";
+    let days = sqlx::query_scalar(days).fetch_one(&left.asked.pool);
+    let (days, pages) = (days.await.unwrap(), left.pages().await);
+    (left, pages, days)
+}
+
+/// Its term is over, so there is nothing to answer while the hold lasts, and they answer when it ends.
+async fn is_asked_only_when_the_hold_ends(pool: PgPool, rental: Rental) {
+    let (left, pages, days) = asked_and_days(pool, rental, true).await;
+    assert_eq!((pages, days < 0), (0, true), "{days}");
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    let read = left.asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["is_held"], &read["answer"]],
+        [&json!(false), &Value::Null]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_held(pool: PgPool) {
+    is_asked_only_when_the_hold_ends(pool, Rental::InForceAfter).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_gone(pool: PgPool) {
+    let (_, pages, days) = asked_and_days(pool, Rental::InForceAfter, false).await;
+    assert_eq!((pages, days < 0), (1, true), "{days}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_an_ended_rental_keeps_gets_no_new_term(pool: PgPool) {
+    is_asked_only_when_the_hold_ends(pool, Rental::EndedAfter).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_still_in_its_term_gets_the_new_one_also_with_a_rental(pool: PgPool) {
+    let (left, pages, days) = asked_and_days(pool, Rental::InForceBefore, true).await;
+    assert_eq!((pages, days), (1, 10));
+    assert_eq!(
+        left.shown_to_the_agency().await["contest_until"],
+        left.asked.read(left.bia()).await["answer_until"]
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -313,7 +390,7 @@ async fn who_left_ends_the_term_of_a_held_customer(pool: PgPool) {
     assert_eq!(left.status().await, "open");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     left.agency_settles(1).await;
     assert_eq!(left.status().await, "applied");
     let listed = "SELECT count(*)::text FROM customers.departure_fields";
@@ -406,7 +483,7 @@ async fn answered_before_the_hold_ends(
     };
     let left = Left::begin(pool, before).await;
     let (status, answer) = left.asked.answer(left.bia(), body).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(left.status().await, "open");
     let (status, answer) = left.release().await;
     assert_eq!(status, 204, "{answer}");
@@ -440,7 +517,7 @@ async fn a_request_given_up_after_the_answer_erases_nothing(pool: PgPool) {
     let asked = &left.asked;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let uri = format!("/api/erasure-requests/{}/cancel", left.request);
     let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, Value::Null).await;
     assert_eq!(status, 204, "{answer}");
@@ -466,7 +543,7 @@ async fn who_left_reads_that_the_written_request_was_applied(pool: PgPool) {
     let asked = &left.asked;
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(left.bia(), contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.read(left.bia()).await["was_applied"], false);
     sqlx::query(
         "UPDATE customers.erasure_requests SET attachment_key = 'erasure-requests/a.pdf', \
@@ -533,7 +610,7 @@ async fn one_file_is_erased(pool: PgPool, is_copied_first: bool) {
     }
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     if !is_copied_first {
         asked.copy().await;
     }
@@ -659,7 +736,7 @@ async fn an_item_is_answered_only_with_what_the_page_shows_of_the_arrival(pool: 
     );
     done["saw_arrival"] = json!(true);
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.read(left.bia()).await["answer"], "done");
     let kept = "SELECT count(*)::text FROM customers.contacts c JOIN customers.arrivals a ON a.contact_id = c.id \
          WHERE c.profession IS NOT NULL";
@@ -686,7 +763,7 @@ async fn the_list_of_departures_counts_only_the_requests_without_an_answer(pool:
     assert_eq!(status, 204, "{answer}");
     assert_eq!(waits_for(&asked, bia).await, (json!(1), Value::Null));
     let done = asked.answer(bia, json!({ "answer": "done" })).await;
-    assert_eq!(done.0, 204, "{}", done.1);
+    assert_eq!(done.0, 200, "{}", done.1);
     asked.ask_to_erase(CPFS[0]).await;
     asked.settle(0).await;
     let session = bia.sign_in(&asked.router).await;

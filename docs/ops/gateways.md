@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. With `PROPERTIES_ENABLED`, it also receives "o espaço das fotos de imóveis está acabando", at most once a day, when the photos reach 80% of `PROPERTY_PHOTOS_TOTAL_GB` or the disk has less than 20% free.
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free, and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
 
 1. **See where the codes went.** On the server:
 
@@ -56,6 +56,26 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 3. **Most of them confirmed: it is real use.** Raise `PHONE_CODE_DAILY_CEILING_CENTS` in EasyPanel (2000 is R$ 20.00, about 571 codes at R$ 0.035) and deploy again. It holds at once: what was already sent today still counts, so the new value must be above it.
 4. **Few confirmed: do not raise it yet.** Take the addresses from the log of the proxy in front of the site, when it keeps one, and block them in the firewall of the server or of its provider, never in `TRUSTED_PROXIES` or `EASYPANEL_PROXY`. Raise the ceiling after the codes stop growing (step 1 again).
 5. **The alert does not repeat on the same day.** After raising the ceiling, run step 1 again some hours later. The next day, put the usual value back if the raise was only for that day.
+
+## The queue of events is stuck
+
+`ALERT_EMAIL` receives "a fila de eventos está parada", once a day, while an event waits for more than 1 hour or has left the queue without being delivered. A failing event is tried for about 4 hours, and then nobody tries it again. Until it is delivered, its record of the audit, commission or subscription is missing.
+
+1. **Find the cause and fix it.** Search the log of the API for `outbox`: each line has the `event_id`. An event that only waits is then delivered by itself, within 1 hour.
+2. **See which ones left the queue:**
+
+   ```
+   docker exec <postgres container> psql -U imobflix -c "SELECT id, event_type, failed_at FROM kernel.outbox WHERE failed_at IS NOT NULL AND processed_at IS NULL ORDER BY failed_at"
+   ```
+
+3. **Only after the cause is fixed, put each one back,** with its `id` in place of `<id>`:
+
+   ```
+   docker exec <postgres container> psql -U imobflix -c "UPDATE kernel.outbox SET failed_at = NULL, attempts = 0, next_attempt_at = now() WHERE id = '<id>' AND processed_at IS NULL"
+   ```
+
+   It must answer `UPDATE 1`. `UPDATE 0` means that the id is wrong, or that the event was already delivered: nothing changed.
+4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there. An event that can never be delivered keeps the e-mail coming every day: ask for help, and do not delete it or mark it as delivered by hand.
 
 ## What to watch in the logs
 

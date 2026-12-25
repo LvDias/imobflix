@@ -24,6 +24,7 @@ const property = (number: number, change: Partial<ContactProperty> = {}): Contac
   total_area_unit: "square_meter",
   sale_price_cents: 65_000_000,
   updated_at: "2026-12-22T15:00:00Z",
+  is_new_arrival: false,
   ...change,
 });
 
@@ -84,6 +85,26 @@ it("shows nothing for a customer who owns none", async () => {
   expect(screen.queryByRole("option", { name: "Imóveis" })).not.toBeInTheDocument();
 });
 
+it.each([
+  ["with none", []],
+  ["with one", [property(1)]],
+])("says to who does not see them all that others are not here, %s", async (_, properties) => {
+  serve(properties);
+  open(broker, "agency");
+  const text = "Aqui aparecem só os imóveis cujo proprietário você pode ver.";
+  await waitFor(async () => expect(within(await block()).queryAllByRole("listitem")).toHaveLength(properties.length));
+  expect(await block()).toHaveTextContent(text);
+  expect(within(await block()).queryAllByText("Nenhum imóvel para mostrar.")).toHaveLength(properties.length ? 0 : 1);
+  expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Imóveis" })).toBeInTheDocument();
+});
+
+it("says nothing about others to who sees them all", async () => {
+  serve([property(1)]);
+  open([...broker, "property:manage"], "agency");
+  expect(await within(await block()).findByRole("listitem")).toBeInTheDocument();
+  expect(screen.queryByText(/Aqui aparecem só/)).not.toBeInTheDocument();
+});
+
 it("fails alone, and tries again", async () => {
   serve([property(1)]);
   server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500), { once: true }));
@@ -125,6 +146,26 @@ it("takes the focus to the title of the page when trying again finds none", asyn
   await userEvent.click(await within(await block()).findByRole("button", { name: "Tentar novamente" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument());
   expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+});
+
+it("leaves the focus where the person was when the last property goes away", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  await userEvent.click(within(await block()).getByText("IM-0001"));
+  await userEvent.click(document.body);
+  serve([]);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "contact-properties", bia.id] }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument());
+  expect(document.body).toHaveFocus();
+});
+
+it("takes the focus to the title of the page when the last property goes away with the focus on it", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  within(await block()).getByRole("link", { name: "Apartamento Exemplo 1" }).focus();
+  serve([]);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "contact-properties", bia.id] }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
 });
 
 it.each([

@@ -21,7 +21,7 @@ import { LoadingRows } from "@/features/customers/shared/components/loading-rows
 import { MemberNamesFailure } from "@/features/customers/shared/components/member-name";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { ApiError } from "@/lib/api/client";
-import { ClosingQuestion } from "./closing-question";
+import { ClosingQuestion, ItemsQuestion } from "./closing-question";
 import { ErasureActions, ErasureDetails, erasureIcons, type ActOnErasure } from "./erasure-request";
 import { ErasureSheet, useErasureSheet } from "./erasure-sheets";
 import { BackToCustomers, RequestsAndNotices } from "./requests-and-notices";
@@ -194,6 +194,7 @@ function Item({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure
         <Customer request={request} />
         <ErasureDetails request={request} />
         <ClosingQuestion request={request} onAct={onAct} />
+        <ItemsQuestion request={request} onAct={onAct} />
       </div>
       <div className="flex shrink-0 flex-col gap-2 empty:hidden md:flex-row md:items-start">
         <ErasureActions request={request} onAct={onAct} />

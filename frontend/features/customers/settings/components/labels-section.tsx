@@ -148,7 +148,7 @@ function LabelRow({
         <LabelBadge label={label} />
       </div>
       {canManage && (
-        <div className="flex gap-2 md:gap-1">
+        <div className="flex gap-2 md:gap-1 large-text:flex-wrap">
           <ItemAction icon={Pencil} label="Editar" item={name} onClick={(event) => onEdit(event.currentTarget)} />
           <ConfirmDialog
             trigger={<ItemAction icon={Trash2} label="Remover" item={name} />}

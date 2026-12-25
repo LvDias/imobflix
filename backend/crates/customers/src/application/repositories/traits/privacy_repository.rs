@@ -4,13 +4,13 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::{ContactConsent, LabelTag};
+use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
     RequestStatus,
 };
-use crate::enterprise::value_objects::Ownership;
+use crate::enterprise::value_objects::{Ownership, retention};
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -40,6 +40,7 @@ pub enum MergeResult {
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
     pub authorization_ids: Vec<Uuid>,
+    pub rental_file_ids: Vec<Uuid>,
     /// For the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
@@ -50,6 +51,8 @@ pub struct Erased {
     pub property_ids: Vec<Uuid>,
     /// The ones that nobody else gave.
     pub authorization_ids: Vec<Uuid>,
+    /// Of every rental they were in.
+    pub rental_file_ids: Vec<Uuid>,
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
@@ -62,21 +65,57 @@ pub struct Erased {
 pub struct ShownToErase {
     pub property_ids: Vec<Uuid>,
     pub authorization_ids: Vec<Uuid>,
+    pub rental_file_ids: Vec<Uuid>,
 }
 
-impl Erased {
+impl ShownToErase {
     /// Who asked did not see that one more goes, and it does not come back.
-    pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
-        let was_shown =
-            |erased: &[Uuid], shown: &[Uuid]| erased.iter().all(|id| shown.contains(id));
-        if was_shown(&self.property_ids, &shown.property_ids)
-            && was_shown(&self.authorization_ids, &shown.authorization_ids)
+    pub fn require(
+        &self,
+        property_ids: &[Uuid],
+        authorization_ids: &[Uuid],
+        rental_file_ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        let was_shown = |goes: &[Uuid], shown: &[Uuid]| goes.iter().all(|id| shown.contains(id));
+        if was_shown(property_ids, &self.property_ids)
+            && was_shown(authorization_ids, &self.authorization_ids)
+            && was_shown(rental_file_ids, &self.rental_file_ids)
         {
             return Ok(());
         }
         Err(UseCaseError::Conflict(
-            "properties or authorizations changed since the preview".into(),
+            "properties, authorizations or files of a rental changed since the preview".into(),
         ))
+    }
+}
+
+impl Erased {
+    pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
+        shown.require(
+            &self.property_ids,
+            &self.authorization_ids,
+            &self.rental_file_ids,
+        )
+    }
+}
+
+/// What erasing a customer would do to the properties today, with what stays.
+pub struct ItemsToErase {
+    pub properties: Vec<OwnedProperty>,
+    pub in_properties: PropertiesPreview,
+}
+
+impl ItemsToErase {
+    /// Only what leaves.
+    pub fn ids(&self) -> ShownToErase {
+        let alone = self.properties.iter().filter(|one| !one.has_other_owners);
+        let authorizations = self.in_properties.erased_authorizations.iter();
+        let files = self.in_properties.rental_files.iter();
+        ShownToErase {
+            property_ids: alone.map(|one| one.id).collect(),
+            authorization_ids: authorizations.flat_map(|one| one.ids.clone()).collect(),
+            rental_file_ids: files.map(|file| file.id).collect(),
+        }
     }
 }
 
@@ -88,6 +127,8 @@ pub enum AnonymizeResult {
         closed_on: Date,
         /// They owned the property of that deal.
         as_owner: bool,
+        /// What closed is a rental they were in.
+        of_rental: bool,
     },
 }
 
@@ -133,7 +174,101 @@ pub struct PropertyAuthorizations {
     pub signed_files: i64,
 }
 
-/// What anonymizing a person does in the properties they own or authorized.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RentalLink {
+    Party,
+    /// Left the contract after receiving a transfer.
+    PaidLandlord,
+    /// Only the last owner of the property.
+    LastOwner,
+}
+
+/// A rental that keeps the data of the person, without the other parties.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonRental {
+    pub link: RentalLink,
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_property_removed: bool,
+    pub ends_on: Option<Date>,
+    /// None while it is in force, whatever its dates say.
+    pub ended_on: Option<Date>,
+}
+
+const WHILE_IT_LASTS: &str = "Os dados dela só podem ser apagados depois que a locação acabar.";
+
+impl PersonRental {
+    /// From what day it lets the person be erased. None while it is in force.
+    pub fn allowed_on(&self) -> Option<Date> {
+        self.ended_on.map(retention::may_erase_from)
+    }
+
+    pub fn keeps_data(&self, today: Date) -> bool {
+        self.allowed_on().is_none_or(|from| today < from)
+    }
+
+    pub fn has_end_passed(&self, today: Date) -> bool {
+        self.ended_on.is_none() && self.ends_on.is_some_and(|end| end < today)
+    }
+
+    /// Why one in force does not let the person leave. It asks for nothing: with the properties off, nobody can end it.
+    pub fn refusal(&self, today: Date) -> Option<String> {
+        if self.ended_on.is_some() {
+            return None;
+        }
+        let code = &self.code;
+        Some(match self.ends_on.filter(|_| self.has_end_passed(today)) {
+            Some(end) => {
+                let (day, month, year) = (end.day(), u8::from(end.month()), end.year());
+                format!(
+                    "O prazo da locação do imóvel {code} terminou em {day:02}/{month:02}/{year}, \
+                     e não há registro de que ela acabou. {WHILE_IT_LASTS}"
+                )
+            }
+            None => match self.link {
+                RentalLink::Party => format!(
+                    "Esta pessoa está na locação em vigor do imóvel {code}. \
+                     {WHILE_IT_LASTS}"
+                ),
+                RentalLink::PaidLandlord => format!(
+                    "Esta pessoa recebeu repasses da locação em vigor do imóvel {code}. \
+                     {WHILE_IT_LASTS}"
+                ),
+                RentalLink::LastOwner => format!(
+                    "O imóvel {code} está alugado e esta pessoa é a única proprietária. \
+                     {WHILE_IT_LASTS}"
+                ),
+            },
+        })
+    }
+}
+
+/// The contract or an inspection, without the name of the file, which may have the one of another
+/// party.
+pub struct PersonRentalFile {
+    pub id: Uuid,
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_property_removed: bool,
+    /// As `properties` names it.
+    pub kind: String,
+    pub sent_at: OffsetDateTime,
+    /// Of the rental.
+    pub ended_on: Option<Date>,
+}
+
+/// A rental with money of somebody, where nothing more can be recorded once the person is erased.
+pub struct PendingRental {
+    /// Otherwise the property is emptied with the person, its only owner, and the money is of others.
+    pub is_party: bool,
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_property_removed: bool,
+    pub has_money_to_transfer: bool,
+    pub has_excess_to_return: bool,
+}
+
+/// What anonymizing a person does in the properties they own, authorized or rent.
 #[derive(Default)]
 pub struct PropertiesPreview {
     /// To be reviewed by hand, as the photos.
@@ -143,6 +278,13 @@ pub struct PropertiesPreview {
     pub kept_authorizations: Vec<PropertyAuthorizations>,
     /// Given only by the person, also for a property they do not own.
     pub erased_authorizations: Vec<PropertyAuthorizations>,
+    /// Of every rental they are in, also of the ones that still keep their data.
+    pub rental_files: Vec<PersonRentalFile>,
+    pub pending_rentals: Vec<PendingRental>,
+    /// Of a property of theirs alone, some did not arrive yet from the account that the broker left.
+    pub erases_waiting_files: bool,
+    /// A rental of theirs in a property that did not arrive yet.
+    pub kept_on_the_way: Option<KeptByRental>,
 }
 
 /// Without the content.
@@ -171,6 +313,90 @@ pub struct ExportedAuthorization {
     pub fee_cents: Option<i64>,
     pub fee_percentage: Option<String>,
     pub file_sent_at: Option<OffsetDateTime>,
+}
+
+pub struct ExportedRentAdjustment {
+    pub starts_on: Date,
+    pub old_rent_cents: i64,
+    pub new_rent_cents: i64,
+    pub percentage: Option<String>,
+}
+
+/// What the other parties do not know of each other.
+pub struct ExportedLandlordTerms {
+    pub rent_receiver: Option<String>,
+    pub fee_cents: Option<i64>,
+    pub fee_percentage: Option<String>,
+    pub fee_base: Option<String>,
+    pub transfer_day: Option<i16>,
+    pub brokerage_cents: Option<i64>,
+}
+
+/// The options come as `properties` stores them.
+pub struct ExportedRental {
+    pub property_code: String,
+    pub roles: Vec<String>,
+    pub kind: String,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
+    pub ended_on: Option<Date>,
+    /// Before any adjustment.
+    pub rent_cents: i64,
+    pub adjustments: Vec<ExportedRentAdjustment>,
+    /// Without the text, which may speak of another party.
+    pub has_adjustment_index: bool,
+    pub next_adjustment_on: Option<Date>,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub due_day: i16,
+    pub guarantee: Option<String>,
+    pub guarantee_ends_on: Option<Date>,
+    pub agreed_penalty_cents: Option<i64>,
+    pub penalty_cents: Option<i64>,
+    /// Without the text, which may speak of another party.
+    pub has_ending_reason: bool,
+    /// Only when the person is a landlord.
+    pub landlord: Option<ExportedLandlordTerms>,
+    pub months: Vec<ExportedRentalMonth>,
+}
+
+pub struct ExportedTenantReceipt {
+    pub received_on: Date,
+    pub amount_cents: i64,
+    pub late_charges_cents: i64,
+}
+
+/// What a landlord does not read.
+pub struct ExportedTenantMonth {
+    pub receipts: Vec<ExportedTenantReceipt>,
+    pub returned_cents: i64,
+}
+
+/// What a tenant does not read. Of the whole rental, which may have another landlord.
+pub struct ExportedLandlordMonth {
+    pub received_cents: i64,
+    pub late_charges_cents: i64,
+    pub earned_fee_cents: i64,
+    pub deducted_cents: i64,
+}
+
+pub struct ExportedRentalMonth {
+    pub month: String,
+    pub due_on: Date,
+    pub rent_cents: i64,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub is_dismissed: bool,
+    pub tenant: Option<ExportedTenantMonth>,
+    pub landlord: Option<ExportedLandlordMonth>,
+}
+
+/// Made to the person, who may be out of the contract.
+pub struct ExportedRentalTransfer {
+    pub property_code: String,
+    pub month: String,
+    pub transferred_on: Date,
+    pub amount_cents: i64,
 }
 
 /// The options come as `properties` stores them.
@@ -219,6 +445,8 @@ pub struct SamePerson {
 
 pub struct ExportedDeal {
     pub deal: Deal,
+    /// Of the development the deal is linked to.
+    pub developer: Option<String>,
     pub stage: String,
     pub is_only_person: bool,
     pub checklist: Vec<Exported<(String, bool)>>,
@@ -289,6 +517,8 @@ pub struct ContactExport {
     pub closings_as_owner: Vec<Date>,
     /// Also of properties that the person does not own any more.
     pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
+    pub rentals: Vec<Exported<ExportedRental>>,
+    pub rental_transfers: Vec<Exported<ExportedRentalTransfer>>,
 }
 
 pub struct RemovedContact {
@@ -343,6 +573,10 @@ pub trait PrivacyRepository: Send + Sync {
     /// Then erasing takes a request, with time to contest.
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
+    /// Every one, also of a removed property.
+    async fn list_rentals(&self, scope: Scope, id: Uuid)
+    -> Result<Vec<PersonRental>, UseCaseError>;
+
     /// The removed ones too.
     async fn list_owned_properties(
         &self,
@@ -389,4 +623,68 @@ pub trait PrivacyRepository: Send + Sync {
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::*;
+
+    #[test]
+    fn a_rental_keeps_the_person_until_5_years_after_it_ended() {
+        let rental = |ends_on, ended_on| PersonRental {
+            link: RentalLink::Party,
+            property_id: Uuid::nil(),
+            code: "IM-0042".into(),
+            is_property_removed: false,
+            ends_on,
+            ended_on,
+        };
+        let today = date!(2026 - 12 - 01);
+        let end = date!(2026 - 11 - 30);
+        for (one, expected) in [
+            (
+                rental(None, None),
+                Some(
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
+                ),
+            ),
+            (
+                rental(Some(today), None),
+                Some(
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
+                ),
+            ),
+            (
+                rental(Some(end), None),
+                Some(
+                    "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026, e não há registro de que ela acabou. Os dados dela só podem ser apagados depois que a locação acabar.",
+                ),
+            ),
+            (rental(Some(end), Some(end)), None),
+        ] {
+            assert_eq!(one.refusal(today).as_deref(), expected);
+            assert!(one.keeps_data(today));
+        }
+        for (link, expected) in [
+            (
+                RentalLink::LastOwner,
+                "O imóvel IM-0042 está alugado e esta pessoa é a única proprietária. Os dados dela só podem ser apagados depois que a locação acabar.",
+            ),
+            (
+                RentalLink::PaidLandlord,
+                "Esta pessoa recebeu repasses da locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
+            ),
+        ] {
+            let one = PersonRental {
+                link,
+                ..rental(None, None)
+            };
+            assert_eq!(one.refusal(today).as_deref(), Some(expected));
+        }
+        let ended = rental(None, Some(end));
+        assert!(ended.keeps_data(date!(2031 - 11 - 29)));
+        assert!(!ended.keeps_data(date!(2031 - 11 - 30)));
+    }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isShown } from "./shown-element";
 
 export function useUnsavedText() {
   const typed = useRef(new Map<HTMLInputElement | HTMLTextAreaElement, string>());
@@ -31,7 +32,26 @@ export function useUnsavedText() {
     };
   }, []);
   // Asks the pages that already hold the browser from closing, and then any form that was typed in and is still open.
-  return () =>
-    !window.dispatchEvent(new Event("beforeunload", { cancelable: true })) ||
-    [...typed.current].some(([field, before]) => field.isConnected && field.value !== before);
+  // A form that is sending may say by itself what came of it, and then what it holds is not lost.
+  // `onlyTyped`: photos on their way and the choices of an import hold the browser too, without a text.
+  // `onlyShown`: not in the pages left behind, which Next keeps hidden.
+  // `into` receives the forms that were typed in.
+  return ({
+    ignoresSending = false,
+    onlyTyped = false,
+    onlyShown = false,
+    into,
+  }: { ignoresSending?: boolean; onlyTyped?: boolean; onlyShown?: boolean; into?: Set<Element> } = {}) => {
+    const sending = "form[data-sending]";
+    const isHeld = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const fields = [...typed.current].filter(
+      ([field, before]) =>
+        field.isConnected &&
+        field.value !== before &&
+        !(ignoresSending && field.closest(sending)) &&
+        (!onlyShown || isShown(field)),
+    );
+    for (const [field] of fields) if (field.form) into?.add(field.form);
+    return fields.length > 0 || (!onlyTyped && !(ignoresSending && document.querySelector(sending)) && isHeld());
+  };
 }

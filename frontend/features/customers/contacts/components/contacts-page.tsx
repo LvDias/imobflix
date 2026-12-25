@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -20,6 +19,7 @@ import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { useIsInAgency, useOwnershipReviews } from "@/features/customers/shared/api/use-ownership";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { profileLabels } from "@/features/customers/shared/components/contact-profiles";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
@@ -66,6 +66,7 @@ export function ContactsPage() {
   const reviews = useOwnershipReviews(1, inAgency && canManage);
   const toAnswer = useRequestsToAnswer().data?.meta.total ?? 0;
   const unseen = useUnseenNotices().data?.meta.total ?? 0;
+  const hasProperties = usePropertyAccess().canRead;
   const toReview = reviews.data?.meta.total ?? 0;
   const searchRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -206,7 +207,7 @@ export function ContactsPage() {
                 <Button asChild variant="outline" className="h-11 md:h-9">
                   <Link
                     href="/clientes/avisos"
-                    aria-label={`Avisos sobre os seus clientes${unseen > 0 ? `, ${unseen} ${unseen === 1 ? "novo" : "novos"}` : ""}`}
+                    aria-label={`Avisos${hasProperties ? "" : " sobre os seus clientes"}${unseen > 0 ? `, ${unseen} ${unseen === 1 ? "novo" : "novos"}` : ""}`}
                   >
                     Avisos{unseen > 0 && ` (${unseen})`}
                   </Link>
@@ -375,11 +376,8 @@ export function ContactsPage() {
         }}
       >
         <NewContactForm
-          onCreated={(id, labelsSaved) => {
-            if (labelsSaved) toast.success("Cliente cadastrado.");
-            else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
-            void goToRecord(id);
-          }}
+          onCreated={(id) => void goToRecord(id)}
+          onClose={() => void setAddress({ novo: null })}
           onUse={(id) => void goToRecord(id)}
         />
       </FormSheet>

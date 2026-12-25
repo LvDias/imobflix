@@ -7,19 +7,23 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyFilter, PropertySort,
-    RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, ArrivalToReview, HistoryEvent, HistoryLine, PricedLine, PropertyFilter,
+    PropertySort, RemovedProperty, StatePlaces,
 };
 use crate::application::usecases::photo::PhotoView;
-use crate::application::usecases::property::PropertyDetails;
 use crate::application::usecases::property::changes::PropertyChanges;
+use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
+use crate::application::usecases::property::list::SideFilter;
+use crate::application::usecases::property::list_captors::Captor;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
+use crate::application::usecases::property::{ListedProperty, ListingDetails, PropertyDetails};
 use crate::enterprise::entities::PriceChange;
-use crate::enterprise::value_objects::{Guarantee, Status};
+use crate::enterprise::value_objects::{ArrivedAuthorization, Guarantee, Status};
 use crate::infra::http::options::{
-    PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyCategoryDto, PropertyGuaranteeDto,
-    PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto,
+    PropertyAreaUnitDto, PropertyArrivalFilterDto, PropertyAuthorizationFilterDto,
+    PropertyBelongsToDto, PropertyCategoryDto, PropertyGuaranteeDto, PropertyMissingDto,
+    PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto, PropertySideFilterDto,
     PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
 };
 use crate::infra::http::photo::dto::PropertyPhotoDto;
@@ -29,7 +33,7 @@ fn date(value: String) -> Result<Date, UseCaseError> {
         .map_err(|_| UseCaseError::validation("available_from", "Informe uma data válida."))
 }
 
-fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
+pub fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
     let is_plain = value
         .bytes()
         .all(|byte| byte.is_ascii_digit() || byte == b'.');
@@ -40,11 +44,11 @@ fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
         .ok_or_else(|| UseCaseError::validation(field, "Informe a área, como 82,5."))
 }
 
-fn small(field: &str, value: i64) -> Result<i16, UseCaseError> {
+pub fn small(field: &str, value: i64) -> Result<i16, UseCaseError> {
     i16::try_from(value).map_err(|_| UseCaseError::validation(field, "Informe um número válido."))
 }
 
-fn parsed<A, B>(
+pub fn parsed<A, B>(
     value: Option<Option<A>>,
     parse: impl Fn(A) -> Result<B, UseCaseError>,
 ) -> Result<Option<Option<B>>, UseCaseError> {
@@ -222,13 +226,14 @@ macro_rules! property_body {
 }
 
 property_body!(
-    "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused",
+    "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. belongs_to says who the owner authorized: required in an agency and refused in an individual account. A field that the category or the purpose does not have is refused",
     RegisterPropertyBody {
         action_id: Uuid,
         #[schema(value_type = PropertyPurposeDto, required = true)]
         purpose: Option<PropertyPurposeDto>,
         #[schema(value_type = PropertyCategoryDto, required = true)]
         category: Option<PropertyCategoryDto>,
+        belongs_to: Option<PropertyBelongsToDto>,
         #[serde(default)]
         #[schema(required = true)]
         state: String,
@@ -247,6 +252,7 @@ impl RegisterPropertyBody {
             action_id: self.action_id,
             purpose: required("purpose", self.purpose)?,
             category: required("category", self.category)?,
+            belongs_to: self.belongs_to.map(Into::into),
             place: [&mut self.state, &mut self.city, &mut self.district].map(std::mem::take),
             changes: self.details()?,
         })
@@ -291,6 +297,12 @@ impl UpdatePropertyBody {
 }
 
 #[derive(Deserialize, ToSchema)]
+pub struct ChangePropertyCaptorBody {
+    pub version: i64,
+    pub member_id: Uuid,
+}
+
+#[derive(Deserialize, ToSchema)]
 pub struct SetPropertyStatusBody {
     pub version: i64,
     pub status: PropertyStatusDto,
@@ -298,11 +310,12 @@ pub struct SetPropertyStatusBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Without zip_code or number nothing is found. except_id is the property being edited"
+    description = "Without zip_code or number nothing is found. The street tells two apart only when both have it and the postal code ends in 000, which is the single one of a town: without it here, two streets of a town look the same. except_id is the property being edited"
 )]
 pub struct PropertyMatchesBody {
     zip_code: Option<String>,
     number: Option<String>,
+    street: Option<String>,
     complement: Option<String>,
     block: Option<String>,
     unit: Option<String>,
@@ -314,6 +327,7 @@ impl From<PropertyMatchesBody> for ListPropertyMatchesRequest {
         Self {
             zip_code: body.zip_code,
             number: body.number,
+            street: body.street,
             complement: body.complement,
             block: body.block,
             unit: body.unit,
@@ -360,13 +374,32 @@ pub struct ListPropertiesQuery {
     /// With purpose, only what counts for it.
     #[param(inline)]
     authorization: Option<PropertyAuthorizationFilterDto>,
+    /// Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either.
+    #[param(inline)]
+    belongs_to: Option<PropertySideFilterDto>,
+    /// Only in an agency: a member_id of /properties/captors. Another one finds nothing.
+    captor: Option<Uuid>,
+    /// Only for the owner and the admins of an agency. Another person finds nothing with true.
+    may_be_repeated: Option<bool>,
+    /// Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true.
+    without_captor: Option<bool>,
+    /// The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status.
+    #[param(inline)]
+    arrival: Option<PropertyArrivalFilterDto>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
 
 impl ListPropertiesQuery {
+    pub fn side(&self) -> Option<SideFilter> {
+        self.belongs_to.map(Into::into)
+    }
+
     pub fn filter(self) -> PropertyFilter {
-        let default = || vec![Status::Available, Status::Reserved];
+        let default = || match self.arrival {
+            Some(PropertyArrivalFilterDto::Pending) => Status::ALL.to_vec(),
+            None => vec![Status::Available, Status::Reserved],
+        };
         PropertyFilter {
             text: self.text,
             code_number: None,
@@ -383,12 +416,17 @@ impl ListPropertiesQuery {
             bedrooms_from: self.bedrooms_from,
             without_anonymized: self.without_anonymized.unwrap_or(false),
             authorization: self.authorization.map(Into::into),
+            belongs_to: None,
+            captor_member_ids: self.captor.into_iter().collect(),
+            may_be_repeated: self.may_be_repeated.unwrap_or(false),
+            without_captor: self.without_captor.unwrap_or(false),
+            new_arrivals: self.arrival.is_some(),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }
 }
 
-fn shown_area(area: Option<Decimal>) -> Option<String> {
+pub fn shown_area(area: Option<Decimal>) -> Option<String> {
     area.map(|area| area.normalize().to_string())
 }
 
@@ -448,6 +486,12 @@ struct PropertyDto {
     monthly_total_cents: Option<i64>,
     missing: Vec<PropertyMissingDto>,
     can_manage: bool,
+    /// Left out in an individual account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listing: Option<PropertyListingDto>,
+    /// Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
     has_price_history: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
@@ -476,6 +520,10 @@ impl From<PropertyDetails> for PropertyDto {
             },
             anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
+            listing: details.listing.map(Into::into),
+            may_be_repeated_of: details
+                .repeated
+                .map(|others| others.into_iter().map(Into::into).collect()),
             has_price_history: stored.has_price_history,
             created_at: stored.created_at,
             updated_at: stored.updated_at,
@@ -522,6 +570,131 @@ impl From<PropertyDetails> for PropertyDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency"
+)]
+struct PropertyListingDto {
+    belongs_to: PropertyBelongsToDto,
+    captor: Option<PropertyAuthorDto>,
+    /// The captor as a member, with the id that the assignees of a deal have. They follow the stage of a deal linked to this property, unless they are an assignee of it. Null when they see every deal of the agency.
+    following_captor_id: Option<Uuid>,
+    is_captor: bool,
+    sees_everything: bool,
+    can_edit: bool,
+    can_change_captor: bool,
+}
+
+impl From<ListingDetails> for PropertyListingDto {
+    fn from(listing: ListingDetails) -> Self {
+        Self {
+            belongs_to: listing.belongs_to.into(),
+            captor: listing.captor.map(|name| PropertyAuthorDto { name }),
+            following_captor_id: listing.following_captor_id,
+            is_captor: listing.is_captor,
+            sees_everything: listing.sees_everything,
+            can_edit: listing.can_edit,
+            can_change_captor: listing.can_change_captor,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "What the whole team of an agency reads of a property. It says nothing of the owner, the exact address, the private notes, the registry number, the files, the history and the rental. Areas as in PropertyDto"
+)]
+struct PropertyOverviewDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    status: PropertyStatusDto,
+    title: String,
+    purpose: PropertyPurposeDto,
+    category: PropertyCategoryDto,
+    sale_price_cents: Option<i64>,
+    accepts_financing: Option<bool>,
+    accepts_exchange: Option<bool>,
+    rent_cents: Option<i64>,
+    guarantees: Vec<PropertyGuaranteeDto>,
+    #[schema(format = Date)]
+    available_from: Option<String>,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    property_tax_period: Option<PropertyTaxPeriodDto>,
+    monthly_total_cents: Option<i64>,
+    private_area: Option<String>,
+    total_area: Option<String>,
+    total_area_unit: PropertyAreaUnitDto,
+    bedrooms: Option<i16>,
+    suites: Option<i16>,
+    bathrooms: Option<i16>,
+    parking_spaces: Option<i16>,
+    rooms: Option<i16>,
+    floors: Option<i16>,
+    floor: Option<i16>,
+    built_in: Option<i16>,
+    furnished: Option<bool>,
+    private_bathroom: Option<bool>,
+    condominium_name: Option<String>,
+    state: String,
+    city: String,
+    district: String,
+    description: Option<String>,
+    listing: PropertyListingDto,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyOverviewResponse {
+    data: PropertyOverviewDto,
+}
+
+impl From<GetPropertyOverviewResponse> for PropertyOverviewResponse {
+    fn from(overview: GetPropertyOverviewResponse) -> Self {
+        let property = overview.stored.property;
+        let record = property.record();
+        let data = record.data.clone();
+        Self {
+            data: PropertyOverviewDto {
+                id: record.id,
+                code: property.code(),
+                status: record.status.into(),
+                title: data.title(),
+                monthly_total_cents: data.monthly_total_cents(),
+                purpose: data.purpose.into(),
+                category: data.category.into(),
+                sale_price_cents: data.sale_price_cents,
+                accepts_financing: data.accepts_financing,
+                accepts_exchange: data.accepts_exchange,
+                rent_cents: data.rent_cents,
+                guarantees: data.guarantees.into_iter().map(Into::into).collect(),
+                available_from: data.available_from.map(|date| date.to_string()),
+                condominium_fee_cents: data.condominium_fee_cents,
+                property_tax_cents: data.property_tax_cents,
+                property_tax_period: data.property_tax_period.map(Into::into),
+                private_area: shown_area(data.private_area),
+                total_area: shown_area(data.total_area),
+                total_area_unit: data.category.total_area_unit().into(),
+                bedrooms: data.bedrooms,
+                suites: data.suites,
+                bathrooms: data.bathrooms,
+                parking_spaces: data.parking_spaces,
+                rooms: data.rooms,
+                floors: data.floors,
+                floor: data.floor,
+                built_in: data.built_in,
+                furnished: data.furnished,
+                private_bathroom: data.private_bathroom,
+                condominium_name: data.condominium_name,
+                state: data.state,
+                city: data.city,
+                district: data.district,
+                description: data.description,
+                listing: overview.listing.into(),
+            },
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct PropertyResponse {
     data: PropertyDto,
 }
@@ -559,16 +732,80 @@ struct PropertySummaryDto {
     monthly_total_cents: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// Left out in an individual account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listing: Option<PropertyListingDto>,
+    /// Another property has the same whole address or registry number. Only for the owner and the admins of an agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated: Option<bool>,
+    /// It arrived from an agency, and nobody marked it as seen.
+    is_new_arrival: bool,
 }
 
-pub type WithCover = (StoredProperty, Option<PhotoView>);
+/// data is null when the property did not arrive from an agency.
+#[derive(Serialize, ToSchema)]
+pub struct PropertyArrivalResponse {
+    #[schema(required = true)]
+    data: Option<PropertyArrivalDto>,
+}
+
+/// A property that came with the broker from an agency, which is never named.
+#[derive(Serialize, ToSchema)]
+struct PropertyArrivalDto {
+    #[serde(with = "time::serde::rfc3339")]
+    arrived_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    reviewed_at: Option<OffsetDateTime>,
+    /// What happened to the authorization that was in force: it ended with the departure, because it was given to the agency, or it still runs, because it was given to the captor.
+    #[schema(required = true)]
+    authorization: Option<ArrivedAuthorizationDto>,
+    /// The files that did not come, without their names.
+    missing_files_count: usize,
+    /// The kind of each one: authorization, or the kind of a file of a rental.
+    missing_files: Vec<String>,
+    /// A rental came without the data of one of its people, whatever the reason.
+    has_rental_without_party: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ArrivedAuthorizationDto {
+    EndedWithDeparture,
+    GivenToCaptor,
+}
+
+impl From<Option<ArrivalToReview>> for PropertyArrivalResponse {
+    fn from(arrival: Option<ArrivalToReview>) -> Self {
+        let data = arrival.map(|arrival| PropertyArrivalDto {
+            arrived_at: arrival.arrived_at,
+            reviewed_at: arrival.reviewed_at,
+            authorization: arrival.authorization.map(|state| match state {
+                ArrivedAuthorization::EndedWithDeparture => {
+                    ArrivedAuthorizationDto::EndedWithDeparture
+                }
+                ArrivedAuthorization::GivenToCaptor => ArrivedAuthorizationDto::GivenToCaptor,
+            }),
+            missing_files_count: arrival.missing_files.len(),
+            missing_files: arrival.missing_files,
+            has_rental_without_party: arrival.has_rental_without_party,
+        });
+        Self { data }
+    }
+}
+
+pub type WithCover = (ListedProperty, Option<PhotoView>);
 
 impl From<WithCover> for PropertySummaryDto {
-    fn from((stored, cover): WithCover) -> Self {
+    fn from((line, cover): WithCover) -> Self {
+        let stored = line.stored;
         let record = stored.property.record();
         let data = record.data.clone();
         Self {
             cover: cover.map(Into::into),
+            listing: line.listing.map(Into::into),
+            may_be_repeated: line.may_be_repeated,
+            is_new_arrival: line.is_new_arrival,
             id: record.id,
             code: stored.property.code(),
             status: record.status.into(),
@@ -663,7 +900,7 @@ impl From<NamedRemoved> for RemovedPropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Without from_cents the price was informed, without to_cents it was taken out"
+    description = "Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived"
 )]
 struct PropertyPriceDto {
     kind: PropertyPriceKindDto,
@@ -682,7 +919,9 @@ impl From<PriceChange> for PropertyPriceDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "changed_by is null when the person left the account")]
+#[schema(
+    description = "changed_by is null when the person left the account, or when it was before the property arrived"
+)]
 pub struct PropertyPriceChangeDto {
     #[serde(flatten)]
     price: PropertyPriceDto,
@@ -710,11 +949,12 @@ enum PropertyHistoryKindDto {
     StatusChanged,
     Removed,
     Restored,
+    Arrived,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized"
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty"
 )]
 pub struct PropertyHistoryDto {
     kind: PropertyHistoryKindDto,
@@ -746,13 +986,14 @@ impl From<NamedHistory> for PropertyHistoryDto {
             HistoryEvent::Registered => PropertyHistoryKindDto::Registered,
             HistoryEvent::Removed => PropertyHistoryKindDto::Removed,
             HistoryEvent::Restored => PropertyHistoryKindDto::Restored,
+            HistoryEvent::Arrived => PropertyHistoryKindDto::Arrived,
             HistoryEvent::PriceChanged(price) => {
                 history.price = Some(price.into());
                 PropertyHistoryKindDto::PriceChanged
             }
             HistoryEvent::StatusChanged { from, to } => {
-                history.from_status = Some(from.into());
-                history.to_status = Some(to.into());
+                history.from_status = from.map(Into::into);
+                history.to_status = to.map(Into::into);
                 PropertyHistoryKindDto::StatusChanged
             }
             HistoryEvent::Updated(sections) => {
@@ -791,9 +1032,52 @@ impl From<Vec<StatePlaces>> for PropertyPlacesResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+struct PropertyCaptorDto {
+    member_id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyCaptorListResponse {
+    data: Vec<PropertyCaptorDto>,
+}
+
+impl From<Vec<Captor>> for PropertyCaptorListResponse {
+    fn from(captors: Vec<Captor>) -> Self {
+        let captors = captors.into_iter().map(|captor| PropertyCaptorDto {
+            member_id: captor.member_id,
+            name: captor.name,
+        });
+        Self {
+            data: captors.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum PropertyMatchReasonDto {
     Address,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RepeatedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0017")]
+    code: String,
+    title: String,
+    district: String,
+}
+
+impl From<AddressMatch> for RepeatedPropertyDto {
+    fn from(found: AddressMatch) -> Self {
+        Self {
+            id: found.id,
+            code: found.code,
+            title: found.title,
+            district: found.district,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

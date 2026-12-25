@@ -29,8 +29,8 @@ export function DealFilters({
   const { address, setAddress, chosen, clearChosen } = deals;
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
-    <div className="flex items-end gap-3 lg:max-xl:contents">
-      <div className="min-w-0 flex-1">
+    <div className="flex items-end gap-3 large-text:flex-wrap lg:max-xl:contents">
+      <div className="min-w-0 flex-1 large-text:basis-full">
         <TypedFilter
           ref={searchRef}
           label="Buscar por cliente"
@@ -39,7 +39,7 @@ export function DealFilters({
           onChange={(busca) => void setAddress({ busca: busca || null, pagina: null })}
         />
       </div>
-      <Button ref={buttonRef} variant="outline" className="h-11 self-start mt-7 md:h-9 lg:hidden" onClick={() => onOpenChange(true)}>
+      <Button ref={buttonRef} variant="outline" className="h-11 self-start mt-7 large-text:mt-0 md:h-9 lg:hidden" onClick={() => onOpenChange(true)}>
         <SlidersHorizontal aria-hidden />
         {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}
       </Button>

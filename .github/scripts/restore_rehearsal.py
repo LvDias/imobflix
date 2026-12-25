@@ -1,0 +1,1403 @@
+"""Restores a backup by the two guides, on a machine that is thrown away:
+restore_rehearsal.py <commit> agency|packages, as root. Each one starts from nothing, so they run at the same time.
+
+Every command of a restore comes out of the guides when this runs, so a wrong guide fails here. A command that the
+guides gain or change in a way that this does not know fails too. `--check` only looks for them, without running any.
+All the data is invented.
+
+`agency`: first with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a
+broker who entered after the copy loses the membership, and gets a property back only when the same person is invited
+again. The full way back also saves the files that the API erases when it opens, and opens that copy in a storage of its own.
+
+Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
+them out of the restored database. The days to
+contest a request to erase end because the database is told so, and so does the copy of who left wait to be confirmed
+again. A plain restore never gets to that copy: it stops when somebody left. The files of the photos of who was erased
+are only looked at in the database after a plain restore, because the API erases them up to an hour later.
+The developments, and the months of the rentals, enter when this version has them.
+
+`packages`: another broker leaves, before the copy, and the properties are delivered: one whole, one without a file that
+no copy has, and two whose only owner asked to be erased and got no answer, one in each way back. The 24 hours of a
+decision and the days to answer end because the database is told so. The end of the 30 days of the agency is only the
+mark that it leaves, because no production has that switch yet. No photo leaves with a broker here.
+"""
+import glob
+import hashlib
+import http.client
+import json
+import os
+import random
+import re
+import secrets
+import shutil
+import struct
+import subprocess
+import sys
+import textwrap
+import time
+import urllib.parse
+import uuid
+import zlib
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
+SITE = "http://localhost:3400"
+FILES = "http://localhost:9000"
+BACKUPS = "/opt/imobflix-backup"
+WORK = "/opt/imobflix-rehearsal"
+REAL_PATH = os.environ["PATH"]
+
+ON = "Turn it on (once)"
+RESTORE = "Restore"
+REQUESTS = "Requests to erase and the chat"
+ONE_FILE = "Files that left the bucket"
+GIVE_BACK = "Give the property back to its broker"
+LOST_FILE = "A file of a property"
+CLOSE, COPY = "1. Close the site", "4. Copy the current database"
+BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
+CHECK = "4. Check"
+TEST = "Test a backup"
+AGENCIES = "Before turning on the properties of agencies"
+
+MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
+HAS_DEVELOPMENTS = bool(glob.glob(f"{MIGRATIONS}/*_developments.sql"))
+HAS_MONTHS = bool(glob.glob(f"{MIGRATIONS}/*_rental_months.sql"))
+PAYMENTS = "FROM properties.rental_month_records"
+
+# Where a restore passes, each command must be run or be here.
+NOT_NEEDED = {
+    (PLAIN, RESTORE): [],
+    (PLAIN, REQUESTS): [],
+    (PLAIN, ONE_FILE): [],
+    (AFTER, LOST_FILE): [],
+    (AFTER, GIVE_BACK): [],
+    (AFTER, CLOSE): [],
+    (AFTER, COPY): [],
+    (AFTER, BESIDE): ["FROM pg_stat_activity"],
+    (AFTER, KEEP): [
+        "pg_terminate_backend",
+        "DELETE FROM properties.authorizations",
+    ],
+    (AFTER, OPEN): [],
+}
+USED = {
+    (PLAIN, ON): ["curl -fsSL -o backup.sh", "RESTIC_REPOSITORY=", "./backup.sh init"],
+    (PLAIN, RESTORE): [
+        "./backup.sh restore latest",
+        "psql -U imobflix -d postgres -l",
+        "ALTER DATABASE imobflix RENAME TO imobflix_before",
+        "RENAME TO imobflix_failed_",
+        "ALTER DATABASE imobflix_before RENAME TO imobflix'",
+        "pg_restore",
+        "> hide.sql",
+        "for database in imobflix_before imobflix",
+        "> departures.sql",
+        "> terms-acceptances-",
+        "UPDATE auth.sessions",
+        "docker stop <rustfs container>",
+        "SELECT id, name, document",
+        "FROM properties.rentals r",
+        *([PAYMENTS] if HAS_MONTHS else []),
+        "DROP DATABASE imobflix_before",
+    ],
+    (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
+    (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
+                        "test -s files-to-put-back.txt", "FROM properties.departure_package_files f"],
+    (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
+    (AFTER, GIVE_BACK): ["> brokers.sql"],
+    (AFTER, CLOSE): ["docker stop"],
+    (AFTER, COPY): ["pg_dump"],
+    (AFTER, BESIDE): ["./backup.sh restore <id>", "pg_restore -l", "ALTER DATABASE imobflix RENAME TO imobflix_before"],
+    (AFTER, KEEP): [
+        "restore-keep.sql",
+        "REVOKE CONNECT ON DATABASE imobflix_before",
+        "psql -U imobflix -d postgres -l",
+        "RENAME TO imobflix_failed_",
+        "ALTER DATABASE imobflix_before RENAME TO imobflix'",
+        "> signed-authorization",
+    ],
+    (AFTER, OPEN): ["> files-<date>.tar"],
+    (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
+    (DEPLOY, CHECK): ["AS rewrites_audit"],
+    (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
+}
+# Written inside a sentence of the guide.
+INLINE = {
+    (PLAIN, RESTORE): ["docker stop <api container>", "rm -r /opt/imobflix-backup/restored"],
+    (AFTER, OPEN): ["rm -r /opt/imobflix-backup/restored", "DROP DATABASE <name>"],
+}
+
+
+def sections(guide):
+    """For each title, its text and its commands. The text has no commands, and a command loses the margin of its list."""
+    found, title, block = {}, "", None
+    with open(os.path.join(ROOT, guide), encoding="utf-8") as file:
+        for line in file.read().split("\n"):
+            if line.strip().startswith("```"):
+                if block is not None:
+                    found[title][1].append(textwrap.dedent("\n".join(block)))
+                block = [] if block is None else None
+            elif block is not None:
+                block.append(line)
+            else:
+                if line.startswith("#"):
+                    title = line.lstrip("#").strip()
+                text, commands = found.get(title, ("", []))
+                found[title] = (text + line + "\n", commands)
+    return found
+
+
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY)}
+
+
+def one(candidates, part, where):
+    matching = [candidate for candidate in candidates if part in candidate]
+    if len(matching) != 1:
+        sys.exit(f"{where}: {len(matching)} commands with: {part}")
+    return matching[0]
+
+
+def command_of(guide, title, part):
+    if title not in GUIDES[guide]:
+        sys.exit(f"{guide}: no section {title}")
+    text, commands = GUIDES[guide][title]
+    if part in INLINE.get((guide, title), []):
+        commands = sorted(set(re.findall(r"`([^`\n]+)`", text)))
+    return one(commands, part, f"{guide}, {title}")
+
+
+def check_guides():
+    for (guide, title), parts in [*USED.items(), *INLINE.items(), *NOT_NEEDED.items()]:
+        for part in parts:
+            command_of(guide, title, part)
+    for (guide, title), skipped in NOT_NEEDED.items():
+        known = USED[guide, title] + skipped
+        for command in GUIDES[guide][title][1]:
+            if sum(part in command for part in known) != 1:
+                sys.exit(f"{guide}, {title}: this rehearsal does not know the command:\n{command}")
+
+
+def shell(*command, **options):
+    return subprocess.run(command, check=True, capture_output=True, text=True, **options).stdout
+
+
+def container(service):
+    [found] = shell("docker", "ps", "-aq", "--filter", f"label=com.docker.compose.service={service}").split()
+    return found
+
+
+class Terminal:
+    """Runs the commands of the guides one after the other, and stays in the folder where the last one ended."""
+
+    folder = WORK
+
+    def run(self, guide, title, part, refused=False, **values):
+        command = command_of(guide, title, part)
+        names = {
+            "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
+            "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
+        }
+        for name in set(re.findall(r"<([a-z][a-z0-9_ ]*)>", command)):
+            value = values.get(name.replace(" ", "_")) or (container(names[name]) if name in names else None)
+            value = value or {"project": "imobflix", "date": f"{datetime.now():%Y-%m-%d}"}.get(name)
+            if value is None:
+                sys.exit(f"{guide}, {title}: no value for <{name}>")
+            command = command.replace(f"<{name}>", value)
+        print(f"\n--- {guide}, {title}\n{command[:400]}{' […]' if len(command) > 400 else ''}", flush=True)
+        # `-e` alone does not stop at `one && other` when the first one fails.
+        script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
+        path = REAL_PATH if "curl" in part else os.environ["PATH"]
+        done = subprocess.run(["bash", "-ec", script], cwd=self.folder, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, env={**os.environ, "PATH": path})
+        print(done.stdout[-6000:], flush=True)
+        if refused and done.returncode:
+            return done.stdout
+        if refused or done.returncode:
+            sys.exit(f"{guide}, {title}: the command {'did not fail' if refused else 'failed'}")
+        with open(f"{WORK}/folder", encoding="utf-8") as file:
+            self.folder = file.read().strip()
+        return done.stdout
+
+
+def expect(found, wanted, what):
+    if found != wanted:
+        sys.exit(f"NOT AS EXPECTED: {what}\n  expected {wanted!r}\n  found    {found!r}")
+    print(f"ok: {what}", flush=True)
+
+
+def expect_that(is_true, what):
+    expect(bool(is_true), True, what)
+
+
+def send(url, method="GET", body=None, headers=None):
+    address = urllib.parse.urlsplit(url)
+    connection = http.client.HTTPConnection("127.0.0.1", address.port, timeout=90)
+    try:
+        path = address.path + (f"?{address.query}" if address.query else "")
+        connection.request(method, path, body, {"Host": address.netloc, **(headers or {})})
+        response = connection.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        connection.close()
+
+
+def digest(url):
+    status, _, content = send(url)
+    return hashlib.sha256(content).hexdigest() if status == 200 else status
+
+
+class Person:
+    """Somebody in a browser: their cookies, and the account of the page in what they change."""
+
+    def __init__(self):
+        self.cookies, self.workspace = {}, None
+
+    def call(self, method, path, body=None, raw=None, headers=None):
+        sent = {"Origin": SITE, "Cookie": "; ".join(f"{name}={value}" for name, value in self.cookies.items())}
+        if method != "GET" and self.workspace:
+            sent["X-Workspace-Id"] = self.workspace
+        if body is not None:
+            raw, sent["Content-Type"] = json.dumps(body).encode(), "application/json"
+        status, answered, content = send(f"{SITE}/api{path}", method, raw, {**sent, **(headers or {})})
+        for cookie in answered.get_all("Set-Cookie") or []:
+            name, value = cookie.split(";")[0].split("=", 1)
+            self.cookies.pop(name, None)
+            if value:
+                self.cookies[name] = value
+        return status, json.loads(content) if content else None
+
+    def ok(self, method, path, body=None, **options):
+        status, answer = self.call(method, path, body, **options)
+        if status >= 300:
+            sys.exit(f"{method} {path}: {status} {answer}")
+        return answer and answer.get("data")
+
+    def upload(self, path, name, content):
+        headers = {"X-File-Name": urllib.parse.quote(name), "Content-Type": "application/octet-stream"}
+        return self.ok("POST", path, raw=content, headers=headers)
+
+    def sign_up(self, name, email=None):
+        number = random.randrange(10**7, 10**8)
+        self.name, self.email = f"{name} Inventada", email or f"{name.lower()}.{number}@example.com"
+        self.password = f"Senha-longa-{number}!"
+        phone = f"119{number}"
+        self.ok("POST", "/sign-ups", {"name": self.name, "email": self.email, "phone": phone, "password": self.password,
+                                      "terms": True, "terms_version": self.ok("GET", "/terms")["version"]})
+        self.ok("POST", "/sign-ups/current/email/confirm", {"code": code_sent(self.email, "Código para confirmar seu")})
+        self.ok("POST", "/sign-ups/current/phone/confirm", {"code": code_sent(f"55{phone}@whatsapp.localhost", "WhatsApp para")})
+
+    def sign_in(self):
+        self.cookies.clear()
+        self.workspace = None
+        self.ok("POST", "/sign-in", {"email": self.email, "password": self.password})
+        # Who left their only account has none.
+        self.workspace = (self.ok("GET", "/me")["workspace"] or {}).get("id")
+
+    def customer(self, name, **data):
+        return self.ok("POST", "/contacts", {"name": name, "whatsapp": f"629{random.randrange(10**7, 10**8)}", **data})["id"]
+
+    def property(self, owner=None, **data):
+        """The answer is its address."""
+        body = {"action_id": key(), "purpose": "sale_and_rent", "category": "house", "state": "GO", "city": "Goiânia",
+                "district": "Setor Bueno", **data}
+        saved = self.ok("POST", "/properties", body)
+        if owner:
+            self.ok("PUT", f"/properties/{saved['id']}/owners", {"version": saved["version"], "contact_ids": [owner]})
+        return f"/properties/{saved['id']}"
+
+
+def form(*fields):
+    """Each field is its name, its content and, for a file, the name of the file."""
+    edge = secrets.token_hex(16)
+    body = b""
+    for name, content, *file in fields:
+        head = f'--{edge}\r\nContent-Disposition: form-data; name="{name}"'
+        head += f'; filename="{file[0]}"\r\nContent-Type: application/pdf' if file else ""
+        body += f"{head}\r\n\r\n".encode() + (content if file else content.encode()) + b"\r\n"
+    return {"raw": body + f"--{edge}--\r\n".encode(), "headers": {"Content-Type": f"multipart/form-data; boundary={edge}"}}
+
+
+def what_leaves(preview):
+    """The ids that the page sends back, of everything that is erased with a customer."""
+    return {
+        "erased_property_ids": [one["id"] for one in preview["properties"] if not one["has_other_owners"]],
+        "erased_authorization_ids": [id for one in preview["erased_property_authorizations"] for id in one["ids"]],
+        "erased_rental_file_ids": [one["id"] for one in preview["erased_rental_files"]],
+    }
+
+
+def mail_sent(to, subject, pattern):
+    query = urllib.parse.urlencode({"query": f'to:"{to}" subject:"{subject}"'})
+    for _ in range(60):
+        messages = json.loads(send(f"http://localhost:8025/api/v1/search?{query}")[2])["messages"]
+        if messages:
+            text = json.loads(send(f"http://localhost:8025/api/v1/message/{messages[0]['ID']}")[2])["Text"]
+            return re.search(pattern, text)[0]
+        time.sleep(0.5)
+    sys.exit(f"no message arrived with the subject {subject}")
+
+
+def code_sent(to, subject):
+    return mail_sent(to, subject, r"\b\d{6}\b")
+
+
+def new_cpf():
+    digits = [1, *(random.randrange(10) for _ in range(7)), 2]
+    for length in (9, 10):
+        total = sum(digit * (length + 1 - place) for place, digit in enumerate(digits[:length]))
+        digits.append(total * 10 % 11 % 10)
+    return "".join(map(str, digits))
+
+
+def new_cnpj():
+    digits = [*(random.randrange(10) for _ in range(7)), 1, 0, 0, 0, 1]
+    for length in (12, 13):
+        total = sum(digit * ((length - 1 - place) % 8 + 2) for place, digit in enumerate(digits[:length]))
+        digits.append(0 if total % 11 < 2 else 11 - total % 11)
+    return "".join(map(str, digits))
+
+
+def picture(shade):
+    """A PNG of 900 x 600, of another color for each shade."""
+    row = b"\0" + b"".join(bytes((shade, column % 256, 90)) for column in range(900))
+
+    def chunk(kind, content):
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
+
+    header = struct.pack(">IIBBBBB", 900, 600, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(row * 600)) + chunk(b"IEND", b"")
+
+
+def pdf(name):
+    return f"%PDF-1.7 {name}".encode() + random.randbytes(200_000)
+
+
+def key():
+    return str(uuid.uuid4())
+
+
+def today():
+    return (datetime.now(timezone.utc) - timedelta(hours=3)).date().isoformat()
+
+
+def psql(sql, database="imobflix"):
+    postgres = container("imobflix-postgres")
+    return shell("docker", "exec", postgres, "psql", "-U", "imobflix", "-d", database, "-v", "ON_ERROR_STOP=1", "-Atc", sql).strip()
+
+
+def bucket():
+    """The files that are really in the storage."""
+    listed = shell("docker", "run", "--rm", "--network", "none", "--volumes-from", f"{container('imobflix-rustfs')}:ro",
+                   "postgres:18.7", "find", "/data/imobflix-private", "-name", "xl.meta")
+    return {os.path.dirname(path) for path in listed.split()}
+
+
+def in_storage(name, *command):
+    """Runs `rc` in the container of a storage, as the guide does. `r` is that storage."""
+    script = """encode() { jq -rn --arg value "$1" '$value | @uri'; }
+        export RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000"
+        rc "$@"
+    """
+    return subprocess.run(["docker", "exec", name, "sh", "-c", script, "sh", *command], check=True, stdout=subprocess.PIPE).stdout
+
+
+def sent_a_day_ago(table, id):
+    """The cleanup reads the age of a file in its name, so the file gets an older one. The answer is where it is."""
+    workspace, key_now = psql(f"SELECT workspace_id, storage_key FROM {table} WHERE id = '{id}'").split("|")
+    folder, name = key_now.rsplit("/", 1)
+    moment = int((time.time() - 25 * 3600) * 1000)
+    older = uuid.UUID(int=moment << 80 | 7 << 76 | random.getrandbits(12) << 64 | 2 << 62 | random.getrandbits(62))
+    key_then = f"{folder}/{older}.{name.split('.')[1]}"
+    at = f"r/imobflix-private/{workspace}"
+    in_storage(container("imobflix-rustfs"), "object", "copy", f"{at}/{key_now}", f"{at}/{key_then}")
+    psql(f"UPDATE {table} SET storage_key = '{key_then}' WHERE id = '{id}'")
+    return f"{workspace}/{key_then}"
+
+
+def expect_erased(files, what):
+    for _ in range(30):
+        left = files & bucket()
+        if not left:
+            break
+        time.sleep(1)
+    expect(left, set(), what)
+
+
+def compose(*arguments, folder=ROOT):
+    files = [f"{folder}/deploy/compose.prod.yml", f"{ROOT}/.github/scripts/restore_rehearsal.compose.yml"]
+    command = ["docker", "compose", "--env-file", f"{WORK}/panel.env"]
+    for file in files:
+        command += ["-f", file]
+    subprocess.run([*command, *arguments], check=True)
+
+
+def deploy(folder=ROOT):
+    """What the button of EasyPanel does with the same commit."""
+    compose("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", folder=folder)
+
+
+def turn(switch, value):
+    """In the panel: it counts from the next Deploy."""
+    with open(f"{WORK}/panel.env", encoding="utf-8") as file:
+        lines = [line for line in file if not line.startswith(f"{switch}=")]
+    with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
+        file.writelines([*lines, f"{switch}={value}\n"])
+
+
+def expect_from_the_routines(sql, wanted, what):
+    """They run when the API starts, and then once an hour. A property may need three times."""
+    for _ in range(5):
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        for _ in range(20):
+            if psql(sql) == wanted:
+                return expect(wanted, wanted, what)
+            time.sleep(1)
+    expect(psql(sql), wanted, what)
+
+
+def prepare(switches):
+    # The runner gives /opt a default ACL, and with one the `umask` of the guide does nothing. A server has none.
+    acl = "system.posix_acl_default"
+    if acl in os.listxattr("/opt"):
+        print("/opt has a default ACL: removed", flush=True)
+        os.removexattr("/opt", acl)
+    os.makedirs(f"{WORK}/bin")
+    with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
+        required = set(re.findall(r"\$\{(\w+):\?\}", file.read()))
+    values = {name: secrets.token_hex(32 if name.startswith("AUTH_") else 16) for name in required}
+    values |= {name: secrets.token_hex(8) for name in required if name.endswith("ACCESS_KEY")}
+    values |= {name: "operation@example.com" for name in required if name.endswith("EMAIL") or name == "EMAIL_FROM"}
+    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, **{name: "true" for name in switches}}
+    with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
+        file.writelines(f"{name}={value}\n" for name, value in values.items())
+    # On Mondays backup.sh writes to the operation. Here nothing leaves.
+    with open(f"{WORK}/bin/curl", "w", encoding="utf-8") as file:
+        file.write("#!/bin/sh\ncat > /dev/null\n")
+    os.chmod(f"{WORK}/bin/curl", 0o755)
+    os.environ["PATH"] = f"{WORK}/bin:{REAL_PATH}"
+
+
+def turn_the_backup_on(terminal, commit):
+    terminal.run(PLAIN, ON, "curl -fsSL -o backup.sh", commit=commit)
+    values = {
+        "RESTIC_REPOSITORY": "/work/repository", "RESTIC_PASSWORD": secrets.token_hex(32),
+        "AWS_ACCESS_KEY_ID": "invented", "AWS_SECRET_ACCESS_KEY": "invented", "KEEP_DAYS": "",
+        "RESEND_API_KEY": "invented", "EMAIL_FROM": "operation@example.com", "ALERT_EMAIL": "operation@example.com",
+    }
+    lines = command_of(PLAIN, ON, "RESTIC_REPOSITORY=").split("\n")
+    expect([line.split("=")[0] for line in lines], list(values), "backup.env has the lines that the guide shows")
+    with open(f"{BACKUPS}/backup.env", "w", encoding="utf-8") as file:
+        file.writelines(f"{name}={value}\n" for name, value in values.items())
+    os.chmod(f"{BACKUPS}/backup.env", 0o600)
+    answer = terminal.run(PLAIN, ON, "./backup.sh init")
+    expect_that("backup finished" in answer, "the first copy ended with `backup finished`")
+
+
+def newest_copy():
+    copies = json.loads(shell(f"{BACKUPS}/backup.sh", "snapshots", "--json"))
+    newest = max(copies, key=lambda copy: copy["time"])
+    return newest["short_id"], newest["time"]
+
+
+class Account:
+    """The account of an invented broker, and what each restore must bring back or not."""
+
+    def __init__(self):
+        self.mark = f"Marca{random.randrange(10**7, 10**8)}"
+        self.ana = Person()
+        self.ana.sign_up("Ana")
+        self.ana.ok("POST", "/workspaces", {"name": "Conta Inventada", "document_type": "cpf", "document": new_cpf()})
+        self.ana.sign_in()
+
+    def send_photo(self, album, shade):
+        self.ana.upload(f"{album}?action_id={key()}&batch_id={key()}&place=1", "foto.png", picture(shade))
+        for _ in range(120):
+            photos = self.ana.ok("GET", album)
+            if all(photo["status"] == "ready" for photo in photos):
+                return
+            if any(photo["status"] == "failed" for photo in photos):
+                break
+            time.sleep(1)
+        sys.exit(f"a photo was not prepared: {photos}")
+
+    def photos(self, album):
+        """What opens at the address of every version of every photo."""
+        return [[digest(version["url"]) for version in photo["versions"]] for photo in self.ana.ok("GET", album)]
+
+    def opened(self, path):
+        return digest(self.ana.ok("POST", f"{path}/reveals")["url"])
+
+    def save_prices(self, starts_on, price_cents):
+        body = {"action_id": key(), "catalog_version": self.ana.ok("GET", self.development)["catalog_version"],
+                "starts_on": starts_on, "prices": [{"floor_plan_id": self.plan, "price_cents": price_cents}]}
+        self.ana.ok("POST", f"{self.development}/price-lists", body)
+
+    def expect_price(self, wanted, when):
+        if HAS_DEVELOPMENTS:
+            [plan] = self.ana.ok("GET", self.development)["floor_plans"]
+            expect(plan["price"]["price_cents"], wanted, when)
+
+    def rental_now(self):
+        [rental] = self.ana.ok("GET", f"{self.house}/rentals")
+        return rental
+
+    def pay(self, month, kind, amount_cents, **data):
+        address = f"{self.rental}/months/{month}"
+        body = {"action_id": key(), "rental_version": self.rental_now()["version"],
+                "month_version": self.ana.ok("GET", address)["version"],
+                "record": {"kind": kind, "on": today(), "amount_cents": amount_cents, **data}}
+        self.ana.ok("POST", f"{address}/records", body)
+
+    def expect_months(self, wanted, when):
+        """For January and February: what is missing from the tenant, and what is to be transferred to Olga."""
+        if HAS_MONTHS:
+            months = [self.ana.ok("GET", f"{self.rental}/months/{month}") for month in ("2026-01", "2026-02")]
+            expect([(one["missing_cents"], one["to_transfer_cents"]) for one in months], wanted, f"{when}, the months are right")
+
+    def launch(self):
+        ana = self.ana
+        body = {"action_id": key(), "name": "Residencial Inventado", "developer_name": "Construtora Exemplo",
+                "category": "apartment", "state": "GO", "city": "Goiânia", "district": "Setor Bueno"}
+        self.development = f"/developments/{ana.ok('POST', '/developments', body)['id']}"
+        plan = {"name": "2 quartos", "category": "apartment", "private_area": "65.50", "bedrooms": 2, "availability": "available"}
+        self.plan = ana.ok("POST", f"{self.development}/floor-plans", {"action_id": key(), "floor_plan": plan})["id"]
+        self.save_prices("2026-01-01", 40_000_000)
+        self.albums |= {"images of a development": f"{self.development}/photos",
+                        "images of a floor plan": f"{self.development}/floor-plans/{self.plan}/photos"}
+        self.send_photo(self.albums["images of a development"], 20)
+        self.send_photo(self.albums["images of a floor plan"], 30)
+
+    def authorize(self, address, owner, given_to, name, content):
+        terms = {"purpose": "sale", "signer_ids": [owner], "given_to": given_to, "is_exclusive": False,
+                 "starts_on": "2026-01-02", "has_no_end": True}
+        sent = form(("terms", json.dumps(terms)), ("file", content, name))
+        return self.ana.ok("POST", f"{address}/authorizations?action_id={key()}", **sent)["id"]
+
+    def fill(self):
+        ana, mark = self.ana, self.mark
+        # Olga rents a house to Lia, and all of it stays.
+        self.olga, self.lia = ana.customer("Olga Inventada"), ana.customer("Lia Inventada")
+        self.house = ana.property(self.olga)
+        self.contents = {"file of a customer": pdf("rg"), "file of a rental": pdf("contrato"),
+                         "signed authorization": pdf("autorizacao")}
+        document = ana.upload(f"/contact-documents?kind=identity&contact_id={self.lia}", "rg.pdf", self.contents["file of a customer"])
+        terms = {"kind": "residential", "landlord_ids": [self.olga], "tenant_ids": [self.lia], "starts_on": "2026-01-01",
+                 "has_no_end": True, "rent_cents": 250_000, "due_day": 5,
+                 "management": {"rent_receiver": "broker", "fee_cents": 25_000, "fee_percentage": None, "fee_base": None,
+                                "transfer_day": 5}}
+        body = {"property_version": ana.ok("GET", self.house)["version"], "terms": terms}
+        rental = ana.ok("POST", f"{self.house}/rentals?action_id={key()}", body)
+        self.rental = f"{self.house}/rentals/{rental['id']}"
+        contract = ana.upload(f"{self.rental}/files?kind=contract", "contrato.pdf", self.contents["file of a rental"])
+        signed = self.contents["signed authorization"]
+        self.document = document["id"]
+        self.authorization = self.authorize(self.house, self.olga, "Conta Inventada", "autorizacao.pdf", signed)
+        self.files = {"file of a customer": f"/contact-documents/{document['id']}",
+                      "file of a rental": f"{self.rental}/files/{contract['id']}",
+                      "signed authorization": f"{self.house}/authorizations/{self.authorization}/file"}
+        self.send_photo(f"{self.house}/photos", 10)
+        if HAS_MONTHS:
+            control = {"rental_version": self.rental_now()["version"], "first_month": "2026-01", "charged_month": "current"}
+            ana.ok("PUT", f"{self.rental}/month-control", control)
+            self.pay("2026-01", "receipt", 250_000)
+        self.expect_months([(0, 225_000), (250_000, 0)], "before the copy")
+
+        self.albums = {"photos of a property": f"{self.house}/photos"}
+        if HAS_DEVELOPMENTS:
+            self.launch()
+        self.images = {name: self.photos(album) for name, album in self.albums.items()}
+        expect_that(all(len(photo) and all(isinstance(version, str) for version in photo)
+                        for album in self.images.values() for photo in album), "every version of every photo opens")
+
+        # Rui is erased after the copy, with a property that is only of Rui.
+        before = bucket()
+        self.rui = ana.customer(f"Rui {mark}")
+        self.gone = ana.property(self.rui, street=f"Rua {mark}", private_notes=f"Nota {mark}")
+        ana.upload(f"/contact-documents?kind=identity&contact_id={self.rui}", f"rg-{mark}.pdf", pdf("rg"))
+        ana.upload(f"{self.gone}/documents?kind=registry_record", f"matricula-{mark}.pdf", pdf("matricula"))
+        self.authorize(self.gone, self.rui, f"Conta {mark}", f"autorizacao-{mark}.pdf", pdf("autorizacao"))
+        self.files_of_rui = bucket() - before
+        self.send_photo(f"{self.gone}/photos", 40)
+        self.photos_of_rui = bucket() - before - self.files_of_rui
+        expect((len(self.files_of_rui), len(self.photos_of_rui) > 1), (3, True), "the files and the photos of Rui are in the storage")
+        expect_that(mark in self.dump(), "the database has the data of Rui")
+
+    def anonymize(self, contact, name):
+        preview = self.ana.ok("GET", f"/contacts/{contact}/anonymize")
+        return self.ana.call("POST", f"/contacts/{contact}/anonymize", {"name": name, **what_leaves(preview)})
+
+    def dump(self):
+        return shell("docker", "exec", container("imobflix-postgres"), "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix")
+
+    def expect_no_trace_of_rui(self, when):
+        # An event that nobody read yet still has what it says.
+        for _ in range(30):
+            left = [line for line in self.dump().split("\n") if self.mark in line]
+            if not left:
+                break
+            time.sleep(1)
+        expect(left, [], f"{when}, nothing of Rui is in the database")
+        expect_erased(self.files_of_rui, f"{when}, no file of Rui is in the storage")
+
+    def expect_files(self, when):
+        for name, path in self.files.items():
+            wanted = hashlib.sha256(self.contents[name]).hexdigest()
+            expect(self.opened(path), wanted, f"{when}, the {name} opens, the same as it was sent")
+        for name, album in self.albums.items():
+            expect(self.photos(album), self.images[name], f"{when}, the {name} open, the same as before")
+
+    def change(self):
+        """What people did after the copy."""
+        status, answer = self.anonymize(self.rui, f"Rui {self.mark}")
+        expect(status, 204, f"Rui is anonymized {answer or ''}")
+        self.expect_no_trace_of_rui("before any restore")
+        expect_erased(self.photos_of_rui, "before any restore, no photo of Rui is in the storage")
+        self.late = self.ana.customer("Nina Inventada")
+        if HAS_DEVELOPMENTS:
+            self.save_prices(today(), 45_000_000)
+        if HAS_MONTHS:
+            self.pay("2026-01", "transfer", 225_000, contact_id=self.olga)
+            self.pay("2026-02", "receipt", 100_000)
+        self.ana.ok("POST", f"{self.rental}/ending", {"version": self.rental_now()["version"], "ended_on": today()})
+        self.send_photo(self.albums["photos of a property"], 50)
+        self.images_now = {**self.images, "photos of a property": self.photos(self.albums["photos of a property"])}
+        expect(len(self.images_now["photos of a property"]), 2, "a second photo was sent after the copy")
+        # Nothing in the copy points to these two.
+        income, record = pdf("renda"), pdf("matricula")
+        document = self.ana.upload(f"/contact-documents?kind=proof_of_income&contact_id={self.lia}", "renda.pdf", income)["id"]
+        house = self.ana.property(self.olga)
+        paper = self.ana.upload(f"{house}/documents?kind=registry_record", "matricula.pdf", record)["id"]
+        self.sent_late = {sent_a_day_ago("customers.contact_documents", document): income,
+                          sent_a_day_ago("properties.documents", paper): record}
+        opened = [self.opened(f"/contact-documents/{document}"), self.opened(f"{house}/documents/{paper}")]
+        expect(opened, [hashlib.sha256(content).hexdigest() for content in (income, record)], "two files sent after the copy open")
+
+
+class Agency:
+    """Dora has an agency with two brokers, Bia and Caio. Each property is named by what happens to it after the copy."""
+
+    def __init__(self):
+        self.dora, self.bia, self.caio, self.eva, self.nara = (Person() for _ in range(5))
+        self.dora.sign_up("Dora")
+        self.dora.ok("POST", "/workspaces", {"kind": "agency", "name": "Imobiliária Inventada", "document_type": "cnpj",
+                                             "document": new_cnpj()})
+        self.dora.sign_in()
+        for broker, name in ((self.bia, "Bia"), (self.caio, "Caio")):
+            broker.sign_up(name)
+            self.enter(broker)
+        # She has no account yet, and is another person for who was lost.
+        self.eva.sign_up("Eva")
+
+        bia, caio = self.bia, self.caio
+        mine = {"ownership": "me"}
+        self.handed_over = bia.property(bia.customer("Rosa Inventada", **mine), belongs_to="agency", street="Rua Inventada")
+        self.without_captor = bia.property(belongs_to="agency")
+        self.saulo = bia.customer("Saulo Inventado", **mine)
+        self.taken = bia.property(self.saulo, belongs_to="captor")
+        held = bia.customer("Tito Inventado", **mine)
+        self.waiting = bia.property(held, belongs_to="captor")
+        # A proposal keeps the deal and its customer in the agency when the broker leaves, and so the property of that customer.
+        deal = bia.ok("POST", "/deals", {"contact_id": held, "intent": "buy", "property_title": "Casa Inventada"})["id"]
+        bia.ok("POST", "/activities", {"deal_id": deal, "kind": "proposal", "text": "Proposta inventada",
+                                       "occurred_at": datetime.now(timezone.utc).isoformat()})
+        self.asked = caio.property(caio.customer("Vera Inventada", **mine), belongs_to="captor")
+        self.request = self.ask(caio, self.asked)
+        self.for_nara = bia.property(belongs_to="agency")
+        # Zilda asks to be erased, and only one of the two properties leaves with her: the other one is also of Yara.
+        self.zilda = caio.customer("Zilda Inventada", **mine)
+        caio.property(self.zilda, belongs_to="captor")
+        self.shared = caio.property(belongs_to="captor")
+        self.set_owners(self.shared, [self.zilda, caio.customer("Yara Inventada", **mine)])
+        self.ask_to_erase_zilda()
+
+    def enter(self, broker):
+        """Dora invites them, and they accept."""
+        self.dora.ok("POST", "/invitations", {"email": broker.email, "role": "broker"})
+        link = mail_sent(broker.email, "Você recebeu um convite no Imobflix", r"#token=\S+")
+        opened = broker.ok("POST", "/opened-invitation", {"token": link.removeprefix("#token=")})
+        rule = opened.get("rule")
+        accepted = {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}}
+        broker.ok("POST", "/opened-invitation/accept", accepted)
+        broker.sign_in()
+        self.ids = {member["name"]: member["id"] for member in self.dora.ok("GET", "/members?per_page=100")}
+
+    def set_owners(self, address, owners):
+        version = self.caio.ok("GET", address)["version"]
+        self.caio.ok("PUT", f"{address}/owners", {"version": version, "contact_ids": owners})
+
+    def leaves_with_zilda(self):
+        return what_leaves(self.dora.ok("GET", f"/contacts/{self.zilda}/erasure-items"))
+
+    def ask_to_erase_zilda(self):
+        leaves = self.leaves_with_zilda()
+        expect([len(ids) for ids in leaves.values()], [1, 0, 0], "one property leaves with Zilda")
+        ids = [(name, id) for name, ids in leaves.items() for id in ids]
+        sent = form(("reason", "A pessoa pediu"), ("current_password", self.dora.password), *ids)
+        self.erasure = self.dora.ok("POST", f"/contacts/{self.zilda}/erasure-requests", **sent)["id"]
+        expect(self.confirmed(), 1, "what leaves with Zilda is confirmed")
+
+    def confirmed(self):
+        return int(psql("SELECT count(*) FROM customers.confirmed_erasures"))
+
+    def zilda_waits(self):
+        """Since when, as Dora reads it."""
+        [request] = [one for one in self.dora.ok("GET", f"/erasure-requests?contact_id={self.zilda}") if one["id"] == self.erasure]
+        expect(request["status"], "open", "the request about Zilda is open")
+        return request["items_waiting_since"]
+
+    def let_the_erasure_of_zilda_wait(self):
+        """More leaves than was confirmed, and the days to contest are over: the routine of the API asks Dora again."""
+        self.set_owners(self.shared, [self.zilda])
+        psql(f"UPDATE customers.erasure_requests SET contest_until = contest_until - 30 WHERE id = '{self.erasure}'")
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        for _ in range(60):
+            if self.zilda_waits():
+                break
+            time.sleep(1)
+        self.waits_since = self.zilda_waits()
+        expect_that(self.waits_since, "the erasure of Zilda waits to be confirmed again")
+
+    def expect_zilda_is_there(self, when):
+        expect(self.caio.ok("GET", f"/contacts/{self.zilda}")["name"], "Zilda Inventada", f"{when}, Zilda was not erased")
+
+    def confirm_zilda_again(self, when):
+        body = {"current_password": self.dora.password, **self.leaves_with_zilda()}
+        self.dora.ok("POST", f"/contacts/{self.zilda}/erasure-items", body)
+        expect_that(self.confirmed(), f"{when}, Dora confirms again what leaves with Zilda")
+
+    def sign_in(self):
+        for person in (self.dora, self.bia, self.caio):
+            person.sign_in()
+
+    def ask(self, captor, address, side="agency"):
+        return captor.ok("POST", f"{address}/side-requests", {"belongs_to": side})["id"]
+
+    def give(self, address, broker):
+        body = {"version": self.dora.ok("GET", address)["version"], "member_id": self.ids[broker.name]}
+        self.dora.ok("PUT", f"{address}/captor", body)
+
+    def state(self):
+        """Whose each property is, who looks after it, whether it left, and every request to change its side."""
+        rows = psql("SELECT id, belongs_to, captor_member_id, leaving_since, transferred_at FROM properties.properties "
+                    "WHERE belongs_to IS NOT NULL ORDER BY id; SELECT s::text FROM properties.side_requests s ORDER BY id; "
+                    "SELECT d::text FROM properties.departure_properties d ORDER BY property_id")
+        return rows.split("\n")
+
+    def expect_state(self, terminal, wanted, what):
+        expect(self.state(), wanted, what)
+        expect(terminal.run(DEPLOY, AGENCIES, "(p.belongs_to IS NOT NULL)").strip(), "0", "every property is on the right kind of account")
+
+    def expect_opens(self, address, wanted, what):
+        """Who opens all of the property, among Dora, Bia and Caio."""
+        found = [person.call("GET", address)[0] == 200 for person in (self.dora, self.bia, self.caio)]
+        expect(found, wanted, what)
+
+    def expect_request(self, wanted, when):
+        [request] = self.dora.ok("GET", f"/properties/side-requests?property_id={self.asked.split('/')[-1]}")
+        expect((request["id"], request["status"]), (self.request, wanted), f"{when}, the request to change side is {wanted}")
+
+    def change(self):
+        """What the agency did after the copy, with nobody out of it."""
+        self.give(self.handed_over, self.caio)
+        self.expect_opens(self.handed_over, [True, False, True], "Bia gave a property to Caio, and does not open it any more")
+        self.dora.ok("POST", f"{self.asked}/side-requests/{self.request}/accept")
+        self.late_requests = [self.ask(self.bia, self.taken)]
+        self.nara.sign_up("Nara")
+        self.enter(self.nara)
+        self.give(self.for_nara, self.nara)
+        request = self.ask(self.nara, self.for_nara, "captor")
+        self.dora.ok("POST", f"{self.for_nara}/side-requests/{request}/accept")
+        self.late_requests.append(request)
+        self.let_the_erasure_of_zilda_wait()
+
+    def give_back(self, terminal, when):
+        """The membership of Nara is lost, and the property that was hers waits for her, and for nobody else."""
+        def run(gone_back, waiting, what):
+            lines = terminal.run(AFTER, GIVE_BACK, "> brokers.sql").split("\n")
+            # One for each broker with a property of their own: Bia, Caio and Nara.
+            wanted = [f"UPDATE {gone_back}", "UPDATE 0", "UPDATE 0", f"still without their broker|{waiting}"]
+            expect(sorted(filter(None, lines)), sorted(wanted), f"{when}, {what}")
+
+        def expect_opens(wanted, what):
+            found = [person.call("GET", self.for_nara)[0] == 200 for person in (self.dora, self.bia, self.caio, self.eva)]
+            expect(found, [True, False, False, False], f"{when}, of the others only Dora opens the property of Nara")
+            expect(self.nara.call("GET", self.for_nara)[0] == 200, wanted, f"{when}, {what}")
+
+        before = self.state()
+        old = self.ids[self.nara.name]
+        # Only the messages of this time.
+        send("http://localhost:8025/api/v1/messages", "DELETE")
+        self.eva.sign_in()
+        self.enter(self.eva)
+        run(0, 1, "nobody gets the property when somebody with another e-mail enters")
+        expect(self.state(), before, f"{when}, and nothing changed")
+        self.nara.cookies, self.nara.workspace = {}, None
+        self.nara.sign_up("Nara", self.nara.email)
+        self.enter(self.nara)
+        expect_opens(False, "Nara does not get it only by entering again")
+        run(1, 0, "the property goes back to Nara")
+        expect_opens(True, "Nara opens it")
+        run(0, 0, "and the second time nothing changes")
+        hers, new = self.for_nara.split("/")[-1], self.ids[self.nara.name]
+        wanted = [line.replace(old, new) if line.startswith(hers) else line for line in before]
+        expect_that(wanted != before, "the membership of Nara is another one")
+        expect(self.state(), wanted, f"{when}, only the property of Nara changed")
+
+    @staticmethod
+    def leave(broker):
+        version = broker.ok("GET", "/departure-preview")["version"]
+        return broker.ok("POST", "/member-departures/start", {"version": version, "current_password": broker.password})["id"]
+
+    def let_bia_leave(self):
+        self.departure = self.leave(self.bia)
+        fates = psql("SELECT count(*) FILTER (WHERE transferred_at IS NOT NULL), count(*) FILTER (WHERE transferred_at IS NULL), "
+                     "(SELECT count(*) FROM properties.side_requests WHERE status = 'open') "
+                     "FROM properties.properties WHERE leaving_since IS NOT NULL")
+        expect(fates, "1|1|0", "one property left with Bia, another waits for a held deal, and the request of Bia ended")
+        self.expect_bia_is_out("before any restore")
+
+    def expect_bia_is_out(self, when):
+        self.sign_in()
+        self.expect_opens(self.taken, [False, False, False], f"{when}, nobody in the agency opens the property that left")
+        self.expect_opens(self.waiting, [True, False, False], f"{when}, only Dora opens the property that waits")
+        self.expect_opens(self.without_captor, [True, False, False], f"{when}, the property without a captor stays with the agency")
+        listed = [f"/properties/{one['id']}" for one in self.dora.ok("GET", "/properties?status=all&per_page=100")]
+        expect((self.taken in listed, self.without_captor in listed), (False, True), f"{when}, the list of the agency does not have it")
+        expect([one["id"] for one in self.bia.ok("GET", "/departures")], [self.departure], f"{when}, Bia still has the page of the departure")
+
+
+class Delivery:
+    """Davi leaves the agency of Dora with four properties, each with one owner and one file. They are named by the owner."""
+
+    def __init__(self, agency):
+        self.dora, self.davi = agency.dora, Person()
+        self.davi.sign_up("Davi")
+        agency.enter(self.davi)
+        self.customers, self.properties, self.documents, self.contents = {}, {}, {}, {}
+        for name in ("Ugo", "Iris", "Zeca", "Hugo"):
+            self.customers[name] = self.davi.customer(f"{name} Inventada", ownership="me")
+            address = self.davi.property(self.customers[name], belongs_to="captor")
+            self.contents[name] = pdf(f"matricula {name}")
+            document = self.davi.upload(f"{address}/documents?kind=registry_record", "matricula.pdf", self.contents[name])
+            self.properties[name], self.documents[name] = address.split("/")[-1], document["id"]
+        self.id = agency.leave(self.davi)
+        self.sign_in()
+
+    def sign_in(self):
+        self.dora.sign_in()
+        self.davi.sign_in()
+
+    def of(self, *names):
+        return f"departure_id = '{self.id}' AND property_id IN ({', '.join(repr(self.properties[name]) for name in names)})"
+
+    def request(self, column, name):
+        return f"SELECT {column} FROM customers.departure_requests WHERE departure_id = '{self.id}' AND contact_id = '{self.customers[name]}'"
+
+    def expect_waiting(self, names, what):
+        sql = f"SELECT count(*) FROM properties.departure_packages WHERE content IS NOT NULL AND arrived_at IS NULL AND {self.of(*names)}"
+        expect(psql(sql), str(len(names)), what)
+
+    def let_the_request_end(self, name):
+        """The customer asks the agency, and Davi does not answer."""
+        customer = self.customers[name]
+        leaves = what_leaves(self.dora.ok("GET", f"/contacts/{customer}/erasure-items"))
+        body = {"kind": "erasure", "current_password": self.dora.password, **leaves}
+        self.dora.ok("POST", f"/member-departures/{self.id}/customers/{customer}/requests", body)
+        expect_from_the_routines(self.request("told_at IS NOT NULL", name), "t", f"Davi is told that {name} asked to be erased")
+        psql("UPDATE customers.departure_requests SET created_at = created_at - interval '40 days', told_at = told_at - interval '40 days', "
+             f"answer_until = answer_until - 40, answer_at_most = answer_at_most - 40 WHERE contact_id = '{customer}'")
+        expect_from_the_routines(self.request("answer", name), "expired", f"the request of {name} ended without an answer")
+
+    def expect_copied(self, names, what):
+        sql = f"SELECT count(*) FROM properties.departure_packages WHERE content IS NOT NULL AND {self.of(*self.properties)}"
+        expect_from_the_routines(sql, str(len(names)), what)
+        self.expect_waiting(names, f"{what}: {', '.join(names)}")
+
+    def expect_arrived(self, names, what):
+        sql = ("SELECT count(*) FROM properties.arrivals WHERE package_id IN "
+               f"(SELECT id FROM properties.departure_packages WHERE {self.of(*self.properties)})")
+        expect_from_the_routines(sql, str(len(names)), what)
+        rows = psql(f"SELECT property_id, arrived_as FROM properties.departure_packages WHERE arrived_as IS NOT NULL AND {self.of(*self.properties)}")
+        there = dict(row.split("|") for row in rows.split("\n"))
+        expect(set(there), {self.properties[name] for name in names}, f"{what}: {', '.join(names)}")
+        listed = {one["id"] for one in self.davi.ok("GET", "/properties?status=all&per_page=100")}
+        expect(listed, set(there.values()), "Davi has only them in the individual account")
+        for name in names:
+            address = f"/properties/{there[self.properties[name]]}"
+            files = [digest(self.davi.ok("POST", f"{address}/documents/{one['id']}/reveals")["url"])
+                     for one in self.davi.ok("GET", f"{address}/documents")]
+            missing = self.davi.ok("GET", f"{address}/arrival")["missing_files_count"]
+            wanted = ([], 1) if name == "Iris" else ([hashlib.sha256(self.contents[name]).hexdigest()], 0)
+            expect((files, missing), wanted, f"the property of {name} has the files it should")
+        self.expect_waiting(["Zeca", "Hugo"], "the properties of who got no answer still wait whole, and do not arrive")
+
+    def paths(self, terminal, name):
+        """Where the file is outside and in the agency, as the guide shows."""
+        shown = terminal.run(AFTER, LOST_FILE, "AS outside", departure_id=self.id, property_id=self.properties[name])
+        [outside], [original] = (re.findall(rf"{owner}/\S+", shown) for owner in (self.id, self.dora.workspace))
+        return outside, original
+
+    def go_on_without_the_file_of_iris(self, terminal):
+        names = {"departure_id": self.id, "property_id": self.properties["Iris"]}
+        document = self.documents["Iris"]
+        shown = terminal.run(AFTER, LOST_FILE, "lost-property-files show", **names)
+        expect_that(f"{document} document outside not copied yet, original missing" in shown, "the command shows the file that nobody has")
+
+        def accept():
+            answer = terminal.run(AFTER, LOST_FILE, "lost-property-files accept", **names, who="Operacao", id=document)
+            return re.search(r"^decision (\S+)$", answer, re.M)[1]
+
+        terminal.run(AFTER, LOST_FILE, "lost-property-files undo", decision_id=accept())
+        psql(f"UPDATE properties.departure_losses SET decided_at = decided_at - interval '25 hours' WHERE id = '{accept()}'")
+
+
+def the_site_is_closed():
+    try:
+        send(f"{SITE}/api/health")
+    except OSError:
+        return True
+    return False
+
+
+def open_again(terminal, account):
+    old = dict(account.ana.cookies)
+    deploy()
+    answer = terminal.run(DEPLOY, CHECK, "AS rewrites_audit")
+    expect_that(re.search(r"imobflix_app \| f\s+\| f", answer), "the API has no power over the audit")
+    left = Person()
+    left.cookies = old
+    expect(left.call("GET", "/me")[0], 401, "a session from before the restore does not open")
+    account.ana.sign_in()
+
+
+def lose(file):
+    shell("docker", "run", "--rm", "--network", "none", "--volumes-from", container("imobflix-rustfs"), "postgres:18.7", "rm", "-rf", file)
+
+
+def put_one_file_back(terminal, account):
+    """Loses the file of a customer, and takes only it out of the copy, which also has the files of Rui."""
+    terminal.folder = f"{BACKUPS}/restored"
+    terminal.run(PLAIN, ONE_FILE, USED[PLAIN, ONE_FILE][1], id=account.document)
+    with open(f"{terminal.folder}/files-to-put-back.txt", encoding="utf-8") as file:
+        [lost] = [f"/data/imobflix-private/{line}" for line in file.read().split()]
+    before = bucket()
+    expect_that(lost in before, "the guide lists the file of the customer, and only it")
+    lose(lost)
+    expect(before - bucket(), {lost}, "the file of the customer is lost")
+    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    expect(bucket(), before, "only the file of the customer is back")
+
+
+def take_one_file_out(terminal, account):
+    """The operation saves a signed authorization, to hand it over."""
+    path = psql(f"SELECT workspace_id || '/' || storage_key FROM properties.authorizations WHERE id = '{account.authorization}'")
+    answer = terminal.run(AFTER, KEEP, "> signed-authorization", id=account.authorization, path=path)
+    wanted = account.contents["signed authorization"]
+    with open(f"{terminal.folder}/signed-authorization", "rb") as file:
+        expect_that(file.read() == wanted, "the signed authorization was saved, the same as it was sent")
+    expect(answer.split("\n")[:2], [f"{path}|{len(wanted)}|autorizacao.pdf", f"{len(wanted)} signed-authorization"],
+           "the guide shows the path, and the same size twice")
+
+
+def save_the_files(terminal, account):
+    late = {f"/data/imobflix-private/{path}" for path in account.sent_late}
+    expect(late - bucket(), set(), "the files sent after the copy are still in the storage")
+    expect_that("SAVED" in terminal.run(AFTER, OPEN, "> files-<date>.tar").split(), "the files were saved")
+    [saved] = glob.glob(f"{terminal.folder}/files-*.tar")
+    expect(os.stat(saved).st_mode & 0o777, 0o600, "only root reads the copy of the files")
+    return saved
+
+
+def open_the_saved_files(account, folder, saved):
+    """The other machine of the guide: a storage and a database of their own."""
+    late = {f"/data/imobflix-private/{path}" for path in account.sent_late}
+    expect_erased(late, "the API erased the files sent after the copy")
+    machine = Terminal()
+    machine.folder = f"{WORK}/another-machine/restored"
+    os.makedirs(machine.folder)
+    [dump] = glob.glob(f"{folder}/current-*.dump")
+    shutil.copy(dump, f"{machine.folder}/imobflix.dump")
+    shutil.copy(saved, f"{machine.folder}/rustfs.tar")
+    with open(f"{WORK}/panel.env", encoding="utf-8") as panel, open(f"{machine.folder}/rustfs.env", "w", encoding="utf-8") as file:
+        file.writelines(line for line in panel if line.startswith(("RUSTFS_ACCESS_KEY=", "RUSTFS_SECRET_KEY=")))
+    with open(f"{WORK}/another-machine/backup.env", "w", encoding="utf-8"):
+        pass
+    machine.run(PLAIN, TEST, "--name restore-pg")
+    for path, content in account.sent_late.items():
+        found = in_storage("restore-rustfs", "object", "show", f"r/imobflix-private/{path}")
+        expect_that(found == content, f"the copy gives back {path.split('/')[1]}, the same as it was sent")
+        key_there = path.split("/", 1)[1]
+        rows = shell("docker", "exec", "restore-pg", "psql", "-U", "imobflix", "-Atc",
+                     f"SELECT file_name FROM customers.contact_documents WHERE storage_key = '{key_there}' "
+                     f"UNION ALL SELECT file_name FROM properties.documents WHERE storage_key = '{key_there}'")
+        expect_that(rows.strip(), "and the database of step 4 says whose it is")
+    machine.run(PLAIN, TEST, "docker rm -fv restore-pg")
+
+
+def restore_beside(terminal, copy, name):
+    """Steps 1 to 5 of the guide, in a new folder."""
+    folder = terminal.folder = f"{WORK}/{name}"
+    os.mkdir(folder)
+    terminal.run(AFTER, CLOSE, "docker stop")
+    expect_that(the_site_is_closed(), "the site is closed")
+    shutil.copy(f"{ROOT}/docs/ops/restore-keep.sql", folder)
+    terminal.run(AFTER, COPY, "pg_dump")
+    terminal.run(AFTER, BESIDE, "./backup.sh restore <id>", id=copy, folder_of_step_4=folder)
+    terminal.folder = folder
+    expect_that("Archive created at" in terminal.run(AFTER, BESIDE, "pg_restore -l"), "the copy says its date")
+    terminal.run(AFTER, BESIDE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
+    return folder
+
+
+def keep(terminal):
+    answer = terminal.run(AFTER, KEEP, "restore-keep.sql")
+    expect(("ERROR" in answer, answer.strip().split("\n")[-1]), (False, "APPLIED"), "step 6 ended with `APPLIED` and no `ERROR`")
+    expect_that(re.search(r"^\s*lost\s*\|", answer, re.M) and re.search(r"^\s*request\s*\|", answer, re.M), "step 6 showed the two lists")
+    return answer
+
+
+def lost_in(answer):
+    """The first list of step 6: what, and its id."""
+    rows = re.search(r"^\s*lost\s*\|\s*id\s*\n[-+]+\n(.*?)\(\d+ rows?\)", answer, re.M | re.S)[1]
+    return [tuple(part.strip() for part in row.split("|")) for row in rows.strip().split("\n") if row]
+
+
+def go_back_after_changes(terminal, account, agency, copy):
+    print("\n=== Go back after people used the new version", flush=True)
+    changed = agency.state()
+    expect(agency.confirmed(), 1, "what was confirmed before is still there")
+    folder = restore_beside(terminal, copy, "step-4")
+    expect(agency.confirmed(), 1, "the copy has what was confirmed too")
+    lost = lost_in(keep(terminal))
+    of_nara = "property of a broker whose membership was lost"
+    expect({what for what, _ in lost} - {"rule accepted by a membership that was lost"},
+           {"person signed up after the backup", "membership to invite again", of_nara}, "the first list has only what is of Nara")
+    expect([id for what, id in lost if what == of_nara], [agency.for_nara.split("/")[-1]], "and her property")
+    expect(agency.confirmed(), 0, "nothing is confirmed any more")
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+    put_one_file_back(terminal, account)
+    terminal.folder = folder
+    saved = save_the_files(terminal, account)
+    open_again(terminal, account)
+    open_the_saved_files(account, folder, saved)
+    take_one_file_out(terminal, account)
+
+    when = "after going back"
+    account.images = account.images_now
+    account.expect_no_trace_of_rui(when)
+    expect_erased(account.photos_of_rui, f"{when}, no photo of Rui is in the storage")
+    expect(account.ana.ok("GET", f"/contacts/{account.rui}")["name"], "Pessoa removida", f"{when}, Rui stays anonymized")
+    expect_that(account.ana.ok("GET", account.gone)["anonymized_at"], f"{when}, the property of Rui stays empty")
+    account.expect_files(when)
+    account.expect_price(45_000_000, f"{when}, the newest price is in force")
+    expect(account.rental_now()["state"], "ended", f"{when}, the rental stays ended")
+    account.expect_months([(0, 0), (150_000, 90_000)], when)
+    status, answer = account.anonymize(account.olga, "Olga Inventada")
+    expect((status, answer and answer["error"]["code"]), (409, "retention_period"), f"{when}, the ended rental still holds the owner")
+    expect(account.ana.call("GET", f"/contacts/{account.late}")[0], 404, f"{when}, a customer from after the copy is lost, as the guide says")
+
+    agency.sign_in()
+    agency.expect_state(terminal, changed, f"{when}, whose each property is and every request are as they were")
+    agency.expect_opens(agency.handed_over, [True, False, True], f"{when}, Caio still looks after the property, and Bia does not open it")
+    agency.expect_request("accepted", when)
+    expect(agency.zilda_waits(), agency.waits_since, f"{when}, the erasure of Zilda waits since the same moment")
+    agency.expect_zilda_is_there(when)
+    agency.give_back(terminal, when)
+
+    terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
+
+
+def names_of_databases():
+    return set(psql("SELECT datname FROM pg_database WHERE datname LIKE 'imobflix%'", "postgres").split())
+
+
+def refuse_a_version_without(terminal, agency, copy):
+    """The version of the backup has no place for what the agency did: step 6 applies nothing, and the guide says how to go back."""
+    print("\n=== Go back to a version without the tables of an agency", flush=True)
+    wanted = agency.state()
+    restore_beside(terminal, copy, "step-4-refused")
+    for table, columns, message in (
+        ("departure_properties", ("leaving_since", "transferred_at"), "a property left an agency with its broker"),
+        ("side_requests", ("belongs_to", "captor_member_id"), "an agency has properties"),
+    ):
+        dropped = ", ".join(f"DROP COLUMN {column} CASCADE" for column in columns)
+        psql(f"DROP TABLE properties.{table}; ALTER TABLE properties.properties {dropped}")
+        answer = terminal.run(AFTER, KEEP, "restore-keep.sql", refused=True)
+        expect((f"ERROR:  {message}" in answer, "APPLIED" in answer), (True, False), f"step 6 stops: {message}")
+        expect(psql("SELECT to_regnamespace('was_properties') IS NULL"), "t", "and nothing of it was applied")
+    expect_that("imobflix_before" in terminal.run(AFTER, KEEP, "psql -U imobflix -d postgres -l"), "the database put aside is on the list")
+    terminal.run(AFTER, KEEP, "RENAME TO imobflix_failed_", day=f"{datetime.now():%d%m}", time=f"{datetime.now():%H%M}")
+    terminal.run(AFTER, KEEP, "ALTER DATABASE imobflix_before RENAME TO imobflix'")
+    expect_that("imobflix_before" not in names_of_databases(), "the database put aside has its name back")
+    expect(agency.state(), wanted, "and is as it was")
+
+
+def go_back_after_a_departure(terminal, account, agency, copy):
+    print("\n=== Go back after a broker left the agency", flush=True)
+    wanted = agency.state()
+    marked = psql("UPDATE customers.departure_contacts SET items_told_on = current_date "
+                  f"WHERE contact_id = '{agency.saulo}' AND left_at IS NOT NULL")
+    expect(marked, "UPDATE 1", "Saulo left with Bia, and waits to be confirmed again")
+    # In the database: the site is still closed by the way back before this one.
+    waits = f"SELECT status, items_since IS NULL AND items_told_on IS NULL FROM customers.erasure_requests WHERE id = '{agency.erasure}'"
+    expect((agency.confirmed(), psql(waits)), (1, "open|t"), "the new request about Zilda has what was confirmed, and does not wait")
+    restore_beside(terminal, copy, "step-4-departure")
+    expect_that("of a broker who left, " not in keep(terminal), "nothing of who left was lost")
+    expect(agency.confirmed(), 0, "nothing is confirmed any more")
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+    open_again(terminal, account)
+
+    when = "after going back with Bia out"
+    agency.expect_state(terminal, wanted, f"{when}, what left, what waits and every request are as they were")
+    agency.expect_bia_is_out(when)
+    agency.expect_request("accepted", when)
+    agency.give(agency.without_captor, agency.caio)
+    agency.expect_opens(agency.without_captor, [True, False, True], f"{when}, Dora chooses who looks after what Bia left")
+    listed = agency.dora.ok("GET", "/member-departures/erasures-to-confirm")
+    expect([one["contact_id"] for one in listed], [agency.saulo], f"{when}, Saulo, who left with Bia, still waits to be confirmed again")
+    agency.expect_zilda_is_there(when)
+    agency.confirm_zilda_again(when)
+    account.expect_no_trace_of_rui(when)
+    account.expect_files(when)
+
+    terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
+    aside = names_of_databases() - {"imobflix"}
+    expect(len(aside), 3, "the two that failed and the one of before are put aside")
+    for name in sorted(aside):
+        terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name=name)
+
+
+def use_this_copy(copy):
+    """`latest` may be the current state: the guide says to use the ID."""
+    text, commands = GUIDES[PLAIN][RESTORE]
+    GUIDES[PLAIN][RESTORE] = (text, [re.sub(r"(\./backup\.sh restore) \S+", rf"\1 {copy}", command) for command in commands])
+
+
+def put_the_copy_in_place(terminal, copy):
+    """Steps 1 to 4 of the guide, until who was erased is hidden. The answer is who was."""
+    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+    terminal.run(PLAIN, RESTORE, "docker stop <api container>")
+    expect_that("imobflix_before" not in terminal.run(PLAIN, RESTORE, "psql -U imobflix -d postgres -l"), "no restore was started before")
+    terminal.run(PLAIN, RESTORE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
+    terminal.run(PLAIN, RESTORE, "pg_restore")
+    return terminal.run(PLAIN, RESTORE, "> hide.sql").strip().split("\n")
+
+
+def stop_a_restore_after_a_departure(terminal, agency, copy):
+    print("\n=== Restore a copy that does not know that a broker left", flush=True)
+    wanted = agency.state()
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    left = terminal.run(PLAIN, RESTORE, "> departures.sql").split()
+    expect_that(f"copy|{agency.dora.workspace}|{agency.departure}" in left, "step 4 says that somebody `left after the copy`: stop")
+    listed = terminal.run(PLAIN, RESTORE, "psql -U imobflix -d postgres -l")
+    expect_that("imobflix_before" in listed, "both databases are there")
+    terminal.run(PLAIN, RESTORE, "RENAME TO imobflix_failed_")
+    terminal.run(PLAIN, RESTORE, "ALTER DATABASE imobflix_before RENAME TO imobflix'")
+    expect(agency.state(), wanted, "what was there is back, as it was")
+
+
+def restore_the_copy(terminal, account, agency, copy, copied_at):
+    print("\n=== Restore, with the files lost too", flush=True)
+    changed = agency.state()
+    shell(f"{BACKUPS}/backup.sh")
+    storage = container("imobflix-rustfs")
+    shell("docker", "run", "--rm", "--network", "none", "--volumes-from", storage, "postgres:18.7", "find", "/data/imobflix-private", "-mindepth", "1", "-delete")
+    expect(bucket(), set(), "the files are lost")
+
+    hidden = put_the_copy_in_place(terminal, copy)
+    of_nara = f"broker not in the copy|{agency.dora.workspace}|{agency.for_nara.split('/')[-1]}"
+    expect(hidden, [f"{account.ana.workspace}|{account.rui}", of_nara, "CHECKED"], "step 4 hid only Rui, showed the property of Nara, and ended with `CHECKED`")
+    expect(agency.confirmed(), 1, "the copy has what was confirmed")
+    expect(terminal.run(PLAIN, RESTORE, "for database in imobflix_before imobflix").split(), ["t|t|t", "t|t|t"], "both versions have properties, photos and what an agency has")
+    expect(terminal.run(PLAIN, RESTORE, "> departures.sql").split(), ["CHECKED"], "nobody left an agency")
+    terminal.run(PLAIN, RESTORE, "> terms-acceptances-")
+    [proof] = [name for name in os.listdir(terminal.folder) if name.startswith("terms-acceptances-")]
+    with open(f"{terminal.folder}/{proof}", encoding="utf-8") as file:
+        expect_that(account.ana.email in file.read(), "the proof of who accepted the terms was saved")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+    waits = f"SELECT status, items_since IS NULL AND items_told_on IS NULL FROM customers.erasure_requests WHERE id = '{agency.erasure}'"
+    expect((agency.confirmed(), psql(waits)), (0, "cancelled|t"), "the request about Zilda is cancelled, does not wait, and nothing is confirmed any more")
+    terminal.run(PLAIN, REQUESTS, "SELECT DISTINCT u.email")
+    terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
+    terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
+    expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
+    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    open_again(terminal, account)
+
+    when = "after the plain restore"
+    ana = account.ana
+    expect(ana.call("GET", f"/contacts/{account.rui}")[0], 404, f"{when}, Rui does not open")
+    expect(ana.call("GET", account.gone)[0], 404, f"{when}, the property of Rui does not open")
+    account.images["photos of a property"] = account.images["photos of a property"][:1]
+    account.expect_files(when)
+    account.expect_price(40_000_000, f"{when}, the price of the copy is in force, as the guide says")
+    expect(account.rental_now()["state"], "in_force", f"{when}, the rental is in force again, as the guide says")
+    account.expect_months([(0, 225_000), (250_000, 0)], when)
+    if HAS_MONTHS:
+        lost = terminal.run(PLAIN, RESTORE, PAYMENTS, copy=copied_at)
+        found = re.findall(r"\| (2026-\d\d) +\| (receipt|transfer) +\|[^|]*\|[^|]*\| +(\d+) ", lost)
+        wanted = [("2026-01", "transfer", "225000"), ("2026-02", "receipt", "100000")]
+        expect(sorted(found), wanted, "the guide lists the payments of after the copy, and only them")
+    expect(ana.call("GET", f"/contacts/{account.late}")[0], 404, f"{when}, a customer from after the copy is lost, as the guide says")
+    removed = ana.ok("GET", "/contacts/removed")
+    expect([one["id"] for one in removed], [account.rui], f"{when}, Rui is in Clientes removidos")
+    expect_that(account.mark in terminal.run(PLAIN, RESTORE, "SELECT id, name, document", id=account.rui), "the guide shows who it is")
+    expect_that(account.lia in terminal.run(PLAIN, RESTORE, "FROM properties.rentals r"), "the guide lists the rentals of before")
+    status, answer = account.anonymize(account.rui, f"Rui {account.mark}")
+    expect(status, 204, f"Rui is anonymized again {answer or ''}")
+    account.expect_no_trace_of_rui("after step 8")
+    photos = f"SELECT count(*) FROM properties.photos WHERE property_id = '{account.gone.split('/')[-1]}'"
+    expect(psql(photos), "0", "after step 8, no photo of Rui is in the database")
+    print(f"NOT PROVED: {len(account.photos_of_rui & bucket())} files of photos of Rui wait for the hourly routine of the API", flush=True)
+    account.expect_files("after step 8")
+
+    agency.sign_in()
+    kept = [line for line in changed if not any(request in line for request in agency.late_requests)]
+    expect(len(kept), len(changed) - 2, "two requests to change side were made after the copy")
+    agency.expect_state(terminal, kept, f"{when}, whose each property is and every answer are as they were, and only the later requests are lost")
+    agency.expect_opens(agency.handed_over, [True, False, True], f"{when}, Caio still looks after the property, and Bia does not open it")
+    agency.expect_request("accepted", when)
+    agency.expect_zilda_is_there(when)
+    agency.ask_to_erase_zilda()
+    agency.give_back(terminal, when)
+
+    terminal.folder = WORK
+    terminal.run(PLAIN, RESTORE, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
+
+
+def new_copy():
+    shell(f"{BACKUPS}/backup.sh")
+    copy, _ = newest_copy()
+    use_this_copy(copy)
+    return copy
+
+
+def restore_before_the_properties_are_copied(terminal, account, delivery):
+    """A plain restore stops when a property was copied, so this one comes before."""
+    print("\n=== Restore, with somebody who asked to be erased after the copy and got no answer", flush=True)
+    copy = new_copy()
+    delivery.let_the_request_end("Zeca")
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    left = terminal.run(PLAIN, RESTORE, "> departures.sql").strip().split("\n")
+    expect((left[-1], [line for line in left if line.startswith("left after the copy")]), ("CHECKED", []), "nobody left after the copy")
+    asked = f"not erased yet, asked in the agency|{delivery.dora.workspace}|{delivery.customers['Zeca']}"
+    expect_that(asked in left, "the guide shows who asked in the agency")
+    expect(psql(delivery.request("answer", "Zeca")), "expired", "the request came back, and nobody answered it")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+    open_again(terminal, account)
+    delivery.sign_in()
+    terminal.folder = WORK
+    terminal.run(PLAIN, RESTORE, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
+
+
+def deliver_the_properties(terminal, delivery):
+    """The answer is the copy of before anything arrived, and where the file of Ugo was in it."""
+    print("\n=== Deliver the properties of who left", flush=True)
+    key_of_iris = psql(f"SELECT workspace_id || '/' || storage_key FROM properties.documents WHERE id = '{delivery.documents['Iris']}'")
+    lose(f"/data/imobflix-private/{key_of_iris}")
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_copied(["Ugo", "Zeca", "Hugo"], "the ones with every file are copied, also without an answer to the request")
+    of_iris = f"Imóvel: {delivery.properties['Iris']}"
+    expect(mail_sent("operation@example.com", "falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
+    delivery.go_on_without_the_file_of_iris(terminal)
+    delivery.expect_copied(["Ugo", "Iris", "Zeca", "Hugo"], "a day after the decision the other one is copied")
+    outside, original = delivery.paths(terminal, "Ugo")
+
+    turn("DEPARTURE_PACKAGES_ENABLED", "false")
+    deploy()
+    body = {"name": "Conta do Davi", "document_type": "cpf", "document": new_cpf()}
+    delivery.davi.ok("POST", "/workspaces", body)
+    delivery.davi.sign_in()
+    copy = new_copy()
+    delivery.let_the_request_end("Hugo")
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_arrived(["Ugo", "Iris"], "the properties arrive")
+    for file in (outside, original):
+        lose(f"/data/imobflix-private/{file}")
+    psql(f"UPDATE properties.departure_properties SET original_erased_at = now() WHERE {delivery.of('Ugo')}")
+    return copy, outside
+
+
+def go_back_before_the_arrival(terminal, account, delivery, copy, outside):
+    print("\n=== Go back to before the properties arrived", flush=True)
+    turn("DEPARTURE_PACKAGES_ENABLED", "false")
+    restore_beside(terminal, copy, "step-4-packages")
+    listed = [id for what, id in lost_in(keep(terminal)) if what == "file of a property that arrives again, to put back"]
+    expect(len(listed), 1, "step 6 lists the file of Ugo, to put back")
+    delivery.expect_waiting(["Zeca", "Hugo"], "the properties of who got no answer are kept whole")
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+
+    terminal.folder = f"{BACKUPS}/restored"
+    terminal.run(PLAIN, ONE_FILE, "customers.contact_documents d WHERE d.id IN", id=listed[0])
+    terminal.run(PLAIN, ONE_FILE, "FROM properties.departure_package_files f", id=listed[0])
+    with open(f"{terminal.folder}/files-to-put-back.txt", encoding="utf-8") as file:
+        expect(file.read().split(), [outside], "the guide finds where it was, and only it")
+    before = bucket()
+    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    expect(bucket() - before, {f"/data/imobflix-private/{outside}"}, "only the file of Ugo is back")
+
+    open_again(terminal, account)
+    delivery.sign_in()
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_arrived(["Ugo"], "the property of Ugo arrives again")
+    # It is copied again from the agency, and the decision was only about the first copy.
+    delivery.go_on_without_the_file_of_iris(terminal)
+    delivery.expect_arrived(["Ugo", "Iris"], "and the one of Iris, decided again")
+
+    terminal.folder = WORK
+    terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
+
+
+def main():
+    check_guides()
+    if sys.argv[1:] == ["--check"]:
+        print("every command of the guides was found")
+        return
+    [commit, scenes] = sys.argv[1:]
+    prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED",
+             "DEPARTURES_ENABLED", "AGENCY_PROPERTIES_ENABLED"])
+    terminal = Terminal()
+    deploy()
+    account, agency = Account(), Agency()
+    {"agency": rehearse_the_agency, "packages": rehearse_the_packages}[scenes](terminal, commit, account, agency)
+
+
+def rehearse_the_agency(terminal, commit, account, agency):
+    account.fill()
+    turn_the_backup_on(terminal, commit)
+    copy, copied_at = newest_copy()
+    use_this_copy(copy)
+    account.change()
+    agency.change()
+
+    go_back_after_changes(terminal, account, agency, copy)
+    restore_the_copy(terminal, account, agency, copy, copied_at)
+
+    agency.ask(agency.bia, agency.taken)
+    agency.let_bia_leave()
+    stop_a_restore_after_a_departure(terminal, agency, copy)
+    refuse_a_version_without(terminal, agency, copy)
+    go_back_after_a_departure(terminal, account, agency, copy)
+    print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
+
+
+def rehearse_the_packages(terminal, commit, account, agency):
+    turn_the_backup_on(terminal, commit)
+    delivery = Delivery(agency)
+    restore_before_the_properties_are_copied(terminal, account, delivery)
+    copy, outside = deliver_the_properties(terminal, delivery)
+    go_back_before_the_arrival(terminal, account, delivery, copy, outside)
+    print("\nBoth guides brought back what they say, before and after the properties of who left arrived.")
+
+
+if __name__ == "__main__":
+    main()

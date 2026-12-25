@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
 import { dealGone, forgetDelivered } from "@/features/customers/shared/api/erasure";
-import { HoldNotice, isLeavingRefusal, leavingChanged, leavingKey } from "@/features/customers/shared/components/hold";
+import { HoldNotice, isLeavingRefusal, leavingChanged, leavingKey, takesData } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, departureText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
 import { ApiError } from "@/lib/api/client";
@@ -43,6 +43,8 @@ export function DealHoldNotice({ deal, askFirst }: { deal: Deal; askFirst: AskFi
   return (
     <HoldNotice until={deal.hold.until} action={canRelease && <Release deal={deal} askFirst={askFirst} />}>
       {whatHappens(deal)}
+      {deal.hold.property_leaves &&
+        " Quando o negócio terminar, ou no fim do prazo, um imóvel do corretor também sai da imobiliária."}
     </HoldNotice>
   );
 }
@@ -61,6 +63,11 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
   const [isPending, setPending] = useState(false);
   const [changes, setChanges] = useState(0);
   const alertRef = useRef<HTMLDivElement>(null);
+  // The same function at every render: with a new one, React calls it again and the warning takes the focus from who types.
+  const showAlert = useCallback((element: HTMLDivElement | null) => {
+    alertRef.current = element;
+    focusOnMount(element);
+  }, []);
   const key = leavingKey(deal.hold);
   // What the open question says would leave. When a read changes that, the question closes and the warning takes its place.
   const [asked, setAsked] = useState<string>();
@@ -79,7 +86,7 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
     try {
       await release(deal);
       const done = leaving ? deliveredText("Negócio liberado", deal) : "Negócio liberado. O cliente continua na imobiliária.";
-      if (deal.hold.customer_leaves) {
+      if (takesData(deal.hold)) {
         const onDealPage = window.location.pathname === `${dealsPath}/${deal.id}`;
         const path = deal.hold.deal_leaves ? dealsPath : `${dealsPath}/${deal.id}`;
         forgetDelivered(deal.id, deal.hold, done, onDealPage ? path : undefined);
@@ -89,7 +96,7 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
       if (deal.hold.deal_leaves) leave();
       else titleRef.current?.focus();
     } catch (error) {
-      if (deal.hold.customer_leaves && error instanceof ApiError && error.status === 404) {
+      if (takesData(deal.hold) && error instanceof ApiError && error.status === 404) {
         const onDealPage = window.location.pathname === `${dealsPath}/${deal.id}`;
         forgetDelivered(deal.id, deal.hold, dealGone, onDealPage ? dealsPath : undefined);
         return;
@@ -125,20 +132,13 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
   return (
     <div className="mt-3 space-y-3">
       {changes > 0 && (
-        <div
-          key={changes}
-          ref={(element) => {
-            alertRef.current = element;
-            focusOnMount(element);
-          }}
-          tabIndex={-1}
-        >
+        <div key={changes} ref={showAlert} tabIndex={-1}>
           <FormAlert>{leavingChanged}</FormAlert>
         </div>
       )}
       {leaving ? (
         <ConfirmDialog
-          key={changes}
+          key={`ask-${changes}`}
           onOpenChange={(open) => setAsked(open ? key : undefined)}
           trigger={button}
           title={`Liberar o negócio de ${main?.name}?`}

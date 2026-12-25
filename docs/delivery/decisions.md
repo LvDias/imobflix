@@ -2,6 +2,29 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-25 — Migrations over a database with data
+
+**Decided by the Maestro; reversible:**
+
+- **`customers.stages.simple_stage` is required and has no default.** Why: a default would hide a stage saved without its simple one, and the captor of a property would read the wrong one. The cost: an API from before the column cannot create, rename or move a stage on the new database. In the rehearsal with `docker compose` the old API stops before the migrations, so nobody meets it. How EasyPanel does it was not tested: if both ran together, saving a stage would answer 500 for some seconds, and nothing would be lost.
+- **When to split a new constraint:** on a table with hundreds of thousands of rows, a migration adds the `CHECK` or the foreign key as `NOT VALID`, and a later one runs `VALIDATE CONSTRAINT`, because `lock_timeout` limits the wait for the table and not the time it stays locked while every row is read.
+
+## 2026-12-25 — How fast the months of the rentals are read
+
+**Decided by the Maestro, after measuring; reversible:**
+
+- **The pages of the whole account stay as they are.** They read every recorded month, with its sums made in the database. Measured with the production build, 2 CPUs and 1.5 GB, on invented data, in p95:
+
+| Account | "Aluguéis do mês", sums and one notice of Início | The two notices of Início at once |
+|---|---|---|
+| Common: 50 rentals, 24 months, the last two open | 6 to 9 ms | 10 ms |
+| Large: 500 rentals, 60 months, the last two open | 140 to 143 ms | 209 ms |
+| Not realistic: 500 rentals, 60 months, all open | 167 to 187 ms, and 308 ms the transfers of Início | 365 ms |
+
+  In the last two, one rental in five also has 59 older months that were never recorded.
+- **The goal is 150 ms, and the two notices at once in a large account pass it: accepted.**
+- **When to change it:** once an account passes 500 rentals, the query stops returning the months that are already settled. Not before, because it puts the rule of what is settled in a second place.
+
 ## 2026-12-24 — The site does not wait for the API in a deploy
 
 **Decided by the Maestro, after measuring; reversible:**
@@ -233,7 +256,7 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 
 Taken by the developer of the task; reversible:
 
-- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`PROPERTIES_ENABLED` is off when missing, empty or `false`.** Since 2026-12-25 (Maestro) any other value but `true` stops the API at startup, with the name of the variable in the log, as the other switches do: a `True` typed by mistake was off without a word. The same for `DEVELOPMENTS_ENABLED` and `RENTAL_MONTHS_ENABLED`. Off, or in an agency, every route answers 404.
 - **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
 - **A price sent when registering is also a line of the price history,** so who set each price is always known.
 - **A text equal to the automatic title is not a manual title.** It keeps following the fields.
@@ -259,15 +282,18 @@ Taken by the developer of the task; reversible:
 
 Taken by the developer of the task; reversible:
 
-- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. Measured in the peak of the whole process: 190 to 240 MB for the usual JPG of 48 megapixels, 285 MB for one of 3050 by 16,383, 470 MB for a progressive one of 48 megapixels, and 646 MB for the worst found, progressive and in CMYK. The limits are set before the file is opened.
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused when it is sent, by the size that its header says, and never stops the others. A JPG that says its size after the first megabyte, or a file whose header lies, fails when it is prepared. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. The limits are set before the file is opened.
+- **Memory of the API, everything at the same time:** a peak of 1,207 MB, measured on 2026-12-25 with 3 GB and 2 cores and with the drawings of floor plans in it, and 1,338 MB with the small requests that the limits allow. 2,457 MB is the most that leaves 25% to spare. Alone, the peak of the process was 657 MB for the photo that takes the most (48 megapixels, very tall, progressive and in CMYK), 509 MB for files, 327 MB for copies of the own data, 171 MB for passwords, 162 MB for statements and 98 MB for reading: they do not add up, because their worst moments do not meet. Not measured: the chat and the package of a broker who left. `docs/ops/deploy.md` says when to measure again.
 - **A photo narrower than a size gets one version at its own width** and no larger one.
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
-- **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
+- **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 6 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
+- **No photo gives more than 6 MB of versions,** so the space counted is never passed. A version has at most the pixels of 2 by 3 at its width (1920 by 2880 in the largest): one much taller than wide is reduced whole, and gets narrower. What is transparent becomes white; known limit: a drawing made of white lines on a transparent background disappears, and has to be sent with a background. A floor plan that passes 6 MB in quality 95 is made again in 80. What still passes fails, as a photo that cannot be prepared.
 - **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
-- **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
+- **The same check of the disk is made for every file** (2026-12-25), before it is read and before it counts in the limit of the day: 409 `server_full` when it would leave less than 20% free. The file of a request to erase a customer, sent with it or attached later, still enters until 10% are free, because the request has a deadline in the law. Below that it is refused, and the request is registered without the file. The confirmation of a statement goes on too. What the server itself writes, such as the versions of a photo, the package of a departure and the arrival, is not checked. The check leaves a margin, for what it does not count.
+- **The alerts go to `ALERT_EMAIL`,** checked every hour: one about the photos, at 80% of their total, and one about the disk, with less than 25% free, before the 20% that stop the files. Each one at most once a day.
 - **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
 - **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.
-- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation and the alert depend on it.
+- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation depends on it.
 - **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
 - **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
 - **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).
@@ -1076,7 +1102,7 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - **`time` instead of `chrono`, `aws-sdk-s3` instead of `object_store`.** backend-dev. `cargo deny` flags chrono as unmaintained (RUSTSEC-2026-0543) and `object_store` depends on it; now no crate in the tree uses chrono.
 - **Each module keeps its own sqlx migrations table** (`<schema>._sqlx_migrations`). backend-dev. Keeps migration ownership per module.
 - **Dev actor is a middleware** (`inject_dev_actor`, only when `APP_ENV=development`); handlers extract `Actor` or return 401. backend-dev. Phase 1 replaces only that layer.
-- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Dead-lettered events have no requeue or alert yet; revisit when business modules publish events. Forja, verified by Ferrugem.
+- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Forja, verified by Ferrugem. Since 2026-12-25 `ALERT_EMAIL` hears every day of the ones that gave up, and `docs/ops/gateways.md` says how to put one back. `shortcut:` that count reads the whole table every 10 minutes. Before the table has 1 million events, when the query takes more than 1 second, or together with the next migration of the kernel: create an index on `(failed_at) WHERE failed_at IS NOT NULL AND processed_at IS NULL`, and split the query into two counts, one for each partial index.
 - **`serde_path_to_error` as a direct backend dependency:** reads the failing field from axum's query rejection so 422 points at it; it was already in the lockfile through axum. Forja.
 - **Host ports are configurable in `.env`** (`POSTGRES_PORT`, `RUSTFS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`) because the host is shared with other projects.
 - **No `party` crate for now.** Luan. `customers` and `referrals` own their own person entities; create it only when a concrete need appears.

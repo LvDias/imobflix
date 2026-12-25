@@ -226,7 +226,7 @@ function ContactChoice({
   return (
     <div ref={groupRef} role="group" aria-label="Cliente">
       {contact ? (
-        <div className="flex items-end justify-between gap-2">
+        <div className="flex items-end justify-between gap-2 large-text:flex-wrap">
           <FixedValue label="Cliente">{contact.name}</FixedValue>
           <Button
             variant="outline"

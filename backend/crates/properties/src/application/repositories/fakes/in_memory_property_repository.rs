@@ -1,16 +1,21 @@
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
-    PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, ArrivalToReview, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
+    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, RemovedProperty,
+    StatePlaces, StoredProperty,
 };
-use crate::enterprise::entities::{Property, PropertyRecord};
-use crate::enterprise::value_objects::{HistoryKind, PriceKind, RegistryNumber};
+use crate::application::scope::{Reach, SeenBy};
+use crate::enterprise::entities::{Listing, Property, PropertyRecord};
+use crate::enterprise::value_objects::{
+    BelongsTo, HistoryKind, PriceKind, RegistryNumber, Section,
+};
 
 pub(super) struct Row {
     action_id: Uuid,
@@ -70,13 +75,43 @@ impl InMemoryPropertyRepository {
             .collect()
     }
 
-    fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
+    pub(super) fn read_seen<T>(
+        &self,
+        seen: SeenBy,
+        is_removed: bool,
+        map: impl Fn(&Row) -> Option<T>,
+    ) -> Vec<T> {
+        self.read(seen.workspace_id, is_removed, |row| {
+            includes(seen, row.stored.property.record())
+                .then(|| map(row))
+                .flatten()
+        })
+    }
+
+    pub fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
         let of_property = |row: &Row| {
             let is_it = row.stored.property.record().id == id;
             is_it.then(|| row.history.iter().rev().cloned().collect::<Vec<_>>())
         };
         let found = self.read(workspace_id, false, of_property);
         found.into_iter().flatten().collect()
+    }
+}
+
+fn includes(seen: SeenBy, record: &PropertyRecord) -> bool {
+    let is_captors = |listing: &Listing| {
+        seen.member_id.is_some() && listing.captor_member_id == seen.member_id && !record.is_leaving
+    };
+    match (&record.listing, seen.reach) {
+        (None, Reach::Account) => true,
+        (None, Reach::Registered) => Some(record.registered_by_member_id) == seen.member_id,
+        (Some(_), Reach::Agency) => true,
+        (Some(listing), Reach::Team) => {
+            (listing.belongs_to == BelongsTo::Agency && record.anonymized_at.is_none())
+                || is_captors(listing)
+        }
+        (Some(listing), Reach::Captor) => is_captors(listing),
+        _ => false,
     }
 }
 
@@ -88,6 +123,32 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
         changed_at,
     };
     events.into_iter().map(line).collect()
+}
+
+fn other_street(zip_code: &Option<String>, one: &Option<String>, other: &Option<String>) -> bool {
+    let is_of_a_town = zip_code.as_ref().is_some_and(|code| code.ends_with("000"));
+    is_of_a_town && differs(one, other)
+}
+
+fn same_address(one: &Property, other: &Property) -> bool {
+    let (one, other) = (one.data(), other.data());
+    one.zip_code.is_some()
+        && one.number.is_some()
+        && one.zip_code == other.zip_code
+        && one.number == other.number
+        && one.complement == other.complement
+        && !other_street(&one.zip_code, &one.street, &other.street)
+        && !differs(&one.block, &other.block)
+        && !differs(&one.unit, &other.unit)
+}
+
+fn found(property: &Property) -> AddressMatch {
+    AddressMatch {
+        id: property.record().id,
+        code: property.code(),
+        title: property.data().title(),
+        district: property.data().district.clone(),
+    }
 }
 
 fn differs(ours: &Option<String>, theirs: &Option<String>) -> bool {
@@ -113,12 +174,25 @@ fn keeps(property: &Property, filter: &PropertyFilter) -> bool {
         && filter
             .category
             .is_none_or(|category| category == data.category)
+        && is_of(property.record().listing.as_ref(), filter)
+}
+
+fn is_of(listing: Option<&Listing>, filter: &PropertyFilter) -> bool {
+    let captor = listing.and_then(|listing| listing.captor_member_id);
+    filter
+        .belongs_to
+        .is_none_or(|side| listing.is_some_and(|listing| listing.belongs_to == side))
+        && filter
+            .captor_member_ids
+            .iter()
+            .all(|id| captor == Some(*id))
 }
 
 #[async_trait]
 impl PropertyRepository for InMemoryPropertyRepository {
     async fn register(
         &self,
+        actor: &Actor,
         property: &Property,
         action_id: Uuid,
         audit: OutboxEvent,
@@ -134,7 +208,12 @@ impl PropertyRepository for InMemoryPropertyRepository {
             .filter(of_workspace)
             .find(|row| row.action_id == action_id);
         if let Some(row) = repeated {
-            return Ok(row.stored.property.record().id);
+            let first = row.stored.property.record();
+            let is_theirs = |id: Uuid| id == first.registered_by_member_id;
+            return match actor.agency_member_id().is_none_or(is_theirs) {
+                true => Ok(first.id),
+                false => Err(UseCaseError::NotFound("property")),
+            };
         }
         let prices = property.data().informed_prices().into_iter();
         let mut events = vec![HistoryEvent::Registered];
@@ -181,7 +260,32 @@ impl PropertyRepository for InMemoryPropertyRepository {
         Ok(self.read(workspace_id, true, property).pop())
     }
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+    /// No rental is registered here: the tests of the route have them.
+    async fn new_arrivals(&self, _: Uuid, _: &[Uuid]) -> Result<HashSet<Uuid>, UseCaseError> {
+        Ok(HashSet::new())
+    }
+
+    async fn find_arrival(
+        &self,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Option<ArrivalToReview>, UseCaseError> {
+        Ok(None)
+    }
+
+    async fn review_arrival(&self, _: &Actor, _: Uuid, _: OutboxEvent) -> Result<(), UseCaseError> {
+        Err(UseCaseError::NotFound("property"))
+    }
+
+    async fn has_rental_in_force(&self, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn has_pending_money(&self, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn save(&self, _: &Actor, change: PropertyChange) -> Result<(), UseCaseError> {
         let now = clock::now();
         let mut rows = self.rows.lock().unwrap();
         let row = rows
@@ -203,9 +307,10 @@ impl PropertyRepository for InMemoryPropertyRepository {
             HistoryKind::Registered => events.push(HistoryEvent::Registered),
             HistoryKind::Removed => events.push(HistoryEvent::Removed),
             HistoryKind::Restored => events.push(HistoryEvent::Restored),
+            HistoryKind::Arrived => events.push(HistoryEvent::Arrived),
             HistoryKind::StatusChanged => events.push(HistoryEvent::StatusChanged {
-                from: before.record().status,
-                to: after.record().status,
+                from: Some(before.record().status),
+                to: Some(after.record().status),
             }),
         }
         events.extend(prices.into_iter().map(HistoryEvent::PriceChanged));
@@ -214,42 +319,107 @@ impl PropertyRepository for InMemoryPropertyRepository {
         Ok(())
     }
 
+    async fn change_captor(
+        &self,
+        _: &Actor,
+        _: Uuid,
+        change: PropertyChange,
+    ) -> Result<(), UseCaseError> {
+        let event = HistoryEvent::Updated(vec![Section::Captor]);
+        let PropertyChange { before, after, .. } = change;
+        self.change(&before, after, event, change.member_id, |_| {})?;
+        self.publish(change.audit);
+        Ok(())
+    }
+
     async fn list(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
-        let kept = |row: &Row| keeps(&row.stored.property, filter).then(|| row.stored.clone());
-        Ok(paged(self.read(workspace_id, false, kept), page))
+        let everyone = |row: &Row| Some(row.stored.property.record().id);
+        let ids = self.read_seen(seen, false, everyone);
+        let repeated = self.list_repeated(seen, &ids).await?;
+        let is_repeated = |id: Uuid| repeated.iter().any(|(of, _)| *of == id);
+        let kept = |row: &Row| {
+            let property = &row.stored.property;
+            let is_kept = keeps(property, filter)
+                && (!filter.may_be_repeated || is_repeated(property.record().id))
+                && !(filter.without_captor
+                    && property
+                        .record()
+                        .listing
+                        .as_ref()
+                        .is_some_and(|listing| listing.captor_member_id.is_some()));
+            is_kept.then(|| row.stored.clone())
+        };
+        Ok(paged(self.read_seen(seen, false, kept), page))
     }
 
     async fn list_removed(
         &self,
-        workspace_id: Uuid,
-        only_registered_by: Option<Uuid>,
+        seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
         let removed = |row: &Row| {
             let property = &row.stored.property;
             let (removed_at, removed_by_member_id) = row.removed?;
-            let registered_by = property.record().registered_by_member_id;
-            only_registered_by
-                .is_none_or(|id| id == registered_by)
-                .then(|| RemovedProperty {
-                    id: property.record().id,
-                    code: property.code(),
-                    title: property.data().title(),
-                    city: property.data().city.clone(),
-                    district: property.data().district.clone(),
-                    removed_at,
-                    removed_by_member_id,
-                })
+            Some(RemovedProperty {
+                id: property.record().id,
+                code: property.code(),
+                title: property.data().title(),
+                city: property.data().city.clone(),
+                district: property.data().district.clone(),
+                removed_at,
+                removed_by_member_id,
+            })
         };
-        Ok(paged(self.read(workspace_id, true, removed), page))
+        Ok(paged(self.read_seen(seen, true, removed), page))
     }
 
-    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
+    async fn list_repeated(
+        &self,
+        seen: SeenBy,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError> {
+        let one = |row: &Row| Some((row.stored.property.clone(), row.registry_number.clone()));
+        let all = self.read_seen(seen, false, one);
+        let mut repeated = Vec::new();
+        for (property, number) in &all {
+            let id = property.record().id;
+            for (other, other_number) in &all {
+                let is_same =
+                    same_address(property, other) || (number.is_some() && number == other_number);
+                if ids.contains(&id) && other.record().id != id && is_same {
+                    repeated.push((id, found(other)));
+                }
+            }
+        }
+        Ok(repeated)
+    }
+
+    async fn list_captured(&self, seen: SeenBy) -> Result<Vec<CapturedProperty>, UseCaseError> {
+        Ok(self.read_seen(seen, false, |row| {
+            let AddressMatch {
+                id, code, title, ..
+            } = found(&row.stored.property);
+            Some(CapturedProperty { id, code, title })
+        }))
+    }
+
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {
+        let captor = |row: &Row| {
+            let listing = row.stored.property.record().listing.as_ref()?;
+            listing.captor_member_id
+        };
+        let mut captors = self.read_seen(seen, false, captor);
+        captors.sort_unstable();
+        captors.dedup();
+        Ok(captors)
+    }
+
+    async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
         let place = |row: &Row| {
             let data = row.stored.property.data();
             Some(StatePlaces {
@@ -258,12 +428,12 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 districts: vec![data.district.clone()],
             })
         };
-        Ok(self.read(workspace_id, false, place))
+        Ok(self.read_seen(seen, false, place))
     }
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
@@ -273,17 +443,13 @@ impl PropertyRepository for InMemoryPropertyRepository {
             let is_same = data.zip_code.as_ref() == Some(&address.zip_code)
                 && data.number.as_ref() == Some(&address.number)
                 && data.complement == address.complement
+                && !other_street(&data.zip_code, &data.street, &address.street)
                 && !differs(&data.block, &address.block)
                 && !differs(&data.unit, &address.unit)
                 && Some(property.record().id) != except_id;
-            is_same.then(|| AddressMatch {
-                id: property.record().id,
-                code: property.code(),
-                title: data.title(),
-                district: data.district.clone(),
-            })
+            is_same.then(|| found(property))
         };
-        Ok(self.read(workspace_id, false, same))
+        Ok(self.read_seen(seen, false, same))
     }
 
     async fn list_price_changes(
@@ -296,7 +462,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let prices = prices.filter_map(|line| match line.event {
             HistoryEvent::PriceChanged(price) => Some(PricedLine {
                 price,
-                changed_by_member_id: line.changed_by_member_id?,
+                changed_by_member_id: line.changed_by_member_id,
                 changed_at: line.changed_at,
             }),
             _ => None,

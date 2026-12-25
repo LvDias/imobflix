@@ -7,7 +7,7 @@ pub(super) async fn deal(router: &Router, session: &str, body: Value) -> (u16, V
     call(router, session, "POST", "/api/deals", body).await
 }
 
-async fn change(router: &Router, session: &str, uri: &str, body: Value) -> (u16, Value) {
+pub(super) async fn change(router: &Router, session: &str, uri: &str, body: Value) -> (u16, Value) {
     call(router, session, "PATCH", uri, body).await
 }
 
@@ -96,6 +96,7 @@ async fn from_the_registration_of_a_flat_to_its_sale(pool: PgPool) {
     let deals = format!("/api/deals?property_id={flat}");
     let shown = read(&router, &session, &deals).await;
     assert_eq!(shown["meta"]["total"], 1);
+    assert_eq!(shown["counts"], json!({ "open": 0, "closed": 1 }));
     assert_eq!(shown["data"][0]["closed_on"], "2026-12-20");
     assert_eq!(shown["data"][0]["customer"]["contact_id"], *buyer);
     let of_flat_now = read(&router, &session, &of_flat).await["data"].clone();
@@ -425,8 +426,13 @@ async fn the_link_starts_empty_and_changes_no_customer_or_deal_that_existed(pool
     let rows = async || {
         let mut rows: Vec<String> = Vec::new();
         for table in &tables {
+            // Each stage is written again once, with the simple one.
+            let place = match table.as_str() {
+                "customers.stages" => "",
+                _ => "ctid, xmin, ",
+            };
             let sql = format!(
-                "SELECT concat('{table} ', ctid, xmin, to_jsonb(t) - '{{property_id,action_id,action_user_id}}'::text[]) FROM {table} t ORDER BY 1"
+                "SELECT concat('{table} ', {place}to_jsonb(t) - '{{property_id,development_id,floor_plan_id,action_id,action_user_id,simple_stage,simple_stage_since}}'::text[]) FROM {table} t ORDER BY 1"
             );
             let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             rows.extend(of_table.fetch_all(&pool).await.unwrap());

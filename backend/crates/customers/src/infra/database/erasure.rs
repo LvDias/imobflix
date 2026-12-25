@@ -1,17 +1,18 @@
 use std::collections::BTreeSet;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::closing_owners;
+use super::confirmed_erasures;
 use super::departure_package::finish_deals;
 use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
-use crate::application::repositories::traits::{Erased, ErasedProperties};
+use crate::application::repositories::traits::{Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
 const OPEN_ERASURE: &str =
@@ -111,6 +112,7 @@ pub async fn last_closing(
     let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
     let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
     let of_owner = closing_owners::days_of(3);
+    let of_owned = counts("h.closing_id = o.closing_id");
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
              SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
@@ -125,7 +127,7 @@ pub async fn last_closing(
              AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
              WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed' \
              AND gone.deleted_at IS NULL \
-             UNION ALL {of_owner}) AS closings"
+             UNION ALL {of_owner} AND ($5 IS NULL OR o.recorded_at <= $5) AND {of_owned}) AS closings"
         )))
         .bind(workspace_id)
         .bind(deal_ids)
@@ -135,6 +137,69 @@ pub async fn last_closing(
         .bind(matches!(which, Closings::Every))
         .fetch_one(conn)
         .await?)
+}
+
+const RENTED_ON_THE_WAY: &str = "Esta pessoa está na locação em vigor de um imóvel que ainda não chegou a esta conta. \
+     Os dados dela só podem ser apagados depois que a locação acabar.";
+
+/// Who a customer who arrived was in the accounts that the broker left, also after a merge here.
+pub async fn came_from(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Departed>, UseCaseError> {
+    let rows: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT p.workspace_id, p.departure_id, p.contact_id FROM customers.arrivals a \
+         JOIN customers.departure_packages p ON p.id = a.package_id \
+         JOIN customers.contacts own ON own.workspace_id = a.workspace_id AND own.id = a.contact_id \
+         WHERE a.workspace_id = $1 AND (own.id = $2 OR own.merged_into_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|(workspace_id, departure_id, contact_id)| Departed {
+            workspace_id,
+            departure_id,
+            contact_id,
+        })
+        .collect())
+}
+
+/// What the rentals of a person do to their data.
+pub struct Rented {
+    /// What to do first, while one is in force.
+    pub refusal: Option<String>,
+    /// The end of the last one that ended.
+    pub ended_on: Option<Date>,
+}
+
+/// Also of the properties that did not arrive yet, for who came with a broker. Only to show, unless the caller holds the
+/// properties: before that a rental may start or change.
+pub async fn rented(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Rented, UseCaseError> {
+    let today = clock::business_date(now);
+    let rentals = properties.list_rentals(conn, workspace_id, contact_id);
+    let rentals = rentals.await?;
+    let mut rented = Rented {
+        refusal: rentals.iter().find_map(|one| one.refusal(today)),
+        ended_on: rentals.iter().filter_map(|one| one.ended_on).max(),
+    };
+    for departed in came_from(conn, workspace_id, contact_id).await? {
+        let waiting = properties.rentals_on_the_way(conn, departed).await?;
+        if waiting.has_one_in_force && rented.refusal.is_none() {
+            rented.refusal = Some(RENTED_ON_THE_WAY.into());
+        }
+        rented.ended_on = rented.ended_on.max(waiting.ended_on);
+    }
+    Ok(rented)
 }
 
 /// What waits for a broker who left is stored apart from the copy of the agency (criterion 72).
@@ -199,8 +264,9 @@ pub async fn erase(
         Cause::Term => {
             let people = people_of("d.id");
             format!(
-                "NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-                 AND c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
+                "NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+                 ON c.workspace_id = $1 AND c.id = person.contact_id \
+                 WHERE c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
             )
         }
     };
@@ -216,6 +282,7 @@ pub async fn erase(
     .await?;
     let erasure_request_ids = match cause {
         Cause::Request { knows_already, .. } => {
+            confirmed_erasures::delete(conn, workspace_id, id).await?;
             cancel_requests(conn, workspace_id, id, knows_already, now).await?
         }
         Cause::Term => Vec::new(),
@@ -258,6 +325,7 @@ pub async fn erase(
     Ok(Erased {
         property_ids: erased_properties.ids,
         authorization_ids: erased_properties.authorization_ids,
+        rental_file_ids: erased_properties.rental_file_ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

@@ -1,11 +1,13 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { Column } from "../api/use-deals";
 import { DealsPage, type EndingRequest } from "./deals-page";
@@ -40,6 +42,7 @@ function serve() {
       return HttpResponse.json({
         data: rows.slice((page - 1) * per_page, page * per_page),
         meta: { page, per_page, total: rows.length },
+        counts: { open: rows.length, closed: 0 },
       });
     }),
     http.post("*/api/deals/:id/place", async ({ request, params }) => {
@@ -71,7 +74,9 @@ function open(
 ) {
   return renderSignedIn(
     <NuqsTestingAdapter searchParams={searchParams} onUrlUpdate={onUrlUpdate} hasMemory>
-      <DealsPage EndingSheet={EndingSheet} />
+      <PageLeftBehind>
+        <DealsPage EndingSheet={EndingSheet} />
+      </PageLeftBehind>
       <Toaster />
     </NuqsTestingAdapter>,
     permissions,
@@ -101,6 +106,7 @@ describe("DealsPage", () => {
     refusal = undefined;
     asked.length = 0;
     serve();
+    return () => void toast.dismiss();
   });
 
   it("shows what a card says, with late and stopped in words", async () => {
@@ -344,8 +350,49 @@ describe("DealsPage", () => {
     open();
     await stageRegion("Visita");
     await userEvent.click(button("Mover negócio de Cliente a"));
-    const title = "Mover negócio de Cliente a";
+    const title = "Mover negócio";
     await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
+  });
+
+  it("keeps the sheet of another deal open when a move left behind ends", async () => {
+    const { held, release } = heldRequest();
+    server.use(
+      http.post("*/api/deals/:id/place", async () => {
+        await held;
+        return HttpResponse.json({ data: { id: "a", version: 2, stage_id: "visita" } });
+      }),
+    );
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(button("Mover negócio de Cliente b"));
+    await userEvent.click(screen.getByRole("radio", { name: "Visita" }));
+    release();
+    expect(await screen.findByText(/^Negócio de Cliente a movido/)).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole("dialog", { name: "Mover negócio de Cliente b" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Visita" })).toBeChecked();
+  });
+
+  it("shows in the sheet too that a move failed while its page was hidden, without saying that it was closed", async () => {
+    const { release, fail } = heldRequest();
+    server.use(http.post("*/api/deals/:id/place", fail));
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    await userEvent.click(screen.getByRole("radio", { name: "Visita" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
+    await hidePage(true);
+    release();
+    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(screen.queryByText(/depois que você fechou/)).not.toBeInTheDocument();
+    await hidePage(false);
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByRole("alert")).toHaveTextContent(/^Não foi possível concluir/);
+    expect(sheet.getByRole("radio", { name: "Visita" })).toBeChecked();
   });
 
   it("keeps what was typed when the customer of the address arrives late", async () => {

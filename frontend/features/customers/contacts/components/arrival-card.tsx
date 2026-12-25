@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useLayoutEffect, useRef } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { documentLabels } from "@/components/shared/document-number";
+import { focusNext } from "@/components/shared/focus-next";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -60,7 +61,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
     const step = marked.current;
     if (!step || !(step === "told" ? told_at : reviewed_at)) return;
     marked.current = undefined;
-    if (document.activeElement === document.body) (step === "told" ? toldRef : headingRef).current?.focus();
+    focusNext(null, (step === "told" ? toldRef : headingRef).current);
   }, [told_at, reviewed_at]);
   const text = broker && messageTo(contact, broker);
 

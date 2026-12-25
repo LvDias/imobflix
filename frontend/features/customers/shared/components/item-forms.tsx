@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
@@ -56,8 +57,8 @@ export function NewItemForm({
     onAdded();
   });
   return (
-    <form noValidate className="flex items-start gap-2 border-t pt-4" onSubmit={onSubmit}>
-      <div className="min-w-0 flex-1">
+    <form noValidate className="flex items-start gap-2 border-t pt-4 large-text:flex-wrap" onSubmit={onSubmit}>
+      <div className="min-w-0 flex-1 large-text:basis-full">
         <FormField label={item.label} error={form.formState.errors.text?.message}>
           {(control) => <Input {...control} {...form.register("text")} autoComplete="off" readOnly={pending} />}
         </FormField>
@@ -66,7 +67,7 @@ export function NewItemForm({
       <Button
         type="submit"
         variant="outline"
-        className="mt-7 h-11 aria-disabled:opacity-50 md:h-9"
+        className="mt-7 h-11 large-text:mt-0 aria-disabled:opacity-50 md:h-9"
         aria-disabled={pending}
       >
         Adicionar <span className="sr-only">{noun}</span>
@@ -94,7 +95,7 @@ export function EditItemForm({
   useEffect(() => {
     const row = formRef.current?.closest("li");
     return () => {
-      if (document.activeElement === document.body) row?.querySelector<HTMLElement>("[data-edit]")?.focus();
+      if (row) focusNext(null, row.querySelector<HTMLElement>("[data-edit]"));
     };
   }, []);
   return (
@@ -111,7 +112,7 @@ export function EditItemForm({
         {(control) => <Input {...control} {...form.register("text")} autoComplete="off" autoFocus />}
       </FormField>
       <TermsChanged dirty={dirty} />
-      <div className="flex gap-2">
+      <div className="flex gap-2 large-text:flex-wrap">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={pending}>
           {pending ? "Salvando…" : "Salvar"}
         </Button>

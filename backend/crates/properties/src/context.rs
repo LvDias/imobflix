@@ -3,8 +3,10 @@ use std::sync::Arc;
 use shared_kernel::{Encryption, Storage};
 use sqlx::PgPool;
 
-use crate::application::ports::{MemberDirectory, OwnerDirectory, PhotoSpace, RevealLimit};
-use crate::infra::database::OwnerLock;
+use crate::application::ports::{
+    FollowedDeals, MemberDirectory, OwnerDirectory, PhotoSpace, RevealLimit,
+};
+use crate::infra::database::{MemberLock, OwnerLock, WriteDoor};
 
 #[derive(Clone)]
 pub struct PropertiesContext {
@@ -13,7 +15,16 @@ pub struct PropertiesContext {
     pub storage: Arc<dyn Storage>,
     pub photo_space: PhotoSpace,
     pub owners: Arc<dyn OwnerDirectory>,
+    pub followed_deals: Arc<dyn FollowedDeals>,
     pub owner_lock: Arc<dyn OwnerLock>,
+    pub member_lock: Arc<dyn MemberLock>,
     pub reveal_limit: Arc<dyn RevealLimit>,
     pub encryption: Encryption,
+    pub agency_properties_enabled: bool,
+}
+
+impl PropertiesContext {
+    pub(crate) fn write_door(&self) -> WriteDoor {
+        WriteDoor::new(self.pool.clone(), self.member_lock.clone())
+    }
 }

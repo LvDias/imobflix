@@ -5,12 +5,31 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::PreparedVersion;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::Photo;
+use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoAlbum {
     pub version: i64,
     pub photos: Vec<Photo>,
+    pub waiting: Option<PhotosWaiting>,
+}
+
+/// Photos of a property that arrived from an agency before them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhotosWaiting {
+    pub count: i64,
+    pub reason: WaitingReason,
+}
+
+/// The one the person can act on, when there is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitingReason {
+    Arriving,
+    /// Of the account.
+    NoSpace,
+    TooMany,
 }
 
 pub struct PhotoOrder {
@@ -27,7 +46,7 @@ pub enum Registered {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Recorded {
     Saved,
-    /// The property takes no photos now, or somebody else already recorded them.
+    /// Its owner takes no photos now, or somebody else already recorded them.
     Ignored,
     /// Nothing points to the files any more.
     PhotoGone,
@@ -38,33 +57,53 @@ pub trait PhotoRepository: Send + Sync {
     async fn album(
         &self,
         workspace_id: Uuid,
-        property_id: Uuid,
+        owner: PhotoOwner,
     ) -> Result<PhotoAlbum, UseCaseError>;
-    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError>;
-    async fn register(&self, photo: &Photo, audit: OutboxEvent)
-    -> Result<Registered, UseCaseError>;
-    /// The first ready photo of each property that has one.
+    async fn check_room(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+    ) -> Result<Registered, UseCaseError>;
+    async fn register(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<Registered, UseCaseError>;
+    /// The first ready photo of each one that has some.
     async fn covers(
         &self,
-        workspace_id: Uuid,
-        property_ids: &[Uuid],
+        seen: SeenBy,
+        kind: PhotoKind,
+        owner_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError>;
     async fn reorder(
         &self,
-        workspace_id: Uuid,
-        property_id: Uuid,
+        writer: &Writer<'_>,
+        owner: PhotoOwner,
         order: PhotoOrder,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
     async fn set_caption(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         caption: Option<String>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
     /// Only a photo that failed. The others stay as they are.
-    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
-    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn prepare_again(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
     /// Any account: only the job that prepares photos calls it. Gives how many times it was taken.
     async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError>;
     async fn record_versions(
@@ -77,7 +116,7 @@ pub trait PhotoRepository: Send + Sync {
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError>;
     /// Of every account, originals and versions.
     async fn used_bytes(&self) -> Result<i64, UseCaseError>;
-    /// Every account that has or had a property.
+    /// Every account that has or had a property or a development.
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
     async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError>;
 }

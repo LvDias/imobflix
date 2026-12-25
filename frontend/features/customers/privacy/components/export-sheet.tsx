@@ -18,6 +18,8 @@ import { ApiError } from "@/lib/api/client";
 import { exportContact } from "../api/use-privacy";
 import { customers, goneText, type CustomerList } from "./use-final-write";
 
+const listed = (codes: string[]) => new Intl.ListFormat("pt-BR").format(codes);
+const withoutRentalFiles = "O contrato e as vistorias das locações não entram no arquivo, nem como lista.";
 const revokeAfterMs = 40_000;
 
 function download(content: unknown) {
@@ -83,10 +85,15 @@ function ExportForm({
   runningRef: React.RefObject<AbortController | undefined>;
 }) {
   const inAgency = useIsInAgency();
-  const { canRead: readsProperties } = usePropertyAccess();
+  const { isOn: hasProperties, canRead: readsProperties, canReadDevelopments } = usePropertyAccess();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [unopenable, setUnopenable] = useState(0);
+  // The codes of the properties whose rental has a text that the file leaves out.
+  const [unread, setUnread] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  // With the area off nothing speaks of rentals before the file shows that there is one.
+  const [lacksRentalFiles, setLacksRentalFiles] = useState(false);
 
   useEffect(
     () => () => {
@@ -104,12 +111,19 @@ function ExportForm({
     setPending(true);
     setFailure(undefined);
     setUnopenable(0);
+    setUnread([]);
+    setLacksRentalFiles(false);
     try {
       const content = await exportContact(contactId, attempt.signal);
       if (!attempt.signal.aborted) {
         download(content);
         toast.success("Arquivo baixado.");
         setUnopenable(content.files_of_removed_deals);
+        setLacksRentalFiles(!hasProperties && Boolean(content.rentals?.length));
+        const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
+        const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
+        setUnread(codesOf(rentals));
+        setRemoved(codesOf(rentals.filter(({ is_removed }) => is_removed)));
       }
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
@@ -133,23 +147,47 @@ function ExportForm({
           <FormAlert>{failure}</FormAlert>
         </div>
       )}
-      {unopenable > 0 && (
-        <div ref={focusOnMount} tabIndex={-1}>
-          <Alert role="note">
-            <TriangleAlert className="text-warning!" aria-hidden />
-            <AlertDescription className="text-foreground">
-              {unopenable === 1
-                ? "1 arquivo de negócio removido não pode ser aberto aqui."
-                : `${unopenable} arquivos de negócios removidos não podem ser abertos aqui.`}{" "}
-              Fale com o suporte.
-            </AlertDescription>
-          </Alert>
+      {(unopenable > 0 || unread.length > 0 || lacksRentalFiles) && (
+        <div ref={focusOnMount} tabIndex={-1} className="space-y-3">
+          {unopenable > 0 && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">
+                {unopenable === 1
+                  ? "1 arquivo de negócio removido não pode ser aberto aqui."
+                  : `${unopenable} arquivos de negócios removidos não podem ser abertos aqui.`}{" "}
+                Fale com o suporte.
+              </AlertDescription>
+            </Alert>
+          )}
+          {lacksRentalFiles && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">{withoutRentalFiles}</AlertDescription>
+            </Alert>
+          )}
+          {unread.length > 0 && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">
+                O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de
+                outra pessoa. Confira em {listed(unread)} e entregue à parte o que for desta pessoa.
+                {removed.length === 1 && ` O imóvel ${removed[0]} foi removido: restaure antes de conferir.`}
+                {removed.length > 1 && ` Os imóveis ${listed(removed)} foram removidos: restaure antes de conferir.`}
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
       )}
       <div className="space-y-2 text-sm">
         <p>
-          O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.
+          O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela.
         </p>
+        <p>
+          Quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta não entram, nem como lista.
+          {inAgency && " O pedido escrito da pessoa, anexado em Pedir para apagar, também não entra."}
+        </p>
+        {hasProperties && <p>{withoutRentalFiles}</p>}
         {readsProperties && (
           <p>
             Vão também os imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços,
@@ -159,6 +197,13 @@ function ExportForm({
             proprietário, a descrição e as anotações podem citar essa pessoa: revise antes de entregar.
           </p>
         )}
+        {readsProperties && (
+          <p>
+            Vão também as locações em que esta pessoa é ou foi proprietária, inquilina ou fiadora, sem os dados das outras
+            partes.
+          </p>
+        )}
+        {canReadDevelopments && <p>Os negócios vão com o empreendimento e a planta.</p>}
         <p>A exportação fica registrada na auditoria.</p>
       </div>
       {/* The files of a removed customer cannot be listed. */}

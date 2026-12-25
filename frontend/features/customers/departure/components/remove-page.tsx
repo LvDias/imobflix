@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/shared/error-state";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
@@ -12,17 +13,22 @@ import { useCanManagePrivacy } from "@/features/customers/shared/components/iden
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useDeparturePreview, type DeparturePreview } from "../api/use-departure";
+import { useDeparturePreview, useRereadDeparture, type DeparturePreview } from "../api/use-departure";
+import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
+import { DepartingProperties, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
-import { amountsText, dealsText, firstOnesText } from "./departure-texts";
+import { amountsText, dealsText, firstOnesText, removeEffect } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 
 export function RemovePage({ memberId }: { memberId: string }) {
   const { data: user } = useCurrentUser();
   const inAgency = useIsInAgency();
   const canManage = useCanManagePrivacy();
-  const allowed = inAgency && canManage && Boolean(user?.workspace?.permissions.includes("member:write"));
+  const isOn = Boolean(user?.departures_enabled);
+  const allowed = isOn && inAgency && canManage && Boolean(user?.workspace?.permissions.includes("member:write"));
   const query = useDeparturePreview(memberId, allowed);
+  const reread = useRereadDeparture(query);
+  if (user && !isOn) notFound();
   const status = query.error instanceof ApiError ? query.error.status : undefined;
   const forbidden = !allowed || status === 403;
   const name = query.data?.member?.name;
@@ -50,19 +56,51 @@ export function RemovePage({ memberId }: { memberId: string }) {
           onRetry={() => void query.refetch()}
         />
       )}
-      {!forbidden && status !== 404 && query.data && name && <Preview preview={query.data} name={name} />}
+      {!forbidden && status !== 404 && query.data && name && (
+        <ConfirmDeparture
+          memberId={memberId}
+          preview={query.data}
+          onReread={reread}
+          changed={[
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Confira de novo antes de remover.",
+            "Algo mudou desde que você abriu esta página. Nada foi feito. Não foi possível carregar os dados novos: recarregue a página antes de remover.",
+          ]}
+          texts={{
+            button: `Remover ${name}`,
+            title: `Remover ${name}?`,
+            effect: removeEffect(query.data, name),
+            submit: "Remover",
+            pending: "Removendo…",
+            notDone: `A remoção de ${name} não foi feita.`,
+            unsure: `Não deu para confirmar se ${name} saiu da imobiliária. Confira em Quem saiu antes de tentar de novo.`,
+            proof: { label: "Ver quem saiu", href: "/configuracoes/membros/saidas" },
+            done: { path: "/configuracoes/membros/saidas", notice: `${name} não faz mais parte da imobiliária.` },
+            gone: { path: "/configuracoes/membros", notice: "Esta pessoa já não faz parte da conta." },
+          }}
+        >
+          <Preview preview={query.data} name={name} />
+        </ConfirmDeparture>
+      )}
     </div>
   );
 }
 
 function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
   const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
-  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total } = preview;
+  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, properties } = preview;
   return (
     <>
       <DepartureSummary
         rows={[
-          { label: "Saem da imobiliária", value: amountsText(goes) },
+          {
+            label: "Saem da imobiliária",
+            value: (
+              <>
+                <p>{amountsText(goes)}</p>
+                <PropertiesTotal total={properties.goes.total} />
+              </>
+            ),
+          },
           {
             label: "Ficam retidos",
             value:
@@ -71,6 +109,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
               ) : (
                 <>
                   <p>{dealsText(held.deals)}</p>
+                  <PropertiesTotal total={properties.held.total} />
                   {held_until && (
                     <p className="font-normal wrap-anywhere">
                       Até o fim do dia {formatDay(held_until)}
@@ -80,9 +119,18 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
                 </>
               ),
           },
-          { label: "Ficam na imobiliária", value: amountsText(stays) },
+          {
+            label: "Ficam na imobiliária",
+            value: (
+              <>
+                <p>{amountsText(stays)}</p>
+                <PropertiesTotal total={properties.stays.total} suffix=" sem captador" />
+              </>
+            ),
+          },
         ]}
       />
+      <GoToEnd />
       <Section title="O que acontece">
         <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
           <li>{name} perde o acesso na hora.</li>
@@ -139,6 +187,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} who={name} />}
         </Section>
       )}
+      <DepartingProperties properties={properties} who={name} />
     </>
   );
 }

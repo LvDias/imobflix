@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -38,6 +39,7 @@ const deal = (index: number, stage: number, more: Partial<Deal> = {}): Deal => (
   next_action: null,
   due_on: null,
   is_late: false,
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   stopped_days: null,
   updated_at: "2026-12-20T15:00:00Z",
@@ -101,7 +103,7 @@ async function serve(page: Page, initial = firstDeals()) {
       const rows = query.get("stage_id") ? inStage(query.get("stage_id") ?? "") : deals;
       const [current, per_page] = [Number(query.get("page") ?? 1), Number(query.get("per_page") ?? 20)];
       return route.fulfill({
-        json: { data: rows.slice((current - 1) * per_page, current * per_page), meta: { page: current, per_page, total: rows.length } },
+        json: { data: rows.slice((current - 1) * per_page, current * per_page), meta: { page: current, per_page, total: rows.length }, counts: dealCounts(rows) },
       });
     }
     if (path.endsWith("/place")) {

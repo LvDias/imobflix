@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
-    ContactSummary, ContactTerm, MATCH_LIMIT,
+    ContactSummary, ContactTerm, MATCH_LIMIT, RefusalDetail,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -150,7 +150,13 @@ impl ContactRepository for InMemoryContactRepository {
         Ok(())
     }
 
-    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        _: RefusalDetail,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
         if self.in_use.lock().unwrap().contains(&id) {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));

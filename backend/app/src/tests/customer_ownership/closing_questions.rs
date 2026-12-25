@@ -1,4 +1,4 @@
-use super::erasure_requests::{ask_to_erase, days_later};
+use super::erasure_requests::{ask_to_erase, days_later, rental_ended, rental_of};
 use super::*;
 
 pub(super) async fn complete(router: &Router, session: &str, number: &str) -> Uuid {
@@ -19,7 +19,7 @@ pub(super) async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uu
     create(router, session, "/api/deals", sale).await
 }
 
-async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
+pub(super) async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
     let (_, deal) = get_as(router, session, &format!("/api/deals/{sale}")).await;
     deal["data"]["erasure_request_ids"].clone()
 }
@@ -39,7 +39,7 @@ async fn close_showing(router: &Router, session: &str, sale: Uuid, shown: Value)
     on_deal(router, session, sale, "close", body).await;
 }
 
-async fn reopen(router: &Router, session: &str, sale: Uuid) {
+pub(super) async fn reopen(router: &Router, session: &str, sale: Uuid) {
     let [stage, _] = stages_of(router, session).await;
     let body = json!({ "stage_id": stage, "reason": "Voltou atrás" });
     on_deal(router, session, sale, "reopen", body).await;
@@ -77,7 +77,7 @@ pub(super) async fn answer(
     call(router, session, "POST", &uri, body).await
 }
 
-async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
+pub(super) async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
     sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
         .bind(contact)
         .fetch_one(pool)
@@ -129,11 +129,17 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     assert_eq!(answer(&router, &of_ana, request, yes).await.0, 204);
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["retained_until"], Value::Null, "the days still run");
+    assert_eq!(seen["kept_by"], Value::Null);
     assert_eq!(told(&pool, "erasure_retained").await, 0);
     days_later(&app, 40).await;
     assert!(!is_erased(&pool, contact).await);
     assert_eq!(told(&pool, "erasure_retained").await, 1);
-    assert!(read(&router, &of_ana).await["retained_until"].is_string());
+    let seen = read(&router, &of_ana).await;
+    assert!(seen["retained_until"].is_string());
+    assert_eq!(seen["kept_by"], "deal");
+    let of_broker = read(&router, &of_bia).await;
+    assert_eq!(of_broker["retained_until"], seen["retained_until"]);
+    assert_eq!(of_broker["kept_by"], Value::Null);
 
     reopen(&router, &of_bia, sale).await;
     let seen = read(&router, &of_ana).await;
@@ -498,9 +504,11 @@ async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(po
     let seen = read(&router, &of_ana).await;
     assert_eq!(unanswered(&seen).len(), 1);
     assert_eq!(seen["kept_anyway_until"], json!("2031-01-10"));
+    assert_eq!(seen["kept_by"], "deal");
     let of_broker = read(&router, &of_bia).await;
     assert_eq!(of_broker["waits_for_answer"], json!(true));
     assert_eq!(of_broker["kept_anyway_until"], Value::Null);
+    assert_eq!(of_broker["kept_by"], Value::Null);
 
     reopen(&router, &of_bia, earlier).await;
     let seen = read(&router, &of_ana).await;
@@ -534,6 +542,71 @@ async fn a_no_says_until_when_a_deal_closed_before_the_request_keeps_the_data(po
     closed_at("2020-06-01T12:00:00Z").await;
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["kept_anyway_until"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_question_says_that_it_is_a_rental_that_keeps_the_data_anyway(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let sale = sale_of(&router, &of_bia, contact).await;
+    ask(&router, &of_ana, contact).await;
+    rental_of(&pool, workspace_id, contact).await;
+    rental_ended(&pool, Some(4)).await;
+    assert_eq!(read(&router, &of_ana).await["kept_by"], Value::Null);
+
+    close(&router, &of_bia, sale).await;
+    let seen = read(&router, &of_ana).await;
+    assert_eq!(seen["retained_until"], Value::Null);
+    assert!(seen["kept_anyway_until"].is_string(), "{seen}");
+    assert_eq!(seen["kept_by"], "ended_rental");
+    assert_eq!(read(&router, &of_bia).await["kept_by"], Value::Null);
+
+    // In force there is no date, and only who manages the agency reads why nothing is erased.
+    rental_ended(&pool, None).await;
+    for (session, kept_by) in [(&of_ana, json!("rental_in_force")), (&of_bia, Value::Null)] {
+        let seen = read(&router, session).await;
+        assert_eq!(seen["kept_anyway_until"], Value::Null);
+        assert_eq!(seen["kept_by"], kept_by);
+    }
+    app.close().await;
+}
+
+/// The no to the closed deal does not erase who is in a rental, and there is no date to tell.
+#[sqlx::test(migrations = false)]
+async fn a_no_about_the_deal_still_waits_for_the_rental(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let sale = sale_of(&router, &of_bia, contact).await;
+    let request = ask(&router, &of_ana, contact).await;
+    rental_of(&pool, workspace_id, contact).await;
+    close(&router, &of_bia, sale).await;
+    sqlx::query("UPDATE customers.erasure_requests SET contest_until = contest_until - 10")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ids = unanswered(&read(&router, &of_ana).await);
+    let no = json!({ "keeps_data": false, "closing_ids": ids, "current_password": PASSWORD });
+    assert_eq!(answer(&router, &of_ana, request, no).await.0, 204);
+    for (years_ago, kept_by, notices) in
+        [(None, "rental_in_force", 0), (Some(4), "ended_rental", 1)]
+    {
+        rental_ended(&pool, years_ago).await;
+        days_later(&app, 0).await;
+        assert!(!is_erased(&pool, contact).await, "{kept_by}");
+        let seen = read(&router, &of_ana).await;
+        assert_eq!(seen["kept_by"], kept_by);
+        assert_eq!(seen["retained_until"].is_string(), years_ago.is_some());
+        assert_eq!(told(&pool, "erasure_retained").await, notices);
+    }
+    rental_ended(&pool, Some(5)).await;
+    days_later(&app, 0).await;
+    assert!(is_erased(&pool, contact).await);
 }
 
 #[sqlx::test(migrations = false)]

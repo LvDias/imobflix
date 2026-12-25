@@ -5,12 +5,13 @@ use uuid::Uuid;
 use super::{PhotoDesk, PhotoView, erase_files};
 use crate::application::audit::photo_event;
 use crate::application::repositories::traits::Registered;
+use crate::application::scope::Writer;
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::{Photo, PhotoRecord};
-use crate::enterprise::value_objects::{PhotoFile, PhotoStatus};
+use crate::enterprise::value_objects::{PhotoFile, PhotoOwner, PhotoStatus};
 
 pub struct SendPhotoRequest {
-    pub property_id: Uuid,
+    pub owner: PhotoOwner,
     pub action_id: Uuid,
     pub batch_id: Uuid,
     pub batch_place: i16,
@@ -37,13 +38,18 @@ impl SendPhotoUseCase {
     ) -> Result<SendPhotoResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let file = PhotoFile::parse(request.bytes)?;
+        let writer = self.desk.writer(actor, request.owner).await?;
+        let kind = request.owner.kind();
+        let file = PhotoFile::parse(request.bytes, kind)?;
+        if self.desk.photo_limits.is_too_large(&file) {
+            return Err(PhotoFile::too_many_pixels(kind));
+        }
         let mut sha256 = [0; 32];
         sha256.copy_from_slice(digest(&SHA256, file.bytes()).as_ref());
         let photo = Photo::new(PhotoRecord {
             id: Uuid::now_v7(),
             workspace_id: actor.workspace_id(),
-            property_id: request.property_id,
+            owner: request.owner,
             file_id: Uuid::now_v7(),
             action_id: request.action_id,
             sent_by_member_id: self.desk.property_desk.member_id(actor).await?,
@@ -53,22 +59,29 @@ impl SendPhotoUseCase {
             caption: None,
             photo_type: file.photo_type(),
             sha256,
-            size_bytes: i64::try_from(file.bytes().len()).map_err(|_| PhotoFile::too_large())?,
+            size_bytes: i64::try_from(file.bytes().len())
+                .map_err(|_| PhotoFile::too_large(kind))?,
             versions: Vec::new(),
             created_at: clock::now(),
         })?;
         let audit = photo_event(actor, AuditAction::Created, &photo, AuditChanges::new())?;
 
-        let id = match self.desk.photo_repository.check_room(&photo).await? {
+        let id = match self
+            .desk
+            .photo_repository
+            .check_room(&writer, &photo)
+            .await?
+        {
             Registered::Repeated(id) => id,
-            Registered::New => self.store(&photo, file, audit).await?,
+            Registered::New => self.store(&writer, &photo, file, audit).await?,
         };
-        let data = self.desk.photo(actor, request.property_id, id).await?;
+        let data = self.desk.photo(actor, request.owner, id).await?;
         Ok(SendPhotoResponse { data })
     }
 
     async fn store(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         file: PhotoFile,
         audit: OutboxEvent,
@@ -80,7 +93,12 @@ impl SendPhotoUseCase {
         storage
             .put(workspace_id, &key, file.into_bytes(), content_type)
             .await?;
-        match self.desk.photo_repository.register(photo, audit).await {
+        match self
+            .desk
+            .photo_repository
+            .register(writer, photo, audit)
+            .await
+        {
             Ok(Registered::New) => Ok(photo.record().id),
             Ok(Registered::Repeated(id)) => {
                 erase_files(storage, photo).await;
@@ -101,6 +119,8 @@ pub fn is_refusal(error: &UseCaseError) -> bool {
     matches!(
         error,
         UseCaseError::NotFound(_)
+            | UseCaseError::Forbidden
+            | UseCaseError::Conflict(_)
             | UseCaseError::Refused(_)
             | UseCaseError::Validation { .. }
             | UseCaseError::LimitReached { .. }

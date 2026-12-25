@@ -1,22 +1,22 @@
 "use client";
 
 import { CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useFileTab } from "@/features/customers/shared/components/use-file-tab";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { savedPercentage } from "@/features/customers/shared/schemas/fee";
 import {
   authorizationFileAddress,
@@ -33,6 +33,7 @@ import {
 import { usePropertyOwners, type Property, type PropertyOwner } from "../api/use-property";
 import { AuthorizationForm, EndingForm, purposeTexts, SignedFileForm, type AuthorizationStart } from "./authorization-forms";
 import { Gone, PropertySheet } from "./property-form";
+import { PersonName, personId } from "./person-name";
 
 type OfferedProperty = Property & { purpose: Purpose };
 type Section = { id: string; title: string; property: OfferedProperty };
@@ -66,13 +67,19 @@ const fieldTexts: Record<AuthorizationChange["fields"][number], string> = {
 export function AuthorizationSection({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const seesAll = useCanSeeDocuments();
+  const sheets = {
+    registering: useDocumentSheet(headingRef),
+    correcting: useDocumentSheet(headingRef),
+    ending: useDocumentSheet(headingRef),
+    sending: useDocumentSheet(headingRef),
+  };
   const situation = useAuthorizationSituation(property);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={situation} headingRef={headingRef} what="a situação da autorização">
         {(rows) => <Situations rows={rows} seesAll={seesAll} />}
       </RecordBlock>
-      {seesAll && <Authorizations property={property} headingRef={headingRef} />}
+      {seesAll && <Authorizations property={property} headingRef={headingRef} sheets={sheets} />}
     </RecordSection>
   );
 }
@@ -104,17 +111,26 @@ function Situations({ rows, seesAll }: { rows: Situation[]; seesAll: boolean }) 
   );
 }
 
-function Authorizations({ property, headingRef }: { property: OfferedProperty; headingRef: Heading }) {
+function Authorizations({
+  property,
+  headingRef,
+  sheets: { registering, correcting, ending, sending },
+}: {
+  property: OfferedProperty;
+  headingRef: Heading;
+  sheets: Record<"registering" | "correcting" | "ending" | "sending", DocumentSheet>;
+}) {
   const query = useAuthorizations(property.id);
   const owners = usePropertyOwners(property);
-  const { canWrite } = usePropertyAccess();
-  const registering = useSheet(headingRef);
-  const correcting = useSheet(headingRef);
-  const ending = useSheet(headingRef);
-  const sending = useSheet(headingRef);
+  const canWrite = useCanChangeProperty(property);
   // The sheets are out of the list: what is typed stays when a new reading moves the authorization, or takes its buttons.
   const [chosen, setChosen] = useState<Authorization>();
   const [showsEarlier, setShowsEarlier] = useState(false);
+  const isRead = Boolean(query.data && owners.data);
+  useLostReading(registering, isRead, headingRef);
+  useLostReading(correcting, isRead, headingRef);
+  useLostReading(ending, isRead, headingRef);
+  useLostReading(sending, isRead, headingRef);
 
   async function reload(id?: string): Promise<AuthorizationStart | undefined> {
     const [list, people] = await Promise.all([
@@ -283,15 +299,9 @@ function AuthorizationItem({
         <Value label="Fim">{ends_on ? formatDay(ends_on) : "Prazo indeterminado"}</Value>
         {ended_on && <Value label={standing === "ended" ? "Encerrada, com último dia em" : "Último dia"}>{formatDay(ended_on)}</Value>}
         <Value label="Quem autorizou">
-          {authorization.signers.map(({ contact_id, is_removed, name }) => (
-            <span key={contact_id} className="block">
-              {is_removed ? (
-                `${name} (cliente removido)`
-              ) : (
-                <Link href={`/clientes/${contact_id}`} className="text-primary underline">
-                  {name}
-                </Link>
-              )}
+          {authorization.signers.map((signer) => (
+            <span key={personId(signer)} className="block">
+              <PersonName person={signer} />
             </span>
           ))}
           {authorization.removed_signers > 0 && (

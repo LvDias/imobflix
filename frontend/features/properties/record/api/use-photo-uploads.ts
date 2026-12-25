@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
+import { heicRefused, isHeic } from "@/components/shared/heic";
 import { ApiError } from "@/lib/api/client";
+import { capitalized, type PhotoAlbum } from "./photo-album";
 import { usePhotoWrites, type PhotoKeys } from "./use-photos";
 
 export type Upload = PhotoKeys & {
@@ -12,14 +14,14 @@ export type Upload = PhotoKeys & {
   isFinal?: boolean;
 };
 
-export const maxPhotos = 40;
 const maxBytes = 20 * 1024 * 1024;
 export const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 
-function fileProblem({ name, size, type }: File) {
-  if (/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) return "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.";
+function fileProblem(file: File, { many, one }: PhotoAlbum) {
+  const { size, type } = file;
+  if (isHeic(file)) return heicRefused(capitalized(many), one);
   if (type && !photoTypes.includes(type)) return "Este arquivo não é JPG, PNG ou WebP.";
-  if (size > maxBytes) return "A foto passa de 20 MB.";
+  if (size > maxBytes) return `A ${one} passa de 20 MB. Envie uma versão menor ou um print dela.`;
 }
 
 const leftThePage = "O envio parou porque você saiu da página.";
@@ -37,8 +39,8 @@ const isRefused = (error: unknown) =>
   error instanceof ApiError && (error.status === 422 || error.detail?.code === "refused");
 
 // One at a time, in the order chosen. Trying again repeats the keys, so a lost answer never gives two photos.
-export function usePhotoUploads(propertyId: string) {
-  const { reload, send } = usePhotoWrites(propertyId);
+export function usePhotoUploads(album: PhotoAlbum) {
+  const { reload, send } = usePhotoWrites(album);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [outcome, setOutcome] = useState<"finished" | "cancelled">();
   const queue = useRef<Upload[]>([]);
@@ -106,7 +108,7 @@ export function usePhotoUploads(propertyId: string) {
     add(files: File[]) {
       const batch_id = crypto.randomUUID();
       const added = files.map((file, index): Upload => {
-        const problem = fileProblem(file);
+        const problem = fileProblem(file, album);
         const keys = { action_id: crypto.randomUUID(), batch_id, place: index + 1 };
         return { ...keys, file, progress: 0, state: problem ? "failed" : "waiting", problem, isFinal: !!problem };
       });

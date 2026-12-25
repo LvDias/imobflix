@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
@@ -20,6 +20,7 @@ import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
+import { MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
 import { KnownCustomerSearch } from "./known-customer-search";
 import { commissionText, reasonErased } from "./record-texts";
 import { titleRef } from "./title-ref";
@@ -30,7 +31,8 @@ const nameOf = (deal: SettledDeal) => deal.customer_name ?? titleOf(deal);
 const awaitsAnswer = ({ commission }: SettledDeal) => Boolean(commission && !commission.answer);
 
 export function MyDeparturePage({ id }: { id: string }) {
-  const query = useMyDeparture(id);
+  const { own } = useOwnAccount();
+  const query = useMyDeparture(id, Boolean(own));
   const { data } = query;
   const isMissing = query.error instanceof ApiError && query.error.status === 404;
   const departure = isMissing ? undefined : data?.data;
@@ -53,7 +55,13 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
-      {departure && <CustomerRequests departureId={id} />}
+      {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
+      {departure && data && (
+        <>
+          <MyCustomers departure={departure} />
+          <MyProperties departure={departure} rows={data.properties} />
+        </>
+      )}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
       {departure && <KnownCustomerSearch departureId={id} />}
     </div>
@@ -140,6 +148,11 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
       )}
       {held.length > 0 && (
         <Section title="Negócios retidos">
+          {/* The same with only customers of the agency: what is held must not tell whose they are. */}
+          <p className="text-sm">
+            Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
+            trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
+          </p>
           {list(held)}
         </Section>
       )}
@@ -226,6 +239,11 @@ function Commission({ departureId, deal, itemRef, failure, setFailure }: Commiss
   const [asked, setAsked] = useState<string>();
   const [changes, setChanges] = useState(0);
   const alertRef = useRef<HTMLDivElement>(null);
+  // The same function at every render: with a new one, React calls it again and the warning takes the focus from who types.
+  const showAlert = useCallback((element: HTMLDivElement | null) => {
+    alertRef.current = element;
+    focusOnMount(element);
+  }, []);
   if (asked !== undefined && asked !== commission?.id) {
     setAsked(undefined);
     setChanges(changes + 1);
@@ -280,14 +298,7 @@ function Commission({ departureId, deal, itemRef, failure, setFailure }: Commiss
   return (
     <div className="space-y-3">
       {changes > 0 && (
-        <div
-          key={changes}
-          ref={(element) => {
-            alertRef.current = element;
-            focusOnMount(element);
-          }}
-          tabIndex={-1}
-        >
+        <div key={changes} ref={showAlert} tabIndex={-1}>
           <FormAlert>A comissão mudou. Confira e responda de novo.</FormAlert>
         </div>
       )}

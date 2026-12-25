@@ -1,4 +1,5 @@
 import { businessDate } from "@/components/shared/business-date";
+import { useCurrentUser } from "@/lib/session";
 import type { ErasureRequest } from "../api/use-erasures";
 import { formatDay, localDateTime } from "./dates";
 import { documentKindLabels } from "./document-upload";
@@ -32,18 +33,67 @@ const day = (instant: string) => formatDay(localDateTime(instant).date);
 
 type Props = { request: ErasureRequest; isBroker: boolean };
 
+// It has no date, and comes also before the term is over: no other text may promise that the data will be erased.
+export const isRented = ({ kept_by }: ErasureRequest) => kept_by === "rental_in_force";
+export const whileRented = "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar.";
+
+const keepers = { deal: "Um negócio fechado", ended_rental: "Uma locação encerrada", rental_in_force: "Uma locação em vigor" };
+
 // What happens to an open request, and until when. Every date comes from the API.
-export function ErasureStatus({ request, isBroker }: Props) {
-  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest, waits_for_answer } =
+export function ErasureStatus(props: Props) {
+  const { request } = props;
+  if (!isRented(request)) {
+    return (
+      <>
+        {/* A closed deal or rental says until when it keeps them. */}
+        {request.waits_for_property_copy && !request.retained_until && <WaitsForCopy request={request} />}
+        <Term {...props} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p>{whileRented}</p>
+      <Term {...props} />
+    </>
+  );
+}
+
+export const copyMayTake = "Pode demorar se o imóvel tiver uma locação em vigor.";
+
+// Without a name: the property may have left with another broker, and not with the one of this customer.
+function WaitsForCopy({ request }: Pick<Props, "request">) {
+  const { waits_for_answer, items_waiting_since, contested_at, attached_at } = request;
+  const asksSomething = waits_for_answer || items_waiting_since || (contested_at && !attached_at);
+  return (
+    <p>
+      Este pedido espera. Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados são apagados depois
+      disso. {copyMayTake}
+      {!asksSomething && " Você não precisa fazer nada."}
+    </p>
+  );
+}
+
+function Term({ request, isBroker }: Props) {
+  const { contested_at, attached_at, attached_by_id, attach_until, contest_until, retained_until, can_contest, waits_for_answer, items_waiting_since } =
     request;
   const today = businessDate();
   const broker = <MemberName id={request.broker_id} />;
   const contestDay = formatDay(contest_until);
 
+  const rented = isRented(request);
+  // It has no date: nothing here may promise when.
+  const waits = rented || request.waits_for_property_copy;
+  const manages = useCurrentUser().data?.workspace?.permissions.includes("customer:manage");
+  // The API does not tell the others what keeps the data, not even that something does: no text may promise the erasure.
+  const isToldWhy = manages && !isBroker;
+
   if (retained_until) {
+    if (rented) return null;
     return (
       <p>
-        Um negócio fechado guarda estes dados. Eles só podem ser apagados a partir de {formatDay(retained_until)}.
+        {request.kept_by ? `${keepers[request.kept_by]} guarda estes dados.` : "A conta ainda precisa guardar estes dados."}{" "}
+        Eles só podem ser apagados a partir de {formatDay(retained_until)}.
       </p>
     );
   }
@@ -51,8 +101,7 @@ export function ErasureStatus({ request, isBroker }: Props) {
   if (request.is_only_agency_copy) {
     return (
       <p>
-        O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária
-        {waits_for_answer ? "." : ", em breve."}
+        O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária.
       </p>
     );
   }
@@ -78,28 +127,35 @@ export function ErasureStatus({ request, isBroker }: Props) {
     );
   }
   if (contest_until < today && !can_contest) {
-    return waits_for_answer ? null : <p>O prazo terminou. Os dados serão apagados em breve.</p>;
+    if (waits_for_answer || items_waiting_since || waits) return null;
+    return (
+      <p>
+        O prazo terminou. Os dados{" "}
+        {isToldWhy ? "serão apagados em breve." : "são apagados quando nada mais obrigar a guardá-los."}
+      </p>
+    );
   }
 
   const attacher = attached_by_id ? <> por <MemberName id={attached_by_id} /></> : null;
   if (contested && attached_at) {
     return (
       <p>
-        {contested} O pedido escrito foi anexado{attacher} em {day(attached_at)}. Os dados são apagados depois de{" "}
-        {contestDay}, e não dá para desfazer.
+        {contested} O pedido escrito foi anexado{attacher} em {day(attached_at)}.
+        {!waits && ` Os dados são apagados depois de ${contestDay}, e não dá para desfazer.`}
       </p>
     );
   }
   return isBroker ? (
     <>
       <p>
-        <strong className="font-semibold">Você pode contestar até o fim do dia {contestDay}.</strong> Nada é apagado
-        antes disso. Se não contestar, os dados são apagados depois dessa data, e não dá para desfazer.
+        <strong className="font-semibold">Você pode contestar até o fim do dia {contestDay}.</strong>
+        {!rented &&
+          " Nada é apagado antes disso. Se não contestar, os dados são apagados depois dessa data, e não dá para desfazer."}
       </p>
       {attached_at && (
         <p>
-          O pedido escrito da pessoa já foi anexado{attacher} em {day(attached_at)}. Com ele, os dados são apagados
-          mesmo se você contestar.
+          O pedido escrito da pessoa já foi anexado{attacher} em {day(attached_at)}.
+          {!rented && " Com ele, os dados são apagados mesmo se você contestar."}
         </p>
       )}
       <p>Se você concorda, não precisa fazer nada. Você continua atendendo o cliente normalmente.</p>
@@ -107,13 +163,13 @@ export function ErasureStatus({ request, isBroker }: Props) {
   ) : (
     <>
       <p>
-        {broker} pode contestar até o fim do dia {contestDay}. Nada é apagado antes disso.{" "}
-        {!attached_at && "Sem contestação, os dados são apagados depois dessa data."}
+        {broker} pode contestar até o fim do dia {contestDay}.{!waits && " Nada é apagado antes disso."}
+        {!waits && !attached_at && " Sem contestação, os dados são apagados depois dessa data."}
       </p>
       {attached_at && (
         <p>
-          Pedido escrito anexado{attacher} em {day(attached_at)}. Os dados são apagados depois de {contestDay}, mesmo
-          com contestação.
+          Pedido escrito anexado{attacher} em {day(attached_at)}.
+          {!waits && ` Os dados são apagados depois de ${contestDay}, mesmo com contestação.`}
         </p>
       )}
     </>

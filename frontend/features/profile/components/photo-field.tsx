@@ -5,6 +5,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusField } from "@/components/shared/focus-field";
+import { heicRefused, isHeic } from "@/components/shared/heic";
+import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -14,12 +16,13 @@ const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
 
 function fileProblem(file: File) {
+  if (isHeic(file)) return heicRefused();
   if (file.type && !imageTypes.includes(file.type)) return "Este arquivo não é uma imagem JPG, PNG ou WebP.";
-  if (file.size > maxBytes) return "A foto passa de 10 MB. Escolha outra.";
+  if (file.size > maxBytes) return "A foto passa de 10 MB. Envie uma versão menor ou um print dela.";
 }
 
 function uploadFailure(error: Error) {
-  const known = error instanceof ApiError && [403, 422, 429].includes(error.status);
+  const known = error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 
@@ -40,8 +43,10 @@ export function PhotoField({
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const { press, showProblem } = useProblemInSight();
   const [progress, setProgress] = useState(0);
   const [refused, setRefused] = useState<string>();
+  const [tries, setTries] = useState(0);
   const upload = useUploadFile(kind);
   const removal = useRemoveFile(kind);
   const busy = upload.isPending || removal.isPending;
@@ -52,6 +57,7 @@ export function PhotoField({
     if (!file) return;
     const problem = fileProblem(file);
     setRefused(problem);
+    setTries(tries + 1);
     setProgress(0);
     upload.reset();
     removal.reset();
@@ -83,8 +89,10 @@ export function PhotoField({
           aria-describedby={`${id}-help`}
           aria-disabled={busy}
           className="h-11 aria-disabled:opacity-50 md:h-9"
-          onClick={() => {
-            if (!busy) inputRef.current?.click();
+          onClick={(event) => {
+            if (busy) return;
+            press(event.currentTarget);
+            inputRef.current?.click();
           }}
         >
           {saved ? "Trocar foto" : "Escolher foto"}
@@ -97,6 +105,7 @@ export function PhotoField({
             className="h-11 aria-disabled:opacity-50 md:h-9"
             onClick={(event) => {
               if (busy) return;
+              press(event.currentTarget);
               const { form } = event.currentTarget;
               setRefused(undefined);
               upload.reset();
@@ -121,7 +130,12 @@ export function PhotoField({
         {upload.isSuccess && saved && "Foto salva."}
         {removal.isSuccess && "Foto removida."}
       </p>
-      {problem && <FieldProblem>{problem}</FieldProblem>}
+      {problem && (
+        // The same refusal again is a new alert, or nobody hears it.
+        <div key={tries} ref={showProblem}>
+          <FieldProblem>{problem}</FieldProblem>
+        </div>
+      )}
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         {help} JPG, PNG ou WebP, até 10 MB.
       </p>

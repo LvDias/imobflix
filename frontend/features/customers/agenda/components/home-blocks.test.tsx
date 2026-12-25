@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import Link from "next/link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { ArrivalsBlock, BirthdaysBlock, ErasuresBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { ArrivalsBlock, BirthdaysBlock, ErasuresBlock, FirstCustomer, NextSteps, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -56,6 +57,25 @@ describe("Início", () => {
       "/agenda?ver=aniversarios",
     );
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
+  });
+
+  it("counts every late one and today's, and the next one takes the place of who was completed", async () => {
+    let rows = [...Array.from({ length: 105 }, (_, index) => followUp(`velho-${index}`, -2)), followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups/:id/complete", ({ params }) => {
+        rows = rows.filter(({ id }) => id !== params.id);
+        return HttpResponse.json({ data: followUp("velho-0", -2) });
+      }),
+    );
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (106)" });
+    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
+    expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);
+    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(today).getByText("Ação velho-5")).toBeInTheDocument();
   });
 
   it("shows who arrived only when there is somebody, and never asks in an agency", async () => {
@@ -123,6 +143,55 @@ describe("Início", () => {
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/pedidos");
   });
 
+  it("shows the requests about properties with the ones of customers, and also alone", async () => {
+    let ofCustomers = 1;
+    const row = (id: string, belongs_to: string) => ({
+      id,
+      property: { id: `imovel-${id}`, code: `IM-${id}`, title: "Casa inventada" },
+      belongs_to,
+      captor: { name: "Caio Teste" },
+      requested_by: { name: "Caio Teste" },
+      answered_by: null,
+      status: "open",
+      created_at: "2026-12-23T15:00:00Z",
+      answered_at: null,
+      can_answer: true,
+      can_cancel: false,
+    });
+    server.use(
+      http.get("*/api/ownership-requests", () =>
+        HttpResponse.json({
+          data: ofCustomers
+            ? [{ id: "p", contact_id: "bia", contact_name: "Bia Inventada", to: "agency", broker_id: ana, created_at: "2026-12-23T15:00:00Z" }]
+            : [],
+          meta: { page: 1, per_page: 5, total: ofCustomers },
+        }),
+      ),
+      http.get("*/api/properties/side-requests", ({ request }) => {
+        expect(new URL(request.url).search).toBe("?answerable=true&per_page=5");
+        return HttpResponse.json({
+          data: [row("0042", "agency"), row("0043", "captor")],
+          meta: { page: 1, per_page: 5, total: 3 },
+        });
+      }),
+    );
+    const home = () => renderSignedIn(<RequestsBlock />, [permission, "property:read"], "agency", true);
+    const both = home();
+    const block = within(await screen.findByRole("region", { name: "Pedidos para responder (4)" }));
+    expect(block.getByRole("link", { name: "IM-0042: passar o imóvel para a imobiliária" })).toHaveAttribute(
+      "href",
+      "/imoveis/imovel-0042#captacao",
+    );
+    expect(block.getByRole("link", { name: "IM-0043: passar o imóvel para Caio Teste" })).toBeInTheDocument();
+    expect(block.getByText("Há mais 1 pedido sobre um imóvel.")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Ver pedidos" })).toBeInTheDocument();
+    both.unmount();
+    ofCustomers = 0;
+    home();
+    await screen.findByRole("region", { name: "Pedidos para responder (3)" });
+    expect(screen.queryByRole("link", { name: "Ver pedidos" })).not.toBeInTheDocument();
+  });
+
   it("shows the new notices only in an agency, without the replaced values", async () => {
     const asked: string[] = [];
     let total = 0;
@@ -131,6 +200,7 @@ describe("Início", () => {
       kind: "contact_edited",
       actor_id: ana,
       left_deal: false,
+      waits_in_departures: false,
       is_seen: false,
       occurred_at: "2026-12-23T17:32:00Z",
       about: {
@@ -146,7 +216,9 @@ describe("Início", () => {
       http.get("*/api/ownership-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
       http.get("*/api/owner-notices", ({ request }) => {
         asked.push(new URL(request.url).search);
-        const data = total ? [notice, { ...notice, id: "outro", about: null }] : [];
+        const property = { property_id: "imovel", code: "IM-0042", title: "Casa Inventada", is_property_removed: false, sections: ["price"] };
+        const ofProperty = { ...notice, id: "imovel", kind: "property_edited", about: null, property };
+        const data = total ? [notice, { ...notice, id: "outro", about: null }, ofProperty] : [];
         return HttpResponse.json({ data, meta: { page: 1, per_page: 5, total } });
       }),
     );
@@ -161,12 +233,14 @@ describe("Início", () => {
     await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=5"]));
     expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
     none.unmount();
-    total = 2;
+    total = 3;
     home("agency");
-    const block = within(await screen.findByRole("region", { name: "Avisos novos (2)" }));
+    const block = within(await screen.findByRole("region", { name: "Avisos novos (3)" }));
     expect(block.getByText("Cadastro alterado: nome")).toBeInTheDocument();
     expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(2);
+    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(3);
+    expect(block.getByText("Imóvel alterado: preço")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "IM-0042 · Casa Inventada" })).toHaveAttribute("href", "/imoveis/imovel");
     expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
     expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");
@@ -220,6 +294,20 @@ describe("Início", () => {
     expect(first).toHaveTextContent("Davi Modelo");
     expect(first).toHaveTextContent("Atrasado");
     expect(within(first!).getByRole("link", { name: /^Responder ao pedido/ })).toHaveAttribute("href", "/clientes/bia");
+  });
+
+  it("asks to check what leaves, and before a term that is running", async () => {
+    const request = { status: "open", contact_id: "bia", contact_name: "Bia Inventada", contest_until: "2027-01-09" };
+    const changed = { ...request, id: "3", items_waiting_since: "2027-01-01T15:00:00Z", waits_for_answer: false };
+    server.use(
+      http.get("*/api/erasure-requests", () =>
+        HttpResponse.json({ data: [{ ...request, id: "1", can_contest: true }, changed], meta: { page: 1, per_page: 100, total: 2 } }),
+      ),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
+    const [first] = block.getAllByRole("listitem");
+    expect(within(first!).getByRole("link", { name: /^Conferir o pedido/ })).toHaveAttribute("href", "/clientes/bia");
   });
 
   it("shows the five nearest terms, even when they are the oldest requests", async () => {
@@ -300,6 +388,21 @@ describe("Início", () => {
     for (const name of [/^Para hoje/, /^Negócios parados/, /^Aniversários/]) {
       expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     }
+  });
+
+  it.each([
+    ["only after the first customer", [], 0],
+    ["once there is one", [{ id: "bia" }], 1],
+  ])("shows the next steps %s", async (_, registered, cards) => {
+    contacts = registered;
+    const { client } = renderSignedIn(
+      <NextSteps>
+        <Link href="/imoveis?novo=1">Cadastrar imóvel</Link>
+      </NextSteps>,
+      [permission],
+    );
+    await waitFor(() => expect(client.getQueryData(["customers", "has-no-contacts"])).toBe(cards === 0));
+    await waitFor(() => expect(screen.queryAllByRole("region", { name: "Próximos passos" })).toHaveLength(cards));
   });
 
   it("says that all is done only after knowing that there are customers", async () => {

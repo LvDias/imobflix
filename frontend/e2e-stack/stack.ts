@@ -82,17 +82,49 @@ export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '${workspaceId}' AND role = 'owner'`);
 
-/** Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. */
+/**
+ * Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. It
+ * does so for every account, also the ones of the test beside this one. Its warnings are shown when the work fails.
+ */
 export async function withErasuresApplied(work: () => Promise<void>) {
   const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
   const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
-  const id = docker("run", "-d", "--rm", "--network", `${project}_default`, ...environment, Config.Image).trim();
+  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, Config.Image).trim();
   try {
     await work();
+  } catch (error) {
+    const lines = logsOf(id).trimEnd().split("\n");
+    const problems = lines.filter((line) => /\b(WARN|ERROR)\b|panicked/.test(line));
+    console.log(["The API started for the routines said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
+    throw error;
   } finally {
-    docker("rm", "-f", id);
+    docker("rm", "-fv", id);
   }
 }
+
+/** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
+export const routinesUntil = (holds: () => Promise<boolean>) =>
+  expect(() => withErasuresApplied(() => expect.poll(holds, { timeout: 30_000 }).toBe(true))).toPass({ timeout: 120_000 });
+
+/** What became of the copy of each property of a departure. Without a line, it was not copied. No route tells it. */
+export const propertyCopies = (departureId: string): Record<string, "waiting" | "arrived" | "erased"> =>
+  JSON.parse(docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-tAc",
+    `SELECT coalesce(json_object_agg(property_id, CASE WHEN arrived_at IS NOT NULL THEN 'arrived'
+     WHEN erased_at IS NOT NULL THEN 'erased' ELSE 'waiting' END), '{}')
+     FROM properties.departure_packages WHERE departure_id = '${departureId}'`));
+
+/** A rental of a property that already left, which no page can end. */
+export const endRental = (rentalId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.rentals SET ended_on = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${rentalId}'`);
+
+/** The last day of a hold was yesterday: the routine of the next API to start ends it. */
+export const endHoldTerm = (departureId: string, dealId: string) =>
+  docker(
+    "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departure_deals SET held_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 1
+     WHERE departure_id = '${departureId}' AND deal_id = '${dealId}'`,
+  );
 
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
@@ -102,15 +134,46 @@ export const expirePreview = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
+const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+/** A house of an agency, also with its key off. Its owner is the customer. */
+export function storeAgencyProperty(
+  workspaceId: string,
+  number: number,
+  { belongs_to, captor, owner, title, street, notes }: Record<"belongs_to" | "captor" | "owner" | "title" | "street" | "notes", string>,
+) {
+  const id = randomUUID();
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `BEGIN;
+     INSERT INTO properties.code_counters VALUES ('${workspaceId}', ${number})
+       ON CONFLICT (workspace_id) DO UPDATE SET last_number = EXCLUDED.last_number;
+     INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title,
+       title_is_manual, sale_price_cents, guarantees, state, city, district, street, street_number, reference_points, private_notes,
+       version, created_at, updated_at, belongs_to, captor_member_id)
+     VALUES ('${id}', '${workspaceId}', '${randomUUID()}', ${number}, '${captor}', 'sale', 'house', 'available', ${literal(title)},
+       true, 50000000, '{}', 'GO', 'Goiânia', 'Centro', ${literal(street)}, '10', '{}', ${literal(notes)},
+       1, now(), now(), '${belongs_to}', '${captor}');
+     INSERT INTO properties.owners VALUES ('${workspaceId}', '${id}', '${owner}', '${captor}', now());
+     INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, changed_at)
+     VALUES ('${randomUUID()}', '${workspaceId}', '${id}', 'registered', '{}', '${captor}', now());
+     COMMIT`);
+  return id;
+}
+
+/** As if the availability of the floor plan had been checked 30 days ago. */
+export const checkedLongAgo = (floorPlanId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.floor_plans SET checked_on = checked_on - 30 WHERE id = '${floorPlanId}'`);
+
 /** The 7 days of an invitation are over. */
 export const expireInvitation = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.invitations SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
-export const serviceLogs = (service: string) => {
-  const name = `${project}-${service}-1`;
-  return execFileSync("sh", ["-c", `docker logs ${name} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-};
+const logsOf = (container: string) =>
+  execFileSync("sh", ["-c", `docker logs ${container} 2>&1`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+
+export const serviceLogs = (service: string) => logsOf(`${project}-${service}-1`);
 
 type Found = { messages: { ID: string }[] };
 

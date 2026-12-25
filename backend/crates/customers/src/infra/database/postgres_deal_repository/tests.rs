@@ -11,7 +11,9 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{LeadIntent, PartyRole};
 use crate::infra::database::PostgresStageRepository;
-use crate::test_support::{actor, buyer, deal_with, encryption, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, buyer, deal_with, encryption, insert_contact, insert_deal, no_properties,
+};
 
 struct Scene {
     pool: PgPool,
@@ -30,6 +32,7 @@ async fn scene(pool: PgPool) -> Scene {
             pool.clone(),
             encryption(),
             Arc::new(InMemoryPropertyDirectory::default()),
+            no_properties(),
         ),
         stages: PostgresStageRepository::new(pool.clone())
             .list(workspace_id)
@@ -70,7 +73,7 @@ impl Scene {
             contact: None,
             lead: Lead::new(self.writer.workspace_id(), lead).unwrap(),
             deal,
-            property: None,
+            linked: None,
         }
     }
 
@@ -296,7 +299,7 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
                 receivers: &[],
                 before: &b,
                 after: &edited,
-                property: None,
+                linked: None,
                 event: &scene.event(&edited),
             },
             scene.writer.user_id(),
@@ -305,6 +308,38 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
         .unwrap();
 
     assert_eq!(scene.order(0).await, [a.id(), c.id(), b.id()]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_date_of_the_simple_stage_changes_only_with_it(pool: PgPool) {
+    let scene = scene(pool.clone()).await;
+    let since = async || -> Option<time::OffsetDateTime> {
+        sqlx::query_scalar("SELECT simple_stage_since FROM customers.deals")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let run = async |sql: &'static str| {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    };
+    let mut deal = scene.add(0).await;
+    let first = since().await.unwrap();
+    run("UPDATE customers.stages SET simple_stage = 'visit' WHERE position = 3").await;
+    deal = scene.place(&deal, 2, Placement::Last).await.unwrap();
+    let visited = since().await.unwrap();
+    assert!(visited > first);
+    // From "Visita" to "Proposta", which the captor also reads as a visit.
+    deal = scene.place(&deal, 3, Placement::Last).await.unwrap();
+    assert_eq!(since().await, Some(visited));
+    run("UPDATE customers.stages SET simple_stage = 'proposal' WHERE position = 3").await;
+    assert_eq!(since().await, Some(visited));
+
+    // One of before the date has none until it moves.
+    run("UPDATE customers.deals SET simple_stage_since = NULL").await;
+    deal = scene.place(&deal, 3, Placement::First).await.unwrap();
+    assert_eq!(since().await, None);
+    scene.place(&deal, 4, Placement::Last).await.unwrap();
+    assert!(since().await.unwrap() > visited);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -378,7 +413,7 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
                 receivers: &[],
                 before: &deal,
                 after: &after,
-                property: None,
+                linked: None,
                 event: &scene.event(&after),
             },
             scene.writer.user_id(),

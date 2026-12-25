@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
@@ -56,7 +56,8 @@ beforeEach(() => {
       asked.push(new URL(request.url).search);
       return HttpResponse.json({ data: people, meta: { page: 1, per_page: 20, total: people.length } });
     }),
-    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } })),
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } })),
+    http.get("*/api/contacts/:id/erasure-items", () => HttpResponse.json({ data: { properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
   );
 });
@@ -125,7 +126,7 @@ it("asks, instead of erasing, for the customer that someone else brought", async
   const erased = vi.fn(() => new HttpResponse(null, { status: 204 }));
   server.use(
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
+      HttpResponse.json({ data: { contest_until: "2027-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
     ),
     http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     http.post("*/api/contacts/:id/erasure-requests", sent),
@@ -343,4 +344,21 @@ it("asks nothing for who cannot erase", async () => {
   expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   expect(asked).toEqual([]);
+});
+
+it.each([
+  [403, "forbidden", "Acesso não permitido"],
+  [404, "not_found", "Não encontramos este cliente"],
+])("takes the request away when its preview is refused with the page in sight, %i", async (status, code, title) => {
+  people = [{ ...caio, takes_a_request: true }];
+  server.use(http.get("*/api/erasure-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })));
+  open();
+  await press(/^Pedir para apagar dados de Caio/);
+  await userEvent.type(await screen.findByLabelText("Motivo"), "Pediu por e-mail");
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ error: { code, field: null, message: "x" } }, { status })),
+  );
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
+  expect(screen.queryByLabelText("Motivo")).not.toBeInTheDocument();
 });

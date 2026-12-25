@@ -70,7 +70,11 @@ struct SessionState {
     secrets: Arc<dyn Secrets>,
     keys: AccessTokenKeys,
     agency_creation_enabled: bool,
+    departures_enabled: bool,
     properties_enabled: bool,
+    developments_enabled: bool,
+    rental_months_enabled: bool,
+    agency_properties_enabled: bool,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -106,7 +110,11 @@ pub fn router(context: &AuthContext) -> Router {
         secrets: context.secrets.clone(),
         keys: context.config.access_token_keys.clone(),
         agency_creation_enabled: context.config.agency_creation_enabled,
+        departures_enabled: context.config.departures_enabled,
         properties_enabled: context.config.properties_enabled,
+        developments_enabled: context.developments_enabled(),
+        rental_months_enabled: context.rental_months_enabled(),
+        agency_properties_enabled: context.agency_properties_enabled(),
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -221,7 +229,11 @@ struct CurrentUserDto {
     email: String,
     phone: String,
     agency_creation_enabled: bool,
+    departures_enabled: bool,
     properties_enabled: bool,
+    developments_enabled: bool,
+    rental_months_enabled: bool,
+    can_register_properties: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -235,7 +247,11 @@ impl CurrentUserDto {
     fn new(
         response: GetCurrentUserResponse,
         agency_creation_enabled: bool,
+        departures_enabled: bool,
         properties_enabled: bool,
+        developments_enabled: bool,
+        rental_months_enabled: bool,
+        can_register_properties: bool,
     ) -> Self {
         let user = response.data;
         Self {
@@ -244,7 +260,11 @@ impl CurrentUserDto {
             email: user.email().address().to_string(),
             phone: user.phone().as_e164().to_string(),
             agency_creation_enabled,
+            departures_enabled,
             properties_enabled,
+            developments_enabled,
+            rental_months_enabled,
+            can_register_properties,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -450,7 +470,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -462,6 +482,16 @@ async fn get_current_user(
     let is_individual = actor
         .as_ref()
         .is_some_and(|Extension(actor)| actor.agency_member_id().is_none());
+    let has_properties = match is_individual {
+        true => state.properties_enabled,
+        false => state.agency_properties_enabled && actor.is_some(),
+    };
+    // In an agency who registers becomes the captor, who reads the documents.
+    let can_register_properties = has_properties
+        && actor.as_ref().is_some_and(|Extension(actor)| {
+            actor.require("property:write").is_ok()
+                && (is_individual || actor.require("customer:document").is_ok())
+        });
     let request = GetCurrentUserRequest {
         active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
     };
@@ -470,7 +500,11 @@ async fn get_current_user(
         data: CurrentUserDto::new(
             response,
             state.agency_creation_enabled,
-            state.properties_enabled && is_individual,
+            state.departures_enabled,
+            has_properties,
+            state.developments_enabled && is_individual,
+            state.rental_months_enabled && is_individual,
+            can_register_properties,
         ),
     }))
 }

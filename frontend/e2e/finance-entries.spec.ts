@@ -331,3 +331,36 @@ test("Lançar no cartão starts on that card, never on the one of the last entry
   await launchOn("Cartão Azul");
   await expect(source).toHaveValue(`cartao-${card}`);
 });
+
+test("neither the bar on top nor the floating button covers the focus in the list at 320x256", async ({ page }) => {
+  test.setTimeout(60_000);
+  await visit(page, december, 320);
+  await expect(button(page, "Lançamento dois")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 256 });
+  const bar = (await page.locator("header", { hasText: brandName }).first().boundingBox())!;
+  const action = (await button(page, "Novo lançamento").boundingBox())!;
+  const first = button(page, "Filtros");
+  const last = button(page, "Lançamento n15");
+  await first.focus();
+  for (const [key, end] of [["Tab", last], ["Shift+Tab", first]] as const) {
+    let seen = 0;
+    for (let step = 0; step < 40; step++) {
+      await page.keyboard.press(key);
+      const focused = page.locator(":focus");
+      const name = `${key} ${step}: ${await focused.textContent()}`;
+      // What has two lines is almost as tall as the room left between the two.
+      if ((await focused.boundingBox())!.height <= 44) {
+        seen++;
+        // Safari scrolls to the field only in the next frame.
+        await expect(async () => {
+          const box = (await focused.boundingBox())!;
+          expect(box.y, name).toBeGreaterThanOrEqual(bar.y + bar.height);
+          if (box.x + box.width > action.x) expect(box.y + box.height, name).toBeLessThanOrEqual(action.y);
+        }).toPass({ timeout: 3_000 });
+      }
+      if (await end.evaluate((node) => node === document.activeElement)) break;
+    }
+    await expect(end).toBeFocused();
+    expect(seen).toBeGreaterThan(15);
+  }
+});

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,12 +9,13 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
+use super::departure_package::request::kept_by_rental;
 use super::erasure::{
-    Cause, Closings, ONLY_PERSON, Reach, deals_of, erase, last_closing, lock_deals,
-    refuse_open_erasure,
+    Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
+    refuse_open_erasure, rented,
 };
 use super::membership;
-use super::owned_properties::OwnedProperties;
+use super::owned_properties::{OwnedProperties, refuse_named_by_another_captor};
 use super::owner_notices::{self, Notice};
 use super::ownership_requests::{Cancelled, add_history};
 use super::postgres_contact_document_repository::ContactDocumentRow;
@@ -28,13 +30,15 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
     ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty,
-    PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal, ShownToErase,
+    PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
+    ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::retention;
 
-const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
+/// To who may not see the deal or the property that stops it. The same for both, or the answer would say which.
+const HIDDEN_REASON: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
 const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
 
@@ -216,6 +220,25 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         refuse_held(&mut tx, scope, &[kept_id, removed_id]).await?;
         ownership_requests::refuse_open(&mut tx, workspace_id, [kept_id, removed_id]).await?;
         refuse_open_erasure(&mut tx, workspace_id, &[kept_id, removed_id], true).await?;
+        if scope.agency_member_id().is_some() {
+            let brought_by: Option<Uuid> = sqlx::query_scalar(
+                "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(workspace_id)
+            .bind(kept_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let (properties, both) = (self.properties.as_ref(), [kept_id, removed_id]);
+            refuse_named_by_another_captor(
+                properties,
+                &mut tx,
+                workspace_id,
+                &both,
+                brought_by,
+                None,
+            )
+            .await?;
+        }
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {
             let Some(deal) =
@@ -225,7 +248,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             };
             let Some(merged) = deal.with_merged_contact(kept_id, removed_id)? else {
                 if deals::find(&mut tx, scope, deal_id).await?.is_none() {
-                    return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+                    return Err(UseCaseError::Refused(HIDDEN_REASON.into()));
                 }
                 return Ok(MergeResult::OppositeSides {
                     deal_id,
@@ -244,7 +267,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             if matches!(saved, Err(UseCaseError::Refused(_)))
                 && deals::find(&mut tx, scope, deal_id).await?.is_none()
             {
-                return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+                return Err(UseCaseError::Refused(HIDDEN_REASON.into()));
             }
             saved?;
             outbox::publish(&mut tx, &deal_audit(&deal, &merged)?).await?;
@@ -276,7 +299,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         let pair = [kept_id, removed_id];
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
-        moved.await?;
+        moved.await.map_err(|error| match error {
+            UseCaseError::Refused(_) if scope.only_member().is_some() => {
+                UseCaseError::Refused(HIDDEN_REASON.into())
+            }
+            error => error,
+        })?;
         let notice = Notice {
             previous: Some((
                 &self.encryption,
@@ -374,12 +402,27 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             exported_deals.push(Exported {
                 item: ExportedDeal {
                     deal,
+                    developer: None,
                     stage,
                     is_only_person,
                     checklist,
                 },
                 is_removed,
             });
+        }
+        let development_of =
+            |one: &Exported<ExportedDeal>| one.item.deal.data().property.development_id;
+        let developments: Vec<Uuid> = exported_deals.iter().filter_map(development_of).collect();
+        if !developments.is_empty() {
+            let developers = self
+                .properties
+                .developer_names(&mut tx, workspace_id, &developments)
+                .await?;
+            let developers: HashMap<Uuid, String> = developers.into_iter().collect();
+            for one in &mut exported_deals {
+                let id = development_of(one);
+                one.item.developer = id.and_then(|id| developers.get(&id).cloned());
+            }
         }
 
         let sees = sees_deal_of("t", 4);
@@ -446,6 +489,14 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             property_authorizations: self
                 .properties
                 .export_authorizations(&mut tx, workspace_id, id)
+                .await?,
+            rentals: self
+                .properties
+                .export_rentals(&mut tx, workspace_id, id)
+                .await?,
+            rental_transfers: self
+                .properties
+                .export_rental_transfers(&mut tx, workspace_id, id)
                 .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
@@ -574,6 +625,21 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         contacts::takes_a_request(&mut conn, scope, id).await
     }
 
+    async fn list_rentals(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        contacts::find_even_removed(&mut conn, &self.encryption, scope, id)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        let rentals = self
+            .properties
+            .list_rentals(&mut conn, scope.workspace_id(), id);
+        rentals.await
+    }
+
     async fn list_owned_properties(
         &self,
         scope: Scope,
@@ -597,8 +663,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let workspace_id = scope.workspace_id();
-        let kept = self.properties.preview(&mut conn, workspace_id, id);
-        kept.await
+        let came_from = came_from(&mut conn, workspace_id, id).await?;
+        let left_as: Vec<Uuid> = came_from.iter().map(|one| one.contact_id).collect();
+        let properties = self.properties.as_ref();
+        let mut preview = properties
+            .preview(&mut conn, workspace_id, id, &left_as)
+            .await?;
+        for departed in came_from {
+            let kept = kept_by_rental(&mut conn, properties, departed, clock::now()).await?;
+            preview.kept_on_the_way = preview.kept_on_the_way.max(kept);
+        }
+        Ok(preview)
     }
 
     async fn list_shared_deals(
@@ -687,7 +762,11 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let deal_ids = deals_of(&mut conn, workspace_id, id).await?;
         let closed_on =
             last_closing(&mut conn, workspace_id, id, &deal_ids, Closings::Every).await?;
-        if closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)) {
+        let today = clock::business_date(now);
+        let rentals = self.properties.list_rentals(&mut conn, workspace_id, id);
+        let is_kept = closed_on.is_some_and(|day| today < retention::may_erase_from(day))
+            || rentals.await?.iter().any(|one| one.keeps_data(today));
+        if is_kept {
             return Ok(Vec::new());
         }
         let rows = rows.into_iter();
@@ -727,15 +806,24 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             return Err(UseCaseError::Refused(NEEDS_A_REQUEST.into()));
         }
         let deal_ids = lock_deals(&mut tx, workspace_id, id).await?;
-        let closed_on = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
-        if let Some(closed_on) = closed_on
-            && clock::business_date(now) < retention::may_erase_from(closed_on)
+        // What follows may change while a property of theirs is not held.
+        self.properties.lock(&mut tx, workspace_id, id).await?;
+        let today = clock::business_date(now);
+        let rented = rented(&mut tx, self.properties.as_ref(), workspace_id, id, now).await?;
+        if let Some(refusal) = rented.refusal {
+            return Err(UseCaseError::Refused(refusal));
+        }
+        let of_deals = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
+        if let Some(closed_on) = of_deals.max(rented.ended_on)
+            && today < retention::may_erase_from(closed_on)
         {
+            let of_rental = of_deals != Some(closed_on);
             let owned = closing_owners::list(&mut tx, workspace_id, id).await?;
-            let as_owner = owned.last() == Some(&closed_on);
+            let as_owner = !of_rental && owned.last() == Some(&closed_on);
             return Ok(AnonymizeResult::Retained {
                 closed_on,
                 as_owner,
+                of_rental,
             });
         }
         if !same_name {

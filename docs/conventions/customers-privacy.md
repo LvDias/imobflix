@@ -29,7 +29,19 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 **The properties the person owns** are in another module and follow in the same transaction (`docs/adr/0004-owned-properties-transaction.md`): a merge moves them, the export brings them with the registry number and without a word about another owner, and anonymizing empties the ones that nobody else owns. Its own tests look at the columns of `properties`. A customer who owns a property that was not removed cannot be removed (409 `refused`). Two limits:
 
 - The description and the private notes of a property with two owners go in the export of each one, and may name the other. The screen says to review them before handing the file over [to confirm with the lawyer].
-- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized.
+- With `PROPERTIES_ENABLED` off after being used, the owner of a property still cannot be removed, and nobody can open the property to take them out. They can be anonymized, unless a rental holds them.
+
+**The rentals the person is in,** as landlord, tenant or guarantor, follow in the same transaction too (criterion 88 of `product/properties.md`):
+
+- **Remove:** 409 `refused` while one is in force. Once ended, it does not hold the customer. The message only speaks of a rental to who has `customer:document`; anyone else reads that the customer cannot leave now.
+- **Merge:** moves, except when the two are the landlord and the tenant of one in force: 409 `refused`, with the code of the property. In an agency, who sees only their own customers reads that the two cannot be merged, without a word about a property: the same answer as of a deal that they do not see. Once ended it moves, and the same person is left on both sides: its ending can only be undone after "Corrigir" fixes the people.
+- **Limit:** with `PROPERTIES_ENABLED` off, that merge waits. Turn it on, fix the rental and merge.
+- **Export:** each rental with the roles of the person, dates and amounts, what only the landlord agreed on only to a landlord, and never the other parties. The reason of the ending and the index are written by hand and may speak of another party: the export says only that they exist.
+- **Anonymize:** 409 `refused` while one is in force, and until 5 years after its last ending [to confirm with the lawyer]. The only owner of a property with a rental in force is refused too, even without being in it, or nobody could end it. After the 5 years, the link, the reason, the index and both files go with the first person erased. The rental of the others stays. The preview lists the files, and a file that is not in the list sent back is 409.
+- **A property emptied with its owner keeps the rentals of the others,** with their people, history and files. The address leaves the property: the signed contract is the proof of which one it was.
+- **Limit:** with `PROPERTIES_ENABLED` off, who is in a rental in force cannot be anonymized. Turn it on, end the rental and anonymize.
+- **Limit:** who left a rental by "Corrigir" is no longer held by it nor found from it, and may still be named in the reason or in the files. Look at them before anonymizing.
+- The history goes with the rental. What proves it then is the audit, which has ids and dates.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
@@ -49,9 +61,10 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
 | `ownership_requests` (`customers-ownership.md`) | moves; refused while one is open | destination, state, reason and date, without who asked | the open one is cancelled; `reason` erased, also in the merged ones |
 | `erasure_requests` (`customers-ownership.md`) | moves; refused while one is open | item, state, both reasons and date, without who asked or contested | `reason` and `contest_reason` erased; other open ones are cancelled; the written request of the person stays as proof in the applied one |
+| `confirmed_erasures` (`customers-ownership.md`) | nothing: an open request refuses the merge | no | deleted |
 | `erasure_closings` (`customers-ownership.md`) | nothing: the request stays with its customer | no | no data of the person |
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
-| `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones |
+| `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones. One about a property names no person and stays |
 | `departures` | nothing | no | no data of the customer |
 | `departure_contacts`, `departure_deals` | refused (409) while the customer is in a held deal | no | stay: ids, dates and state. `original_erased_at` says that the copy of the agency went by its term, and not because someone asked. `document_hash`, a keyed hash of the CPF or CNPJ, only exists from then to the 90th day, and goes at once when they ask the agency to be erased, not when who left passes it on |
 | `departure_fields` | same | of a held customer, the value, in `kept_values`, when it is neither the current one nor already there; never the list, nor a word about a departure [to confirm: LGPD, art. 18, II] | deleted; a request about one item deletes only that line |

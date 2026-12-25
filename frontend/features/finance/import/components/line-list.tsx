@@ -112,7 +112,7 @@ function LineBlock({ row, id, ...props }: LineProps) {
           <LineCheckbox row={row} id={id} onTick={props.onTick} />
         </div>
         <Label htmlFor={id} className={cn("min-h-11 min-w-0 flex-1 flex-col items-stretch gap-1", textClass(row))}>
-          <span className="line-clamp-3 text-base leading-snug wrap-anywhere">{line.description}</span>
+          <span className="line-clamp-3 text-base leading-snug wrap-anywhere large-text:line-clamp-none">{line.description}</span>
           <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 tabular-nums">
             <span className="text-muted-foreground">{dateText(line)}</span>
             <Amount line={line} />

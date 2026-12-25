@@ -1,14 +1,16 @@
 import { Activity } from "react";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary } from "../../shared/test-support";
+import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary, teamListing } from "../../shared/test-support";
 import { PropertiesPage } from "./properties-page";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -71,6 +73,28 @@ describe("list", () => {
     expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
   });
 
+  it("shows the ones that arrived and nobody checked, and says when none is left", async () => {
+    server.use(
+      http.get("*/api/properties", ({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        asked.push(query);
+        return list(query.arrival ? [summary({ is_new_arrival: true })] : [summary()]);
+      }),
+    );
+    const { unmount } = open("?chegada=pendentes");
+    expect(await screen.findAllByText("Chegou agora")).toHaveLength(2);
+    expect(lastAsked()).toEqual({ arrival: "pending", page: "1", per_page: "20" });
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos os imóveis" }));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    await waitFor(() => expect(screen.queryByText("Chegou agora")).not.toBeInTheDocument());
+    expect(lastAsked()).toEqual({ page: "1", per_page: "20" });
+    unmount();
+    server.use(http.get("*/api/properties", () => list([])));
+    open("?chegada=pendentes");
+    expect(await screen.findByText("Você já conferiu todos.")).toBeInTheDocument();
+    expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument();
+  });
+
   it("shows the smallest version of the cover, without repeating the title", async () => {
     const versions = [320, 640].map((width) => ({ width, height: 240, url: `https://files.example.com/${width}` }));
     const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
@@ -78,6 +102,24 @@ describe("list", () => {
     open();
     const table = await screen.findByRole("table", { name: "Imóveis" });
     expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/320");
+  });
+
+  it("does not download the covers again when the person comes back to the list", async () => {
+    let signature = 0;
+    server.use(
+      http.get("*/api/properties", () => {
+        signature += 1;
+        const versions = [{ width: 320, height: 240, url: `https://files.example.com/a?signature=${signature}` }];
+        const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
+        return list([summary({ cover, title: `Leitura ${signature}` })]);
+      }),
+    );
+    const { client } = open();
+    const table = await screen.findByRole("table", { name: "Imóveis" });
+    await within(table).findByRole("link", { name: "Leitura 1" });
+    await act(() => client.invalidateQueries({ queryKey: ["properties", "list"] }));
+    await within(table).findByRole("link", { name: "Leitura 2" });
+    expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/a?signature=1");
   });
 
   it("reads every filter of the address", async () => {
@@ -194,6 +236,110 @@ it("searches by the code", async () => {
   await waitFor(() => expect(lastAsked()).toMatchObject({ text: "IM-0042" }));
 });
 
+describe("in an agency", () => {
+  const caio = "0193e0a0-0000-7000-8000-0000000000c1";
+  const openIn = (searchParams = "", permissions = broker) =>
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams={searchParams} hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      permissions,
+      true,
+      false,
+      "agency",
+    );
+  const manager = [...broker, "property:manage"];
+
+  beforeEach(() => {
+    server.use(
+      http.get("*/api/properties/captors", () => HttpResponse.json({ data: [{ member_id: caio, name: "Caio Exemplo" }] })),
+    );
+  });
+
+  it.each([
+    ["Captador: Caio Exemplo", {}],
+    ["Captador: Ninguém", { captor: null }],
+    ["Captador: Ana Exemplo (você)", { captor: { name: "Ana Exemplo" }, is_captor: true }],
+    ["De Caio Exemplo, como captador", { belongs_to: "captor" as const }],
+    ["Seu. Só você, o titular e os administradores veem.", { belongs_to: "captor" as const, is_captor: true }],
+  ])("says in each line: %s", async (text, listing) => {
+    server.use(http.get("*/api/properties", () => list([summary({ listing: { ...teamListing, ...listing } })])));
+    openIn();
+    expect(within(await screen.findByRole("table", { name: "Imóveis" })).getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Pode ser repetido")).not.toBeInTheDocument();
+  });
+
+  it("marks the one that may be repeated", async () => {
+    server.use(http.get("*/api/properties", () => list([summary({ listing: teamListing, may_be_repeated: true })])));
+    openIn("", manager);
+    expect(within(await screen.findByRole("table")).getByText("Pode ser repetido")).toBeInTheDocument();
+  });
+
+  it("filters by whose it is, by the captor and by what may be repeated", async () => {
+    openIn("", manager);
+    await screen.findByRole("table");
+    const filters = within(await openFilters());
+    await userEvent.selectOptions(filters.getByLabelText("De quem"), "Dos corretores");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "captors" }));
+    await userEvent.selectOptions(filters.getByLabelText("Captador"), "Caio Exemplo");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "captors", captor: caio }));
+    await userEvent.selectOptions(filters.getByLabelText("Pode ser repetido"), "Só os que podem ser repetidos");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ captor: caio, may_be_repeated: "true" }));
+  });
+
+  it("finds the ones without a captor, for who manages them", async () => {
+    openIn("?captador=ninguem&situacao=todas", manager);
+    await waitFor(() => expect(lastAsked()).toMatchObject({ without_captor: "true", status: "all" }));
+    expect(lastAsked()).not.toHaveProperty("captor");
+    const captor = within(await openFilters()).getByLabelText("Captador");
+    expect(captor).toHaveDisplayValue("Sem captador");
+    await userEvent.selectOptions(captor, "Todos");
+    await waitFor(() => expect(lastAsked()).not.toHaveProperty("without_captor"));
+  });
+
+  it("does not offer it to a broker, nor asks for it from the address", async () => {
+    openIn("?captador=ninguem");
+    await screen.findByRole("table");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    const captor = within(await openFilters()).getByLabelText("Captador");
+    expect(within(captor).queryByRole("option", { name: "Sem captador" })).not.toBeInTheDocument();
+  });
+
+  it("offers a broker only what may find something, and ignores the rest in the address", async () => {
+    openIn(`?de_quem=dos-corretores&repetido=sim&captador=0193e0a0-0000-7000-8000-0000000000ff`);
+    await screen.findByRole("table");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    const filters = within(await openFilters());
+    const sides = within(filters.getByLabelText("De quem")).getAllByRole("option");
+    expect(sides.map(({ textContent }) => textContent)).toEqual(["Todos", "Da imobiliária", "Meus"]);
+    expect(filters.queryByLabelText("Pode ser repetido")).not.toBeInTheDocument();
+  });
+
+  it("ignores whose it is in the address of an assistant, who sees only one side", async () => {
+    const { client } = openIn("?de_quem=meus");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "mine" }));
+    act(() => {
+      client.setQueryData(currentUserKey, (user: components["schemas"]["CurrentUserDto"]) => ({
+        ...user,
+        workspace: { ...user.workspace, role: "assistant" },
+      }));
+    });
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+  });
+
+  it("asks nothing of it in an individual account", async () => {
+    const captors = vi.fn();
+    server.use(http.get("*/api/properties/captors", () => void captors()));
+    open(`?de_quem=meus&captador=${caio}&repetido=sim`, manager);
+    await screen.findByRole("table");
+    expect(asked[0]).toEqual({ page: "1", per_page: "20" });
+    const filters = within(await openFilters());
+    expect(filters.queryByLabelText("De quem")).not.toBeInTheDocument();
+    expect(filters.queryByLabelText("Captador")).not.toBeInTheDocument();
+    expect(captors).not.toHaveBeenCalled();
+  });
+});
+
 describe("removed properties", () => {
   const link = () => screen.queryByRole("link", { name: "Imóveis removidos" });
 
@@ -267,6 +413,7 @@ describe("nothing to show", () => {
     answer(0);
     open();
     expect(await screen.findByText("Nenhum imóvel ainda")).toBeInTheDocument();
+    expect(screen.getByText(/cadastrar não publica anúncio\.$/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Cadastrar imóvel" })).toHaveLength(2);
   });
 
@@ -318,6 +465,22 @@ describe("nothing to show", () => {
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 
+  it("does not offer to register in an agency before the API takes it", async () => {
+    answer(0);
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1">
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      broker,
+      true,
+      false,
+      "agency",
+    );
+    expect(await screen.findByText("Os imóveis da imobiliária aparecem aqui.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cadastrar imóvel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("does not offer to register without property:write", async () => {
     answer(0);
     open("?novo=1", ["property:read"]);
@@ -362,6 +525,50 @@ describe("registering", () => {
       },
     ]);
     expect(await screen.findByText("Imóvel cadastrado: IM-0042.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Imobiliária", "agency"],
+    ["Eu, como captador", "captor"],
+  ])("asks in an agency who the owner authorized: %s", async (label, belongs_to) => {
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1" hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      broker,
+      true,
+      false,
+      "agency",
+      true,
+    );
+    const dialog = await sheet();
+    expect(within(dialog).queryByText(/peça que ele cadastre/)).not.toBeInTheDocument();
+    await fillRequired(dialog);
+    await save(dialog);
+    expect(await within(dialog).findByText("Escolha para quem foi a autorização.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    const option = within(dialog).getByRole("radio", { name: new RegExp(`^${label}`) });
+    expect(option).toHaveAccessibleDescription(/^O imóvel é /);
+    await userEvent.click(option);
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ belongs_to, purpose: "sale" });
+  });
+
+  it("tells who manages how to register in the name of a broker", async () => {
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1" hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      [...broker, "property:manage"],
+      true,
+      false,
+      "agency",
+      true,
+    );
+    expect(
+      within(await sheet()).getByRole("radiogroup", { name: "Para quem o proprietário deu a autorização?" }),
+    ).toHaveAccessibleDescription("Para registrar no nome de um corretor, peça que ele cadastre.");
   });
 
   it("sends only what the purpose and the category have, and gives back what was typed", async () => {
@@ -428,10 +635,38 @@ describe("registering", () => {
     const dialog = await sheet();
     await fillRequired(dialog);
     await save(dialog);
-    await within(dialog).findByRole("alert");
+    const check = "Confira em Imóveis antes de salvar de novo.";
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(check);
     await save(dialog);
     expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(check)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
+    // For the page that takes the sheet away: the refusal says nothing of the first try.
+    const said = `O envio de “Cadastrar imóvel” pode ter sido salvo. ${check}`;
+    expect(dialog.querySelector("[data-unconfirmed]")).toHaveAttribute("data-unconfirmed", said);
+  });
+
+  it("registers another one when something changed after a lost answer", async () => {
+    server.use(
+      http.post("*/api/properties", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return sent.length < 3 ? refuse(500) : HttpResponse.json({ data: flat }, { status: 201 });
+      }),
+    );
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await within(dialog).findByRole("alert");
+    await userEvent.type(within(dialog).getByLabelText("Bairro"), " 2");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(3));
+    const ids = sent.map(({ action_id }) => action_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it("offers the cities and the neighborhoods already used", async () => {
@@ -448,12 +683,16 @@ describe("registering", () => {
     expect(options("Bairro")).toEqual(["Centro", "Setor Bueno"]);
   });
 
-  it("says in a notice that it failed after being discarded", async () => {
+  it("says in a notice that it may have been saved, after being discarded", async () => {
     const { release, fail } = heldRequest();
     server.use(http.post("*/api/properties", fail));
     open("?novo=1");
     const dialog = await sheet();
     await fillRequired(dialog);
-    await expectFailureAfterDiscarding(dialog, { title: "Cadastrar imóvel", release });
+    await expectFailureAfterDiscarding(dialog, {
+      title: "Cadastrar imóvel",
+      release,
+      unconfirmed: "O envio de “Cadastrar imóvel” pode ter sido salvo. Confira em Imóveis antes de salvar de novo.",
+    });
   });
 });

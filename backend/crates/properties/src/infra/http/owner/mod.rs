@@ -13,6 +13,7 @@ use uuid::Uuid;
 use self::dto::{PropertyOwnersResponse, SetPropertyOwnersBody};
 use super::property::dto::{PropertyListResponse, PropertyPageQuery};
 use super::property::{desk, page, property_id, with_covers};
+use crate::application::repositories::traits::OwnerRepository;
 use crate::application::usecases::owner::OwnerDesk;
 use crate::application::usecases::owner::list::{
     ListPropertyOwnersRequest, ListPropertyOwnersUseCase,
@@ -39,13 +40,15 @@ struct OwnerState {
     list_properties: Arc<ListPropertiesOfOwnerUseCase>,
 }
 
+pub fn owner_repository(context: &PropertiesContext) -> Arc<dyn OwnerRepository> {
+    let (door, lock) = (context.write_door(), context.owner_lock.clone());
+    Arc::new(PostgresOwnerRepository::new(door, lock))
+}
+
 pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) -> Router {
     let desk = OwnerDesk {
         property_desk: desk(context),
-        owner_repository: Arc::new(PostgresOwnerRepository::new(
-            context.pool.clone(),
-            context.owner_lock.clone(),
-        )),
+        owner_repository: owner_repository(context),
         owner_directory: context.owners.clone(),
     };
     Router::new()
@@ -99,10 +102,10 @@ async fn list_property_owners(
     responses(
         (status = 200, description = "Saved, with the new version of the property", body = PropertyOwnersResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Someone else saved the property first", body = ErrorBody),
-        (status = 422, description = "Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved the property first. refused, with the message to show: it takes out a landlord of the rental in force, which the message only says to who has customer:document", body = ErrorBody),
+        (status = 422, description = "Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
     )
 )]
 async fn set_property_owners(
@@ -132,7 +135,7 @@ async fn set_property_owners(
         (status = 200, description = "What this customer owns, in any status, the last changed first. Without the removed ones", body = PropertyListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]

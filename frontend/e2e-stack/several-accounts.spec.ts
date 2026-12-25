@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import openapi from "../openapi.json" with { type: "json" };
+import { photosOf } from "./files";
 import { createBook, createEntry } from "./finance";
 import { agencyApiUrl, databaseDump, emailLink, newCnpj, newCpf, takeMail, webUrl } from "./stack";
 import {
@@ -27,6 +28,8 @@ type Me = Schemas["CurrentUserDto"];
 type Failure = Schemas["ErrorBody"];
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+// Of the rentals: the same in every account, so it tells none from the other.
+const thisMonth = today.slice(0, 7);
 const invited = "Você recebeu um convite no Imobflix";
 const me = (context: BrowserContext) => get<Me>(context, "/me");
 const activeId = async (context: BrowserContext) => (await me(context)).workspace?.id;
@@ -379,11 +382,131 @@ const authorizationWrites = (path: string): [string, string, object?][] => [
   ["POST", `${path}/ending`, { version: 1, last_day: today }],
   ["POST", `${path}/file/reveals`],
 ];
-const sendAuthorizationFile = async (context: BrowserContext, path: string) =>
-  context.request.post(`${webUrl}/api${path}/file?version=1&replaces_file=true`, {
+const sendBytes = async (context: BrowserContext, path: string) =>
+  context.request.post(`${webUrl}/api${path}`, {
     headers: { Origin: webUrl, "X-File-Name": "cruzado.pdf", "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
     data: Buffer.from("%PDF-1.7"),
   });
+const sendAuthorizationFile = (context: BrowserContext, path: string) => sendBytes(context, `${path}/file?version=1&replaces_file=true`);
+
+const sendRentalFile = (context: BrowserContext, rental: string) => sendBytes(context, `${rental}/files?kind=contract`);
+
+/** A rental of the property, already adjusted once so that there is something to undo, with its contract and a receipt in this month. */
+async function rent(context: BrowserContext, id: string, landlord: string, mark: string) {
+  const tenant = await send<{ id: string }>(context, "POST", "/contacts", { name: `Inquilino ${mark}`, whatsapp: newPhone() });
+  const { version: property_version } = await get<Schemas["PropertyDto"]>(context, `/properties/${id}`);
+  const terms = {
+    kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [landlord], tenant_ids: [tenant.id],
+    rent_cents: 250_000, due_day: 10, adjustment_index: `Índice ${mark}`,
+    // Without it there is no control of the months.
+    management: { rent_receiver: "broker", fee_percentage: "10", fee_base: "rent", transfer_day: 15 },
+  } satisfies Schemas["PropertyRentalTerms"];
+  const rentals = `/properties/${id}/rentals`;
+  const { id: rental, version } = await send<Schemas["PropertyRentalDto"]>(context, "POST", `${rentals}?action_id=${randomUUID()}`, {
+    property_version, terms,
+  });
+  const adjusted = await send<Schemas["PropertyRentalDto"]>(context, "POST", `${rentals}/${rental}/adjustments`, {
+    version, agreed_rent_cents: 260_000, starts_on: today, from_rent_cents: terms.rent_cents,
+  });
+  const response = await sendRentalFile(context, `${rentals}/${rental}`);
+  expect(response.status(), await response.text()).toBe(201);
+  const file = ((await response.json()) as Schemas["PropertyRentalFileResponse"]).data.id;
+  const one = `${rentals}/${rental}`;
+  const { rental_version } = await get<Schemas["PropertyRentalMonthControlDto"]>(context, `${one}/month-control`);
+  await send(context, "PUT", `${one}/month-control`, { rental_version, first_month: thisMonth, charged_month: "current" });
+  const month = `${one}/months/${thisMonth}`;
+  const about = await get<Schemas["PropertyRentalMonthDetailDto"]>(context, month);
+  await send(context, "POST", `${month}/records`, {
+    action_id: randomUUID(), rental_version: about.rental_version, month_version: 0, record: { kind: "receipt", on: today, amount_cents: 1_000 },
+  });
+  const [record] = await get<Schemas["PropertyRentalMonthChangeDto"][]>(context, `${month}/changes`);
+  return { rentals: rental, "rental-adjustments": adjusted.last_adjustment!.id, "rental-files": file, "rental-month-records": record.id };
+}
+
+/** Every write of a rental but sending a file, with the records of the given account in the body. */
+function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment, "rental-files": file, "rental-month-records": record }: Account["ids"]) {
+  const terms = { kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [contacts], tenant_ids: [contacts], rent_cents: 1_000, due_day: 1 };
+  const month = `${path}/months/${thisMonth}`;
+  const versions = { rental_version: 2, month_version: 1 };
+  const amounts = { ...versions, rent_cents: 1_000, fee_cents: 100 };
+  const inQuery = "rental_version=2&month_version=1";
+  const writes: [string, string, object?][] = [
+    ["PUT", `${path}/month-control`, { rental_version: 2, first_month: thisMonth, charged_month: "current" }],
+    ["PUT", `${month}/amounts`, { ...amounts, action_id: randomUUID() }],
+    ["POST", `${month}/contract-amounts`, { ...amounts, action_id: randomUUID() }],
+    ["POST", `${month}/dismissal`, versions],
+    ["DELETE", `${month}/dismissal?${inQuery}`],
+    ["POST", `${month}/records`, { ...versions, action_id: randomUUID(), record: { kind: "receipt", on: today, amount_cents: 1_000 } }],
+    ["DELETE", `${month}/records/${record}?${inQuery}`],
+    ["PUT", path, { version: 2, terms }],
+    ["POST", `${path}/adjustments`, { version: 2, agreed_rent_cents: 300_000, starts_on: today, from_rent_cents: 260_000 }],
+    ["DELETE", `${path}/adjustments/${adjustment}?version=2`],
+    ["PUT", `${path}/end`, { version: 2, ends_on: "2099-01-01" }],
+    ["POST", `${path}/renewal-dismissal?version=2`],
+    ["POST", `${path}/penalty-previews`, { ended_on: today, agreed_penalty_cents: 1_000 }],
+    ["POST", `${path}/ending`, { version: 2, ended_on: today }],
+    ["DELETE", `${path}/ending?version=2`],
+    ["POST", `${path}/files/${file}/reveals`],
+    ["DELETE", `${path}/files/${file}`],
+    ["DELETE", `${path}?version=2`],
+  ];
+  return writes;
+}
+
+const floorPlan = { name: "2 quartos", category: "apartment", availability: "available" } satisfies Schemas["AddFloorPlanBody"]["floor_plan"];
+
+/** A development with a floor plan, a price list already corrected, and a ready image in each album. */
+async function launch(context: BrowserContext, mark: string) {
+  const { id, developer } = await send<Schemas["DevelopmentDto"]>(context, "POST", "/developments", {
+    action_id: randomUUID(), name: `Residencial ${mark}`, developer_name: `Construtora ${mark}`,
+    category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
+  });
+  const one = `/developments/${id}`;
+  const plan = await send<Schemas["FloorPlanDto"]>(context, "POST", `${one}/floor-plans`, {
+    action_id: randomUUID(), floor_plan: { ...floorPlan, name: `Planta ${mark}` },
+  });
+  const listOf = async (price_cents: number) => ({
+    catalog_version: (await get<Schemas["DevelopmentDto"]>(context, one)).catalog_version,
+    starts_on: today,
+    prices: [{ floor_plan_id: plan.id, price_cents }],
+  });
+  const list = await send<Schemas["PriceListDetailDto"]>(context, "POST", `${one}/price-lists`, { action_id: randomUUID(), ...(await listOf(50_000_000)) });
+  await send(context, "PUT", `${one}/price-lists/${list.id}`, await listOf(51_000_000));
+
+  const photos: string[] = [];
+  const files = await photosOf(context, "tomato", "teal");
+  for (const [index, album] of [`${one}/photos`, `${one}/floor-plans/${plan.id}/photos`].entries()) {
+    const query = `action_id=${randomUUID()}&batch_id=${randomUUID()}&place=1`;
+    photos.push((await send<{ id: string }>(context, "POST", `${album}?${query}`, files[index].buffer)).id);
+    // Ready first: the preparation changes the readings by itself.
+    const status = async () => (await get<Schemas["PropertyPhotoDto"][]>(context, album))[0].status;
+    await expect.poll(status, { timeout: 60_000 }).toBe("ready");
+  }
+  return {
+    developments: id, developers: developer.id, "floor-plans": plan.id, "price-lists": list.id,
+    "development-photos": photos[0], "floor-plan-photos": photos[1],
+  };
+}
+
+/** Every write of what is inside a development, with the records of the given account in the address. */
+function launchWrites(path: string, ids: Account["ids"]) {
+  const plan = `${path}/floor-plans/${ids["floor-plans"]}`;
+  const list = `${path}/price-lists/${ids["price-lists"]}`;
+  const prices = [{ floor_plan_id: ids["floor-plans"], price_cents: 1_000 }];
+  const writes: [string, string, object?][] = [
+    ["PUT", plan, { version: 1, floor_plan: { ...floorPlan, name: "Trocada" } }],
+    ["PUT", `${plan}/availability`, { version: 1, availability: "unavailable" }],
+    ["PUT", list, { catalog_version: 1, starts_on: today, prices }],
+    ["DELETE", `${list}?catalog_version=1`],
+    ...[`${path}/photos/${ids["development-photos"]}`, `${plan}/photos/${ids["floor-plan-photos"]}`].flatMap((photo): [string, string, object?][] => [
+      ["PATCH", photo, { caption: "Trocada" }],
+      ["POST", `${photo}/preparation`],
+      ["DELETE", photo],
+    ]),
+    ["DELETE", `${plan}?version=1`],
+  ];
+  return writes;
+}
 
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
@@ -414,16 +537,17 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
     }),
     invitations: await create("/invitations", { email: guest, role: "broker" }),
     members: member.id,
-    // An agency has no properties yet: its routes answer 404.
+    // An agency cannot register one yet, so only its lists are read: `agency-properties.spec.ts` reads the rest.
     ...(kind === "individual" && {
       properties: await create("/properties", {
-        action_id: randomUUID(), purpose: "sale", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
+        action_id: randomUUID(), purpose: "sale_and_rent", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
       }),
     }),
   };
   if (ids.properties) {
     await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
     ids.authorizations = await authorize(context, ids.properties, contact, `Corretora ${mark}`);
+    Object.assign(ids, await rent(context, ids.properties, contact, mark), await launch(context, mark));
   }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -458,21 +582,24 @@ const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invi
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
-  const query = `year=${year}&month=${month}&view=to_review&kind=business&per_page=100&company_book=${book}&personal_book=${personal}`;
+  const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
-      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}").replace("{id}", known ? known[1] : "{id}");
+      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}")
+      .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{floor_plan_id}", ids["floor-plans"] ?? "{floor_plan_id}")
+      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{month}", thisMonth).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
     }
+    const kind = template.endsWith("/rental-month-notices") ? "&kind=late" : "&kind=business";
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
     const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
-    return [{ template, path: `${path}?${query}${owner}${group}`, byAddress: template.includes("{") }];
+    return [{ template, path: `${path}?${query}${kind}${owner}${group}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
@@ -481,8 +608,10 @@ const ofAnAgency = [
   "/api/agency-rule",
   "/api/broker-requests",
   "/api/contacts/ownership-reviews",
+  "/api/contacts/{id}/erasure-items",
   "/api/erasure-requests",
   "/api/member-departures",
+  "/api/member-departures/erasures-to-confirm",
   "/api/owner-notices",
   "/api/ownership-requests",
 ];
@@ -491,10 +620,23 @@ const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customer
 /** Without the key, the chat does not exist: `assistant-conversations.spec.ts` keeps its accounts apart. */
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 
+/** Still closed to the agencies, which already read their properties. */
+const closedToAgencies = /^\/api\/(developers|developments|properties\/rental-month)/;
+/** What the team of an agency reads of a property. An individual account has no team. */
+const ofTheTeam = "/api/properties/{id}/overview";
+/** What came with a broker who left an agency. None arrives in an agency: `agency-properties.spec.ts` reads one there. */
+const ofAnArrival = "/api/properties/{id}/arrival";
+
 function statusOf(template: string, { kind }: Account) {
-  if (ofTheChat.includes(template) || (kind === "agency" && template.startsWith("/api/properties"))) return 404;
+  if (ofTheChat.includes(template)) return 404;
+  // Only a property of an agency has a captor who follows its deals.
+  if (kind === "individual" && template === "/api/properties/{id}/followed-deals") return 404;
+  if (kind === "agency" ? closedToAgencies.test(template) || template === ofAnArrival : template === ofTheTeam) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
+
+/** The address of an image is signed again at each reading. */
+const unsigned = (answer: unknown) => JSON.stringify(answer).replace(/\?[^"]*X-Amz-[^"]*/g, "");
 
 async function readAll(context: BrowserContext, account: Account) {
   const { found } = readings(account);
@@ -502,7 +644,7 @@ async function readAll(context: BrowserContext, account: Account) {
   expect(found.map(({ template }, index) => [template, answers[index].status])).toEqual(
     found.map(({ template }) => [template, statusOf(template, account)]),
   );
-  return Object.fromEntries(found.map(({ template }, index) => [template, answers[index]]));
+  return Object.fromEntries(found.map(({ template }, index) => [template, unsigned(answers[index])]));
 }
 
 /** Readings of the active account that name records of the other one in the query. */
@@ -602,7 +744,11 @@ test("nothing of one account shows or changes in another of the same person", as
 
     const byAddress = readings(other).found.filter((reading) => reading.byAddress);
     expect(byAddress.length).toBeGreaterThan(15);
-    for (const { path } of byAddress) expect((await call(context, "GET", path)).status, `GET ${path}`).toBe(404);
+    for (const { path, template } of byAddress) {
+      // What is only of an agency is refused before looking for the record: the answer is the same as for their own.
+      const expected = statusOf(template, active) === 403 ? 403 : 404;
+      expect((await call(context, "GET", path)).status, `GET ${path}`).toBe(expected);
+    }
     const writes: [string, string, object?][] = [
       ["PATCH", `/contacts/${other.ids.contacts}`, { version: 1, name: "Trocado" }],
       ["DELETE", `/contacts/${other.ids.contacts}`],
@@ -624,8 +770,11 @@ test("nothing of one account shows or changes in another of the same person", as
         ["PUT", `${property}/status`, { version: 1, status: "reserved" }],
         ["DELETE", `${property}?version=1`],
         ["POST", `${property}/restoration`],
+        ["POST", `${property}/arrival/reviewed`],
         ...authorizationWrites(`${property}/authorizations/${other.ids.authorizations}`),
+        ...rentalWrites(`${property}/rentals/${other.ids.rentals}`, other.ids),
       );
+      expect((await sendRentalFile(context, `${property}/rentals/${other.ids.rentals}`)).status()).toBe(404);
       expect((await sendAuthorizationFile(context, `${property}/authorizations/${other.ids.authorizations}`)).status()).toBe(404);
     }
     const answered = [];
@@ -708,8 +857,8 @@ test("nothing of one account shows or changes in another of the same person", as
   }
 });
 
-// An agency has no properties, so only two individual accounts can tell whose authorization it is.
-test("nobody ends, replaces or opens the authorization of the property of another account", async ({ context, newContext }) => {
+// An agency cannot register a property yet, so only two individual accounts can tell whose authorization, rental or development it is.
+test("nobody changes or opens the authorization, the rental and the development of another account", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const elsewhere = await newContext();
   await signUpOwner(elsewhere, "Bruno");
@@ -727,6 +876,30 @@ test("nobody ends, replaces or opens the authorization of the property of anothe
     expect((await sendAuthorizationFile(context, crossed)).status(), crossed).toBe(404);
   }
   expect(await get(elsewhere, listed)).toEqual(before);
+
+  const rentals = `/properties/${other.ids.properties}/rentals`;
+  const readRentals = () => Promise.all([
+    "", ...["changes", "files", "month-control", "months", `months/${thisMonth}`, `months/${thisMonth}/changes`].map((part) => `/${other.ids.rentals}/${part}`),
+  ].map((path) => get(elsewhere, `${rentals}${path}`)));
+  const rented = await readRentals();
+  for (const property of [other.ids.properties, own.ids.properties]) {
+    const crossed = `/properties/${property}/rentals/${other.ids.rentals}`;
+    for (const [method, address, data] of rentalWrites(crossed, other.ids)) {
+      expect((await call(context, method, address, data)).status, `${method} ${address}`).toBe(404);
+    }
+    expect((await sendRentalFile(context, crossed)).status(), crossed).toBe(404);
+  }
+  expect(await readRentals()).toEqual(rented);
+
+  const launched = `/developments/${other.ids.developments}`;
+  const readLaunch = () => Promise.all([launched, `${launched}/price-lists/${other.ids["price-lists"]}`].map((path) => get(elsewhere, path)));
+  const kept = unsigned(await readLaunch());
+  for (const development of [other.ids.developments, own.ids.developments]) {
+    for (const [method, address, data] of launchWrites(`/developments/${development}`, other.ids)) {
+      expect((await call(context, method, address, data)).status, `${method} ${address}`).toBe(404);
+    }
+  }
+  expect(unsigned(await readLaunch())).toBe(kept);
 
   // The same requests are good ones for who has the authorization.
   const { url } = await send<{ url: string }>(elsewhere, "POST", `${path}/file/reveals`);

@@ -31,6 +31,7 @@ pub struct DealFilter {
     pub customer: Option<String>,
     pub contact_id: Option<Uuid>,
     pub property_id: Option<Uuid>,
+    pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped_since: Option<OffsetDateTime>,
 }
@@ -44,6 +45,16 @@ pub enum DealSort {
     DueDate,
     Board,
     LongestStopped,
+    /// Then the last changed.
+    OpenFirst,
+}
+
+/// Of the deals that the filter and the reach of the person leave, in all the pages. The lost ones are the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DealTotals {
+    pub total: u64,
+    pub open: u64,
+    pub closed: u64,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -78,6 +89,7 @@ pub struct DealCard {
     pub contact_id: Uuid,
     pub customer_name: String,
     pub property_title: Option<String>,
+    pub floor_plan_id: Option<Uuid>,
     pub value_cents: Option<i64>,
     pub ending: Option<DealEnding>,
     pub due_on: Option<Date>,
@@ -167,6 +179,8 @@ pub struct DealHold {
     pub leaves_outside_deal: bool,
     /// Ending the hold, but for closing the deal, takes the deal out of the agency.
     pub deal_leaves: bool,
+    /// Ending the hold takes a property of the broker out of the agency. Which one is not said: the reader may not see it.
+    pub property_leaves: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -254,7 +268,7 @@ pub trait DealQuery: Send + Sync {
         filter: &DealFilter,
         sort: DealSort,
         page: PageRequest,
-    ) -> Result<(Vec<DealCard>, u64), UseCaseError>;
+    ) -> Result<(Vec<DealCard>, DealTotals), UseCaseError>;
 
     async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError>;
 }

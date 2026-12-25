@@ -11,11 +11,17 @@ import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
 import { isInAgency, useCurrentUser } from "@/lib/session";
-import { useBirthdays, useFollowUpsUntilToday, useNextFollowUps, useUnassignedCount } from "../api/use-agenda";
+import {
+  useBirthdays,
+  useLateFollowUps,
+  useNextFollowUps,
+  useTodayFollowUps,
+  useUnassignedCount,
+} from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
-import { ViewLink } from "@/features/customers/shared/components/view-link";
+import { ViewLink } from "@/components/shared/view-link";
 
 const mine = "meus";
 const everyone = "todos";
@@ -66,10 +72,11 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
   const assignee = assignees.has(person) ? assignees.get(person) : person;
 
   const showsBirthdays = ver === "aniversarios";
-  const untilToday = useFollowUpsUntilToday(assignee, !showsBirthdays);
+  const late = useLateFollowUps(assignee, !showsBirthdays);
+  const today = useTodayFollowUps(assignee, !showsBirthdays);
   const next = useNextFollowUps(assignee, !showsBirthdays);
   const birthdays = useBirthdays(showsBirthdays);
-  const followUps = untilToday.data && next.data && untilToday.data.length + next.data.total;
+  const followUps = late.data && today.data && next.data && late.data.total + today.data.length + next.data.total;
   const result = showsBirthdays
     ? birthdays.data && resultText(birthdays.data.length, "aniversário", "aniversários")
     : followUps === undefined
@@ -82,7 +89,7 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
     <FollowUpProvider source={source}>
       <div className="max-w-3xl space-y-6">
         <PageHeader title="Agenda" actions={<NewFollowUpButton />} />
-        <nav aria-label="Agenda" className="flex border-b">
+        <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
             Follow-ups
           </ViewLink>
@@ -127,7 +134,9 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
               </FormField>
             </div>
             <FollowUpsView
-              untilToday={untilToday}
+              key={person}
+              late={late}
+              today={today}
               next={next}
               filtered={person !== mine && person !== everyone}
               unassigned={person === unassigned}

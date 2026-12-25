@@ -54,7 +54,7 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
   const sheet = { description: `Livro: ${bookLabel(book)}`, headingRef };
 
   const subcategoryRow = (subcategory: Subcategory) => (
-    <RecordSheet {...sheet} trigger={<RowButton>{subcategory.name}</RowButton>} title={subcategory.name}>
+    <RecordSheet {...sheet} trigger={<RowButton>{subcategory.name}</RowButton>} title={subcategory.name} noticeName="Subcategoria">
       {(close) => (
         <SubcategoryForm
           book={book}
@@ -104,7 +104,7 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
                       key={category.id}
                       details={category.risk ? `Risco ${risks[category.risk].toLowerCase()}` : undefined}
                       name={
-                        <RecordSheet {...sheet} trigger={<RowButton>{category.name}</RowButton>} title={category.name}>
+                        <RecordSheet {...sheet} trigger={<RowButton>{category.name}</RowButton>} title={category.name} noticeName="Categoria">
                           {(close) => (
                             <CategoryForm
                               book={book}
@@ -178,7 +178,7 @@ function Group({
             aria-expanded={open}
             aria-controls={id}
             onClick={() => setOpen(!open)}
-            className="flex h-11 w-full items-center justify-between rounded-md text-left text-base"
+            className="flex min-h-11 w-full items-center justify-between rounded-md text-left text-base"
           >
             {title} ({count})
             <ChevronDown className={cn("size-5 text-muted-foreground", open && "rotate-180")} aria-hidden />

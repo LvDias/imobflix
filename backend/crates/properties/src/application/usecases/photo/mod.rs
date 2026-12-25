@@ -16,9 +16,11 @@ use shared_kernel::{Actor, Storage, UseCaseError};
 use uuid::Uuid;
 
 use super::property::PropertyDesk;
-use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository};
+use crate::application::ports::PhotoLimits;
+use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository, PhotosWaiting};
+use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
-use crate::enterprise::value_objects::{PhotoStatus, PhotoVersion};
+use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
 
 const ADDRESS_LASTS: Duration = Duration::from_secs(10 * 60);
 
@@ -32,6 +34,7 @@ pub struct PhotoView {
 pub struct AlbumView {
     pub version: i64,
     pub photos: Vec<PhotoView>,
+    pub waiting: Option<PhotosWaiting>,
 }
 
 #[derive(Clone)]
@@ -39,14 +42,48 @@ pub struct PhotoDesk {
     pub property_desk: PropertyDesk,
     pub photo_repository: Arc<dyn PhotoRepository>,
     pub storage: Arc<dyn Storage>,
+    pub photo_limits: Arc<dyn PhotoLimits>,
 }
 
 impl PhotoDesk {
-    async fn album(&self, actor: &Actor, property_id: Uuid) -> Result<AlbumView, UseCaseError> {
-        let album = self
-            .photo_repository
-            .album(actor.workspace_id(), property_id);
-        let PhotoAlbum { version, photos } = album.await?;
+    /// The developments are only of an individual account, where everybody sees them.
+    async fn allow(&self, actor: &Actor, owner: PhotoOwner) -> Result<(), UseCaseError> {
+        match owner {
+            PhotoOwner::Property(id) => self.property_desk.allow(actor, id).await,
+            PhotoOwner::Development(_) | PhotoOwner::FloorPlan { .. } => Ok(()),
+        }
+    }
+
+    async fn writer<'a>(
+        &self,
+        actor: &'a Actor,
+        owner: PhotoOwner,
+    ) -> Result<Writer<'a>, UseCaseError> {
+        match owner {
+            PhotoOwner::Property(id) => self.property_desk.writer(actor, id).await,
+            PhotoOwner::Development(_) | PhotoOwner::FloorPlan { .. } => Ok(Writer {
+                actor,
+                listing: None,
+            }),
+        }
+    }
+
+    async fn album(&self, actor: &Actor, owner: PhotoOwner) -> Result<AlbumView, UseCaseError> {
+        self.allow(actor, owner).await?;
+        self.album_of(actor.workspace_id(), owner).await
+    }
+
+    async fn album_of(
+        &self,
+        workspace_id: Uuid,
+        owner: PhotoOwner,
+    ) -> Result<AlbumView, UseCaseError> {
+        let album = self.photo_repository.album(workspace_id, owner);
+        let PhotoAlbum {
+            version,
+            photos,
+            waiting,
+        } = album.await?;
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;
         let cover = photos.iter().find(|photo| is_ready(photo));
         let cover = cover.map(|photo| photo.record().id);
@@ -61,21 +98,36 @@ impl PhotoDesk {
         Ok(AlbumView {
             version,
             photos: shown,
+            waiting,
         })
     }
 
     async fn photo(
         &self,
         actor: &Actor,
-        property_id: Uuid,
+        owner: PhotoOwner,
         id: Uuid,
     ) -> Result<PhotoView, UseCaseError> {
-        let album = self.album(actor, property_id).await?;
-        let mut photos = album.photos.into_iter();
-        photos
-            .find(|shown| shown.photo.record().id == id)
-            .ok_or(UseCaseError::NotFound("photo"))
+        find(self.album(actor, owner).await?, id)
     }
+
+    async fn photo_to_write<'a>(
+        &self,
+        actor: &'a Actor,
+        owner: PhotoOwner,
+        id: Uuid,
+    ) -> Result<(Writer<'a>, Photo), UseCaseError> {
+        let writer = self.writer(actor, owner).await?;
+        let album = self.album_of(actor.workspace_id(), owner).await?;
+        Ok((writer, find(album, id)?.photo))
+    }
+}
+
+fn find(album: AlbumView, id: Uuid) -> Result<PhotoView, UseCaseError> {
+    let mut photos = album.photos.into_iter();
+    photos
+        .find(|shown| shown.photo.record().id == id)
+        .ok_or(UseCaseError::NotFound("photo"))
 }
 
 async fn addresses(
@@ -93,7 +145,7 @@ async fn addresses(
 }
 
 /// What stays behind when it fails is left to the cleanup.
-async fn erase_files(storage: &dyn Storage, photo: &Photo) {
+pub(super) async fn erase_files(storage: &dyn Storage, photo: &Photo) {
     let workspace_id = photo.record().workspace_id;
     let erased = async {
         for key in storage.list(workspace_id, &photo.folder()).await? {

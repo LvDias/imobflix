@@ -8,7 +8,9 @@ use super::super::{PostgresContactRepository, contacts};
 use super::*;
 use crate::application::audit::{erasure_document_opened, erasure_request_event, erasure_settled};
 use crate::application::ports::fakes::{FakePasswordCheck, InMemoryMemberDirectory, PASSWORD};
-use crate::application::repositories::traits::{ContactRepository, ErasureAttachment};
+use crate::application::repositories::traits::{
+    ContactRepository, ErasureAttachment, RefusalDetail,
+};
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
 };
@@ -87,6 +89,7 @@ impl Scene {
             target,
             reason: "A pessoa pediu por escrito.",
             attachment,
+            shown: &Default::default(),
             people: &people,
         };
         let audit = |change| erasure_request_event(who, "open", change);
@@ -97,7 +100,7 @@ impl Scene {
             .map_err(told)?
         {
             OpenErasure::Opened(id) => Ok(id),
-            OpenErasure::Retained { closed_on } => Err(closed_on.to_string()),
+            OpenErasure::Retained(from) => Err(from.closed_on.to_string()),
         }
     }
 
@@ -478,7 +481,7 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
 
     assert_eq!(scene.settle(id, due).await, None);
     assert_eq!(scene.count(ERASED).await, 0);
-    assert!(scene.due(due).await.is_empty());
+    assert_eq!(scene.due(due).await, [id], "what keeps it may change");
     let written = "SELECT (SELECT count(*) FROM customers.erasure_requests) \
          + (SELECT count(*) FROM customers.owner_notices) \
          + (SELECT count(*) FROM customers.erasure_request_emails)";
@@ -506,7 +509,12 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
     let removed = erasure_request_event(&scene.bia, "test", change).unwrap();
     let bia: Scope = (&scene.bia).into();
     contacts
-        .remove(bia, scene.contact_id, removed)
+        .remove(
+            bia,
+            scene.contact_id,
+            RefusalDetail::WithoutRentals,
+            removed,
+        )
         .await
         .unwrap();
     let from = retention::may_erase_from(closed_on);
@@ -537,7 +545,14 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
         };
         erasure_request_event(&scene.bia, "test", change).unwrap()
     };
-    let refused = contacts.remove(bia, scene.contact_id, event()).await;
+    let refused = contacts
+        .remove(
+            bia,
+            scene.contact_id,
+            RefusalDetail::WithoutRentals,
+            event(),
+        )
+        .await;
     assert!(told(refused.unwrap_err()).starts_with("Há um pedido aberto"));
     let mut conn = scene.pool.acquire().await.unwrap();
     let ids = [Uuid::now_v7(), scene.contact_id];
@@ -548,7 +563,12 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
     let cancel = ErasureAnswer::Cancel;
     scene.answer(&scene.ana, id, cancel, now).await.unwrap();
     contacts
-        .remove(bia, scene.contact_id, event())
+        .remove(
+            bia,
+            scene.contact_id,
+            RefusalDetail::WithoutRentals,
+            event(),
+        )
         .await
         .unwrap();
 }
@@ -758,6 +778,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
         let request = RequestErasureRequest {
             contact_id,
             target: whole,
+            shown: Default::default(),
             reason: "A pessoa pediu por escrito.".into(),
             current_password: PASSWORD.into(),
             ip_subject: String::new(),
@@ -779,6 +800,7 @@ async fn a_document_that_is_refused_never_reaches_the_bucket(pool: PgPool) {
     let request = RequestErasureRequest {
         contact_id: scene.contact_id,
         target: whole,
+        shown: Default::default(),
         reason: "A pessoa pediu por escrito.".into(),
         current_password: PASSWORD.into(),
         ip_subject: String::new(),

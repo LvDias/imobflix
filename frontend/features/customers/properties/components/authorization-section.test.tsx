@@ -2,10 +2,12 @@ import { File as NodeFile } from "node:buffer";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn, sendFilesNatively } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Authorization, Purpose, Situation } from "../api/use-authorizations";
 import type { PropertyOwner } from "../api/use-property";
@@ -225,6 +227,24 @@ describe("the authorization of a property", () => {
     expect(givenTo).toHaveValue("Outra Corretora");
   });
 
+  // What the page of the property reads then may close the sheet, and only one that is not sending says what was lost.
+  it("reads the property again after a refusal only when the form knows of it", async () => {
+    answerTo("put", "/atual", () => refuse(403, "forbidden"));
+    const { client } = open();
+    const wasSending: boolean[] = [];
+    client.setQueryData(["properties", "record", "imovel", "overview"], {});
+    client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "invalidate" || event.query.queryKey[0] !== "properties") return;
+      wasSending.push(document.querySelector("[data-slot=form-sheet-footer][data-pending]") !== null);
+    });
+    await press(/^Corrigir/);
+    const sheet = await dialog("Corrigir autorização");
+    await userEvent.type(sheet.getByLabelText("A quem foi dada"), " Nova");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(wasSending).not.toHaveLength(0));
+    expect(wasSending).not.toContain(true);
+  });
+
   const signed = () => new NodeFile(["%PDF"], "nova.pdf", { type: "application/pdf" }) as unknown as File;
   const gone = "Esta autorização não existe mais. O que você digitou não foi salvo.";
 
@@ -411,5 +431,59 @@ describe("the authorization of a property", () => {
     await press(/^Alterações/);
     expect(await screen.findByText("Corrigido: quem autorizou, honorários")).toBeInTheDocument();
     expect(screen.getByText("Autorização registrada")).toBeInTheDocument();
+  });
+});
+
+describe("without the documents any more", () => {
+  const lose = (client: ReturnType<typeof open>["client"]) =>
+    act(async () => {
+      client.setQueryData(currentUserKey, (user: { workspace: object } | undefined) =>
+        user && { ...user, workspace: { ...user.workspace, permissions: everything.filter((one) => one !== "customer:document") } },
+      );
+    });
+  const noAccess = "Você não tem mais acesso aos documentos.";
+
+  it("closes the sheet of an authorization and says that the text is gone", async () => {
+    const { client } = open();
+    await press(/^Encerrar/);
+    day("Último dia", "2026-10-10");
+    await lose(client);
+    expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Em vigor")).toBeInTheDocument();
+  });
+});
+
+describe("back to the page after the reading left the cache", () => {
+  const lost = "O que você digitou não foi salvo.";
+  const page = (mode: "visible" | "hidden") => (
+    <>
+      <Activity mode={mode}>
+        <AuthorizationSection id="autorizacao" title="Autorização para anunciar" property={{ id: "imovel", version: 1, purpose: "sale" }} />
+      </Activity>
+      <Toaster />
+    </>
+  );
+  async function leaveAndComeBack(isTyped: boolean) {
+    const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true);
+    await press(/^Encerrar/);
+    if (isTyped) day("Último dia", "2026-10-10");
+    rerender(page("hidden"));
+    // As the cache does by itself after 5 minutes.
+    client.removeQueries({ queryKey: ["customers", "property-authorizations"], type: "inactive" });
+    rerender(page("visible"));
+    expect(await screen.findByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
+
+  it("closes the sheet and says that the text is gone", async () => {
+    await leaveAndComeBack(true);
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Autorização para anunciar" })).toHaveFocus());
+  });
+
+  it("closes an untouched one in silence", async () => {
+    await leaveAndComeBack(false);
+    expect(screen.queryByText(lost)).not.toBeInTheDocument();
   });
 });

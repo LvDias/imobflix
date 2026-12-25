@@ -1,5 +1,11 @@
+use shared_kernel::Storage;
+
 use super::commissions::business_book;
+use super::deal_properties::{change, deal, read};
+use super::property_owners::{anonymize, contact, property, set_owners};
+use super::property_rentals::{Ready, registered};
 use super::restore::migrate_to_one_account;
+use super::uploads::{JPG, upload};
 use super::*;
 
 const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables \
@@ -117,4 +123,137 @@ async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: 
     });
     let (status, _) = call(&router, &session, "POST", "/api/contacts", repeated).await;
     assert_eq!(status, 422);
+}
+
+/// `PROPERTIES_ENABLED` on a site that people already use, and off again after they registered properties.
+#[sqlx::test(migrations = false)]
+async fn turning_properties_on_and_off_loses_nothing_of_before_nor_of_the_properties(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let storage = Arc::new(InMemoryStorage::default());
+    let [off, on] = [false, true].map(|properties_enabled| {
+        let config = AuthConfig {
+            properties_enabled,
+            ..auth_config()
+        };
+        properties::configured_with(&app, config, storage.clone())
+    });
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&off).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let rui = contact(&off, &session, person("Rui Inventado")).await;
+    let lia = contact(&off, &session, person("Lia Inventada")).await;
+    let sol = contact(&off, &session, person("Sol Inventada")).await;
+    let old_deal = async |title: &str| {
+        let card = json!({ "contact_id": lia, "property_title": title });
+        let (status, created) = deal(&off, &session, card).await;
+        assert_eq!(status, 201, "{created}");
+        format!("/api/deals/{}", created["data"]["id"].as_str().unwrap())
+    };
+    let (untouched, linked) = (old_deal("Casa antiga").await, old_deal("Outra casa").await);
+    let snapshot = async |router: &Router, pages: &[String]| {
+        let mut answers = Vec::new();
+        for page in pages {
+            answers.push((
+                page.clone(),
+                read(router, &session, page).await["data"].clone(),
+            ));
+        }
+        answers
+    };
+    let old = [&rui, &lia, &sol].map(|id| format!("/api/contacts/{id}"));
+    let old = [old.as_slice(), &[untouched]].concat();
+    let before = snapshot(&off, &old).await;
+
+    // On: what was already there enters a property, a rental and a deal.
+    assert_eq!(snapshot(&on, &old).await, before);
+    let flat = property(&on, &session, json!({ "purpose": "sale_and_rent" })).await;
+    let of_sol = property(&on, &session, json!({ "street": "Rua da Sol" })).await;
+    for (id, owner) in [(&flat, &rui), (&of_sol, &sol)] {
+        let set = set_owners(&on, &session, id, (1, &[owner])).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+    }
+    let terms = json!({ "kind": "residential", "landlord_ids": [&rui], "tenant_ids": [&lia],
+        "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": 5 });
+    let ready = Ready {
+        rentals: format!("/api/properties/{flat}/rentals"),
+        registration: json!({ "property_version": 2, "terms": terms }),
+        rui: rui.clone(),
+        lia: lia.clone(),
+    };
+    let (rental, _) = registered(&on, &session, &ready, json!({})).await;
+    let files = async || {
+        let mut files = Vec::new();
+        for folder in ["property-documents", "property-photos", "property-rentals"] {
+            files.extend(storage.list(ana.workspace_id, folder).await.unwrap());
+        }
+        files.sort();
+        files
+    };
+    let send = async |uri: String| {
+        let sent = upload(&on, &session, ("POST", &uri), JPG.to_vec()).await;
+        assert_eq!(sent.0, 201, "{uri} {}", sent.1);
+    };
+    let photo = |property: &str| {
+        let key = Uuid::now_v7();
+        format!("/api/properties/{property}/photos?action_id={key}&batch_id={key}&place=1")
+    };
+    send(format!("{rental}/files?kind=contract")).await;
+    send(photo(&flat)).await;
+    let of_flat_only = files().await;
+    assert_eq!(of_flat_only.len(), 2);
+    send(format!("/api/properties/{of_sol}/documents?kind=other")).await;
+    send(photo(&of_sol)).await;
+    assert_eq!(files().await.len(), 4);
+    let link = json!({ "version": 1, "property_id": flat });
+    let (status, answer) = change(&on, &session, &linked, link).await;
+    assert_eq!(status, 200, "{answer}");
+    let of_flat = ["", "/owners", "/history", "/photos", "/rentals"];
+    let mut new = of_flat
+        .map(|page| format!("/api/properties/{flat}{page}"))
+        .to_vec();
+    new.extend([format!("{rental}/files"), linked]);
+    let registered = snapshot(&on, &new).await;
+    for (page, answer) in &registered {
+        assert!(!answer.as_array().is_some_and(Vec::is_empty), "{page}");
+    }
+
+    // Off again: nothing of it opens, and each customer is still exported and erased.
+    assert_eq!(snapshot(&off, &old).await, before);
+    for page in &new[..new.len() - 1] {
+        assert_eq!(get_as(&off, &session, page).await.0, 404, "{page}");
+    }
+    for (id, properties, rentals) in [(&rui, 1, 1), (&lia, 0, 1), (&sol, 1, 0)] {
+        let uri = format!("/api/contacts/{id}/exports");
+        let (status, export) = call(&off, &session, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{export}");
+        // An empty list does not come in the file.
+        let count = |list: &str| export["data"][list].as_array().map_or(0, Vec::len);
+        assert_eq!(
+            (count("properties"), count("rentals")),
+            (properties, rentals),
+            "{export}"
+        );
+    }
+    let uri = format!("/api/contacts/{sol}");
+    let refused = call(&off, &session, "DELETE", &uri, Value::Null).await;
+    assert_eq!(refused.0, 409, "{}", refused.1);
+    for (id, name, expected) in [
+        (&rui, "Rui Inventado", 409),
+        (&lia, "Lia Inventada", 409),
+        (&sol, "Sol Inventada", 204),
+    ] {
+        assert_eq!(
+            anonymize(&off, &session, id, name).await,
+            expected,
+            "{name}"
+        );
+    }
+    assert_eq!(files().await, of_flat_only, "only the ones of Sol went");
+
+    // On again: all of it is there, except what went with who was erased.
+    assert_eq!(snapshot(&on, &new).await, registered);
+    let emptied = read(&on, &session, &format!("/api/properties/{of_sol}")).await;
+    assert!(emptied["data"]["anonymized_at"].is_string(), "{emptied}");
+    assert!(!emptied.to_string().contains("Rua da Sol"), "{emptied}");
+    app.close().await;
 }

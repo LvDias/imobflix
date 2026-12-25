@@ -4,6 +4,7 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::ports::PropertyName;
 use crate::enterprise::entities::{NoticeAbout, OwnerNotice, PreviousContact};
 use crate::infra::http::activity::DealLinkDto;
 use crate::infra::http::options::OwnerNoticeKindDto;
@@ -31,7 +32,7 @@ pub struct OwnerNoticeListResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal"
+    description = "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal. property only comes in property_edited and property_status_changed, whose about is always null. When the reader no longer sees the property it is null and the kind is always property_edited, so that nothing says what happened to it. occurred_at of a notice that joined several changes of the day is the one of the last"
 )]
 struct OwnerNoticeDto {
     id: Uuid,
@@ -41,8 +42,45 @@ struct OwnerNoticeDto {
     #[serde(with = "time::serde::rfc3339")]
     occurred_at: OffsetDateTime,
     is_seen: bool,
+    /// Only in erasure_items: it waits in listErasuresToConfirm, and otherwise in listErasureRequests. false once confirmed.
+    waits_in_departures: bool,
     about: Option<NoticeAboutDto>,
+    property: Option<NoticePropertyDto>,
 }
+
+#[derive(Serialize, ToSchema)]
+struct NoticePropertyDto {
+    property_id: Uuid,
+    code: String,
+    title: String,
+    /// It is only in the list of the removed ones: show it without a link.
+    is_property_removed: bool,
+    /// What changed, never the value, in this order. Empty in property_status_changed.
+    sections: Vec<NoticeSectionDto>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum NoticeSectionDto {
+    Data,
+    Price,
+    RegistryNumber,
+    Photos,
+    Files,
+    Authorization,
+    Rental,
+}
+
+/// In the order of the page.
+const SECTIONS: [(&str, NoticeSectionDto); 7] = [
+    ("data", NoticeSectionDto::Data),
+    ("price", NoticeSectionDto::Price),
+    ("registry_number", NoticeSectionDto::RegistryNumber),
+    ("photos", NoticeSectionDto::Photos),
+    ("files", NoticeSectionDto::Files),
+    ("authorization", NoticeSectionDto::Authorization),
+    ("rental", NoticeSectionDto::Rental),
+];
 
 #[derive(Serialize, ToSchema)]
 #[schema(
@@ -90,8 +128,22 @@ impl From<NoticeAbout> for NoticeAboutDto {
     }
 }
 
-impl From<OwnerNotice> for OwnerNoticeDto {
-    fn from(notice: OwnerNotice) -> Self {
+impl From<(OwnerNotice, Option<PropertyName>)> for OwnerNoticeDto {
+    fn from((notice, property): (OwnerNotice, Option<PropertyName>)) -> Self {
+        let property = notice
+            .property
+            .zip(property)
+            .map(|((property_id, sections), named)| NoticePropertyDto {
+                property_id,
+                code: named.code,
+                title: named.title,
+                is_property_removed: named.is_removed,
+                sections: SECTIONS
+                    .into_iter()
+                    .filter(|(name, _)| sections.iter().any(|section| section == name))
+                    .map(|(_, section)| section)
+                    .collect(),
+            });
         Self {
             id: notice.id,
             kind: notice.kind.into(),
@@ -99,13 +151,15 @@ impl From<OwnerNotice> for OwnerNoticeDto {
             left_deal: notice.left_deal,
             occurred_at: notice.occurred_at,
             is_seen: notice.is_seen,
+            waits_in_departures: notice.waits_in_departures,
             about: notice.about.map(Into::into),
+            property,
         }
     }
 }
 
 impl OwnerNoticeListResponse {
-    pub fn new(notices: Vec<OwnerNotice>, meta: PageMeta) -> Self {
+    pub fn new(notices: Vec<(OwnerNotice, Option<PropertyName>)>, meta: PageMeta) -> Self {
         Self {
             data: notices.into_iter().map(Into::into).collect(),
             meta,

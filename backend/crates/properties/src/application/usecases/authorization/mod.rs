@@ -16,8 +16,10 @@ use uuid::Uuid;
 use super::document::erase_file;
 use super::photo::send::is_refusal;
 use super::property::PropertyDesk;
+use crate::application::people::PropertyPeople;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
-use crate::application::repositories::traits::AuthorizationRepository;
+use crate::application::repositories::traits::{AuthorizationRepository, OwnerRepository};
+use crate::application::scope::Writer;
 use crate::enterprise::entities::{
     Authorization, SignedFile, Standing, Terms, is_replaced, standing,
 };
@@ -46,12 +48,23 @@ pub struct AuthorizationView {
 pub struct AuthorizationDesk {
     pub property_desk: PropertyDesk,
     pub authorization_repository: Arc<dyn AuthorizationRepository>,
+    pub owner_repository: Arc<dyn OwnerRepository>,
     pub owner_directory: Arc<dyn OwnerDirectory>,
     pub storage: Arc<dyn Storage>,
 }
 
 impl AuthorizationDesk {
     async fn views(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+    ) -> Result<Vec<AuthorizationView>, UseCaseError> {
+        self.property_desk.allow(actor, property_id).await?;
+        self.views_of(actor, property_id).await
+    }
+
+    /// For who already may see them.
+    async fn views_of(
         &self,
         actor: &Actor,
         property_id: Uuid,
@@ -64,7 +77,10 @@ impl AuthorizationDesk {
         let mut ids: Vec<Uuid> = ids.copied().collect();
         ids.sort_unstable();
         ids.dedup();
-        let contacts = self.owner_directory.list(actor, &ids).await?;
+        let contacts = self
+            .owner_directory
+            .list_of_property(actor, property_id, &ids)
+            .await?;
         let today = clock::business_date(clock::now());
         let view = |one: &Authorization| AuthorizationView {
             standing: standing(&all, one, today),
@@ -85,26 +101,44 @@ impl AuthorizationDesk {
         property_id: Uuid,
         id: Uuid,
     ) -> Result<AuthorizationView, UseCaseError> {
-        let views = self.views(actor, property_id).await?;
-        views
-            .into_iter()
-            .find(|view| view.authorization.record().id == id)
-            .ok_or(UseCaseError::NotFound("property authorization"))
+        find(self.views(actor, property_id).await?, id)
     }
 
-    async fn changeable(
+    async fn view_to_write<'a>(
         &self,
-        actor: &Actor,
+        actor: &'a Actor,
         property_id: Uuid,
         id: Uuid,
-    ) -> Result<Authorization, UseCaseError> {
-        let view = self.view(actor, property_id, id).await?;
+    ) -> Result<(Writer<'a>, AuthorizationView), UseCaseError> {
+        let writer = self.property_desk.writer(actor, property_id).await?;
+        let view = find(self.views_of(actor, property_id).await?, id)?;
+        Ok((writer, view))
+    }
+
+    async fn changeable<'a>(
+        &self,
+        actor: &'a Actor,
+        property_id: Uuid,
+        id: Uuid,
+    ) -> Result<(Writer<'a>, Authorization), UseCaseError> {
+        let (writer, view) = self.view_to_write(actor, property_id, id).await?;
         if !view.is_changeable {
             return Err(UseCaseError::Refused(
                 "Outra autorização já tomou o lugar desta, que não pode mais ser alterada.".into(),
             ));
         }
-        Ok(view.authorization)
+        Ok((writer, view.authorization))
+    }
+
+    /// `there` are the ones who already gave it.
+    async fn people(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        there: &[Uuid],
+    ) -> Result<PropertyPeople, UseCaseError> {
+        let (repository, directory) = (&*self.owner_repository, &*self.owner_directory);
+        PropertyPeople::read(actor, property_id, repository, directory, there).await
     }
 
     async fn store(
@@ -121,12 +155,18 @@ impl AuthorizationDesk {
 
     /// Only when it is certain that nothing points to it. Otherwise the cleanup decides.
     async fn erase_refused(&self, actor: &Actor, file: Option<&SignedFile>, error: &UseCaseError) {
-        let is_refused = is_refusal(error) || matches!(error, UseCaseError::Conflict(_));
-        if let Some(file) = file.filter(|_| is_refused) {
+        if let Some(file) = file.filter(|_| is_refusal(error)) {
             let storage = self.storage.as_ref();
             erase_file(storage, actor.workspace_id(), &file.storage_key).await;
         }
     }
+}
+
+fn find(views: Vec<AuthorizationView>, id: Uuid) -> Result<AuthorizationView, UseCaseError> {
+    views
+        .into_iter()
+        .find(|view| view.authorization.record().id == id)
+        .ok_or(UseCaseError::NotFound("property authorization"))
 }
 
 fn read_file(file: SentFile) -> Result<(UploadedFile, SignedFile), UseCaseError> {

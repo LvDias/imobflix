@@ -1,9 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { erasuresToConfirmKey } from "@/features/customers/shared/api/use-erasures";
 
 type Schemas = components["schemas"];
 
+export type DepartedProperty = Schemas["DepartedPropertyDto"];
+export type MyDepartedProperty = Schemas["MyDepartedPropertyDto"];
 export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
 export type MemberDeparture = Schemas["MemberDepartureDto"];
@@ -12,6 +15,7 @@ export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
 export type BrokerRequest = Schemas["BrokerRequestDto"];
+export type ErasureToConfirm = Schemas["ErasureToConfirmDto"];
 export type SearchedCustomer = { number: string; name: string };
 export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
@@ -31,8 +35,9 @@ async function done(request: Result<unknown>) {
   if (!response.ok) throw new ApiError(response, error);
 }
 
-export function useMyDepartures(page: number) {
+export function useMyDepartures(page: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...recordKey, "mine", "list", page],
     queryFn: ({ signal }) =>
       whole(api.GET("/api/departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
@@ -40,10 +45,16 @@ export function useMyDepartures(page: number) {
   });
 }
 
-export function useMyDeparture(id: string) {
+// The ones that a hold keeps in the agency do not move by themselves.
+const isOnTheWay = ({ data, properties }: Schemas["MyDepartureResponse"]) =>
+  data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as);
+
+// Without an individual account nothing arrives.
+export function useMyDeparture(id: string, hasAccount: boolean) {
   return useQuery({
     queryKey: [...recordKey, "mine", "one", id],
     queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
+    refetchInterval: ({ state: { data } }) => (hasAccount && data && isOnTheWay(data) ? 30_000 : false),
   });
 }
 
@@ -99,6 +110,15 @@ export function useBrokerRequests(enabled: boolean) {
   });
 }
 
+// Who left and is not erased yet: what leaves of the properties has to be confirmed again, or a copy comes first.
+export function useErasuresToConfirm(enabled: boolean) {
+  return useQuery({
+    queryKey: erasuresToConfirmKey,
+    enabled,
+    queryFn: ({ signal }) => whole(api.GET("/api/member-departures/erasures-to-confirm", { signal })),
+  });
+}
+
 export function useBrokerRequestWrites() {
   const queryClient = useQueryClient();
   return {
@@ -136,8 +156,14 @@ export function useMyDepartureWrites(id: string) {
     reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
     answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
-    answerRequest: (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) =>
-      done(api.POST("/api/departures/{id}/requests/{request_id}/answer", { params: { path: { id, request_id } }, body })),
+    answerRequest: async (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) => {
+      const { data, error, response } = await api.POST("/api/departures/{id}/requests/{request_id}/answer", {
+        params: { path: { id, request_id } },
+        body,
+      });
+      if (!response.ok) throw new ApiError(response, error);
+      return data?.data;
+    },
     contest: (dealId: string, body: Schemas["ContestSettlementBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/contest", { ...path(dealId), body })),
   };

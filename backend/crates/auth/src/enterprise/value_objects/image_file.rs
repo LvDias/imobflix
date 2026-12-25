@@ -1,4 +1,4 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{HEIC_REFUSED, UseCaseError, is_heic};
 
 use super::ProfileFile;
 
@@ -33,11 +33,12 @@ impl ImageFile {
                 b'P',
                 ..,
             ] => ("webp", "image/webp"),
-            _ => {
-                return Err(UseCaseError::validation(
-                    file.as_str(),
-                    "Este arquivo não é uma imagem JPG, PNG ou WebP.",
-                ));
+            bytes => {
+                let message = match is_heic(bytes) {
+                    true => HEIC_REFUSED,
+                    false => "Este arquivo não é uma imagem JPG, PNG ou WebP.",
+                };
+                return Err(UseCaseError::validation(file.as_str(), message));
             }
         };
         Ok(Self {
@@ -48,7 +49,10 @@ impl ImageFile {
     }
 
     pub fn too_large(file: ProfileFile) -> UseCaseError {
-        UseCaseError::validation(file.as_str(), "A foto passa de 10 MB. Escolha outra.")
+        UseCaseError::validation(
+            file.as_str(),
+            "A foto passa de 10 MB. Envie uma versão menor ou um print dela.",
+        )
     }
 
     pub fn extension(&self) -> &'static str {
@@ -82,9 +86,10 @@ mod tests {
             assert_eq!(image.extension(), extension);
             assert_eq!(image.content_type(), content_type);
         }
+        let error = ImageFile::parse(ProfileFile::CreciCard, HEIC.to_vec());
+        assert_eq!(error.err().unwrap().body().error.message, HEIC_REFUSED);
         for bytes in [
-            HEIC,
-            b"",
+            b"".as_slice(),
             b"GIF89a",
             b"%PDF-1.7",
             b"<svg xmlns='http://www.w3.org/2000/svg'/>",
@@ -113,7 +118,7 @@ mod tests {
         assert_eq!(error.status().as_u16(), 422);
         assert_eq!(
             error.body().error.message,
-            "A foto passa de 10 MB. Escolha outra."
+            "A foto passa de 10 MB. Envie uma versão menor ou um print dela."
         );
     }
 }

@@ -7,14 +7,15 @@ import { useForm } from "react-hook-form";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { SensitiveField } from "@/components/shared/sensitive-field";
+import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import {
   findRegistryNumber,
   revealRegistryNumber,
@@ -30,16 +31,24 @@ import { PropertyForm, PropertySheet, type PropertyFormProps } from "./property-
 type Section = { id: string; title: string; property: Property };
 
 export function RegistryNumberSection(section: Section) {
-  return useCanSeeDocuments() ? <RegistryNumberBlock {...section} /> : null;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const editing = useDocumentSheet(headingRef);
+  return useCanSeeDocuments() ? (
+    <RegistryNumberBlock {...section} headingRef={headingRef} editing={editing} />
+  ) : null;
 }
 
 const endingOf = (masked: string) => masked.slice(masked.lastIndexOf("•") + 1);
 
-function RegistryNumberBlock({ property, ...section }: Section) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+function RegistryNumberBlock({
+  property,
+  headingRef,
+  editing,
+  ...section
+}: Section & { headingRef: React.RefObject<HTMLHeadingElement | null>; editing: DocumentSheet }) {
   const query = useRegistryNumber(property);
-  const editing = useSheet(headingRef);
-  const canEdit = usePropertyAccess().canWrite;
+  useLostReading(editing, Boolean(query.data), headingRef);
+  const canEdit = useCanChangeProperty(property);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="a matrícula">
@@ -86,7 +95,11 @@ function RegistryNumberBlock({ property, ...section }: Section) {
   );
 }
 
-function RegistryNumberForm({ start, property, ...props }: PropertyFormProps<RegistryNumber> & { property: Property }) {
+function RegistryNumberForm({
+  start,
+  property,
+  ...props
+}: PropertyFormProps<RegistryNumber> & { property: Property }) {
   const { setRegistryNumber } = usePropertyWrites(property);
   const [matches, setMatches] = useState<PropertyMatch[]>([]);
   const form = useForm({ resolver: zodResolver(registryNumberSchema), defaultValues: { registry_number: "" } });

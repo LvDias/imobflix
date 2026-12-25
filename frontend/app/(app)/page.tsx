@@ -3,16 +3,24 @@ import {
   ArrivalsBlock,
   BirthdaysBlock,
   FirstCustomer,
+  NextSteps,
   NoticesBlock,
   ErasuresBlock,
   RequestsBlock,
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
+import { MyArrivalsBlock, RequestTermsBlock } from "@/features/customers/departure/components/my-arrivals-block";
+import { MonthNoticesBlock } from "@/features/customers/properties/components/month-notices";
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
 import { AuthorizationNoticesBlock } from "@/features/properties/home/components/authorization-notices";
+import { FollowedDealsBlock } from "@/features/properties/home/components/followed-deals";
+import { FirstStepsProperties } from "@/features/properties/home/components/first-steps-properties";
+import { PropertyArrivalsBlock } from "@/features/properties/home/components/property-arrivals";
+import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
+import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
 import { TermsNotice } from "@/features/terms/components/terms-notice";
 
@@ -23,26 +31,41 @@ const entries: HomeEntry[] = [
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
+  // Asks for nothing: after the work of the day.
+  { id: "followed-deals", permission: "property:read", block: <FollowedDealsBlock /> },
 ];
 
 export default function Page() {
   const start = (
     <>
+      <RequestTermsBlock />
+      <MyArrivalsBlock />
       <ErasuresBlock />
       <ArrivalsBlock />
+      <PropertyArrivalsBlock />
       <RequestsBlock />
       <NoticesBlock />
       <AuthorizationNoticesBlock />
+      <PriceListNoticesBlock />
+      <RentalNoticesBlock />
+      <MonthNoticesBlock kind="late" />
+      <MonthNoticesBlock kind="transfer" />
       <FirstCustomer>
         <FirstStepsBook />
         <FirstStepsProfile />
       </FirstCustomer>
     </>
   );
+  const end = (
+    <NextSteps>
+      <FirstStepsProperties />
+      <FirstStepsBook />
+    </NextSteps>
+  );
   return (
     <>
       <TermsNotice />
-      <HomePage entries={entries} start={start} />
+      <HomePage entries={entries} start={start} end={end} />
     </>
   );
 }

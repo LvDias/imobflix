@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
 import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
+import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
+import { takesData } from "@/features/customers/shared/components/hold";
 import type { components } from "@/lib/api/schema";
-import { useClosingWrites } from "../api/use-closing";
+import { useClosingWrites, type Deal } from "../api/use-closing";
 
 export const changedByOthers = "Este negócio foi alterado por outra pessoa.";
 
@@ -20,6 +22,9 @@ function lastWord(error: unknown, forbidden: string | undefined) {
   if (error.status === 403) return isTermsOutdated(error) ? undefined : forbidden;
   if (error.status === 409 && error.detail?.code === "refused") return error.detail.message;
 }
+
+export const hasEnded = ({ closed_on, loss_reason }: Pick<Deal, "closed_on" | "loss_reason">) =>
+  Boolean(closed_on || loss_reason);
 
 type Hold = components["schemas"]["DealHoldDto"] | null;
 type Finish = ExternalToast & { hasLeft?: boolean; hold?: Hold; link?: { label: string; href: string } };
@@ -40,22 +45,34 @@ export function useEnding({
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
+  // React lets go of the ref when the page is left behind.
+  const sender = useRef<HTMLElement>(null);
+  // The sheet stays as if it were still sending until it goes away.
+  const [isFinished, setFinished] = useState(false);
+  const placeOf = useSheetPlace();
+  const refused = useSheetRefused();
+
+  function end() {
+    finished.current = true;
+    setFinished(true);
+  }
 
   async function leave(hasLeft = false) {
-    finished.current = true;
+    end();
     await refresh(hasLeft);
   }
 
   function deliver(hold: NonNullable<Hold>, notice: ErasureNotice, hasLeft: boolean) {
-    finished.current = true;
+    end();
     const onDealPage = window.location.pathname === `/negocios/${dealId}`;
     const here = window.location.pathname + window.location.search;
     const path = hasLeft && onDealPage ? "/negocios" : inClosedSheet(rootRef.current) ? undefined : here;
-    forgetDelivered(dealId, hold, notice, path);
+    forgetDelivered(dealId, hold, notice, path, sender.current);
   }
 
   return {
     failure,
+    isFinished,
     async attempt<Result>(
       request: () => Promise<Result>,
       showsInField: (error: unknown) => boolean = () => false,
@@ -63,10 +80,11 @@ export function useEnding({
     ) {
       if (finished.current) return;
       setFailure(undefined);
+      sender.current = rootRef.current;
       try {
         return await request();
       } catch (error) {
-        if (shownHold?.customer_leaves && error instanceof ApiError && error.status === 404) {
+        if (shownHold && takesData(shownHold) && error instanceof ApiError && error.status === 404) {
           deliver(shownHold, dealGone, true);
           return;
         }
@@ -75,16 +93,20 @@ export function useEnding({
           await leave();
           toast.error(reason);
           onFinished();
-        } else if (inClosedSheet(rootRef.current)) {
-          await leave();
-          if (error instanceof Error) toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
-        } else if (!showsInField(error) && error instanceof Error) {
-          setFailure(error);
+          return;
         }
+        const place = placeOf();
+        if (place === "shown" || place === "hidden") refused(error);
+        if (place === "closed") await leave();
+        if (place !== "shown" && error instanceof Error) {
+          toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
+        }
+        // Still open on the page left behind: whoever comes back finds it there too.
+        if (place !== "closed" && !showsInField(error) && error instanceof Error) setFailure(error);
       }
     },
     async finish(text: string, { hasLeft = false, hold, link, ...options }: Finish = {}) {
-      if (hold?.customer_leaves) {
+      if (hold && takesData(hold)) {
         deliver(hold, link ? { text, link } : text, hasLeft);
         return;
       }

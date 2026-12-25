@@ -136,7 +136,7 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
         </Button>
         <Link
           href={signInPath({ returnTo })}
-          className="inline-flex h-11 items-center rounded-md text-sm text-primary underline underline-offset-4"
+          className="inline-flex min-h-11 items-center rounded-md text-sm text-primary underline underline-offset-4"
         >
           Voltar para o início do acesso
         </Link>

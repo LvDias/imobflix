@@ -8,6 +8,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { HomePage } from "@/features/home/components/home-page";
 import type { components } from "@/lib/api/schema";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
 import { FirstStepsBook } from "../../shared/components/first-steps-book";
@@ -659,5 +660,54 @@ describe("Cobranças a vencer", () => {
     openHome();
     await screen.findByRole("region", { name: "Cobranças a vencer" });
     await waitFor(() => expect(screen.queryByRole("region", { name: /^Cobranças/ })).not.toBeInTheDocument());
+  });
+});
+
+describe("the page left behind", () => {
+  const leaveTyping = async () => {
+    open(<PageLeftBehind><ChargesPage /></PageLeftBehind>);
+    await press("Nova cobrança");
+    await type("Cobrança", "Texto digitado");
+    await hidePage(true);
+  };
+
+  it("comes back with the sheet and what was typed", async () => {
+    await leaveTyping();
+    await hidePage(false);
+    expect(await screen.findByLabelText("Cobrança")).toHaveValue("Texto digitado");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+  });
+
+  it("says that the text is gone when the person lost the book meanwhile", async () => {
+    await leaveTyping();
+    server.use(
+      http.get("*/api/finance/books", () =>
+        HttpResponse.json({ data: [{ id: "outro", name: "Outro", kind: "business", version: 1, member_ids: [] }] }),
+      ),
+    );
+    await hidePage(false);
+    expect(await screen.findByText("Livro não encontrado")).toBeInTheDocument();
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Cobrança")).not.toBeInTheDocument();
+  });
+
+  it("does not leave the name of the charge in the notice when the book is gone after a lost answer", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel`, () => refuse(500, "internal")));
+    open(<PageLeftBehind><ChargesPage /></PageLeftBehind>);
+    await press("Aluguel");
+    await type("Cobrança", "Aluguel de Fulano");
+    await press("Salvar");
+    await screen.findByRole("alert");
+    await hidePage(true);
+    server.use(
+      http.get("*/api/finance/books", () =>
+        HttpResponse.json({ data: [{ id: "outro", name: "Outro", kind: "business", version: 1, member_ids: [] }] }),
+      ),
+    );
+    await hidePage(false);
+    expect(
+      await screen.findByText("O envio de “Cobrança” pode ter sido salvo. Confira antes de repetir."),
+    ).toBeInTheDocument();
   });
 });

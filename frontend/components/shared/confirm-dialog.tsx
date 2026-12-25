@@ -13,6 +13,19 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+// For what takes the focus after the question: its answer may come while the question is still leaving, and then the
+// question gives the focus back over it. `closed` is called when the person confirms.
+export function useWhenClosed() {
+  const resolve = useRef<() => void>(undefined);
+  return {
+    closed: () =>
+      new Promise<void>((done) => {
+        resolve.current = done;
+      }),
+    onClosed: () => void setTimeout(() => resolve.current?.()),
+  };
+}
+
 export function ConfirmDialog({
   trigger,
   title,
@@ -45,6 +58,7 @@ export function ConfirmDialog({
         {trigger}
       </AlertDialogTrigger>
       <AlertDialogContent
+        className="max-h-[calc(100dvh-1rem)] overflow-y-auto"
         onCloseAutoFocus={(event) => {
           onClosed?.();
           if (triggerRef.current?.isConnected) return;
@@ -54,7 +68,7 @@ export function ConfirmDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
+          <AlertDialogDescription className="whitespace-pre-line wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>

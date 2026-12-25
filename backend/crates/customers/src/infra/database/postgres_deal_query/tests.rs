@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use shared_kernel::clock;
 use sqlx::PgPool;
 use time::Duration;
@@ -11,7 +9,7 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, Property};
 use crate::enterprise::value_objects::LeadSource;
 use crate::infra::database::{PostgresDealRepository, PostgresStageRepository};
-use crate::test_support::{actor, broker, encryption, insert_contact, insert_deal};
+use crate::test_support::{actor, broker, encryption, insert_contact, insert_deal, no_properties};
 
 async fn run(pool: &PgPool, sql: &str, workspace_id: Uuid, id: Uuid) {
     sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
@@ -36,6 +34,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
         pool.clone(),
         encryption(),
         Arc::new(InMemoryPropertyDirectory::default()),
+        no_properties(),
     )
     .update(
         Scope::everything_in(deal.workspace_id()),
@@ -43,7 +42,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
             receivers: &[],
             before: deal,
             after: &after,
-            property: None,
+            linked: None,
             event: &event,
         },
         writer.user_id(),
@@ -54,16 +53,20 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
 }
 
 async fn list(pool: &PgPool, workspace_id: Uuid, filter: DealFilter, sort: DealSort) -> Vec<Uuid> {
-    let (cards, total) = PostgresDealQuery::new(pool.clone())
-        .list(
-            Scope::everything_in(workspace_id),
-            &filter,
-            sort,
-            PageRequest::default(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(total, cards.len() as u64);
+    let (cards, totals) = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    )
+    .list(
+        Scope::everything_in(workspace_id),
+        &filter,
+        sort,
+        PageRequest::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(totals.total, cards.len() as u64);
     cards.iter().map(|card| card.id).collect()
 }
 
@@ -256,10 +259,14 @@ async fn each_filter_finds_its_deals_and_nothing_of_another_workspace(pool: PgPo
     for (index, (filter, expected)) in cases.into_iter().enumerate() {
         let foreign = list(&pool, other, filter.clone(), DealSort::Board).await;
         assert!(foreign.is_empty(), "case {index}");
-        let board = PostgresDealQuery::new(pool.clone())
-            .board(Scope::everything_in(scene.workspace_id), &filter, 30)
-            .await
-            .unwrap();
+        let board = PostgresDealQuery::new(
+            pool.clone(),
+            no_properties(),
+            Arc::new(InMemoryPropertyDirectory::default()),
+        )
+        .board(Scope::everything_in(scene.workspace_id), &filter, 30)
+        .await
+        .unwrap();
         let on_board: Vec<Uuid> = board
             .iter()
             .flat_map(|page| page.cards.iter().map(|card| card.id))
@@ -284,6 +291,43 @@ async fn the_list_sorts_with_empty_values_last(pool: PgPool) {
     ] {
         let found = list(&pool, scene.workspace_id, DealFilter::default(), sort).await;
         assert_eq!(found, expected, "{sort:?}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_open_ones_come_first_and_every_page_counts_them_all(pool: PgPool) {
+    let scene = scene(&pool).await;
+    let [first, second, third] = [0, 1, 2].map(|index: usize| scene.deals[index].id());
+    for (sql, id) in [
+        (
+            "UPDATE customers.deals SET loss_reason = 'price' WHERE id = $1",
+            second,
+        ),
+        (
+            "UPDATE customers.deals SET closing_id = gen_random_uuid(), closed_on = current_date WHERE id = $1",
+            first,
+        ),
+    ] {
+        let ended = sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+        assert_eq!(ended.rows_affected(), 1);
+    }
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
+    for (page, expected) in [(1, third), (2, second), (3, first)] {
+        let (cards, totals) = query
+            .list(
+                Scope::everything_in(scene.workspace_id),
+                &DealFilter::default(),
+                DealSort::OpenFirst,
+                PageRequest::new(Some(page), Some(1)).unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cards[0].id, expected, "page {page}");
+        assert_eq!((totals.total, totals.open, totals.closed), (3, 1, 1));
     }
 }
 
@@ -397,7 +441,11 @@ async fn a_card_joins_labels_next_action_checklist_and_the_main_customer(pool: P
         run(&pool, sql, scene.workspace_id, deal.id()).await;
     }
 
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let detail = query
         .detail(Scope::everything_in(scene.workspace_id), deal.id())
         .await
@@ -440,7 +488,11 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
     for _ in 0..32 {
         deals.push(insert_deal(&pool, &[&ana]).await.id());
     }
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let filter = DealFilter::default();
 
     let board = query
@@ -457,7 +509,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
         stage_id: Some(board[0].stage_id),
         ..DealFilter::default()
     };
-    let (rest, total) = query
+    let (rest, totals) = query
         .list(
             Scope::everything_in(workspace_id),
             &in_novo,
@@ -467,7 +519,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
         .await
         .unwrap();
     let rest: Vec<Uuid> = rest.iter().map(|card| card.id).collect();
-    assert_eq!((rest.as_slice(), total), (&deals[30..], 32));
+    assert_eq!((rest.as_slice(), totals.total), (&deals[30..], 32));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -513,7 +565,11 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
             .await
             .unwrap();
     }
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let customer = DealFilter {
         customer: Some("inventada 19".into()),
         ..DealFilter::default()
@@ -538,7 +594,7 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
                 .unwrap();
             fastest[0] = fastest[0].min(started.elapsed());
             let started = std::time::Instant::now();
-            let (_, total) = query
+            let (_, listed) = query
                 .list(
                     scope,
                     &DealFilter::default(),
@@ -559,7 +615,10 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
                 .await
                 .unwrap();
             fastest[2] = fastest[2].min(started.elapsed());
-            totals = [board.iter().map(|page| page.total).sum::<u64>(), total];
+            totals = [
+                board.iter().map(|page| page.total).sum::<u64>(),
+                listed.total,
+            ];
         }
 
         let [board, list, search] = fastest;

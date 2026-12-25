@@ -1,4 +1,4 @@
-mod dto;
+pub(super) mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -147,7 +147,7 @@ async fn compare_contacts(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "One of them is not in this workspace", body = ErrorBody),
-        (status = 409, description = "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal", body = ErrorBody),
+        (status = 409, description = "One of them changed meanwhile: compare again; or refused, in an agency: different origins, or it would drop what who brought the customer filled, or one of them is in a held deal; or refused, in any account, when they are the landlord and the tenant of a rental in force", body = ErrorBody),
         (status = 422, description = "opposite_sides, with the deal where one buys and the other sells; or field document, when the CPF or CNPJ of the two differ", body = MergeContactsErrorBody),
     )
 )]
@@ -242,7 +242,7 @@ async fn preview_anonymization(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or already anonymized", body = ErrorBody),
-        (status = 409, description = "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again", body = AnonymizeContactErrorBody),
+        (status = 409, description = "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again", body = AnonymizeContactErrorBody),
         (status = 422, description = "Field name: it is not the name of the contact", body = ErrorBody),
     )
 )]
@@ -260,6 +260,7 @@ async fn anonymize_contact(
         shown: ShownToErase {
             property_ids: body.erased_property_ids,
             authorization_ids: body.erased_authorization_ids,
+            rental_file_ids: body.erased_rental_file_ids,
         },
     };
     Ok(match state.anonymize.handle(&actor, request).await?.data {
@@ -268,8 +269,10 @@ async fn anonymize_contact(
             closed_on,
             allowed_on,
             as_owner,
+            of_rental,
         } => {
-            let body = AnonymizeContactErrorBody::retained(closed_on, allowed_on, as_owner);
+            let body =
+                AnonymizeContactErrorBody::retained([closed_on, allowed_on], as_owner, of_rental);
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
     })

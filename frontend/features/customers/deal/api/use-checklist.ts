@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -15,6 +16,7 @@ export function useChecklist(dealId: string) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "checklist", dealId];
   const query = useQuery({
+    ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) =>
       answer(api.GET("/api/deals/{id}/checklist", { params: { path: { id: dealId } }, signal })),

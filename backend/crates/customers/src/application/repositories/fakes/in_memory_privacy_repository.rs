@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    OwnedProperty, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
-    ShownToErase,
+    OwnedProperty, PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson,
+    SharedDeal, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -21,6 +21,7 @@ pub struct InMemoryPrivacyRepository {
     pub refuses_merge: Option<MergeResult>,
     pub refuses_erasure: Option<AnonymizeResult>,
     pub erased: Erased,
+    pub rentals: Vec<PersonRental>,
 }
 
 impl InMemoryPrivacyRepository {
@@ -105,6 +106,8 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             properties: Vec::new(),
             closings_as_owner: Vec::new(),
             property_authorizations: Vec::new(),
+            rentals: Vec::new(),
+            rental_transfers: Vec::new(),
         })
     }
 
@@ -134,6 +137,15 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
 
     async fn takes_a_request(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
+    }
+
+    async fn list_rentals(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<PersonRental>, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(self.rentals.clone())
     }
 
     async fn list_owned_properties(

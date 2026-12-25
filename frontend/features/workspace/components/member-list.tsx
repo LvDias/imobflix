@@ -12,6 +12,7 @@ export function MemberList({
   canManage,
   kind,
   isOwner,
+  canRemoveFromAgency,
   headingRef,
 }: {
   members: Member[];
@@ -19,13 +20,20 @@ export function MemberList({
   canManage: boolean;
   kind: AccountKind;
   isOwner: boolean;
+  canRemoveFromAgency: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const manage = (member: Member) =>
     canManage &&
     !member.is_current_user &&
     member.role !== "owner" && (
-      <ManageMemberSheet member={member} kind={kind} isOwner={isOwner} listHeadingRef={headingRef} />
+      <ManageMemberSheet
+        member={member}
+        kind={kind}
+        isOwner={isOwner}
+        canRemoveFromAgency={canRemoveFromAgency}
+        listHeadingRef={headingRef}
+      />
     );
 
   return (
@@ -66,7 +74,7 @@ export function MemberList({
         {members.map((member) => (
           <li key={member.id}>
             <Card className="gap-2 p-4">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 large-text:flex-wrap">
                 <p className="wrap-anywhere">
                   <Name member={member} />
                 </p>

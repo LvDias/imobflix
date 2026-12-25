@@ -13,6 +13,7 @@ import { sourceLabels } from "@/features/customers/shared/components/lead-source
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
 import { ChangedByOthers } from "./changed-by-others";
@@ -37,15 +38,18 @@ function EditableSection({
   contact,
   form,
   onEdit,
+  sheet,
   headingRef,
   children,
 }: Section & {
   form: (props: SectionFormProps) => React.ReactNode;
   onEdit?: () => void;
+  sheet?: { open: boolean; onOpenChange: (open: boolean) => void };
   headingRef?: React.Ref<HTMLHeadingElement>;
   children: React.ReactNode | ((edit: (opener: HTMLElement) => void) => React.ReactNode);
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const { open, onOpenChange: setOpen } = sheet ?? { open: ownOpen, onOpenChange: setOwnOpen };
   const editRef = useRef<HTMLButtonElement>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
 
@@ -113,6 +117,9 @@ export function DocumentsSection(section: Section) {
   const { isLocked } = useDocumentLock(contact.origin);
   const [first, setFirst] = useState<NumberField>();
   const [saves, setSaves] = useState(0);
+  const [open, setOpen] = useState(false);
+  const sheet = { open, onOpenChange: setOpen };
+  const onTyped = useLostDocuments(sheet);
   const company = contact.contact_type === "company";
   const documentLabel = documentLabels[taxDocumentType(contact)];
   const numbers = [
@@ -139,11 +146,13 @@ export function DocumentsSection(section: Section) {
     <EditableSection
       {...section}
       onEdit={() => setFirst(undefined)}
+      sheet={sheet}
       form={(props) => (
         <DocumentsForm
           {...props}
           first={first}
           locked={isLocked}
+          onTyped={onTyped}
           onSaved={() => {
             setSaves(saves + 1);
             props.onSaved();

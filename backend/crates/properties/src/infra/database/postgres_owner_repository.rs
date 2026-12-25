@@ -1,50 +1,50 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use shared_kernel::{Actor, PageRequest, UseCaseError, outbox};
-use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use shared_kernel::{PageRequest, UseCaseError, outbox};
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
+use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::{insert_event, touch};
+use super::postgres_rental_repository::has_landlord_in_force;
 use super::property_row::{PropertyRow, columns};
+use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{OwnerRepository, OwnersUpdate, StoredProperty};
+use crate::application::scope::SeenBy;
+use crate::application::usecases::property::require_documents;
 use crate::enterprise::value_objects::{HistoryKind, Section};
-
-/// Until the transaction ends, none of these customers can be removed, merged or anonymized
-/// (ADR 0004). `NotFound` when one already was, or is of another account.
-#[async_trait]
-pub trait OwnerLock: Send + Sync {
-    async fn hold(
-        &self,
-        conn: &mut PgConnection,
-        actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError>;
-}
 
 pub struct PostgresOwnerRepository {
     pool: PgPool,
+    door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
 }
 
 impl PostgresOwnerRepository {
-    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
-        Self { pool, owner_lock }
-    }
-}
-
-fn gone(error: UseCaseError) -> UseCaseError {
-    match error {
-        UseCaseError::NotFound(_) => {
-            UseCaseError::validation("contact_ids", "Este cliente não está mais cadastrado.")
+    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            owner_lock,
         }
-        error => error,
     }
 }
 
-const OWNED: &str = "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
-     AND EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-     AND o.property_id = p.id AND o.contact_id = $2)";
+const GONE: &str = "Este cliente não está mais cadastrado.";
+const OF_ANOTHER: &str =
+    "Este cliente é da imobiliária. Um imóvel seu só aceita proprietário que você trouxe.";
+
+fn owned() -> String {
+    format!(
+        "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
+         AND EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+         AND o.property_id = p.id AND o.contact_id = $2) AND {}",
+        seen_by("p", 3)
+    )
+}
 
 #[async_trait]
 impl OwnerRepository for PostgresOwnerRepository {
@@ -64,10 +64,26 @@ impl OwnerRepository for PostgresOwnerRepository {
 
     async fn save(&self, update: OwnersUpdate<'_>) -> Result<(), UseCaseError> {
         let (record, change) = (update.after.record(), &update.change);
-        let mut tx = self.pool.begin().await?;
-        let held = self.owner_lock.hold(&mut tx, update.actor, &change.added);
-        held.await.map_err(gone)?;
+        let (writer, entering) = (update.writer, &update.entering);
+        let mut tx = self.door.open(writer.actor).await?;
+        let held = self.owner_lock.hold(&mut tx, writer.actor, entering);
+        let held = held.await?;
+        if !has_all(&held, &change.added) {
+            return Err(UseCaseError::validation("contact_ids", GONE));
+        }
+        lock_in_agency(&mut tx, writer, record.id).await?;
+        refuse_brought_by_another(writer, &held, ("contact_ids", &change.added), OF_ANOTHER)?;
         touch(&mut tx, update.before.record().version, record).await?;
+        if has_landlord_in_force(&mut tx, record.workspace_id, record.id, &change.removed).await? {
+            // Whoever does not read the contract does not learn who is in it.
+            let message = match require_documents(writer.actor) {
+                Ok(()) => {
+                    "Este proprietário está na locação em vigor deste imóvel. Corrija ou encerre a locação antes."
+                }
+                Err(_) => "Este proprietário não pode sair agora.",
+            };
+            return Err(UseCaseError::Refused(message.into()));
+        }
         sqlx::query(
             "DELETE FROM properties.owners \
              WHERE workspace_id = $1 AND property_id = $2 AND contact_id = ANY ($3)",
@@ -98,25 +114,26 @@ impl OwnerRepository for PostgresOwnerRepository {
 
     async fn list_properties(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {OWNED}")))
-            .bind(workspace_id)
-            .bind(contact_id)
-            .fetch_one(&self.pool)
-            .await?;
-        let rows: Vec<PropertyRow> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {} {OWNED} ORDER BY p.updated_at DESC, p.id DESC LIMIT $3 OFFSET $4",
+        let owned = owned();
+        let total = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {owned}")))
+            .bind(seen.workspace_id)
+            .bind(contact_id);
+        let total: i64 = bind_seen!(total, seen).fetch_one(&self.pool).await?;
+        let rows = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {} {owned} ORDER BY p.updated_at DESC, p.id DESC LIMIT $5 OFFSET $6",
             columns()
         )))
-        .bind(workspace_id)
-        .bind(contact_id)
-        .bind(page.limit())
-        .bind(page.offset())
-        .fetch_all(&self.pool)
-        .await?;
+        .bind(seen.workspace_id)
+        .bind(contact_id);
+        let rows: Vec<PropertyRow> = bind_seen!(rows, seen)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
         let properties = rows.into_iter().map(TryInto::try_into);
         Ok((properties.collect::<Result<_, _>>()?, total.unsigned_abs()))
     }

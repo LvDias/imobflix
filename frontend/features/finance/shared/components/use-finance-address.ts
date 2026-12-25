@@ -1,4 +1,5 @@
 import { parseAsString, useQueryStates } from "nuqs";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 
 const parsers = {
   livro: parseAsString,
@@ -28,7 +29,8 @@ const withoutBookFilters = {
 };
 
 export function useFinanceAddress() {
-  const [{ livro, pessoal, ano, mes, pagina }, setAddress] = useQueryStates(parsers);
+  const [address, setAddress] = useQueryStates(parsers);
+  const { livro, pessoal, ano, mes, pagina } = useOwnAddress(address);
 
   const href = (path: string, params: Record<string, string | null> = {}) => {
     const search = new URLSearchParams();

@@ -30,7 +30,7 @@ pub async fn choose(
     if let Some(position) = free(conn, scope, stage_id, deal_id, placement).await? {
         return Ok(position);
     }
-    spread(conn, workspace_id, stage_id).await?;
+    spread(conn, workspace_id, stage_id, deal_id).await?;
     free(conn, scope, stage_id, deal_id, placement)
         .await?
         .ok_or_else(|| UseCaseError::Internal("no free place in the stage".into()))
@@ -76,17 +76,21 @@ async fn free(
     }
 }
 
+/// Also locks the card that moves, in the same command: the caller writes it next, and nobody may lock two
+/// deals out of the order of their ids.
 async fn spread(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     stage_id: Uuid,
+    deal_id: Uuid,
 ) -> Result<(), UseCaseError> {
     sqlx::query(
-        "SELECT 1 FROM customers.deals \
-         WHERE workspace_id = $1 AND stage_id = $2 AND deleted_at IS NULL ORDER BY id FOR UPDATE",
+        "SELECT 1 FROM customers.deals WHERE workspace_id = $1 AND deleted_at IS NULL \
+         AND (stage_id = $2 OR id = $3) ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(workspace_id)
     .bind(stage_id)
+    .bind(deal_id)
     .execute(&mut *conn)
     .await?;
     sqlx::query(

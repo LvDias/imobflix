@@ -1,23 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { useAfterRedraw } from "@/components/shared/focus-next";
-import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import { useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
+import { askCaptorOfOwner, seesOwners, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
+import { CaptorWillFollow, FollowedNote } from "@/features/customers/shared/components/captor-follows";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
-import { propertyUseLabels } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { withSellers } from "./owners-to-include";
+import { quoted, useText, WhatChanges } from "./what-changes";
 
 export function PropertyLink({
   deal,
@@ -29,19 +30,34 @@ export function PropertyLink({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const control = useSheet(headingRef);
-  const { closed_on, linked_property: linked } = deal;
-  if (closed_on && !linked) return null;
+  const { closed_on, is_link_unavailable: isUnavailable, linked_property: linked } = deal;
+  const isLinked = Boolean(linked) || isUnavailable;
+  if (!isLinked && (closed_on || deal.linked_development)) return null;
   return (
     <div className="space-y-3 text-sm">
+      {isUnavailable && (
+        <>
+          <p>O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.</p>
+          {/* Always the same, without a name: it would tell who the captor of a hidden property is. */}
+          <FollowedNote>
+            Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.
+          </FollowedNote>
+        </>
+      )}
       {linked && (
         <div className="space-y-1">
           <h3 className="font-semibold">Imóvel cadastrado</h3>
           {linked.is_removed ? <p>O imóvel ligado foi removido.</p> : <Linked id={linked.id} code={linked.code} />}
+          {!closed_on && !linked.is_removed && linked.lacks_owner_in_deal === null && <p>{askCaptorOfOwner}</p>}
+          {/* "Pode": the name still comes when the captor reads nothing any more, long after the deal ended. */}
+          {linked.captor_follows && (
+            <FollowedNote>{linked.captor_follows} pode acompanhar a etapa deste negócio.</FollowedNote>
+          )}
         </div>
       )}
       {!closed_on && (
         <div className="flex flex-wrap gap-2">
-          {linked ? (
+          {isLinked ? (
             <>
               <EditButton label="Trocar" of="o imóvel ligado" onClick={(event) => control.show(event.currentTarget)} />
               <Unlink deal={deal} headingRef={headingRef} />
@@ -66,16 +82,19 @@ export function PropertyLink({
 function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
   const { update } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
+  const landingRef = useRemovalLanding();
 
   async function unlink() {
+    landingRef.current = headingRef.current;
     try {
       await update(deal.version, { property_id: null });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again, the deal may no longer have the property, and then the place still serves.
+      if (!current || current.linked_property || current.is_link_unavailable) landingRef.current = null;
       return;
     }
     toast.success("Imóvel desligado.");
-    headingRef.current?.focus();
   }
 
   return (
@@ -165,77 +184,68 @@ function LinkForm({
               Escolher outro
             </Button>
           </div>
-          <WhatChanges key={property.id} deal={deal} property={property} />
-          <Controller
-            control={control}
-            name="owners"
-            render={({ field: { onChange, value }, fieldState }) => (
-              <OwnerChoice
-                parties={deal.parties}
-                propertyId={property.id}
-                legend="Incluir como vendedor no negócio"
-                value={value}
-                onChange={onChange}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
+          <PropertyChanges key={property.id} deal={deal} property={property} />
+          {seesOwners(property) ? (
+            <Controller
+              control={control}
+              name="owners"
+              render={({ field: { onChange, value }, fieldState }) => (
+                <OwnerChoice
+                  parties={deal.parties}
+                  propertyId={property.id}
+                  legend="Incluir como vendedor no negócio"
+                  value={value}
+                  onChange={onChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ) : (
+            <p className="text-sm">{askCaptorOfOwner}</p>
+          )}
         </>
       )}
     </DealForm>
   );
 }
 
-const quoted = (text: string | null | undefined) => (text ? `“${text}”` : "não informado");
-
-function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+function PropertyChanges({ deal, property }: { deal: Deal; property: FoundProperty }) {
   const [from] = useState(deal);
-  useEffect(() => headingRef.current?.focus(), []);
   const { linked_property: replaced } = from;
-  const wasReplaced = replaced && !replaced.is_removed && replaced.id !== property.id;
+  const wasReplaced =
+    replaced && !replaced.is_removed && replaced.lacks_owner_in_deal !== null && replaced.id !== property.id;
   const { data: oldOwners = [] } = useLinkedOwners(wasReplaced ? replaced.id : undefined);
-  const { data: newOwners = [], isPending } = useLinkedOwners(property.id);
+  const { data: newOwners = [], isPending } = useLinkedOwners(seesOwners(property) ? property.id : undefined);
   const owns = (owners: typeof oldOwners, contactId: string) => owners.some(({ contact_id }) => contact_id === contactId);
-  // Who owns both still sells: nothing is said until the owners of the new one are read.
+  // Who owns both still sells: nothing is said until the owners of the new one are read, if this person reads them.
   const oldSellers = from.parties.filter(
     ({ contact_id, role }) =>
       !isPending && role === "seller" && owns(oldOwners, contact_id) && !owns(newOwners, contact_id),
   );
-  const useText = (use: FoundProperty["use"] | undefined) => (use ? propertyUseLabels[use] : "não informado");
-  const changes = [
-    { label: "Título", old: quoted(from.property_title), next: quoted(property.title) },
-    { label: "Uso", old: useText(from.property_use), next: useText(property.use) },
-    { label: "Tipo", old: from.property_type || "não informado", next: property.type },
-  ].filter(({ old, next }) => old !== next);
   const { value_cents } = from;
   const { sale_price_cents } = property;
-  const fillsValue = typeof value_cents !== "number" && sale_price_cents !== null;
-  const keepsValue = typeof value_cents === "number" && sale_price_cents !== null && value_cents !== sale_price_cents;
+  const value =
+    sale_price_cents === null || value_cents === sale_price_cents
+      ? undefined
+      : typeof value_cents === "number"
+        ? `O valor do negócio continua ${reais(value_cents)}. O imóvel está por ${reais(sale_price_cents)}.`
+        : `Valor: ${reais(sale_price_cents)}`;
   return (
-    <section aria-labelledby="o-que-muda" className="space-y-2 text-sm">
-      <h3 id="o-que-muda" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        O que muda no negócio
-      </h3>
-      {changes.map(({ label, old, next }) => (
-        <p key={label} className="wrap-anywhere">
-          {label}: <span className="sr-only">de </span>
-          {old} <span aria-hidden>→</span>
-          <span className="sr-only"> para </span> {next}
-        </p>
-      ))}
-      {fillsValue && <p className="tabular-nums">Valor: {reais(sale_price_cents)}</p>}
-      {keepsValue && (
-        <p className="tabular-nums">
-          O valor do negócio continua {reais(value_cents)}. O imóvel está por {reais(sale_price_cents)}.
-        </p>
-      )}
-      {changes.length === 0 && !fillsValue && !keepsValue && <p>Os dados do negócio já são estes.</p>}
+    <WhatChanges
+      takesFocus
+      value={value}
+      changes={[
+        { label: "Título", old: quoted(from.property_title), next: quoted(property.title) },
+        { label: "Uso", old: useText(from.property_use), next: useText(property.use) },
+        { label: "Tipo", old: from.property_type || "não informado", next: property.type },
+      ]}
+    >
       {oldSellers.map(({ contact_id, name }) => (
         <p key={contact_id} className="wrap-anywhere">
           {name} continua como vendedor neste negócio. Se não for mais, tire em Participantes.
         </p>
       ))}
-    </section>
+      <CaptorWillFollow property={property} assignees={deal.assignees} />
+    </WhatChanges>
   );
 }

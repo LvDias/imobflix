@@ -1,10 +1,13 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
 use uuid::Uuid;
 
-use super::{PropertyDesk, WRITE, can_manage};
+use super::{PropertyDesk, WRITE, can_manage, require_documents};
 use crate::application::audit;
 use crate::application::repositories::traits::PropertyChange;
+use crate::enterprise::entities::NOT_REMOVED_NOW;
 use crate::enterprise::value_objects::HistoryKind;
+
+const HAS_PENDING_MONEY: &str = "Este imóvel tem dinheiro de uma locação a repassar ou a devolver. Registre isso na locação antes de remover.";
 
 pub struct RemovePropertyRequest {
     pub id: Uuid,
@@ -30,12 +33,28 @@ impl RemovePropertyUseCase {
         let version = request
             .version
             .ok_or_else(|| UseCaseError::validation("version", "Informe a versão do imóvel."))?;
-        let before = self.desk.find(actor, request.id).await?.property;
+        let before = self.desk.find_to_write(actor, request.id).await?.property;
         let member_id = self.desk.member_id(actor).await?;
         if !can_manage(actor, member_id, &before) {
             return Err(UseCaseError::Forbidden);
         }
         let after = before.removed(version)?;
+        let repository = &self.desk.property_repository;
+        let workspace_id = actor.workspace_id();
+        // With a rental in force `save` says it, to who may know of the money or not.
+        if !repository
+            .has_rental_in_force(workspace_id, request.id)
+            .await?
+            && repository
+                .has_pending_money(workspace_id, request.id)
+                .await?
+        {
+            let message = match require_documents(actor) {
+                Ok(()) => HAS_PENDING_MONEY,
+                Err(_) => NOT_REMOVED_NOW,
+            };
+            return Err(UseCaseError::Refused(message.into()));
+        }
         let changes = AuditChanges::new();
         let audit = audit::property_event(actor, AuditAction::Deleted, &after, changes)?;
         let change = PropertyChange {
@@ -45,7 +64,7 @@ impl RemovePropertyUseCase {
             after,
             audit,
         };
-        self.desk.property_repository.save(change).await?;
+        repository.save(actor, change).await?;
         Ok(())
     }
 }

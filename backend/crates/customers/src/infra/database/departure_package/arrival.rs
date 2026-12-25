@@ -22,6 +22,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
 };
+use crate::infra::database::departure_requests::waits_to_be_erased;
 use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
 
@@ -141,14 +142,15 @@ pub async fn insert(
         broker,
     };
     hold_people(conn, departed).await?;
-    let content: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT content FROM customers.departure_packages \
-         WHERE id = $1 AND content IS NOT NULL FOR UPDATE",
-    )
+    let content: Option<Vec<u8>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT content FROM customers.departure_packages k \
+         WHERE k.id = $1 AND k.content IS NOT NULL AND NOT {} FOR UPDATE",
+        waits_to_be_erased("k")
+    )))
     .bind(package_id)
     .fetch_optional(&mut *conn)
     .await?;
-    // It was erased, or another run delivered it.
+    // It was erased or will be, or another run delivered it.
     let Some(content) = content else {
         return Ok(Vec::new());
     };
@@ -577,8 +579,8 @@ async fn insert_deal(
     let position = places::choose(conn, everything, stage_id, id, Placement::Last).await?;
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, development, \
-         floor_plan, property_use, property_type, value_cents, due_on, loss_reason, created_at, updated_at) \
-         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)",
+         floor_plan, property_use, property_type, value_cents, due_on, loss_reason, created_at, updated_at, simple_stage_since) \
+         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14)",
     )
     .bind(id)
     .bind(to.workspace_id)
@@ -593,6 +595,7 @@ async fn insert_deal(
     .bind(deal.due_on)
     .bind(&deal.loss_reason)
     .bind(now)
+    .bind(deal.simple_stage_since)
     .execute(&mut *conn)
     .await?;
     sqlx::query(

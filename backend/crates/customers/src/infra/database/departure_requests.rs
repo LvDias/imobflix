@@ -5,9 +5,11 @@ use uuid::Uuid;
 
 use super::data_facts;
 use super::departure_package::request::{erase_item_that_waits, erase_what_waits};
+use super::erasure::rented;
+use super::owned_properties::OwnedProperties;
 use super::postgres_departure_record_repository::short_name;
 use super::postgres_erasure_request_repository::target;
-use crate::application::repositories::traits::{CustomerRequestAnswer, Departed};
+use crate::application::repositories::traits::{CustomerRequestAnswer, Departed, KeptByRental};
 use crate::enterprise::entities::{DataBlock, ErasureTarget, answered_after_leaving_until};
 
 /// Who left has at least this long after the e-mail, unless the fifteenth day comes first.
@@ -29,6 +31,84 @@ pub fn last_day(r: &str, today: &str) -> String {
          coalesce(({r}.told_at AT TIME ZONE 'America/Sao_Paulo')::date, {today}::date) + {DAYS_AFTER_TELLING}), \
          coalesce({r}.answer_at_most, {r}.answer_until + {MORE_DAYS_WITHOUT_TELLING}))"
     )
+}
+
+/// The customer of the row `l` was asked to be erased from what this person takes, and is not yet: a rental in force,
+/// or that ended less than 5 years ago, still keeps them. They do not arrive, and the routine erases them later.
+pub fn waits_to_be_erased(l: &str) -> String {
+    format!(
+        "(NOT EXISTS (SELECT FROM customers.departure_packages gone WHERE gone.departure_id = {l}.departure_id \
+         AND gone.contact_id = {l}.contact_id AND gone.content IS NULL) \
+         AND EXISTS (SELECT FROM customers.departure_contacts own WHERE own.departure_id = {l}.departure_id \
+         AND own.contact_id = {l}.contact_id AND own.left_at IS NOT NULL) \
+         AND (EXISTS (SELECT FROM customers.departure_requests asked WHERE asked.workspace_id = {l}.workspace_id \
+         AND asked.departure_id = {l}.departure_id AND asked.contact_id = {l}.contact_id AND asked.kind = 'erasure' \
+         AND asked.block IS NULL AND asked.document_id IS NULL AND asked.answer IN ('done', 'expired')) \
+         OR {}))",
+        agreed_to_erase(l)
+    )
+}
+
+/// The package of the row `k` was erased only because nobody answered: nobody said yes, so what becomes of the property
+/// they own alone is not decided [to confirm], and it waits. The silence writes its answer before the erasure or in the
+/// same transaction, with the same time. What a restore writes, of who was erased in the individual account, comes
+/// before the answer that the routine gives later. `restore-keep.sql` and step 4 of `backup.md`, in `docs/ops`, repeat
+/// this rule: change them together.
+pub fn was_never_answered(k: &str) -> String {
+    let asked = format!(
+        "SELECT FROM customers.departure_requests asked WHERE asked.workspace_id = {k}.workspace_id \
+         AND asked.departure_id = {k}.departure_id AND asked.contact_id = {k}.contact_id AND asked.kind = 'erasure' \
+         AND asked.block IS NULL AND asked.document_id IS NULL"
+    );
+    format!(
+        "({k}.erased_at IS NOT NULL AND EXISTS ({asked} AND asked.answer = 'expired' AND asked.answered_at <= {k}.erased_at) \
+         AND NOT EXISTS ({asked} AND asked.answer = 'done') AND NOT {})",
+        agreed_to_erase(k)
+    )
+}
+
+/// The agency agreed, while the customer of `l` was held, to what this person recorded for them.
+fn agreed_to_erase(l: &str) -> String {
+    format!(
+        "EXISTS (SELECT FROM customers.erasure_requests yes JOIN customers.departures e \
+         ON e.workspace_id = yes.workspace_id AND e.member_id = yes.broker_member_id \
+         WHERE yes.workspace_id = {l}.workspace_id AND e.id = {l}.departure_id AND yes.contact_id = {l}.contact_id \
+         AND yes.agreed_at IS NOT NULL AND yes.status IN ('open', 'applied') AND yes.block IS NULL AND yes.document_id IS NULL)"
+    )
+}
+
+/// The customers whom `waits_to_be_erased` says, and whether somebody said yes: without an answer, the property
+/// they own alone stays [to confirm].
+pub async fn list_waiting_to_be_erased(
+    conn: &mut PgConnection,
+) -> Result<Vec<(Departed, CustomerRequestAnswer)>, UseCaseError> {
+    let rows: Vec<(Uuid, Uuid, Uuid, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT l.workspace_id, l.departure_id, l.contact_id, {} OR EXISTS (SELECT FROM customers.departure_requests r \
+         WHERE r.workspace_id = l.workspace_id AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
+         AND r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'done') \
+         FROM customers.departure_contacts l JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+         WHERE {} AND (c.anonymized_at IS NULL OR EXISTS (SELECT FROM customers.departure_packages k \
+         WHERE k.departure_id = l.departure_id AND k.contact_id = l.contact_id)) ORDER BY l.departure_id, l.contact_id",
+        agreed_to_erase("l"),
+        waits_to_be_erased("l")
+    )))
+    .fetch_all(conn)
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|(workspace_id, departure_id, contact_id, is_agreed)| {
+            let departed = Departed {
+                workspace_id,
+                departure_id,
+                contact_id,
+            };
+            let answer = match is_agreed {
+                true => CustomerRequestAnswer::Done,
+                false => CustomerRequestAnswer::Expired,
+            };
+            (departed, answer)
+        })
+        .collect())
 }
 
 pub fn name_context(request_id: Uuid) -> String {
@@ -114,35 +194,70 @@ pub struct Leaving<'a> {
     pub member_id: Uuid,
     pub held: &'a [Uuid],
     pub going: &'a [Uuid],
+    pub properties: &'a dyn OwnedProperties,
+}
+
+/// Who has a request past its term that only a rental in force keeps: it has no date to say so. Read
+/// without the properties held, because it only decides how long the broker has to answer.
+async fn kept_by_a_rental_in_force(
+    conn: &mut PgConnection,
+    leaving: &Leaving<'_>,
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let late: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT contact_id FROM customers.erasure_requests WHERE workspace_id = $1 \
+         AND broker_member_id = $2 AND status = 'open' AND contested_at IS NULL \
+         AND retained_until IS NULL AND contest_until < $3",
+    )
+    .bind(leaving.workspace_id)
+    .bind(leaving.member_id)
+    .bind(clock::business_date(now))
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut kept = Vec::new();
+    for contact_id in late {
+        let (properties, workspace_id) = (leaving.properties, leaving.workspace_id);
+        let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+        if rented.refusal.is_some() {
+            kept.push(contact_id);
+        }
+    }
+    Ok(kept)
 }
 
 /// The transfer does not wait for a request of the person concerned, and the broker still answers it,
 /// also about a customer already removed. The terms already running for the agency about who does not go
-/// now stay: a contested request, the written request of a held customer, and the years a closed deal
-/// keeps the data.
+/// now stay: a contested request, the written request of a held customer, and what a rental in force or
+/// the years after a closed deal or a rental keep.
 pub async fn pass_on(
     conn: &mut PgConnection,
     encryption: &Encryption,
     leaving: Leaving<'_>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    let rented = kept_by_a_rental_in_force(conn, &leaving, now).await?;
     let Leaving {
         workspace_id,
         departure_id,
         member_id,
         held,
         going,
+        ..
     } = leaving;
-    let until = answered_after_leaving_until(clock::business_date(now));
+    let today = clock::business_date(now);
+    let until = answered_after_leaving_until(today);
     let given: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE customers.erasure_requests SET contest_until = $4 WHERE workspace_id = $1 \
          AND broker_member_id = $2 AND status = 'open' AND contested_at IS NULL AND retained_until IS NULL \
-         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3)) RETURNING id",
+         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3)) \
+         AND NOT (contest_until < $5 AND contact_id = ANY ($6)) RETURNING id",
     )
     .bind(workspace_id)
     .bind(member_id)
     .bind(held)
     .bind(until)
+    .bind(today)
+    .bind(&rented)
     .fetch_all(&mut *conn)
     .await?;
     sqlx::query(
@@ -195,6 +310,7 @@ pub async fn pass_on(
 /// answered after leaving counts for what they take.
 pub async fn customers_left(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     departure_ids: &[Uuid],
     contact_ids: &[Uuid],
@@ -234,13 +350,9 @@ pub async fn customers_left(
             departure_id,
             contact_id,
         };
-        erase_waiting(
-            conn,
-            departed,
-            target_of(block.as_deref(), document_id)?,
-            now,
-        )
-        .await?;
+        let target = target_of(block.as_deref(), document_id)?;
+        let answer = CustomerRequestAnswer::Done;
+        erase_waiting(conn, properties, departed, target, answer, now).await?;
     }
     let today = clock::business_date(now);
     let until = answered_after_leaving_until(today);
@@ -273,16 +385,20 @@ pub fn target_of(
     target(kind, block, document_id)
 }
 
+/// The rental that keeps the whole customer, as `erase_what_waits`.
 pub async fn erase_waiting(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     departed: Departed,
     target: ErasureTarget,
+    answer: CustomerRequestAnswer,
     now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
+) -> Result<Option<KeptByRental>, UseCaseError> {
     match target {
-        ErasureTarget::Contact => erase_what_waits(conn, departed, now).await,
+        ErasureTarget::Contact => erase_what_waits(conn, properties, departed, answer, now).await,
         ErasureTarget::Block(_) | ErasureTarget::File(_) => {
-            erase_item_that_waits(conn, departed, target).await
+            erase_item_that_waits(conn, departed, target).await?;
+            Ok(None)
         }
     }
 }

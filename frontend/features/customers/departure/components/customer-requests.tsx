@@ -17,7 +17,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useCustomerRequests, useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
 import { Section } from "./held-deals";
 import { RequestSheet, type RequestAction } from "./request-sheet";
-import { isInAgency, isOneItem, requestHeadingId, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { isInAgency, isOneItem, requestHeadingId, stillKept, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
 import { titleRef } from "./title-ref";
 import { UnsureFailure } from "./unsure-failure";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
@@ -27,7 +27,7 @@ type Act = (action: RequestAction, opener: HTMLElement) => void;
 type Acting = { action: RequestAction; request: CustomerRequest; waitForAnswer: (waits: boolean) => void };
 
 // What the customers who left with this person asked the agency for.
-export function CustomerRequests({ departureId }: { departureId: string }) {
+export function CustomerRequests({ departureId, hasProperties }: { departureId: string; hasProperties: boolean }) {
   const query = useCustomerRequests(departureId);
   const { sheet, show, landOn } = useSheet(titleRef);
   const [acting, setActing] = useState<Acting>();
@@ -70,6 +70,7 @@ export function CustomerRequests({ departureId }: { departureId: string }) {
           key={`${acting.request.id}-${acting.action}`}
           departureId={departureId}
           action={acting.action}
+          hasProperties={hasProperties}
           request={rows.find(({ id }) => id === acting.request.id) ?? acting.request}
           waitForAnswer={acting.waitForAnswer}
           sheet={sheet}
@@ -118,22 +119,24 @@ function Answered({ request }: { request: CustomerRequest }) {
   const { kind, answer, answered_on, contest_reason, was_applied, has_arrived } = request;
   const on = answered_on ? ` em ${formatDay(answered_on)}` : "";
   const isErasure = kind === "erasure";
+  const kept = stillKept(request);
   return (
     <div className="space-y-1">
       {answer === "done" && !isErasure && <p>Você resolveu{on}.</p>}
       {answer === "done" && isErasure && has_arrived && <p>Você respondeu{on} que já apagou.</p>}
-      {answer === "done" && isErasure && !has_arrived && !isInAgency(request) && <p>Você apagou{on}.</p>}
-      {answer === "done" && isErasure && !has_arrived && isInAgency(request) && (
+      {answer === "done" && isErasure && !has_arrived && !kept && !isInAgency(request) && <p>Você apagou{on}.</p>}
+      {answer === "done" && isErasure && !has_arrived && (kept || isInAgency(request)) && (
         <p>
           Você mandou apagar{on}.
-          {!was_applied && " A imobiliária apaga em seguida, menos o que um negócio fechado exige."}
+          {!kept && !was_applied && " A imobiliária apaga em seguida, menos os dados que ficam guardados por causa de um negócio fechado."}
         </p>
       )}
       {answer === "contested" && <p>Você contestou{on}.</p>}
       {answer === "contested" && contest_reason && (
         <p className="whitespace-pre-line text-muted-foreground">{contest_reason}</p>
       )}
-      {answer === "expired" && <p>Encerrado{on}, sem uma resposta sua. Os dados foram apagados.</p>}
+      {answer === "expired" && <p>Encerrado{on}, sem uma resposta sua.{!kept && " Os dados foram apagados."}</p>}
+      {kept && <p>{kept} Eles não vão para a sua conta.</p>}
       {answer === "cancelled" && <p>Encerrado{on}. Nada foi apagado por este pedido.</p>}
       {was_applied && answer !== "expired" && <Applied request={request} />}
     </div>
@@ -169,12 +172,7 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
   const label = (text: string) => `${text}: ${whatIsErased(request)} de ${whoAsked(request)}`;
   if (was_applied) return <Applied request={request} />;
   if (isOver) {
-    return (
-      <p>
-        O prazo terminou. Os dados serão apagados em breve
-        {isInAgency(request) && ", menos o que um negócio fechado exige"}.
-      </p>
-    );
+    return <p>O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.</p>;
   }
   // Who arrived whole is erased in the record itself.
   const canErase = !has_arrived || isOneItem(request);

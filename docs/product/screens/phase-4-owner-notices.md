@@ -128,7 +128,35 @@ Previous values are personal data: the query lives under the `customers` key, so
 
 ## 7. E-mail
 
-One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number.
+One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number. With `AGENCY_PROPERTIES_ENABLED` on, subject and sentence are the ones of criterion 61 of `../properties.md`.
+
+## 8. Notices of a property
+
+In an agency, only to the captor of a broker's own property (`belongs_to: "captor"`), when another person changes it. The same list, number, "seen" and e-mail. Source: `../properties.md`. Every text here is †.
+
+| `kind` | Title |
+|---|---|
+| `property_edited` | "Imóvel alterado: {seções}" |
+| `property_status_changed` | "Situação do imóvel alterada" |
+
+- {seções}, in the order of the API and never with a value: `data` "dados", `price` "preço", `registry_number` "matrícula", `photos` "fotos", `files` "arquivos", `authorization` "autorização", `rental` "locação". An unknown one is left out; with none left, the title ends before the colon. An unknown `kind` with `property`: "Mudança em um imóvel seu".
+- In the place of the customer, "IM-0042 · {título}", with the link to the record; plain text with `is_property_removed`. `property: null`: "Imóvel que não está mais disponível para você", muted, no link, without saying what happened to it.
+- Several changes of one person in one day are one notice until it is seen, with the time of the last.
+
+**With Imóveis on** (`property:read`), the page and its button speak of both; without it, the texts above stay:
+
+| Where | Text |
+|---|---|
+| `h1` | "Avisos" |
+| Description | "O que outras pessoas fizeram em clientes que você trouxe, em imóveis seus e em pedidos sobre eles." |
+| Empty | "Quando outra pessoa mudar um cliente que você trouxe ou um imóvel seu, o aviso aparece aqui." |
+| Button in Clientes | accessible name "Avisos, {N} novos" |
+
+The title of the tab of the browser is "Avisos" in both.
+
+**In the property,** in "Captação", for who has `property:manage` and is not the captor: "{captador} recebe um aviso quando outra pessoa muda este imóvel." Only in a broker's own property, once, and not in each sheet.
+
+The list has the code and the title: it leaves the memory with the property, once the reader does not see it any more.
 
 ## Keyboard and screen readers
 
@@ -144,4 +172,5 @@ One per day in each account, as in the e-mail of charges. Subject "Avisos sobre 
 - Seen: only the ids of the visible page, once, never with the tab hidden or the page stopped; "Novo" stays; a failure keeps them new.
 - From the e-mail: right account, another account, unknown account, individual account active, signed out.
 - `about: null` never shows a name, a link, a field or a previous value.
+- Properties: 320, 360 and 1280 px, a long title, a removed one, one not available and the situation; with Imóveis off, the texts of customers.
 - Individual account: no block, no button, no page, no request.

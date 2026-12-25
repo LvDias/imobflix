@@ -1,0 +1,583 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
+import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, middleSizes } from "./middle-sizes";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+type Detail = Schemas["PropertyRentalMonthDetailDto"];
+type Change = Schemas["PropertyRentalMonthChangeDto"];
+
+const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
+const title = "Apartamento de 3 quartos no Residencial Inventado, com título bem comprido para caber em duas linhas";
+const created = "2026-12-22T15:00:00Z";
+const erasedText = "Uma pessoa desta locação foi anonimizada, e nada mais é registrado nela.";
+const property: Schemas["PropertyDto"] = {
+  id: "imovel",
+  code: "IM-0042",
+  version: 1,
+  status: "rented",
+  title,
+  title_is_manual: true,
+  automatic_title: "Casa, Centro",
+  purpose: "rent",
+  category: "house",
+  state: "GO",
+  city: "Goiânia",
+  district: "Centro",
+  total_area_unit: "square_meter",
+  rent_cents: 250_000,
+  guarantees: [],
+  reference_points: [],
+  missing: [],
+  can_manage: false,
+  has_price_history: false,
+  created_at: created,
+  updated_at: created,
+};
+const party = { contact_id: "bia", name: longName, is_removed: false };
+
+const rentalOf = (receiver: Schemas["PropertyRentReceiverDto"]): Schemas["PropertyRentalDto"] => ({
+  id: "locacao",
+  version: 1,
+  state: "in_force",
+  kind: "residential",
+  landlords: [party],
+  tenants: [party],
+  guarantors: [],
+  removed_parties: 0,
+  starts_on: "2026-01-01",
+  term_started_on: "2026-01-01",
+  ends_on: null,
+  rent_cents: 250_000,
+  condominium_fee_cents: 48_000,
+  property_tax_cents: null,
+  due_day: 10,
+  guarantee: null,
+  guarantee_ends_on: null,
+  adjustment_index: null,
+  next_adjustment_on: null,
+  last_adjustment: null,
+  management: {
+    terms: {
+      rent_receiver: receiver,
+      fee_cents: null,
+      fee_percentage: "10",
+      fee_base: "rent",
+      transfer_day: receiver === "broker" ? 15 : null,
+    },
+    monthly_fee_cents: 25_000,
+    rent_minus_fee_cents: 225_000,
+  },
+  brokerage_cents: null,
+  ending: null,
+  notices: [],
+  can_correct: true,
+  can_adjust: true,
+  can_undo_adjustment: false,
+  can_renew: false,
+  can_go_on_without_end: false,
+  can_end: true,
+  can_undo_ending: false,
+  can_remove: false,
+  created_at: created,
+});
+
+const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
+  month,
+  version: 0,
+  rental_version: 1,
+  situation: "late",
+  rent_receiver: "broker",
+  total_cents: 250_000,
+  due_on: "2026-12-10",
+  days_late: 12,
+  missing_cents: 250_000,
+  excess_cents: 0,
+  to_transfer_cents: 0,
+  transfer_on: null,
+  advanced_cents: 0,
+  fee_to_receive_cents: 0,
+  amounts: { rent_cents: 250_000, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 25_000 },
+  contract_fee_cents: 25_000,
+  parts: [],
+  received_cents: 0,
+  late_charges_cents: 0,
+  returned_cents: 0,
+  earned_fee_cents: 0,
+  received_fee_cents: 0,
+  deducted_cents: 0,
+  transferred_cents: 0,
+  by_contract: null,
+  landlords: [{ contact_id: "bia", name: longName, is_landlord: true, transferred_cents: 0 }],
+  brokerage: null,
+  actions: ["receipt", "transfer", "deduction", "change_amounts", "dismiss"],
+  ...changes,
+});
+
+// One month with the arithmetic of a rent of R$ 2.500,00 and a fee of 10%: only what the scenes need of the API.
+async function serve(
+  page: Page,
+  {
+    isOn = true,
+    receiver = "broker" as Schemas["PropertyRentReceiverDto"],
+    month = {} as Partial<Detail>,
+    // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
+    first = undefined as "changed" | "lost" | "erased" | undefined,
+  } = {},
+) {
+  let happens = first;
+  let hasRemovedParty = false;
+  const recorded = new Set<string>();
+  let on = isOn;
+  let november = monthOf("2026-11", { rent_receiver: receiver, ...month });
+  let changes: Change[] = [];
+  const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
+  const user = {
+    ...owner,
+    properties_enabled: true,
+    can_register_properties: true,
+    rental_months_enabled: true,
+    workspace: { ...owner.workspace, permissions },
+  };
+  const has = (kind: string) => changes.some(({ content }) => content.type === "record" && !content.is_removed && content.kind === kind);
+
+  function calculate() {
+    const sum = (kind: string) =>
+      changes.reduce(
+        (cents, { content }) =>
+          content.type === "record" && !content.is_removed && content.kind === kind ? cents + content.amount_cents : cents,
+        0,
+      );
+    const received = sum("receipt") + (month.received_cents ?? 0);
+    const paid = received - sum("return");
+    const covered = Math.min(paid, 250_000);
+    const available = receiver === "broker" ? covered * 0.9 - sum("transfer") : 0;
+    november = {
+      ...november,
+      version: november.version + 1,
+      received_cents: received,
+      returned_cents: sum("return"),
+      missing_cents: 250_000 - covered,
+      excess_cents: Math.max(0, paid - 250_000),
+      earned_fee_cents: covered * 0.1,
+      transferred_cents: sum("transfer"),
+      to_transfer_cents: Math.max(0, available),
+      transfer_on: available > 0 ? "2026-12-15" : null,
+      advanced_cents: Math.max(0, -available),
+      received_fee_cents: sum("fee"),
+      fee_to_receive_cents: receiver === "landlord" ? covered * 0.1 - sum("fee") : 0,
+      situation: covered === 250_000 ? "paid" : "late",
+      actions: [
+        "receipt",
+        ...(receiver === "broker" ? (["transfer", "deduction"] as const) : covered > 0 ? (["fee"] as const) : []),
+        ...(paid > 250_000 ? (["return"] as const) : []),
+        "change_amounts",
+        ...(has("receipt") || has("transfer") ? [] : (["dismiss"] as const)),
+        "remove_record",
+      ],
+    };
+  }
+
+  function keep(record: Schemas["PropertyRentalMonthRecordBody"]) {
+    changes = [
+      {
+        id: `registro-${changes.length}`,
+        changed_at: created,
+        changed_by: { name: "Ana Exemplo" },
+        content: {
+          type: "record",
+          is_removed: false,
+          kind: record.kind,
+          on: record.on,
+          amount_cents: record.amount_cents,
+          late_charges_cents: record.kind === "receipt" ? (record.late_charges_cents ?? 0) : 0,
+          landlord_name: record.kind === "transfer" ? longName : null,
+        },
+      },
+      ...changes,
+    ];
+    calculate();
+  }
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname.replace("/api/", "");
+    const method = request.method();
+    const reply = (data: unknown) => route.fulfill({ json: { data } });
+    const refuse = (status: number, error: Record<string, unknown>) => route.fulfill({ status, json: { error } });
+    const list = (data: unknown[], total = data.length) =>
+      route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total } } });
+    const about = { property_id: "imovel", rental_id: "locacao", code: "IM-0042", title };
+    const months = "properties/imovel/rentals/locacao/months";
+    if (path === "me") return reply(user);
+    if (path.startsWith("finance")) return route.fallback();
+    if (path === "properties/imovel") return reply(property);
+    if (path === "properties/imovel/owners") return reply({ property_version: 1, owners: [{ ...party, whatsapp: "+5562999990000" }] });
+    if (path === "properties/imovel/rentals") {
+      return route.fulfill({
+        json: { data: [rentalOf(receiver)], meta: { page: 1, per_page: 20, total: 1 }, can_register: false },
+      });
+    }
+    if (path === "properties/imovel/rentals/locacao/files") {
+      return route.fulfill({ json: { data: [], can_send: true, can_remove: true } });
+    }
+    if (path === "properties/imovel/rentals/locacao/month-control") {
+      if (method === "PUT") on = true;
+      return reply({
+        rental_version: 1,
+        is_on: on,
+        is_managed: true,
+        has_removed_party: hasRemovedParty,
+        can_change: !hasRemovedParty,
+        rent_receiver: receiver,
+        first_month: "2026-09",
+        earliest_month: "2026-01",
+        latest_month: "2027-12",
+        charged_month: on ? "previous" : null,
+        is_charged_month_fixed: changes.length > 0,
+        has_condominium_fee: true,
+        condominium_fee: on ? "tenant" : null,
+        has_property_tax: false,
+        property_tax: null,
+        brokerage_missing_cents: null,
+      } satisfies Schemas["PropertyRentalMonthControlDto"]);
+    }
+    if (path === months) {
+      const others = ["2026-10", "2026-09"].map((name) => monthOf(name, { situation: "paid", missing_cents: 0, days_late: 0 }));
+      return list([monthOf("2026-12", { situation: "due", days_late: 0, due_on: "2027-01-10" }), november, ...others]);
+    }
+    if (path === `${months}/2026-11/changes`) return list(changes);
+    if (path === `${months}/2026-11`) return reply(november);
+    if (path === `${months}/2026-11/dismissal`) {
+      november = monthOf("2026-11", { version: 1, situation: "dismissed", missing_cents: 0, days_late: 0, actions: ["undo_dismissal"] });
+      return reply(november);
+    }
+    if (path.startsWith(`${months}/2026-11/records`)) {
+      if (method === "DELETE") {
+        const id = path.split("/").at(-1);
+        changes = changes.map((change) =>
+          change.id === id && change.content.type === "record"
+            ? { ...change, content: { ...change.content, is_removed: true } }
+            : change,
+        );
+        calculate();
+        return reply(november);
+      }
+      const { action_id, month_version, record } = request.postDataJSON() as Schemas["RecordPropertyRentalMonthBody"];
+      const now = happens;
+      happens = undefined;
+      if (now === "erased") {
+        hasRemovedParty = true;
+        november = { ...november, actions: [] };
+        return refuse(409, { code: "refused", field: null, message: erasedText, reason: "person_erased" });
+      }
+      if (now === "changed") keep({ kind: "receipt", on: "2026-12-20", amount_cents: 150_000 });
+      // As the API: the action comes before the versions.
+      if (recorded.has(action_id)) return reply(november);
+      if (month_version !== november.version) {
+        return refuse(409, { code: "conflict", field: null, message: "O mês mudou.", reason: "month_changed" });
+      }
+      const isAdvance = record.kind === "transfer" && record.amount_cents > november.to_transfer_cents;
+      if (isAdvance && !record.confirms_advance) {
+        return refuse(422, { code: "validation_error", field: "confirms_advance", message: "Confirme que adiantou o resto." });
+      }
+      recorded.add(action_id);
+      keep(record);
+      if (now === "lost") return route.abort("connectionfailed");
+      return reply(november);
+    }
+    if (path === "properties/rental-months/summary") {
+      return reply({
+        due_month: url.searchParams.get("due_month")!,
+        last_due_month: "2099-01",
+        to_receive_cents: 99_999_999_999,
+        late_cents: november.missing_cents,
+        to_transfer_cents: november.to_transfer_cents,
+        advanced_cents: 1,
+        excess_cents: 1,
+        counts: { all: 1, late: november.situation === "late" ? 1 : 0, to_transfer: 0 },
+      } satisfies Schemas["AccountRentalMonthSummaryDto"]);
+    }
+    if (path === "properties/rental-months") return list([{ ...about, month: november }]);
+    if (path === "properties/rental-month-notices") {
+      const isLate = url.searchParams.get("kind") === "late" && november.situation === "late";
+      return list(isLate ? [{ ...about, month: november }] : []);
+    }
+    if (/\/(photos)$/.test(path)) return route.fulfill({ json: { data: [], meta: { version: 1 } } });
+    if (["labels", "stages"].includes(path) || /authorizations(\/situation)?$|documents$/.test(path)) return reply([]);
+    if (/registry-number$/.test(path)) return reply({ property_version: 1, masked: null });
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (/^(follow-ups|members|contacts)|-notices$|\/(history|changes)$/.test(path)) return list([]);
+    return refuse(404, { code: "not_found", message: "Não encontrado" });
+  });
+}
+
+async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
+  await page.setViewportSize({ width, height: 800 });
+  await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+  await page.goto(path);
+}
+const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
+const row = (page: Page) => page.getByRole("button", { name: /^Novembro de 2026/ });
+const month = (page: Page) => page.getByRole("region", { name: "Novembro de 2026", exact: true });
+
+for (const width of [320, 360, 768, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the months of a rental and the rents of the month have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await open(page, address, width, colorScheme);
+      await expect(row(page)).toBeFocused();
+      await expect(row(page)).toBeInViewport();
+      await expectAccessible(page, width);
+      await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+      await month(page).getByRole("button", { name: /^Mudar valores do mês/ }).press("Enter");
+      await expect(page.getByRole("dialog", { name: "Mudar valores do mês" })).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+      await expect(page.getByRole("dialog", { name: "Registrar recebimento" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await open(page, "/imoveis/alugueis", width, colorScheme);
+      await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+      await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+
+  test(`the control is turned on by keyboard at ${width}px`, async ({ page }) => {
+    await serve(page, { isOn: false });
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
+    await expect(sheet.getByText("Escolha qual mês o vencimento cobra.")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByRole("radio", { name: /^O próprio mês/ }).press("Space");
+    await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
+    await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
+    await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
+    await expect(row(page)).toBeVisible();
+  });
+}
+
+test("a late month goes from Início to paid and transferred, and a record is removed", async ({ page }) => {
+  await serve(page);
+  await open(page, "/", 360);
+  const notices = page.getByRole("region", { name: "Aluguéis em atraso (1)" });
+  await expect(notices).not.toContainText("R$");
+  await notices.getByRole("link", { name: title }).press("Enter");
+  await expect(row(page)).toBeFocused();
+
+  for (const { amount, left } of [
+    { amount: "1.500,00", left: "R$ 1.000,00" },
+    { amount: "1.000,00", left: undefined },
+  ]) {
+    await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Registrar recebimento" });
+    await sheet.getByLabel("Valor", { exact: true }).fill(amount);
+    await sheet.getByRole("button", { name: "Salvar recebimento" }).press("Enter");
+    await expect(sheet).toBeHidden();
+    if (left) await expect(row(page)).toContainText(`Faltam ${left}`);
+  }
+  await expect(row(page)).toContainText("Pago");
+  await expect(row(page)).toContainText("A repassar: R$ 2.250,00 em 15/12/2026");
+
+  await month(page).getByRole("button", { name: /^Registrar repasse/ }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar repasse" });
+  await expect(sheet.getByRole("radio", { name: longName })).toBeChecked();
+  await sheet.getByRole("button", { name: "Salvar repasse" }).press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(row(page)).not.toContainText("A repassar");
+
+  await month(page).getByRole("button", { name: /^Remover este repasse/ }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(row(page)).toContainText("A repassar: R$ 2.250,00");
+  const removed = month(page).getByRole("listitem").filter({ hasText: "Removido" });
+  await expect(removed).toBeFocused();
+});
+
+test("a transfer before the rent asks to confirm it", async ({ page }) => {
+  await serve(page);
+  await open(page, address, 320);
+  await month(page).getByRole("button", { name: /^Registrar repasse/ }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar repasse" });
+  await sheet.getByLabel("Valor", { exact: true }).fill("2.250,00");
+  await sheet.getByRole("button", { name: "Salvar repasse" }).press("Enter");
+  const tick = sheet.getByRole("checkbox", { name: "Confirmo que adiantei o resto" });
+  await expect(tick).toBeFocused();
+  await expect(sheet.getByText(/O inquilino ainda não pagou este mês\./)).toBeVisible();
+  await expectAccessible(page, 320);
+  await tick.press("Space");
+  await sheet.getByRole("button", { name: "Salvar repasse" }).press("Enter");
+  await expect(row(page)).toContainText("Você adiantou R$ 2.250,00");
+});
+
+test("what was paid in excess is returned to the tenant", async ({ page }) => {
+  await serve(page, {
+    month: {
+      situation: "paid",
+      received_cents: 300_000,
+      missing_cents: 0,
+      excess_cents: 50_000,
+      days_late: 0,
+      actions: ["receipt", "return", "transfer"],
+    },
+  });
+  await open(page, address, 360);
+  await expect(row(page)).toContainText("Pago a mais: R$ 500,00");
+  await month(page).getByRole("button", { name: /^Registrar devolução/ }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar devolução ao inquilino" });
+  await expect(sheet.getByLabel("Valor", { exact: true })).toHaveValue("500,00");
+  await sheet.getByRole("button", { name: "Salvar devolução" }).press("Enter");
+  await expect(page.getByText("Devolução registrada.")).toBeVisible();
+  await expect(row(page)).not.toContainText("Pago a mais");
+});
+
+test("when the owner receives the rent, only the fee is recorded", async ({ page }) => {
+  await serve(page, { receiver: "landlord", month: { landlords: [], actions: ["receipt", "change_amounts", "dismiss"] } });
+  await open(page, address, 360);
+  await expect(month(page).getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeVisible();
+  await month(page).getByRole("button", { name: /^Registrar pagamento/ }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar pagamento" }).press("Enter");
+  await expect(row(page)).toContainText("Taxa a receber: R$ 250,00");
+  await expect(page.getByRole("button", { name: /^Registrar repasse/ })).toHaveCount(0);
+  await month(page).getByRole("button", { name: /^Registrar taxa/ }).press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Salvar taxa" }).press("Enter");
+  await expect(row(page)).not.toContainText("Taxa a receber");
+});
+
+// Types an amount in the sheet of what came in and saves it by keyboard.
+async function receive(page: Page, amount: string) {
+  await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar recebimento" });
+  await sheet.getByLabel("Valor", { exact: true }).fill(amount);
+  const save = sheet.getByRole("button", { name: "Salvar recebimento" });
+  await save.press("Enter");
+  return { save, sheet };
+}
+
+for (const width of [320, 1280]) {
+  test(`a month recorded elsewhere meanwhile keeps what was typed at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "changed" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "400,00");
+    const notice = sheet.locator("[tabindex='-1']").filter({ hasText: "Este mês mudou. Confira o que falta antes de salvar." });
+    await expect(notice.last()).toBeFocused();
+    await expect(notice.last()).toBeInViewport();
+    await expect(sheet.getByText("Faltam R$ 1.000,00")).toBeVisible();
+    await expect(sheet.getByLabel("Valor", { exact: true })).toHaveValue("400,00");
+    await expectAccessible(page, width);
+    await save.press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(row(page)).toContainText("Faltam R$ 600,00");
+    await expect(month(page).getByRole("button", { name: /^Registrar recebimento/ })).toBeFocused();
+  });
+
+  test(`a record whose answer was lost is checked, and repeating it records nothing twice at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "lost" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "1.000,00");
+    await expect(sheet.getByText("Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Conferir" }).press("Enter");
+    const notice = sheet.locator("[tabindex='-1']").filter({ hasText: "O mês foi atualizado. Confira antes de salvar de novo." });
+    await expect(notice.last()).toBeFocused();
+    await expect(sheet.getByText("Faltam R$ 1.500,00")).toBeVisible();
+    await expect(sheet.getByLabel("Valor", { exact: true })).toHaveValue("1.000,00");
+    await save.press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(row(page)).toContainText("Faltam R$ 1.500,00");
+    await expect(month(page).getByRole("button", { name: /^Remover este recebimento/ })).toHaveCount(1);
+  });
+
+  test(`a person anonymized meanwhile leaves the sheet with only a way out at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "erased" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "1.000,00");
+    await expect(sheet.getByText(erasedText)).toBeVisible();
+    await expect(save).toHaveCount(0);
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Fechar", exact: true }).first().press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText("Os dados de uma pessoa desta locação foram apagados. Os meses ficam só para leitura.")).toBeVisible();
+    await expect(month(page).getByRole("button", { name: /^Registrar/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
+  });
+}
+
+test("dismissing a month lands on its row, after the question left with its animation", async ({ page }) => {
+  await serve(page);
+  await open(page, address, 360);
+  await expect(row(page)).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+  await month(page).getByRole("button", { name: /^Dispensar o mês/ }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Dispensar" }).press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(row(page)).toContainText("Dispensado");
+  await expect(row(page)).toBeFocused();
+});
+
+test("a link to a month that is not there any more says so", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis/imovel?locacao=locacao&mes=2025-01", 320);
+  const notice = page.getByRole("note").filter({ hasText: "O mês deste link não aparece mais nesta locação." });
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+  await expectAccessible(page, 320);
+});
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(({ page }) => largeText(page));
+
+  test("nothing of the months, their forms and the rents of the month is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, address, 320);
+    await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+    await expectNothingLost(page);
+    for (const [action, submit] of [
+      ["Mudar valores do mês", "Salvar valores"],
+      ["Registrar recebimento", "Salvar recebimento"],
+    ] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: action });
+      await expectNothingLost(page, sheet.getByRole("button", { name: submit }));
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+    }
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+    await expectNothingLost(page);
+  });
+
+  test("nothing of turning the control on is lost", async ({ page }) => {
+    await serve(page, { isOn: false });
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
+  });
+});
+
+for (const size of middleSizes) {
+  test(`the months, their form and the rents of the month are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto(address);
+    await expect(row(page)).toBeFocused();
+    await expectInPlace(page);
+    await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+    const form = page.getByRole("dialog", { name: "Registrar recebimento" });
+    await expectInPlace(page, form.getByRole("button", { name: "Salvar recebimento" }));
+    await page.goto("/imoveis/alugueis");
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expectInPlace(page);
+  });
+}

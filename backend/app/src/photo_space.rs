@@ -22,20 +22,61 @@ impl Disk for ServerDisk {
     }
 }
 
-pub struct EmailSpaceAlert {
+/// Tells who runs the server, at most once a day about each thing.
+pub struct OperatorAlert {
     pub to: Option<Email>,
     pub email_gateway: Arc<dyn EmailGateway>,
     pub rate_limiter: Arc<RateLimiter>,
 }
 
 #[async_trait]
-impl SpaceAlert for EmailSpaceAlert {
+impl SpaceAlert for OperatorAlert {
     async fn send(&self, warning: SpaceWarning) -> Result<(), UseCaseError> {
+        let (limit, subject, text) = match warning {
+            SpaceWarning::Photos {
+                used_bytes,
+                total_bytes,
+            } => (
+                "app.photo_space_alerts",
+                "Imobflix: o espaço das fotos e imagens está acabando",
+                format!(
+                    "As fotos de imóveis e as imagens de empreendimentos e plantas ocupam {} GB dos {} GB \
+                     reservados para elas.\n\n\
+                     O envio delas para quando chegam ao total. Nenhuma é apagada.\n\n\
+                     Se houver disco, aumente PROPERTY_PHOTOS_TOTAL_GB. Se não, aumente o disco antes.\n",
+                    gigabytes(used_bytes.unsigned_abs()),
+                    gigabytes(total_bytes.unsigned_abs()),
+                ),
+            ),
+            SpaceWarning::Disk(disk) => (
+                "app.disk_space_alerts",
+                "Imobflix: o disco do servidor está enchendo",
+                format!(
+                    "O disco do servidor tem {} GB livres de {} GB.\n\n\
+                     Com menos de 20% livres, ninguém envia arquivo. O arquivo de um pedido de \
+                     apagar dados ainda entra até sobrarem 10%. Nada é apagado.\n\n\
+                     Aumente o disco ou libere espaço nele.\n",
+                    gigabytes(disk.free_bytes),
+                    gigabytes(disk.total_bytes),
+                ),
+            ),
+        };
+        self.send_once_a_day(limit, subject, text).await
+    }
+}
+
+impl OperatorAlert {
+    pub async fn send_once_a_day(
+        &self,
+        limit: &'static str,
+        subject: &str,
+        text: String,
+    ) -> Result<(), UseCaseError> {
         let Some(to) = &self.to else {
-            tracing::error!("the space of photos is ending and there is no alert address");
+            tracing::error!(alert = limit, "there is no address to send this alert to");
             return Ok(());
         };
-        let once_a_day = RateLimit::daily("app.photo_space_alerts", 1);
+        let once_a_day = RateLimit::daily(limit, 1);
         let reserved = self
             .rate_limiter
             .reserve(&[(once_a_day, "server")], clock::now())
@@ -44,22 +85,11 @@ impl SpaceAlert for EmailSpaceAlert {
             Err(UseCaseError::DailyLimitReached { .. }) => return Ok(()),
             reserved => reserved?,
         };
-        let disk = warning.disk;
         let message = EmailMessage {
             id: Uuid::now_v7(),
             to: to.address().to_string(),
-            subject: "Imobflix: o espaço das fotos de imóveis está acabando".into(),
-            text: format!(
-                "As fotos de imóveis ocupam {} GB dos {} GB reservados para elas, \
-                 e o disco do servidor tem {} GB livres de {} GB.\n\n\
-                 O envio de fotos para quando elas chegam ao total reservado ou quando o disco \
-                 fica com menos de 20% livres. Nenhuma foto é apagada.\n\n\
-                 Se houver disco, aumente PROPERTY_PHOTOS_TOTAL_GB. Se não, aumente o disco antes.\n",
-                gigabytes(warning.used_bytes.unsigned_abs()),
-                gigabytes(warning.total_bytes.unsigned_abs()),
-                gigabytes(disk.free_bytes),
-                gigabytes(disk.total_bytes)
-            ),
+            subject: subject.into(),
+            text,
         };
         if let Err(error) = self.email_gateway.send(&message).await {
             self.rate_limiter.release(alert).await?;

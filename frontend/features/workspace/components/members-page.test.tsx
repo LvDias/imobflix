@@ -1,12 +1,16 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
 import { MembersPage } from "./members-page";
+import { PeopleWatch } from "./people-watch";
+import { createQueryClient } from "@/components/shared/providers";
 import { fail, renderPage, signedIn } from "./test-support";
 
 vi.mock("@/lib/api/send", async (original) => ({
@@ -344,7 +348,7 @@ describe("a request that fails after its sheet was discarded", () => {
     renderPage(<MembersPage />);
     const sheet = await manage("Bia Exemplo");
     await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
-    await expectFailureAfterDiscarding(sheet, { title: "Bia Exemplo", release });
+    await expectFailureAfterDiscarding(sheet, { title: "Gerenciar pessoa", release });
   });
 });
 
@@ -515,6 +519,60 @@ describe("in an agency", () => {
     expect(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" })).toBeInTheDocument();
   });
 
+  it("asks before losing the new role, and waits while it is saved, on the way to the removal", async () => {
+    const user = { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", departures_enabled: true };
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const workspaces = [{ id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" }];
+    const { held, release, fail: answer } = heldRequest();
+    let reads = 0;
+    server.use(
+      http.get("*/api/me", () => {
+        reads += 1;
+        return HttpResponse.json({ data: { ...user, workspace, workspaces } });
+      }),
+      http.patch("*/api/members/:id", answer),
+    );
+    // There is no router here to follow the link.
+    const stay = (event: MouseEvent) => event.target instanceof Element && event.target.closest("a") && event.preventDefault();
+    window.addEventListener("click", stay, true);
+    onTestFinished(() => window.removeEventListener("click", stay, true));
+    renderPage(<MembersPage />);
+    let sheet = await manage("Bia Exemplo");
+    expect(reads).toBe(1);
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    const link = within(sheet).getByRole("link", { name: "Remover da imobiliária" });
+    await userEvent.click(link);
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    release();
+    await held;
+    await waitFor(() => expect(link).toHaveAttribute("aria-disabled", "false"));
+    await userEvent.click(link);
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+    expect(within(sheet).getByRole("radio", { name: /^Administrador/ })).toBeChecked();
+    await userEvent.click(link);
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    sheet = await manage("Bia Exemplo");
+    await userEvent.click(within(sheet).getByRole("link", { name: "Remover da imobiliária" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+  });
+
+  it("leads to the page that removes somebody, when departures are on", async () => {
+    const user = { id: "ana", name: "Ana Exemplo", email: "ana@exemplo.com", phone: "+5511912345678", departures_enabled: true };
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const workspaces = [{ id: "conta", name: "Imobiliária Exemplo", kind: "agency", role: "owner" }];
+    server.use(http.get("*/api/me", () => HttpResponse.json({ data: { ...user, workspace, workspaces } })));
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    expect(within(sheet).getByRole("link", { name: "Remover da imobiliária" })).toHaveAttribute(
+      "href",
+      "/configuracoes/membros/m-bia/remover",
+    );
+    expect(within(sheet).queryByText(/Ainda não é possível/)).not.toBeInTheDocument();
+  });
+
   it("says that nobody can be removed yet", async () => {
     renderPage(<MembersPage />);
     const sheet = await manage("Bia Exemplo");
@@ -529,3 +587,122 @@ describe("in an agency", () => {
     expect(screen.getByText("Sua equipe e o que cada pessoa pode fazer.")).toBeInTheDocument();
   });
 });
+
+describe("the page left behind", () => {
+  const lost = "O que você digitou não foi salvo.";
+  const leaveChoosing = async () => {
+    const client = createQueryClient();
+    renderPage(<><PeopleWatch /><PageLeftBehind><MembersPage /></PageLeftBehind></>, "", client);
+    await userEvent.click(within(await manage("Bia Exemplo")).getByRole("radio", { name: /^Assistente/ }));
+    await hidePage(true);
+    return client;
+  };
+
+  it("comes back with the sheet and the role that was chosen", async () => {
+    await leaveChoosing();
+    await hidePage(false);
+    const sheet = await screen.findByRole("dialog", { name: "Bia Exemplo" });
+    expect(within(sheet).getByRole("radio", { name: /^Assistente/ })).toBeChecked();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(screen.queryByText(lost)).not.toBeInTheDocument();
+  });
+
+  it("says that it is gone when the person left the team meanwhile", async () => {
+    await leaveChoosing();
+    members = [ana, caio];
+    await hidePage(false);
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the members for 1 hour and the invitations for the time of before, and drops both with the role", async () => {
+    invitations = [pending];
+    const client = await leaveChoosing();
+    const read = (list: string) => client.getQueryCache().find({ queryKey: ["workspace-people", list, 1] });
+    expect(read("members")?.gcTime).toBe(60 * 60_000);
+    expect(read("invitations")?.gcTime).toBe(5 * 60_000);
+    server.use(as("admin"));
+    await act(() => client.refetchQueries({ queryKey: ["current-user"] }));
+    await waitFor(() => expect(read("members")).toBeUndefined());
+    expect(read("invitations")).toBeUndefined();
+  });
+});
+
+it.each([
+  ["when a member is removed", () => HttpResponse.json({ data: bia }), true],
+  ["when somebody else had removed the member", () => fail(404, null, "Não encontrado", "not_found"), true],
+  ["when the answer is lost and the member left the list", () => {
+    members = [ana, caio];
+    return HttpResponse.error();
+  }, true],
+  ["and not when the member is still in the list, on another page of it", () => {
+    server.use(
+      http.get("*/api/members", ({ request }) => {
+        const number = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json({ data: number === 1 ? [ana, caio] : [bia], meta: { page: number, per_page: 100, total: 101 } });
+      }),
+    );
+    return HttpResponse.error();
+  }, false],
+  ["and not when nothing answers", () => {
+    server.use(http.get("*/api/members", () => HttpResponse.error()));
+    return HttpResponse.error();
+  }, false],
+  ["and not when it is refused", () => fail(409, null, "Não dá", "refused"), false],
+] as const)("tells every tab %s", async (_when, answer, isTold) => {
+  const channel = new BroadcastChannel("customer-erasure");
+  onTestFinished(() => channel.close());
+  const told = vi.fn();
+  channel.onmessage = ({ data }) => told(data);
+  server.use(http.delete("*/api/members/m-bia", answer));
+  renderPage(<MembersPage />);
+  await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  if (isTold) await waitFor(() => expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(told).toHaveBeenCalledTimes(isTold ? 1 : 0);
+});
+
+it("without network, tells every tab only when it is back and the member left the list", async () => {
+  const channel = new BroadcastChannel("customer-erasure");
+  onTestFinished(() => {
+    channel.close();
+    onlineManager.setOnline(true);
+  });
+  const told = vi.fn();
+  channel.onmessage = ({ data }) => told(data);
+  server.use(
+    http.delete("*/api/members/m-bia", () => {
+      members = [ana, caio];
+      onlineManager.setOnline(false);
+      return HttpResponse.error();
+    }),
+  );
+  renderPage(<MembersPage />);
+  await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(told).not.toHaveBeenCalled();
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(told).toHaveBeenCalledTimes(1));
+});
+
+it("does not bring the names back when a reading fails after the refusal", async () => {
+  invitations = [pending];
+  const client = createQueryClient();
+  renderPage(<><PeopleWatch /><MembersPage /></>, "", client);
+  await people();
+  await invited();
+  const answer = async (response: () => ReturnType<typeof fail>) => {
+    server.use(http.get("*/api/members", response), http.get("*/api/invitations", response));
+    // The error of a reading tried again comes after the waits of the retries.
+    await act(() => client.refetchQueries({ queryKey: ["workspace-people"] }));
+  };
+  await answer(() => fail(403, null, "Sem permissão", "forbidden"));
+  expect(await screen.findAllByText("Acesso não permitido")).toHaveLength(2);
+  await answer(() => fail(500, null, "Erro", "internal"));
+  await waitFor(() => expect(screen.queryByText("Acesso não permitido")).not.toBeInTheDocument(), { timeout: 15_000 });
+  expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(2);
+  for (const name of ["Bia Exemplo", "Caio Exemplo", pending.email]) expect(screen.queryByText(name)).not.toBeInTheDocument();
+}, 20_000);

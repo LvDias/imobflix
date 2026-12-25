@@ -6,14 +6,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
-import type { FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
+import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
 import { MemberDeparturesPage } from "./member-departures-page";
 import { MemberDeparturesLink, WhoLeftHint } from "./member-departures-link";
 import { MyDeparturePage } from "./my-departure-page";
 import { MyDeparturesCard } from "./my-departures-card";
 import { MyDeparturesPage } from "./my-departures-page";
+
+const noItems: components["schemas"]["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
+const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [] };
 
 const admin = ["customer:read", "customer:write", "customer:manage", "member:write"];
 const mine: MyDeparture = {
@@ -26,6 +31,13 @@ const mine: MyDeparture = {
   commissions_to_answer: 1,
   open_requests: 0,
   without_commission: 0,
+  customers_arrived: 0,
+  customers_waiting: 0,
+  documents_erased_customers: 0,
+  documents_until_customers: 0,
+  properties_arrived: 0,
+  properties_total: 0,
+  is_late: false,
 };
 const theirs: MemberDeparture = {
   id: "saida",
@@ -70,25 +82,30 @@ const lost: SettledDeal = {
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta.", asked: null, answer: null, answered_on: null };
 
 let deals: SettledDeal[];
+let properties: DepartedProperty[];
 let sent: { path: string; body: unknown }[];
 let refuse: (() => Response) | undefined;
 let found: FoundCustomer[];
+let items: typeof noItems;
 const list = (data: unknown[]) => HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
 const refused = (message: string) =>
   HttpResponse.json({ error: { code: "refused", field: null, message } }, { status: 409 });
 
 beforeEach(() => {
   deals = [held];
+  properties = [];
   sent = [];
   refuse = undefined;
+  items = noItems;
   found = [{ departure_id: "saida", contact_id: "bia", broker_name: "Caio Teste", left_on: "2026-12-20" }];
   server.use(
     http.get("*/api/departures", () => list([mine])),
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals, properties })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
+    http.get("*/api/contacts/bia/erasure-items", () => HttpResponse.json({ data: items })),
     http.get("*/api/broker-requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
-    http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals })),
+    http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals, properties })),
     http.post("*/api/member-departures/search", async ({ request }) => {
       sent.push({ path: "search", body: await request.json() });
       return refuse?.() ?? HttpResponse.json({ data: found });
@@ -121,6 +138,38 @@ const openMine = () => renderSignedIn(<><MyDeparturePage id="saida" /><Toaster /
 const openTheirs = (permissions = admin) =>
   renderSignedIn(<><MemberDeparturePage id="saida" /><Toaster /></>, permissions, "agency");
 
+describe("the properties of a departure", () => {
+  const both = [{ code: "IM-0002", has_left: true }, { code: "IM-0003", has_left: false }];
+  const lines = async (name: string) =>
+    within(await region(name)).getAllByRole("listitem").map(({ textContent }) => textContent);
+
+  it("are only codes for who left, and nothing for who had none", async () => {
+    const none = openMine();
+    await region("Negócios retidos");
+    expect(screen.queryByRole("region", { name: "Seus imóveis" })).not.toBeInTheDocument();
+    none.unmount();
+    properties = both;
+    openMine();
+    expect(await lines("Seus imóveis")).toEqual(["IM-0002: ainda não chegou", "IM-0003: espera um negócio retido terminar"]);
+  });
+
+  it.each([
+    ["who manages them", [...admin, "property:read", "property:manage"], true, 1],
+    ["who does not", [...admin, "property:read"], true, 0],
+    ["nobody with Imóveis off", [...admin, "property:read", "property:manage"], false, 0],
+  ])("lead %s to the ones without a captor", async (_, permissions, isOn, links) => {
+    properties = both;
+    renderSignedIn(<MemberDeparturePage id="saida" />, permissions, "agency", isOn);
+    expect(await lines("Imóveis")).toEqual(["IM-0002: saiu da imobiliária", "IM-0003: espera um negócio retido terminar"]);
+    // The same words with one that waits and one that left.
+    expect(screen.getByText(/^Quando um imóvel sai da imobiliária, ele some das telas\./)).toBeInTheDocument();
+    const found = screen.queryAllByRole("link", { name: "Ver imóveis sem captador" });
+    expect(found.map((link) => link.getAttribute("href"))).toEqual(
+      Array(links).fill("/imoveis?captador=ninguem&situacao=todas"),
+    );
+  });
+});
+
 describe("the departures of the person", () => {
   it("are in Segurança only for who left an agency, or when that could not be read", async () => {
     const { unmount } = renderSignedIn(<MyDeparturesCard />, []);
@@ -134,6 +183,14 @@ describe("the departures of the person", () => {
     server.use(http.get("*/api/departures", () => HttpResponse.json({}, { status: 500 })));
     renderSignedIn(<MyDeparturesCard />, []);
     expect(await screen.findByText("Suas saídas")).toBeInTheDocument();
+  });
+
+  it("are not in Segurança after a failed read while departures are turned off", async () => {
+    server.use(http.get("*/api/departures", () => HttpResponse.json({}, { status: 500 })));
+    const { client } = renderSignedIn(<MyDeparturesCard />, []);
+    act(() => void client.setQueryData(currentUserKey, (user: object | undefined) => ({ ...user, departures_enabled: false })));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText("Suas saídas")).not.toBeInTheDocument();
   });
 
   it("are not in Segurança when the server does not know them", async () => {
@@ -154,6 +211,46 @@ describe("the departures of the person", () => {
     await waitFor(() =>
       expect(screen.getByText("A comissão mudou. Confira e responda de novo.").closest("[tabindex='-1']")).toHaveFocus(),
     );
+    expect(sent).toEqual([]);
+  });
+
+  it("leaves the focus where the person types when the page is read again after that", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    await screen.findByRole("alertdialog");
+    const another = { ...commission, id: "outra", value: { amount_cents: 100_000, percentage: null } };
+    deals = [{ ...held, commission: another }];
+    await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+    const alert = await screen.findByText("A comissão mudou. Confira e responda de novo.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    const search = screen.getByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+    await userEvent.type(search, "529");
+    deals = [{ ...held, customer_name: "Bia Inventada", commission: another }];
+    await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+    expect(await screen.findByText("Bia Inventada")).toBeInTheDocument();
+    expect(alert).toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
+  it("takes the focus again when the commission changes a second time with the question open", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    const change = async (id: string, amount_cents: number) => {
+      await press("Aceitar: comissão de Bia I.");
+      const question = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      deals = [{ ...held, commission: { ...commission, id, value: { amount_cents, percentage: null } } }];
+      await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return screen.getByText("A comissão mudou. Confira e responda de novo.");
+    };
+    const first = await change("segunda", 100_000);
+    expect(first.closest("[tabindex='-1']")).toHaveFocus();
+    const second = await change("terceira", 200_000);
+    expect(second).not.toBe(first);
+    expect(second.closest("[tabindex='-1']")).toHaveFocus();
     expect(sent).toEqual([]);
   });
 
@@ -420,7 +517,7 @@ describe("who left, for the agency", () => {
     let release = () => {};
     const waiting = new Promise<void>((resolve) => (release = resolve));
     deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
-    server.use(http.get("*/api/member-departures/:id", () => waiting.then(() => HttpResponse.json({ data: theirs, deals }))));
+    server.use(http.get("*/api/member-departures/:id", () => waiting.then(() => HttpResponse.json({ data: theirs, deals, properties }))));
     await userEvent.click(again);
     await userEvent.click(value);
     release();
@@ -540,17 +637,55 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     const erase = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
-    await userEvent.type(erase.getByLabelText("Senha atual"), "antiga");
+    await userEvent.type(await erase.findByLabelText("Senha atual"), "antiga");
     await userEvent.click(erase.getByRole("radio", { name: "Corrigir dados" }));
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
-    expect(erase.getByLabelText("Senha atual")).toHaveValue("");
-    await userEvent.type(erase.getByLabelText("Senha atual"), "certa");
+    expect(await erase.findByLabelText("Senha atual")).toHaveValue("");
+    await userEvent.type(await erase.findByLabelText("Senha atual"), "certa");
     await userEvent.click(erase.getByRole("button", { name: "Registrar pedido" }));
     await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
     expect(sent.filter(({ path }) => path !== "search")).toEqual([
       { path: "saida/bia", body: { kind: "correction", note: "O endereço." } },
-      { path: "saida/bia", body: { kind: "erasure", current_password: "certa" } },
+      { path: "saida/bia", body: { kind: "erasure", current_password: "certa", ...noIds } },
     ]);
+  });
+
+  it("shows what leaves of the properties, sends only that, and asks again when it changed", async () => {
+    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_other_owners: false });
+    items = { ...noItems, properties: [owned("casa", "IM-0001")] };
+    openSearch();
+    await search();
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
+    expect(sheet.queryByText("IM-0001, Casa")).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(await sheet.findByText("IM-0001, Casa")).toBeInTheDocument();
+    const send = () => sheet.getByRole("button", { name: "Registrar pedido" });
+    expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    items = { ...items, properties: [owned("casa", "IM-0001"), owned("lote", "IM-0003")] };
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await sheet.findByText("IM-0003, Casa")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
+    refuse = () => {
+      items = { ...items, properties: [...items.properties, owned("sala", "IM-0002")] };
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    };
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    expect(await sheet.findByText("IM-0002, Casa")).toBeInTheDocument();
+    // The notice was there already: it is another one, and takes the focus.
+    await waitFor(() =>
+      expect(sheet.getByText("O que será apagado mudou. Confira a lista e confirme de novo.").closest("[tabindex='-1']")).toHaveFocus(),
+    );
+    expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
+    refuse = undefined;
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const ids = sent.slice(1).map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids);
+    expect(ids).toEqual([["casa", "lote"], ["casa", "lote", "sala"]]);
   });
 
   it("says that nobody has the number, and what is wrong with a part of one", async () => {
@@ -580,7 +715,7 @@ describe("the search of a customer who left", () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(sheet.getByRole("radio", { name: kind }));
     expect(sheet.queryAllByText(/O corretor também recebe o pedido, sobre a cópia dele\./)).toHaveLength(kind === "Apagar dados" ? 1 : 0);
-    await userEvent.type(sheet.getByLabelText(label), "x");
+    await userEvent.type(await sheet.findByLabelText(label), "x");
     refuse = () => HttpResponse.error() as Response;
     await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
     expect(await sheet.findByText(`Não deu para confirmar se o pedido foi registrado. ${advice}`)).toBeInTheDocument();
@@ -606,7 +741,7 @@ describe("the search of a customer who left", () => {
     expect(sheet.queryByText(warning)).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
     expect(sheet.getByText(warning)).toBeInTheDocument();
-    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await sheet.findByLabelText("Senha atual"), "certa");
     await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
     await waitFor(() => expect(name).toHaveValue(""));
     expect(await field()).toHaveValue("");

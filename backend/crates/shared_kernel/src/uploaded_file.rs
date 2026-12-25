@@ -5,6 +5,9 @@ use serde::Deserialize;
 use crate::UseCaseError;
 
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+pub const HEIC_REFUSED: &str =
+    "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.";
+const HEIC_DOCUMENT_REFUSED: &str = "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF.";
 const FILE_NAME_HEADER: &str = "x-file-name";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +62,18 @@ pub fn file_name_of_headers(headers: &HeaderMap) -> Result<String, UseCaseError>
         .ok_or_else(|| UseCaseError::validation("file_name", "Informe o nome do arquivo."))
 }
 
+/// The photo of an iPhone, which has its own message.
+pub fn is_heic(bytes: &[u8]) -> bool {
+    bytes.get(4..8) == Some(b"ftyp")
+        && bytes.get(8..12).is_some_and(|brand| {
+            [
+                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
+            ]
+            .iter()
+            .any(|known| brand == *known)
+        })
+}
+
 pub struct UploadedFile {
     bytes: Vec<u8>,
     file_type: FileType,
@@ -88,18 +103,19 @@ impl UploadedFile {
                 b'P',
                 ..,
             ] => FileType::Webp,
-            _ => {
-                return Err(UseCaseError::validation(
-                    "file",
-                    "Este arquivo não é PDF, JPG, PNG ou WebP.",
-                ));
+            bytes => {
+                let message = match is_heic(bytes) {
+                    true => HEIC_DOCUMENT_REFUSED,
+                    false => "Este arquivo não é PDF, JPG, PNG ou WebP.",
+                };
+                return Err(UseCaseError::validation("file", message));
             }
         };
         Ok(Self { bytes, file_type })
     }
 
     pub fn too_large() -> UseCaseError {
-        UseCaseError::validation("file", "O arquivo passa de 20 MB.")
+        UseCaseError::validation("file", "O arquivo passa de 20 MB. Envie uma versão menor.")
     }
 
     pub fn file_type(&self) -> FileType {
@@ -145,6 +161,13 @@ mod tests {
     }
 
     #[test]
+    fn the_photo_of_an_iphone_has_its_own_message() {
+        let heic = b"\0\0\0\x18ftypheic\0\0\0\0".to_vec();
+        let error = UploadedFile::parse(heic).err().unwrap();
+        assert_eq!(error.body().error.message, HEIC_DOCUMENT_REFUSED);
+    }
+
+    #[test]
     fn the_stored_type_is_read_back() {
         for file_type in FileType::ALL {
             assert_eq!(FileType::parse(file_type.as_str()), Some(file_type));
@@ -159,6 +182,9 @@ mod tests {
         assert!(UploadedFile::parse(bytes.clone()).is_ok());
         bytes.push(0);
         let error = UploadedFile::parse(bytes).err().unwrap();
-        assert_eq!(error.body().error.message, "O arquivo passa de 20 MB.");
+        assert_eq!(
+            error.body().error.message,
+            "O arquivo passa de 20 MB. Envie uma versão menor."
+        );
     }
 }

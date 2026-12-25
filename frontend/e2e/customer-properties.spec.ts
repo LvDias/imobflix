@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -33,6 +35,7 @@ const owned = Array.from({ length: 6 }, (_, index): Schemas["PropertySummaryDto"
   sale_price_cents: index === 1 ? null : 99_999_999_999,
   rent_cents: index ? null : 99_999_999_999,
   updated_at: "2026-12-22T15:00:00Z",
+  is_new_arrival: false,
 }));
 
 const property: Schemas["PropertyDto"] = {
@@ -49,15 +52,57 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false } = {}) {
+const party = { contact_id: bia.id, name: longName, is_removed: false };
+const rental: Schemas["PropertyRentalDto"] = {
+  id: "locacao",
+  version: 1,
+  state: "in_force",
+  kind: "commercial",
+  landlords: [party],
+  tenants: Array.from({ length: 10 }, (_, index) => ({ ...party, contact_id: `inquilino-${index}` })),
+  guarantors: Array.from({ length: 10 }, (_, index) => ({ ...party, contact_id: `fiador-${index}`, is_removed: index === 0 })),
+  removed_parties: 0,
+  starts_on: "2026-01-01",
+  term_started_on: "2026-01-01",
+  ends_on: "2099-12-31",
+  rent_cents: 99_999_999_999,
+  condominium_fee_cents: 99_999_999_999,
+  property_tax_cents: 99_999_999_999,
+  due_day: 31,
+  guarantee: "guarantor",
+  guarantee_ends_on: "2099-12-31",
+  adjustment_index: "IndiceInventadoDeNomeBemCompridoParaCaberEmUmaLinhaSoDeTela",
+  next_adjustment_on: "2099-01-01",
+  last_adjustment: null,
+  management: {
+    terms: { rent_receiver: "landlord", fee_cents: null, fee_percentage: "10", fee_base: "rent_and_charges", transfer_day: null },
+    monthly_fee_cents: 29_999_999_999,
+    rent_minus_fee_cents: 70_000_000_000,
+  },
+  brokerage_cents: 99_999_999_999,
+  ending: null,
+  notices: [],
+  can_correct: true,
+  can_adjust: true,
+  can_undo_adjustment: false,
+  can_renew: false,
+  can_go_on_without_end: false,
+  can_end: true,
+  can_undo_ending: false,
+  can_remove: true,
+  created_at: "2026-01-01T12:00:00Z",
+};
+
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, rentalNow = {} as Partial<typeof rental> } = {}) {
   let isOnlyOwner = false;
+  let undone: Partial<typeof rental> = {};
   let version = 1;
   const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
   let owners = hasOwner ? [first] : [];
   const addresses: string[] = [];
   page.on("request", (request) => addresses.push(request.url()));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
-  const user = { ...owner, properties_enabled: true, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/", "");
@@ -108,6 +153,26 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       };
       return reply([authorization, { ...authorization, id: "antiga", standing: "replaced", is_changeable: false }]);
     }
+    if (path === "properties/imovel/rentals") {
+      return route.fulfill({ json: { data: hasRental ? [{ ...rental, ...rentalNow, ...undone }] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
+    }
+    if (path === "properties/imovel/rentals/locacao/files") {
+      const file = { content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at, sent_by: null };
+      const data: Schemas["PropertyRentalFileDto"][] = [
+        { ...file, id: "a", kind: "contract", file_name: `${"contrato".repeat(12)}.pdf` },
+        { ...file, id: "b", kind: "inspection", file_name: "vistoria.pdf" },
+      ];
+      return route.fulfill({ json: { data, can_send: true, can_remove: true } });
+    }
+    if (method === "DELETE" && path.startsWith("properties/imovel/rentals/locacao/adjustments/")) {
+      undone = { last_adjustment: null, can_undo_adjustment: false };
+      return reply({ ...rental, ...rentalNow, ...undone });
+    }
+    if (path === "properties/imovel/rentals/locacao/changes") {
+      const adjustment = rentalNow.last_adjustment;
+      const adjusted = { kind: "adjusted", fields: [], adjustment, changed_at: property.created_at, changed_by: null };
+      return list([...(adjustment ? [adjusted] : []), { kind: "registered", fields: [], changed_at: property.created_at, changed_by: null }]);
+    }
     if (path === "properties/imovel/documents") {
       const file = { kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf`, content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at };
       return reply([{ ...file, id: "a" }, { ...file, id: "b", kind: "floor_plan" }]);
@@ -137,6 +202,8 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       }
       const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false };
       return reply({
+        rentals: [],
+        erased_rental_files: [],
         deals_with_other_people: [],
         same_person: [],
         arrived_from: [],
@@ -153,11 +220,14 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
         ],
         kept_property_photos: [{ ...file, count: 12 }],
         erased_property_authorizations: [{ ...file, ids: ["a", "b"], count: 2, signed_files: 1 }],
+        erases_waiting_files: false,
+        waits_for_rental: false,
         kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
-    if (["deals", "follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (["follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
   return addresses;
@@ -248,6 +318,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Descartar" }).press("Enter");
+      await expect(section.getByRole("button", { name: "Registrar autorização" })).toBeFocused();
       await section.getByRole("button", { name: /^Trocar arquivo/ }).first().press("Enter");
       const replacing = page.getByRole("dialog", { name: "Arquivo assinado" });
       await replacing.getByRole("button", { name: "Trocar arquivo assinado" }).press("Enter");
@@ -280,6 +351,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Descartar" }).press("Enter");
+      await expect(page.getByRole("button", { name: "Adicionar proprietário" })).toBeFocused();
       await page.getByRole("button", { name: /^Alterar/ }).press("Enter");
       const editing = page.getByRole("dialog", { name: "Editar Matrícula" });
       await editing.getByLabel("Número da matrícula").fill("12.345");
@@ -392,4 +464,182 @@ test("an erasure takes the place of a page that is sending a photo in another ta
   expect(await tab.evaluate(() => performance.timeOrigin)).not.toBe(loadedAt);
   expect(await tab.content()).not.toContain(longName);
   expect(questions).toEqual(["beforeunload"]);
+});
+
+for (const width of [320, 1280]) {
+  test(`registering a rental at ${width} px opens what was refused in a closed group`, async ({ page }) => {
+    await serve(page, { hasRental: false });
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: "Registrar locação" }).click();
+    const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    const group = sheet.getByRole("button", { name: /^Reajuste/ });
+    await group.click();
+    await sheet.getByLabel("Índice").fill("x".repeat(61));
+    await group.click();
+    await sheet.getByRole("button", { name: "Registrar locação" }).click();
+    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expect(sheet.getByText("Escolha se você administra este aluguel.")).toBeVisible();
+    await expect(sheet.getByText("Use no máximo 60 caracteres.")).toBeAttached();
+    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
+    await expectAccessible(page, width);
+
+    // With only the closed group refused, the focus goes into it.
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
+    await group.click();
+    await sheet.getByRole("button", { name: "Registrar locação" }).click();
+    await expect(sheet.getByLabel("Índice")).toBeFocused();
+    await expect(sheet.getByLabel("Índice")).toBeInViewport();
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`adjusting and correcting a rental at ${width} px fits and is accessible`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: /^Reajustar/ }).click();
+    const adjusting = page.getByRole("dialog", { name: "Reajustar aluguel" });
+    await adjusting.getByRole("radio", { name: "Porcentagem" }).click();
+    await adjusting.getByLabel("Reajuste (%)").fill("-1,5");
+    await adjusting.getByLabel("Vale a partir de").fill("2026-06-01");
+    await adjusting.getByRole("button", { name: "Salvar reajuste" }).click();
+    await expect(adjusting.getByText("Confirme a redução.")).toBeVisible();
+    await expect(adjusting.getByText("Confirme o reajuste antes de um ano.")).toBeVisible();
+    await expectAccessible(page, width);
+
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
+    const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expectAccessible(page, width);
+  });
+}
+
+test("undoing an adjustment lands on its row, after the question left with its animation", async ({ page }) => {
+  const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2026-06-01" };
+  await serve(page, { rentalNow: { last_adjustment: last, can_undo_adjustment: true } });
+  await open(page, "/imoveis/imovel", 360);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: /^Alterações da locação/ }).press("Enter");
+  await page.getByRole("button", { name: "Desfazer reajuste" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer" }).press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Desfazer reajuste" })).toBeHidden();
+  await expect(page.getByRole("listitem").filter({ hasText: /^Aluguel reajustado: / })).toBeFocused();
+});
+
+for (const width of [320, 1280]) {
+  test(`the end of a rental at ${width} px fits and is accessible`, async ({ page }) => {
+    await serve(page, {
+      rentalNow: { state: "end_passed", ends_on: "2026-11-30", can_renew: true, can_go_on_without_end: true },
+    });
+    await open(page, "/imoveis/imovel", width);
+    const alert = page.getByRole("note").filter({ hasText: "O prazo da locação terminou em 30/11/2026." });
+    await expect(alert.getByRole("button")).toHaveCount(3);
+    await expectAccessible(page, width);
+    await alert.getByRole("button", { name: "Encerrar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Encerrar locação" });
+    await sheet.getByLabel("Data do encerramento").fill("2026-06-30");
+    await expect(sheet.getByRole("heading", { name: "Multa proporcional" })).toBeVisible();
+    await expectAccessible(page, width);
+  });
+}
+
+for (const how of ["with the page in sight", "on the way back"]) {
+  for (const isTyped of [true, false]) {
+    test(`the registry number is not seen any more ${how}, ${isTyped ? "typed" : "untouched"}: the sheet goes and says so, at 320px`, async ({ page }) => {
+      await serve(page);
+      let isAllowed = true;
+      await page.route("**/api/me", async (route) => {
+        if (isAllowed) return route.fallback();
+        const workspace = { ...owner.workspace, permissions: ["customer:read", "customer:write", "property:read", "property:write"] };
+        return route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties: true, workspace } } });
+      });
+      await open(page, record, 320);
+      await expect(region(page, "Imóveis").getByRole("link").first()).toBeVisible();
+      // Inside the app, so that going back hides the page instead of closing it.
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/imoveis/imovel"));
+      const title = page.locator("h1:visible", { hasText: longTitle });
+      await expect(title).toBeVisible();
+      await page.getByRole("button", { name: /^Alterar/ }).click();
+      const box = page.getByRole("dialog", { name: "Editar Matrícula" }).getByLabel("Número da matrícula");
+      await expect(box).toBeVisible();
+      if (isTyped) await box.fill("12.345");
+      if (how === "on the way back") {
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${record}$`));
+      }
+      // Both pages have this section. It goes away when the page knows about the permission, and not only when the answer arrives.
+      const files = page.locator("#arquivos").filter({ visible: true });
+      await expect(files).toHaveCount(1);
+      isAllowed = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(files).toHaveCount(0);
+      if (how === "on the way back") await page.goForward();
+      const lost = "Você não tem mais acesso aos documentos.";
+      await expect(page.getByText(lost)).toHaveText(isTyped ? `${lost} O que você digitou não foi salvo.` : lost);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Matrícula" })).toHaveCount(0);
+      await expect(title).toBeFocused();
+    });
+  }
+}
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(({ page }) => largeText(page));
+
+  test("nothing of the rental, of what is beside it and of its forms is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", 320);
+    await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+    await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
+    const adjust = page.getByRole("button", { name: /^Reajustar/ });
+    await expect(adjust).toBeVisible();
+    await expectNothingLost(page);
+    await adjust.click();
+    const adjusting = page.getByRole("dialog", { name: "Reajustar aluguel" });
+    await adjusting.getByRole("radio", { name: "Porcentagem" }).click();
+    await adjusting.getByLabel("Reajuste (%)").fill("-1,5");
+    await adjusting.getByLabel("Vale a partir de").fill("2026-06-01");
+    await adjusting.getByRole("button", { name: "Salvar reajuste" }).click();
+    await expect(adjusting.getByText("Confirme a redução.")).toBeVisible();
+    await expectNothingLost(page, adjusting.getByRole("button", { name: "Salvar reajuste" }));
+
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
+    const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
+  });
+
+  test("nothing of registering a rental is lost", async ({ page }) => {
+    await serve(page, { hasRental: false });
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: "Registrar locação" }).click();
+    const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    const save = sheet.getByRole("button", { name: "Registrar locação" });
+    await save.click();
+    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expectNothingLost(page, save);
+  });
+
+  test("nothing of the end of a rental is lost", async ({ page }) => {
+    await serve(page, {
+      rentalNow: { state: "end_passed", ends_on: "2026-11-30", can_renew: true, can_go_on_without_end: true },
+    });
+    await open(page, "/imoveis/imovel", 320);
+    const alert = page.getByRole("note").filter({ hasText: "O prazo da locação terminou em 30/11/2026." });
+    await expect(alert.getByRole("button")).toHaveCount(3);
+    await expectNothingLost(page);
+    await alert.getByRole("button", { name: "Encerrar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Encerrar locação" });
+    await sheet.getByLabel("Data do encerramento").fill("2026-06-30");
+    await expect(sheet.getByRole("heading", { name: "Multa proporcional" })).toBeVisible();
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Encerrar locação" }));
+  });
 });

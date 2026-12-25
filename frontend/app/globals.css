@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone whose browser has text about twice as large. In rem the screen gets narrow: 320 px are 20rem with the usual text, 10rem at 200%. */
+@custom-variant large-text (@media (width < 20rem));
 
 :root {
   --radius: 0.75rem;
@@ -149,28 +151,42 @@
     @apply border-border;
   }
   html {
-    scroll-padding-top: 64px;
-    scroll-padding-bottom: 72px;
+    /* Room over what covers the page: Safari scrolls to the line of text of a field, not to its edge. */
+    scroll-padding-top: 76px;
+    scroll-padding-bottom: 88px;
   }
   @media (min-height: 600px) {
     /* The bar on top and the notice of the new terms, which wraps more on a narrow screen. */
     html:has([data-terms-notice]:not(:empty)) {
-      scroll-padding-top: 240px;
+      scroll-padding-top: 252px;
     }
     @media (width >= 64rem) {
       html:has([data-terms-notice]:not(:empty)) {
-        scroll-padding-top: 128px;
+        scroll-padding-top: 140px;
       }
     }
   }
   html:has([data-account-changed]) {
-    scroll-padding-bottom: min(272px, 50dvh);
+    scroll-padding-bottom: calc(min(272px, 50dvh) + 16px);
   }
   body {
     @apply bg-background text-foreground font-sans;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Only the text grows: with the spaces too, half of a narrow screen would be empty. Text wraps, and nothing of it is cut. */
+@media (width < 20rem) {
+  :root {
+    --spacing: 4px;
+  }
+  body {
+    overflow-wrap: anywhere;
+  }
+  .line-clamp-2 {
+    -webkit-line-clamp: none;
   }
 }
 

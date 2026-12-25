@@ -34,8 +34,16 @@ SELECT id('c', n), id('a', 1), 'person', 'Cliente ' || n, '+5562911111111', 'old
 INSERT INTO customers.contact_data_facts (workspace_id, contact_id, block, member_id, recorded_at)
 VALUES (id('a', 1), id('c', 1), 'rg', id('m', 3), now()), (id('a', 1), id('c', 2), 'rg', id('m', 3), now()),
        (id('a', 1), id('c', 5), 'rg', id('m', 3), now()), (id('a', 1), id('c', 5), 'document', id('m', 3), now());
-INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at)
-VALUES (id('g', 1), id('a', 1), 'new', 'Novo', 0, now(), now());
+-- This runs also in versions from before simple_stage.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'customers' AND table_name = 'stages' AND column_name = 'simple_stage') THEN
+        INSERT INTO customers.stages (id, workspace_id, kind, simple_stage, name, position, created_at, updated_at)
+        VALUES (id('g', 1), id('a', 1), 'new', 'received', 'Novo', 0, now(), now());
+    ELSE
+        INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at)
+        VALUES (id('g', 1), id('a', 1), 'new', 'Novo', 0, now(), now());
+    END IF;
+END $$;
 -- 1 removed with customer 3, 2 emptied and handed over, 3 unchanged, 4 lost customer 5, 5 was only of customer 3.
 INSERT INTO customers.deals (id, workspace_id, stage_id, position, description, version, created_at, updated_at)
 SELECT id('d', n), id('a', 1), id('g', 1), n, 'old', 1, now(), now() FROM generate_series(1, 5) n;
@@ -82,3 +90,10 @@ INSERT INTO finance.charge_emails (id, workspace_id, user_id, day, attempts, nex
 VALUES (id('e', 1), id('a', 1), id('u', 1), current_date, 0, now());
 INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at, attempts, next_attempt_at)
 VALUES (id('q', 1), id('a', 1), 'x', '{}', now(), 0, now());
+-- The version of the backup may have no such table.
+DO $$ BEGIN
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        INSERT INTO customers.confirmed_erasures (workspace_id, contact_id, kind, item_id)
+        VALUES (id('a', 1), id('c', 5), 'property', id('i', 2));
+    END IF;
+END $$;

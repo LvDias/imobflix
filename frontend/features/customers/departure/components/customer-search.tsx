@@ -15,7 +15,7 @@ import { titleRef } from "./title-ref";
 
 const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
 
-type RequestOf = Omit<RecordRequestProps, "onDone">;
+type RequestOf = Omit<RecordRequestProps, "contactId" | "onDone">;
 
 type Props<Found> = {
   title: string;
@@ -51,7 +51,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
   const { reset } = form;
   const { errors, isSubmitting } = form.formState;
   const [found, setFound] = useState<Found[]>();
-  const [chosen, setChosen] = useState<{ key: string; request: RequestOf }>();
+  const [chosen, setChosen] = useState<{ key: string; contactId: string; request: RequestOf }>();
   const [isRecorded, setRecorded] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const recordedRef = useRef<HTMLParagraphElement>(null);
@@ -151,6 +151,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
                   onClick={({ currentTarget }) => {
                     setRecorded(false);
                     setChosen({
+                      contactId: customer.contact_id,
                       key: `${customer.contact_id} ${labelOf(customer)}`,
                       request: requestOf(customer, form.getValues()),
                     });
@@ -168,6 +169,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
         <RecordRequestSheet
           key={chosen.key}
           {...chosen.request}
+          contactId={chosen.contactId}
           sheet={sheet}
           onDone={() => {
             reset();

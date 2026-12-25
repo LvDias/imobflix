@@ -8,7 +8,18 @@ const personal = [
   ["finance", "commissions", "all", 1],
 ];
 
-describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered"])("after an erasure (%s)", (reason) => {
+it.each<[Erasure["reason"], boolean]>([["departed", true], ["anonymized", false]])(
+  "forgets the team and who may see a book only when a member leaves (%s)",
+  (reason, isForgotten) => {
+    const client = new QueryClient();
+    const lists = [["finance", "members"], ["workspace-people", "members", 1]];
+    for (const key of lists) client.setQueryData(key, [{ name: "Caio Inventado" }]);
+    dropPersonalData(client, reason);
+    for (const key of lists) expect(client.getQueryData(key) === undefined).toBe(isForgotten);
+  },
+);
+
+describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered", "departed"])("after an erasure (%s)", (reason) => {
   it.each(personal)("forgets what no page shows: %s", (...queryKey) => {
     const client = new QueryClient();
     client.setQueryData(queryKey, [{ name: "Bia Inventada" }]);

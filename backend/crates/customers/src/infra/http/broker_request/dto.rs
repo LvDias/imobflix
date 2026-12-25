@@ -4,8 +4,12 @@ use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{BrokerRequestAnswer, CustomerPlace, KnownCustomer};
-use crate::application::usecases::departure::broker_request::ListedBrokerRequest;
+use crate::application::repositories::traits::{
+    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase, WaitingErasure,
+};
+use crate::application::usecases::departure::broker_request::{
+    ListedBrokerRequest, WaitingErasures,
+};
 use crate::infra::http::options::{CustomerRequestKindDto, iso_date};
 
 #[derive(Deserialize, ToSchema)]
@@ -84,6 +88,8 @@ struct BrokerRequestDto {
     place: CustomerPlaceDto,
     /// Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open.
     is_copy_erased: bool,
+    /// done to an erasure would wait: the agency keeps the only copy of a property that left with the broker and names the person. False again once that copy is made, and nothing says that it was.
+    waits_for_property_copy: bool,
     kind: CustomerRequestKindDto,
     /// What to correct.
     note: Option<String>,
@@ -104,6 +110,7 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
             customer_name: one.request.customer_name,
             place: one.request.place.into(),
             is_copy_erased: one.request.is_copy_erased,
+            waits_for_property_copy: one.request.waits_for_property_copy,
             kind: one.request.kind.into(),
             note: one.request.note,
             recorded_on: clock::business_date(one.request.recorded_at),
@@ -111,6 +118,48 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
         });
         Self {
             data: listed.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ErasureToConfirmListResponse {
+    data: Vec<ErasureToConfirmDto>,
+    /// Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list only when the routine runs: once that copy is made, never because the property arrived, or once the agency loses its own copy. Who a closed deal keeps is never here.
+    waits_for_property_copy: Vec<ErasureToConfirmDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ErasureToConfirmDto {
+    /// For getErasureItems and confirmErasureItems, which take it out of this list.
+    contact_id: Uuid,
+    /// null: the agency has no copy of the customer any more.
+    customer_name: Option<String>,
+    departure_id: Uuid,
+    /// Who left.
+    broker_name: Option<String>,
+    #[serde(with = "iso_date")]
+    left_on: Date,
+}
+
+impl From<(WaitingErasure, Option<String>)> for ErasureToConfirmDto {
+    fn from((one, broker_name): (WaitingErasure, Option<String>)) -> Self {
+        Self {
+            contact_id: one.contact_id,
+            customer_name: one.customer_name,
+            departure_id: one.departure_id,
+            broker_name,
+            left_on: clock::business_date(one.left_at),
+        }
+    }
+}
+
+impl From<WaitingErasures> for ErasureToConfirmListResponse {
+    fn from(waiting: WaitingErasures) -> Self {
+        let listed = |waiting: Vec<_>| waiting.into_iter().map(Into::into).collect();
+        Self {
+            data: listed(waiting.to_confirm),
+            waits_for_property_copy: listed(waiting.for_property_copy),
         }
     }
 }
@@ -133,6 +182,15 @@ pub struct AnswerBrokerRequestBody {
     current_password: Option<String>,
     /// Required when done erases: whether the page showed place held, where everything is erased.
     saw_held: Option<bool>,
+    /// Only when done erases: every one of properties with has_other_owners false, in getErasureItems.
+    #[serde(default)]
+    erased_property_ids: Vec<Uuid>,
+    /// Only when done erases: the ids of every line of erased_property_authorizations.
+    #[serde(default)]
+    erased_authorization_ids: Vec<Uuid>,
+    /// Only when done erases: every one of erased_rental_files.
+    #[serde(default)]
+    erased_rental_file_ids: Vec<Uuid>,
 }
 
 impl AnswerBrokerRequestBody {
@@ -140,6 +198,11 @@ impl AnswerBrokerRequestBody {
         let answer = match self.answer {
             BrokerRequestAnswerDto::Done => BrokerRequestAnswer::Done {
                 saw_held: self.saw_held,
+                shown: ShownToErase {
+                    property_ids: self.erased_property_ids,
+                    authorization_ids: self.erased_authorization_ids,
+                    rental_file_ids: self.erased_rental_file_ids,
+                },
             },
             BrokerRequestAnswerDto::Refused => BrokerRequestAnswer::Refused {
                 reason: self.reason.unwrap_or_default(),

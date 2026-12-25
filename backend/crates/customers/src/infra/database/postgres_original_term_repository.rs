@@ -9,16 +9,17 @@ use uuid::Uuid;
 use super::departure_package::arrival::GIVEN_UP;
 use super::departure_package::request;
 use super::departure_requests::document_hash;
-use super::erasure::{Cause, Closings, deals_of, erase, last_closing, lock_deals_of_person};
+use super::erasure::{Cause, deals_of, erase, lock_deals_of_person};
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::people_of;
+use super::postgres_departure_request_repository::copied_since;
 use crate::application::audit::original_erased;
 use crate::application::repositories::traits::{
     CopyOutside, Departed, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles,
     StoredFile,
 };
 use crate::enterprise::entities::found_since;
-use crate::enterprise::value_objects::{original_term, retention};
+use crate::enterprise::value_objects::original_term;
 
 pub struct PostgresOriginalTermRepository {
     pool: PgPool,
@@ -167,6 +168,14 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .collect())
     }
 
+    async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let (workspace_id, contact_id) = (departed.workspace_id, departed.contact_id);
+        self.properties
+            .is_named(&mut conn, workspace_id, contact_id)
+            .await
+    }
+
     async fn copy_outside(
         &self,
         departed: Departed,
@@ -206,9 +215,15 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         }
         let deal_ids = lock_deals_of_person(&mut tx, workspace_id, contact_id).await?;
         let own_ids = deals_of(&mut tx, workspace_id, contact_id).await?;
-        let closed_on =
-            last_closing(&mut tx, workspace_id, contact_id, &own_ids, Closings::Every).await?;
-        if closed_on.is_some_and(|day| today < retention::may_erase_from(day)) {
+        let properties = self.properties.as_ref();
+        if request::is_kept(&mut tx, properties, departed, &own_ids, now).await? {
+            return Ok(None);
+        }
+        // Again, with the customer and the properties held: they may have entered one since the first reading.
+        if properties
+            .is_named(&mut tx, workspace_id, contact_id)
+            .await?
+        {
             return Ok(None);
         }
         let document: Option<String> = sqlx::query_scalar(
@@ -218,11 +233,13 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .bind(contact_id)
         .fetch_one(&mut *tx)
         .await?;
+        let since = found_since(today);
+        let copied = copied_since(&mut tx, properties, Some(workspace_id), since).await?;
         let hash = document.map(|number| document_hash(&self.encryption, workspace_id, &number));
         let cause = Cause::Term;
         let erased = erase(
             &mut tx,
-            self.properties.as_ref(),
+            properties,
             workspace_id,
             contact_id,
             &deal_ids,
@@ -232,7 +249,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .await?;
         sqlx::query(
             "UPDATE customers.departure_contacts SET original_erased_at = $4, document_hash = \
-             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 THEN $5::bytea END \
+             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 OR $7 THEN $5::bytea END \
              WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
         )
         .bind(workspace_id)
@@ -240,7 +257,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .bind(contact_id)
         .bind(now)
         .bind(hash)
-        .bind(found_since(today))
+        .bind(since)
+        .bind(copied.contains(&contact_id))
         .execute(&mut *tx)
         .await?;
         let event = original_erased(workspace_id, contact_id, &erased)?;
@@ -312,8 +330,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let gone: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE customers.contact_documents t SET file_name = '', deleted_at = $3, updated_at = $3 \
              WHERE t.workspace_id = $1 AND t.deal_id = $4 AND t.contact_id IS NULL AND t.deleted_at IS NULL \
-             AND NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 \
-             AND c.id IN ({people}) AND c.anonymized_at IS NULL) \
+             AND NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+             ON c.workspace_id = $1 AND c.id = person.contact_id WHERE c.anonymized_at IS NULL) \
              AND NOT EXISTS (SELECT FROM customers.departure_files l LEFT JOIN customers.departure_packages k \
              ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = k.id \

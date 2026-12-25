@@ -23,7 +23,7 @@ export function MoneyField({
         {...props}
         type="text"
         inputMode="decimal"
-        className={cn("pl-10 tabular-nums", className)}
+        className={cn("pl-10 tabular-nums large-text:pl-16", className)}
         onChange={onChange}
         onBlur={(event) => {
           const input = event.currentTarget;

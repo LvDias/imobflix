@@ -8,7 +8,7 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -60,10 +60,9 @@ function schemaFor(offersAgency: boolean) {
 }
 
 const formFields = z.enum(["kind", "name", "document"]);
-const accountKinds = [
-  { value: "individual", label: "Corretor individual", description: "Você trabalha por conta própria." },
-  { value: "agency", label: "Imobiliária", description: "Você convida corretores para a sua equipe." },
-];
+const individual = { value: "individual", label: "Corretor individual", description: "Você trabalha por conta própria." };
+const arrivesHere = "Os clientes e imóveis que esperam por você chegam só na conta individual.";
+const agency = { value: "agency", label: "Imobiliária", description: "Você convida corretores para a sua equipe." };
 const holderTypes = [
   { value: "cpf", label: "Pessoa física (CPF)" },
   { value: "cnpj", label: "Pessoa jurídica (CNPJ)" },
@@ -81,7 +80,7 @@ function entryOf(user: User, kind: AccountKind | undefined) {
   return kind && user.workspace && newAccountsFor(user).includes(kind) ? "another" : "leave";
 }
 
-export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
+export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; waiting?: React.ReactNode }) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
   const termsFirst = useNewTermsFirst(true, true);
   const signedOut = error instanceof ApiError && error.status === 401;
@@ -97,10 +96,10 @@ export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
   useEffect(() => {
     if (signedOut) {
       replaceDocument(
-        signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo: another ? newAccounts[another].path : "/criar-conta" }),
+        signInPath({ notice: sessionEnded ? "sessao-encerrada" : undefined, returnTo: kind ? newAccounts[kind].path : "/criar-conta" }),
       );
     } else if (leaving) replaceDocument("/");
-  }, [signedOut, sessionEnded, leaving, another]);
+  }, [signedOut, sessionEnded, leaving, kind]);
 
   if (termsFirst) return null;
   if (created && another) return <Ready created={created} kind={another} user={user} />;
@@ -116,6 +115,7 @@ export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
             : "É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
         }
       />
+      {user && !leaving && another !== "agency" && waiting}
       {error && !signedOut && !user ? (
         <ErrorState
           description={retryAdvice(error)}
@@ -127,6 +127,8 @@ export function CreateWorkspacePage({ kind }: { kind?: AccountKind }) {
           key={user?.id}
           defaultName={user?.name ?? ""}
           fixedKind={another}
+          // Only what waits for who left an agency leads here without an account.
+          startsIndividual={!another && kind === "individual" && Boolean(user?.departures_enabled)}
           offersAgency={!another && (user?.agency_creation_enabled ?? false)}
           disabled={!user || signedOut || leaving}
           onCreated={(account) => {
@@ -176,12 +178,14 @@ function Ready({ created, kind, user }: { created: Created; kind: AccountKind; u
 function WorkspaceForm({
   defaultName,
   fixedKind,
+  startsIndividual,
   offersAgency: offersNow,
   disabled,
   onCreated,
 }: {
   defaultName: string;
   fixedKind: AccountKind | undefined;
+  startsIndividual: boolean;
   offersAgency: boolean;
   disabled: boolean;
   onCreated: (created: Created) => void;
@@ -194,7 +198,7 @@ function WorkspaceForm({
   >({
     resolver: zodResolver(schemaFor(offersAgency)),
     defaultValues: {
-      kind: fixedKind ?? "",
+      kind: fixedKind ?? (startsIndividual && offersNow ? "individual" : ""),
       name: fixedKind === "agency" ? "" : defaultName,
       document_type: fixedKind === "agency" ? "cnpj" : "cpf",
       document: "",
@@ -248,13 +252,15 @@ function WorkspaceForm({
       <fieldset disabled={disabled} className="space-y-6">
         {isTermsOutdated(error) && <TermsRefusal />}
         {error && !field && !isTermsOutdated(error) && (
-          <FormAlert>
-            {error instanceof ApiError && error.detail?.code === "agency_unavailable"
-              ? "Ainda não é possível criar conta de imobiliária."
-              : isConflict(error)
-                ? ownsIndividual
-                : <SupportText text={failureText(error)} />}
-          </FormAlert>
+          <div ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>
+              {error instanceof ApiError && error.detail?.code === "agency_unavailable"
+                ? "Ainda não é possível criar conta de imobiliária."
+                : isConflict(error)
+                  ? ownsIndividual
+                  : <SupportText text={failureText(error)} />}
+            </FormAlert>
+          </div>
         )}
         {offersAgency && (
           <Controller
@@ -265,7 +271,7 @@ function WorkspaceForm({
                 {...props}
                 legend="Tipo da conta"
                 help="Não dá para mudar o tipo depois."
-                options={accountKinds}
+                options={startsIndividual ? [{ ...individual, description: arrivesHere }, agency] : [individual, agency]}
                 disabled={disabled}
                 error={errors.kind?.message}
                 className="gap-x-3 gap-y-0 md:grid-cols-2"

@@ -4,9 +4,11 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-use super::CardView;
-use super::property_link::linked_property;
-use crate::application::ports::{MemberDirectory, PropertyDirectory, RegisteredProperty};
+use super::property_link::{linked_development, linked_property};
+use super::{CardView, active};
+use crate::application::ports::{
+    MemberDirectory, PropertyDirectory, RegisteredDevelopment, RegisteredProperty,
+};
 use crate::application::queries::{DealDetail, DealQuery, MissingToClose};
 use crate::application::usecases::departure::HoldShown;
 use crate::enterprise::value_objects::MissingDealField;
@@ -20,6 +22,10 @@ pub struct DealView {
     pub card: CardView,
     pub missing: Option<MissingToClose>,
     pub linked_property: Option<RegisteredProperty>,
+    pub is_link_unavailable: bool,
+    /// The name of the captor of the linked property who does not see the deal, and follows its stage.
+    pub followed_by: Option<String>,
+    pub linked_development: Option<RegisteredDevelopment>,
     pub shows_fee: bool,
     pub shows_contract: bool,
     pub is_in_agency: bool,
@@ -70,6 +76,7 @@ impl GetDealUseCase {
             &members,
             clock::now(),
             self.stopped_after,
+            &[],
         );
 
         let shows_fee = actor.require("deal:close").is_ok();
@@ -81,8 +88,19 @@ impl GetDealUseCase {
             missing
         });
 
-        let property_id = detail.deal.data().property.id;
-        let linked_property = linked_property(self.properties.as_ref(), actor, property_id).await?;
+        let (properties, link) = (self.properties.as_ref(), &detail.deal.data().property);
+        let linked_property = linked_property(properties, actor, link.id).await?;
+        let linked_development = linked_development(properties, actor, link).await?;
+        let is_in_agency = actor.agency_member_id().is_some();
+        let is_link_unavailable = is_in_agency && link.id.is_some() && linked_property.is_none();
+
+        let captor = linked_property
+            .as_ref()
+            .and_then(|property| property.captor_member_id);
+        let followed_by = active(&members)
+            .find(|member| Some(member.id) == captor && !member.sees_all_customers)
+            .filter(|captor| !card.assignees.iter().any(|one| one.id == captor.id))
+            .map(|captor| captor.name.clone());
 
         Ok(GetDealResponse {
             data: DealView {
@@ -93,9 +111,12 @@ impl GetDealUseCase {
                 detail,
                 card,
                 missing,
+                is_link_unavailable,
+                followed_by,
                 linked_property,
+                linked_development,
                 shows_fee,
-                is_in_agency: actor.agency_member_id().is_some(),
+                is_in_agency,
                 shows_contract: actor.require("customer:document").is_ok(),
             },
         })

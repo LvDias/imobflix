@@ -19,6 +19,10 @@ INSERT INTO properties.properties (id, workspace_id, action_id, code_number, reg
 SELECT id('i', n), id('a', 1), id('ia', n), n, id('m', 3), 'sale', 'house', 'available', 'old', true,
        100, '{}', 'GO', 'Cidade', 'Bairro', 'old', '{}', 'old', 1, now(), now() FROM generate_series(1, 4) n;
 UPDATE properties.properties SET registry_number = 'old', registry_number_hash = 'old';
+-- 3 is given to its broker later.
+UPDATE properties.properties SET belongs_to = 'agency' WHERE id = id('i', 3);
+INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, captor_member_id, requested_by_member_id, created_at)
+VALUES (id('is', 1), id('a', 1), id('i', 3), 'captor', id('m', 3), id('m', 3), '2026-01-01T12:00Z');
 INSERT INTO properties.owners SELECT id('a', 1), id('i', n), id('c', 5), id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.price_changes
 SELECT id('ip', n), id('a', 1), id('i', n), 'sale', NULL, 100, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;
@@ -45,3 +49,21 @@ SELECT id('iz', n), id('a', 1), id('i', 2), id('iy', n), 'sale', 'merged', false
 INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 6), id('c', 7)), (id('a', 1), id('iz', 7), id('c', 6)), (id('a', 1), id('iz', 7), id('c', 7));
 INSERT INTO properties.authorization_events
 SELECT id('ix', n), id('a', 1), id('iz', n), 'registered', '{}', id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
+
+-- Development 1 has two floor plans, and 2 is removed later. List 2 waits, and is removed later.
+INSERT INTO properties.developers (id, workspace_id, name, created_at) VALUES (id('dd', 1), id('a', 1), 'old', now());
+INSERT INTO properties.developments (id, workspace_id, action_id, developer_id, registered_by_member_id, name, category, state, city, district, created_at, updated_at)
+VALUES (id('dv', 1), id('a', 1), id('da', 1), id('dd', 1), id('m', 3), 'old', 'apartment', 'GO', 'Cidade', 'Bairro', now(), now());
+INSERT INTO properties.floor_plans (id, workspace_id, development_id, action_id, added_by_member_id, name, category, availability, checked_on, created_at)
+SELECT id('fp', n), id('a', 1), id('dv', 1), id('fa', n), id('m', 3), 'old ' || n, 'apartment', 'available', '2026-01-01', now() FROM generate_series(1, 2) n;
+INSERT INTO properties.price_lists (id, workspace_id, development_id, action_id, starts_on, saved_by_member_id, created_at)
+SELECT id('pl', n), id('a', 1), id('dv', 1), id('la', n), CASE n WHEN 1 THEN date '2026-01-01' ELSE '2999-01-01' END, id('m', 3), now() FROM generate_series(1, 2) n;
+INSERT INTO properties.price_list_prices (workspace_id, development_id, price_list_id, floor_plan_id, price_cents)
+SELECT id('a', 1), id('dv', 1), id('pl', n), id('fp', 1), 100 FROM generate_series(1, 2) n;
+INSERT INTO properties.development_history (id, workspace_id, development_id, kind, changed_by_member_id, changed_at)
+VALUES (id('dh', 1), id('a', 1), id('dv', 1), 'registered', id('m', 3), '2026-01-01T12:00Z');
+-- Images 11 and 12 are of the development, 13 and 14 of floor plans 1 and 2. 11 and 14 are erased later.
+INSERT INTO properties.photos (id, workspace_id, development_id, floor_plan_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
+    content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
+SELECT id('if', n), id('a', 1), CASE WHEN n < 13 THEN id('dv', 1) END, CASE WHEN n > 12 THEN id('fp', n - 12) END, id('ig', n), id('ij', n), id('m', 3), id('ik', 2), n - 10, n - 10, 'preparing',
+       'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(11, 14) n;

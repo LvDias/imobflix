@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -39,6 +40,7 @@ const openDeal: Schemas["DealDto"] = {
   assignees: [{ id: "ana", name: "Ana Exemplo" }],
   labels: [vip],
   erasure_request_ids: [],
+  is_link_unavailable: false,
   leads: [
     {
       id: "interesse",
@@ -132,7 +134,8 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
       if (method === "POST") uploads.push(url.search);
       return route.fulfill({ json: { data: method === "POST" ? file : [file] } });
     }
-    if (path === "follow-ups" || path === "contacts" || path === "deals") return list([]);
+    if (path === "follow-ups" || path === "contacts") return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
     if (path === "members") {
       return list([{ id: "ana", name: "Ana Exemplo", email: null, role: "owner", finance_granted: false, is_current_user: true }]);
     }
@@ -341,3 +344,30 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+test("the history keeps the focus of who uses the keyboard when it fails to bring more", async ({ page }) => {
+  await serve(page);
+  const entries = Array.from({ length: 21 }, (_, index) => ({
+    ...history,
+    id: `mudanca-${index}`,
+    change: { ...history.change, from: `Etapa ${index}` },
+  }));
+  let fails = true;
+  await page.route(`**/api/deals/${id}/timeline*`, (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get("page") ?? 1);
+    if (current === 2 && fails) return route.fulfill({ status: 404, json: {} });
+    const data = entries.slice((current - 1) * 20, current * 20);
+    return route.fulfill({ json: { data, meta: { page: current, per_page: 20, total: entries.length } } });
+  });
+  await open(page, 360);
+  const block = region(page, "Comentários e histórico");
+  await block.getByRole("button", { name: "Carregar mais" }).focus();
+  await page.keyboard.press("Enter");
+  const again = block.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
+  await expect(again).toBeFocused();
+  await expectAccessible(page, 360);
+  fails = false;
+  await page.keyboard.press("Enter");
+  await expect(block.getByRole("listitem").filter({ hasText: "Etapa 20 →" })).toBeFocused();
+  await expect(again).toBeHidden();
+});

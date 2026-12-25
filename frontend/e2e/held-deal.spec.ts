@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -18,6 +19,7 @@ const deal: Schemas["DealDto"] = {
   fee: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   erasure_request_ids: [],
   missing: null,
@@ -51,9 +53,15 @@ const members: Schemas["MemberDto"][] = [
 
 async function serve(page: Page, broker_name: string | null = broker) {
   await asAgency(page);
-  const card: Schemas["DealCardDto"] = { ...deal, customer, checklist: { done: 0, total: 0 }, held_until: until };
+  const card: Schemas["DealCardDto"] = {
+    ...deal,
+    customer,
+    checklist: { done: 0, total: 0 },
+    has_removed_floor_plan: false,
+    held_until: until,
+  };
   const free = { ...card, id: "0193e0a0-0000-7000-8000-0000000000d2", customer: { ...customer, name: "Davi Teste" }, held_until: null };
-  const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [customer.contact_id] };
+  const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [customer.contact_id] };
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/", "");
     const answer = (data: unknown, total = 0) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total } } });
@@ -61,7 +69,7 @@ async function serve(page: Page, broker_name: string | null = broker) {
     if (path === "members") return answer(members, 1);
     if (path === "stages") return answer(stages);
     if (path === "deals/board") return answer([{ stage, deals: [card, free], total: 2 }]);
-    if (path === "deals") return answer([card, free], 2);
+    if (path === "deals") return route.fulfill({ json: { data: [card, free], meta: { page: 1, per_page: 20, total: 2 }, counts: dealCounts([card, free]) } });
     if (path === `deals/${deal.id}`) return answer({ ...deal, hold });
     if (path === `contacts/${contact.id}`) return answer({ ...contact, hold: { until, broker_name } });
     return answer([]);
@@ -133,7 +141,7 @@ for (const width of [320, 360, 1280]) {
         ...deal,
         fee: { typed: "percentage", percentage: "2.6000", amount_cents: 910_000 },
         missing: { deal: [], contacts: [] },
-        hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [customer.contact_id] },
+        hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: true, leaving_contact_ids: [customer.contact_id] },
       };
       await page.route(`**/api/deals/${deal.id}`, (route) => route.fulfill({ json: { data: ready } }));
       const released: unknown[] = [];
@@ -154,7 +162,8 @@ for (const width of [320, 360, 1280]) {
           await sheet.getByRole("radio", { name: "Perdido" }).click();
           await sheet.getByRole("button", { name: "Mover" }).click();
         }
-        await expect(sheet.getByRole("note").filter({ hasText: warning })).toBeVisible();
+        const note = sheet.getByRole("note").filter({ hasText: warning });
+        await expect(note).toContainText("Um imóvel do corretor também sai da imobiliária.");
         await expect(sheet.getByRole("button", { name: action })).toHaveAccessibleDescription(new RegExp(warning));
         await expectAccessible(page, width);
         await sheet.getByRole("button", { name: "Cancelar" }).click();
@@ -181,9 +190,13 @@ for (const width of [320, 360, 1280]) {
       hasLeft = true;
       await dialog.getByRole("button", { name: "Liberar" }).click();
       await expect(page).toHaveURL(/\/negocios$/);
-      await expect(page.getByText("Negócio liberado. O cliente foi entregue ao corretor.")).toBeVisible();
+      await expect(
+        page.getByText("Negócio liberado. O cliente foi entregue ao corretor. Um imóvel do corretor também saiu da imobiliária."),
+      ).toBeVisible();
       await expect(otherTab.getByText(customer.name)).toHaveCount(0);
-      expect(released).toEqual([{ version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
+      expect(released).toEqual([
+        { version: 1, confirms_customer_leaves: true, confirms_deal_leaves: true, confirms_property_leaves: true },
+      ]);
     });
   }
 }
@@ -197,7 +210,7 @@ const otherDeal: Schemas["DealDto"] = {
 };
 const done = { lose: "Negócio marcado como perdido.", close: "Negócio fechado.", release: "Negócio liberado." };
 
-async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay = 0 } = {}) {
+async function serveLeaving(context: BrowserContext, { dealLeaves = true, answered = Promise.resolve() } = {}) {
   let action: string | undefined;
   await context.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -206,7 +219,7 @@ async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay 
     const notFound = () => route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
     if (path.startsWith("finance") || path === "assistant") return route.fallback();
     if (path.startsWith(`deals/${deal.id}/`) && route.request().method() === "POST") {
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await answered;
       action = path.split("/").at(-1);
       return action === "release" ? route.fulfill({ status: 204 }) : answer({ ...deal, version: 2 });
     }
@@ -215,7 +228,7 @@ async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay 
       ...deal,
       fee: { typed: "percentage", percentage: "2.6000", amount_cents: 910_000 },
       missing: { deal: [], contacts: [] },
-      hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: dealLeaves, leaves_outside_deal: false, leaving_contact_ids: [contact.id] },
+      hold: { until, broker_name: broker, customer_leaves: true, deal_leaves: dealLeaves, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [contact.id] },
     };
     const stayed: Schemas["DealDto"] = {
       ...deal,
@@ -241,7 +254,7 @@ async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay 
     if (path === "deals") {
       const contactId = url.searchParams.get("contact_id");
       const data = cards.filter((one) => !contactId || one.customer.contact_id === contactId);
-      return answer(data, data.length);
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: dealCounts(data) } });
     }
     if (path === `deals/${deal.id}`) return isGone ? notFound() : answer(current);
     if (path === `deals/${otherDeal.id}`) return answer(otherDeal);
@@ -343,7 +356,8 @@ for (const width of [360, 1280]) {
     for (const left of ["the sheet", "the page"]) {
       if (action === "release" && left === "the sheet") continue;
       test(`${action} answered after leaving ${left} still says it and forgets the customer at ${width}px`, async ({ page, context }) => {
-        await serveLeaving(context, { delay: 2_500 });
+        const { promise: answered, resolve: release } = Promise.withResolvers<void>();
+        await serveLeaving(context, { answered });
         const { questions, before } = await visit(page, "/negocios", width);
         await page.getByRole("link", { name: customer.name }).filter({ visible: true }).click();
         await end(page, action);
@@ -356,11 +370,49 @@ for (const width of [360, 1280]) {
           await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
           await expect(page).toHaveURL("/");
         }
+        release();
         await expect(page.getByText(done[action])).toBeVisible();
         await expectForgotten(page, before);
         expect(questions).toEqual([]);
       });
     }
+
+    if (action !== "release") {
+      for (const answer of ["done", "not found"]) {
+        test(`${action} answered "${answer}" with the page left behind leaves no sheet on the way back at ${width}px`, async ({ page, context }) => {
+          await serveLeaving(context);
+          const answered = Promise.withResolvers<void>();
+          await context.route(`**/api/deals/${deal.id}/${action}`, async (route) => {
+            await answered.promise;
+            if (answer === "done") return route.fallback();
+            return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+          });
+          const { before } = await visit(page, dealPath, width);
+          await end(page, action);
+          await page.evaluate(() => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil"));
+          await expect(page).toHaveURL(/perfil$/);
+          answered.resolve();
+          await expectForgotten(page, before);
+          await expect(page.getByText(/não foi salvo|pode (não )?ter sido salvo/)).toHaveCount(0);
+          await page.goBack();
+          await expect(page).toHaveURL(dealPath);
+          await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
+          await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+        });
+      }
+    }
+
+    test(`${action} says that a new customer typed on a page left behind was lost, at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      const { questions, before } = await visit(page, "/clientes?novo=1", width);
+      await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Leo Inventado");
+      await page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), dealPath);
+      await expect(page).toHaveURL(dealPath);
+      await end(page, action);
+      await expect(page.getByText(new RegExp(`^${done[action]}.*O que você digitou não foi salvo\\.$`))).toBeVisible();
+      await expectForgotten(page, before);
+      expect(questions).toEqual([]);
+    });
 
     test(`${action} asks about a description being written, and the browser does not, at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);
@@ -392,10 +444,12 @@ for (const width of [360, 1280]) {
   }
 
   test(`a description typed while the deal is released does not hold the page at ${width}px`, async ({ page, context }) => {
-    await serveLeaving(context, { delay: 2_500 });
+    const { promise: answered, resolve: release } = Promise.withResolvers<void>();
+    await serveLeaving(context, { answered });
     const { questions, before } = await visit(page, dealPath, width);
     await end(page, "release");
     await describe(page);
+    release();
     await expect.soft(page.getByText(/^Negócio liberado\..*Confira antes de repetir\.$/)).toBeVisible();
     expect.soft(questions).toEqual([]);
     await expectForgotten(page, before);

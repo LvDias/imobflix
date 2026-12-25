@@ -86,6 +86,7 @@ impl WaitForAccountsUseCase {
         if account.is_some() {
             return Ok(false);
         }
+        let has_properties = self.packages.has_properties(user_id).await?;
         let Some(id) = self.packages.claim_email(user_id, today, now).await? else {
             return Ok(false);
         };
@@ -98,6 +99,7 @@ impl WaitForAccountsUseCase {
             id,
             user_id,
             customers: package_ids.len(),
+            has_properties,
             last_day,
         };
         if let Err(error) = self.mailer.send(&email).await {

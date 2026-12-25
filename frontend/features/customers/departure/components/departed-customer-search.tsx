@@ -40,7 +40,7 @@ export function DepartedCustomerSearch() {
         record: (body) => recordCustomerRequest(customer, body),
         erases: (
           <>
-            A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige.{" "}
+            A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado.{" "}
             <strong className="font-semibold">Não dá para desfazer.</strong> O corretor também recebe o pedido, sobre a
             cópia dele.
             {mayBeWhatsapp(searched) && (

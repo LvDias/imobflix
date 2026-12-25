@@ -8,16 +8,17 @@ mod charge_mailer;
 mod config;
 mod deal_properties;
 mod deals;
-// The route that calls it comes with the page of the departure.
-#[cfg(test)]
+mod departure_route;
 mod departures;
 mod dispatcher;
 mod finance_members;
+mod followed_deals;
 mod gateways;
 mod healthcheck;
 mod http;
 mod limits;
 mod lost_files;
+mod lost_property_files;
 mod members;
 mod migration;
 mod owned_properties;
@@ -39,7 +40,7 @@ use std::sync::Arc;
 
 use assistant::SpendMailer;
 use auth::AuthContext;
-use customers::{CustomersContext, SiteFormLimits};
+use customers::{CustomersContext, LostPropertyFilesUseCase, SiteFormLimits};
 use finance::FinanceContext;
 use shared_kernel::clock;
 use sqlx::PgPool;
@@ -52,11 +53,12 @@ use crate::config::Config;
 use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
+use crate::lost_property_files::LostFilesOfProperties;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
-use crate::photo_space::EmailSpaceAlert;
+use crate::photo_space::OperatorAlert;
 use crate::property_members::properties_context;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
@@ -110,10 +112,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
     });
     // Before anything runs or listens: it goes in the container of the API, next to it.
-    if let Some("lost-files") = std::env::args().nth(1).as_deref() {
-        let files = customers::lost_files(pool, waiting_mailer, storage);
+    let command = std::env::args().nth(1);
+    if let Some(command @ ("lost-files" | "lost-property-files")) = command.as_deref() {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        match lost_files::run(&args, &files, clock::now()).await {
+        let done = if command == "lost-files" {
+            let files = customers::lost_files(pool, waiting_mailer, storage);
+            lost_files::run(&args, &files, clock::now()).await
+        } else {
+            let files = LostPropertyFilesUseCase {
+                files: Arc::new(LostFilesOfProperties(pool)),
+                mailer: waiting_mailer,
+                storage,
+            };
+            lost_files::run_of_property(&args, &files, clock::now()).await
+        };
+        match done {
             Ok(text) => println!("{text}"),
             Err(why) => {
                 eprintln!("{why}");
@@ -140,6 +153,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
+        has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
     };
     if let Some(chat) = &chat {
         let mailer = chat.alert_email.as_ref().map(|to| {
@@ -164,6 +178,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        is_open_to_agencies: auth.agency_properties_enabled(),
+        has_developments: auth.developments_enabled(),
     });
     let customers = CustomersContext {
         property_directory: properties.clone(),
@@ -171,6 +187,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            photo_space: Some(config.photo_space.clone()),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
@@ -210,16 +227,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     tokio::spawn(properties::clean_up_photos(properties.clone()));
     tokio::spawn(properties::clean_up_documents(properties.clone()));
+    let operator_alert = Arc::new(OperatorAlert {
+        to: alert_email,
+        email_gateway,
+        rate_limiter: auth.rate_limiter(),
+    });
+    tokio::spawn(dispatcher::watch(
+        pool.clone(),
+        dispatcher::Consumers::new(&pool).event_types(),
+        operator_alert.clone(),
+    ));
+    tokio::spawn(properties::watch_photo_space(
+        properties.clone(),
+        operator_alert,
+    ));
     if auth.properties_enabled() {
-        let space_alert = EmailSpaceAlert {
-            to: alert_email,
-            email_gateway,
-            rate_limiter: auth.rate_limiter(),
-        };
-        tokio::spawn(properties::watch_photo_space(
-            properties.clone(),
-            Arc::new(space_alert),
-        ));
         tokio::spawn(properties::prepare_photos(properties));
     }
     let router = http::router(

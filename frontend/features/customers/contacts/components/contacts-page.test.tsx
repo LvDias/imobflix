@@ -358,6 +358,7 @@ describe("new customer", () => {
     await save();
     expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
     expect(created).toEqual([]);
+    expect(document.querySelector("[data-unconfirmed]")).toBeNull();
   });
 
   it("returns the focus to the button that opened it", async () => {

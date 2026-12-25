@@ -308,21 +308,51 @@ async fn an_agency_is_created_once_and_joined_through_an_invitation(pool: PgPool
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn properties_show_only_when_turned_on_and_never_in_an_agency(pool: PgPool) {
+async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(pool: PgPool) {
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
     let nova = insert_user(&pool, "nova@example.com", "62900000003").await;
     let own = insert_workspace(&pool, CPF_A).await;
     let agency = insert_agency(&pool, CNPJ).await;
+    let caio = insert_user(&pool, "caio@example.com", "62900000004").await;
+    let duda = insert_user(&pool, "duda@example.com", "62900000005").await;
     insert_member(&pool, own, ana, Role::Owner).await;
+    insert_member(&pool, own, caio, Role::Assistant).await;
+    insert_member(&pool, own, duda, Role::Finance).await;
     insert_member(&pool, agency, bia, Role::Owner).await;
-    for is_on in [true, false] {
+    for (is_on, part, in_agency) in [
+        (true, true, false),
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        // One without the other: neither turns the other on.
+        let (developments, months) = (part, !part);
         let mut context = context(pool.clone());
         context.config.properties_enabled = is_on;
+        context.config.developments_enabled = developments;
+        context.config.rental_months_enabled = months;
+        context.config.agency_properties_enabled = in_agency;
         let api = Api::with(context).await;
-        for (person, expected) in [(ana, is_on), (bia, false), (nova, false)] {
+        for (person, expected) in [
+            (ana, is_on),
+            (caio, is_on),
+            (duda, is_on),
+            (bia, is_on && in_agency),
+            (nova, false),
+        ] {
             let me = api.get("/me", person).await.body;
             assert_eq!(me["data"]["properties_enabled"], expected, "{is_on}");
+            let registers = &me["data"]["can_register_properties"];
+            assert_eq!(registers, expected && person != duda, "{is_on}");
+            let shown = &me["data"]["developments_enabled"];
+            assert_eq!(
+                shown,
+                expected && person != bia && developments,
+                "{is_on} {part}"
+            );
+            let shown = &me["data"]["rental_months_enabled"];
+            assert_eq!(shown, expected && person != bia && months, "{is_on} {part}");
         }
     }
 }

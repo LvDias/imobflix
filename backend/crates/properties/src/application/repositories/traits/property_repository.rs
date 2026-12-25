@@ -1,10 +1,15 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
-use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+use crate::enterprise::value_objects::{
+    ArrivedAuthorization, BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredProperty {
@@ -57,6 +62,13 @@ pub struct PropertyFilter {
     pub bedrooms_from: Option<i16>,
     pub without_anonymized: bool,
     pub authorization: Option<AuthorizationFilter>,
+    pub belongs_to: Option<BelongsTo>,
+    /// Each of these has to be the captor, so two different ones find nothing.
+    pub captor_member_ids: Vec<Uuid>,
+    pub may_be_repeated: bool,
+    pub without_captor: bool,
+    /// The ones that arrived from an agency and nobody marked as seen.
+    pub new_arrivals: bool,
     pub sort: PropertySort,
 }
 
@@ -82,9 +94,17 @@ pub struct StatePlaces {
 pub struct PropertyAddress {
     pub zip_code: String,
     pub number: String,
+    pub street: Option<String>,
     pub complement: Option<String>,
     pub block: Option<String>,
     pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapturedProperty {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +118,8 @@ pub struct AddressMatch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PricedLine {
     pub price: PriceChange,
-    pub changed_by_member_id: Uuid,
+    /// None in what happened before the property arrived.
+    pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 
@@ -107,23 +128,42 @@ pub enum HistoryEvent {
     Registered,
     Updated(Vec<Section>),
     PriceChanged(PriceChange),
-    StatusChanged { from: Status, to: Status },
+    /// Without them when somebody else changed it before the property arrived.
+    StatusChanged {
+        from: Option<Status>,
+        to: Option<Status>,
+    },
     Removed,
     Restored,
+    /// In the individual account of a broker who left an agency.
+    Arrived,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryLine {
     pub event: HistoryEvent,
-    /// None when it came from the erasure of the owner.
+    /// None when it came from the erasure of the owner, and in what happened before the property arrived.
     pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 
+/// What to check in a property that came with its broker from an agency, which is never named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArrivalToReview {
+    pub arrived_at: OffsetDateTime,
+    pub reviewed_at: Option<OffsetDateTime>,
+    pub authorization: Option<ArrivedAuthorization>,
+    /// The kind of each one: never its name.
+    pub missing_files: Vec<String>,
+    pub has_rental_without_party: bool,
+}
+
 #[async_trait]
 pub trait PropertyRepository: Send + Sync {
+    /// The same action again answers the first one, and in an agency only to who sent it.
     async fn register(
         &self,
+        actor: &Actor,
         property: &Property,
         action_id: Uuid,
         audit: OutboxEvent,
@@ -141,27 +181,74 @@ pub trait PropertyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<Property>, UseCaseError>;
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError>;
+    async fn save(&self, actor: &Actor, change: PropertyChange) -> Result<(), UseCaseError>;
+
+    async fn has_rental_in_force(&self, workspace_id: Uuid, id: Uuid)
+    -> Result<bool, UseCaseError>;
+
+    /// To transfer to a landlord or to return to a tenant.
+    async fn has_pending_money(&self, workspace_id: Uuid, id: Uuid) -> Result<bool, UseCaseError>;
+
+    /// Refuses a captor who, with the membership held, cannot capture.
+    async fn change_captor(
+        &self,
+        actor: &Actor,
+        captor_member_id: Uuid,
+        change: PropertyChange,
+    ) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError>;
 
     async fn list_removed(
         &self,
-        workspace_id: Uuid,
-        only_registered_by: Option<Uuid>,
+        seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError>;
 
-    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError>;
+    /// Of each of `ids`, the others with the same whole address or the same registry number, a few of each.
+    async fn list_repeated(
+        &self,
+        seen: SeenBy,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError>;
+
+    /// Without the removed ones, in no order.
+    async fn list_captured(&self, seen: SeenBy) -> Result<Vec<CapturedProperty>, UseCaseError>;
+
+    /// Each one once, in no order.
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError>;
+
+    /// Of these, the ones that arrived and nobody marked as seen.
+    async fn new_arrivals(
+        &self,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, UseCaseError>;
+
+    async fn find_arrival(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ArrivalToReview>, UseCaseError>;
+
+    /// The first time stays, and is the only one recorded. Not found: it did not arrive.
+    async fn review_arrival(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+
+    async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError>;
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError>;

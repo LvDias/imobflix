@@ -3,22 +3,39 @@ mod context;
 mod enterprise;
 mod infra;
 
+pub use application::people::Entering;
 pub use application::ports::{
-    Disk, DiskSpace, Member, MemberDirectory, OwnerContact, OwnerDirectory, PhotoSpace,
-    RevealLimit, SpaceAlert, SpaceWarning,
+    Disk, DiskSpace, FollowedDeal, FollowedDeals, Member, MemberDirectory, OwnerContact,
+    OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
 pub use context::PropertiesContext;
-pub use enterprise::value_objects::BuildingUse;
+pub use enterprise::value_objects::{BuildingUse, FollowedStage};
 pub use infra::database::ownership::{
-    AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
-    KeptPhotos, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, count_given,
-    count_kept_photos, erase_owner, export_given, export_owned, is_named, list_kept_files,
-    list_owned, move_owner, owns_any,
+    AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
+    AuthorizationsGiven, CaptorLeaving, CapturedProperty, CopiedPropertyFile, DepartedProperty,
+    ErasedProperties, FilesOfProperty, GivenAuthorization, KeptFile, KeptPhotos, LandlordMonth,
+    LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, PartyAdjustment,
+    PartyMonth, PartyRental, PartyRentalData, PartyRentalFile, PendingRental, PersonOnTheWay,
+    PropertyArrival, PropertyFile, PropertyLoss, PropertyPackage, PropertyToCopy, RentalLink,
+    RentalTransfer, RentalsOnTheWay, StoredPropertyFile, TenantMonth, TenantReceipt, accept_losses,
+    arrive_photo, arrive_property, captor_leaves, captors_naming, count_given, count_kept_photos,
+    erase_from_packages, erase_owner, erase_package, export_given, export_owned,
+    export_party_rentals, export_rental_transfers, files_of_property, files_to_copy, give_up_file,
+    has_files_on_the_way, has_pending_money, hold_package, is_named, last_copies, list_arriving,
+    list_captured, list_departed, list_kept_files, list_only_copies, list_owned,
+    list_party_rental_files, list_party_rentals, list_pending_rentals, list_photos_to_arrive,
+    list_to_copy, lock_for_departure, lock_owned, lock_waiting, move_owner, on_the_way,
+    open_account, owns_any, package_keys_in_use, package_people, papers_to_arrive, people_to_copy,
+    photo_to_arrive, rentals_on_the_way, store_package, undo_loss, wait_for_who_left,
+    waiting_leave, would_waiting_leave,
 };
 pub use infra::database::{
-    DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
+    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
+    OwnerLock, deal_copy, developer_names, development_copy, hold_development, hold_property,
+    hold_property_owners, linked_floor_plans, named_properties, property_owners,
+    refuse_own_properties,
 };
-pub use infra::http::{ApiDoc, router};
+pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

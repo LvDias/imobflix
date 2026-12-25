@@ -20,11 +20,12 @@ import {
   type OwnerNotice,
 } from "@/features/customers/shared/api/use-owner-notices";
 import { useReadsInAgency } from "@/features/customers/shared/api/use-ownership";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
-import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
+import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { ApiError } from "@/lib/api/client";
 import { BackToCustomers, RequestsAndNotices } from "./requests-and-notices";
 
@@ -35,6 +36,7 @@ export function NoticesPage() {
   const page = Math.max(1, pagina);
   const query = useOwnerNotices(page);
   const forbidden = !useReadsInAgency() || (query.error instanceof ApiError && query.error.status === 403);
+  const hasProperties = usePropertyAccess().canRead;
   const total = query.data?.meta.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / noticesPerPage));
   const notices = query.data?.data ?? [];
@@ -52,9 +54,13 @@ export function NoticesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Avisos sobre os seus clientes"
+        title={hasProperties ? "Avisos" : "Avisos sobre os seus clientes"}
         description={
-          forbidden ? undefined : "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."
+          forbidden
+            ? undefined
+            : hasProperties
+              ? "O que outras pessoas fizeram em clientes que você trouxe, em imóveis seus e em pedidos sobre eles."
+              : "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."
         }
         before={<BackToCustomers />}
       />
@@ -80,7 +86,7 @@ export function NoticesPage() {
             <EmptyState
               icon={Bell}
               title="Nenhum aviso ainda"
-              description="Quando outra pessoa mudar um cliente que você trouxe, o aviso aparece aqui."
+              description={`Quando outra pessoa mudar um cliente que você trouxe${hasProperties ? " ou um imóvel seu" : ""}, o aviso aparece aqui.`}
               action={
                 <Button asChild variant="outline" className="h-11 md:h-9">
                   <Link href="/clientes">Ver clientes</Link>
@@ -182,7 +188,7 @@ function previousValues(previous: Previous) {
 }
 
 function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
-  const { kind, about, left_deal } = notice;
+  const { kind, about, left_deal, waits_in_departures } = notice;
   const previous = previousValues(about?.previous);
   return (
     <li className="space-y-2 p-4 text-sm wrap-anywhere">
@@ -191,7 +197,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
         {noticeTitle(notice)}
       </p>
       <div className="flex flex-col gap-x-4 gap-y-1 lg:flex-row lg:flex-wrap">
-        <NoticeCustomer notice={notice} />
+        <NoticeSubject notice={notice} />
         {about && kind.startsWith("deal_") && (
           about.deal ? (
             <span className="flex *:inline-flex *:min-h-11 *:items-center md:*:min-h-0"><DealLink deal={about.deal} /></span>
@@ -199,7 +205,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
             <span className="text-muted-foreground">Negócio que você não acompanha mais</span>
           )
         )}
-        {kind.startsWith("erasure_") && (
+        {kind.startsWith("erasure_") && !waits_in_departures && (
           <Link
             href={`/clientes/apagamentos${endings[kind] ?? ""}`}
             className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
@@ -211,6 +217,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
       {kind === "erasure_question" && (
         <p>Um negócio foi fechado depois do pedido. Enquanto ninguém responder, nada é apagado.</p>
       )}
+      {kind === "erasure_items" && <p>Enquanto ninguém conferir, nada é apagado.</p>}
       {left_deal && <p>Você não é mais responsável por este negócio.</p>}
       {previous.length > 0 && (
         <dl className="space-y-1">

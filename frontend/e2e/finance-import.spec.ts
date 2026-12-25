@@ -195,13 +195,16 @@ for (const [width, height] of [
     await page.getByRole("checkbox", { name: /^Linha 1,/ }).focus();
     for (let index = 0; index < 24; index++) {
       await page.keyboard.press("Tab");
-      const [focused, fixed] = await Promise.all([page.locator(":focus").boundingBox(), bar.boundingBox()]);
-      const end = (focused?.y ?? 0) + (focused?.height ?? 0);
-      expect(end).toBeLessThanOrEqual(fixed?.y ?? 0);
-      if (width >= 1024) continue;
-      const [below, above] = await Promise.all([menu.boundingBox(), top.boundingBox()]);
-      expect(end).toBeLessThanOrEqual(below?.y ?? 0);
-      expect(focused?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? 0) + (above?.height ?? 0));
+      // Safari scrolls to the field only in the next frame.
+      await expect(async () => {
+        const [focused, fixed] = await Promise.all([page.locator(":focus").boundingBox(), bar.boundingBox()]);
+        const end = (focused?.y ?? 0) + (focused?.height ?? 0);
+        expect(end).toBeLessThanOrEqual(fixed?.y ?? 0);
+        if (width >= 1024) return;
+        const [below, above] = await Promise.all([menu.boundingBox(), top.boundingBox()]);
+        expect(end).toBeLessThanOrEqual(below?.y ?? 0);
+        expect(focused?.y ?? 0).toBeGreaterThanOrEqual((above?.y ?? 0) + (above?.height ?? 0));
+      }).toPass({ timeout: 5_000 });
     }
   });
 }

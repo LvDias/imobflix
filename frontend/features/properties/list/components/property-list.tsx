@@ -1,11 +1,16 @@
+import { Copy, EyeOff, PackageOpen } from "lucide-react";
 import Link from "next/link";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCurrentUser } from "@/lib/session";
 import type { PropertySummary } from "../../shared/api/use-properties";
 import { PriceText } from "../../shared/components/price-text";
 import { formatPlace, mainFeatures } from "../../shared/format";
 import { statuses } from "../../shared/options";
+
+const repeated: Status = { label: "Pode ser repetido", icon: Copy, tone: "warning" };
+const arrivedNow: Status = { label: "Chegou agora", icon: PackageOpen, tone: "muted" };
 
 export function PropertyList({ properties }: { properties: PropertySummary[] }) {
   return (
@@ -36,6 +41,7 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                         {property.title}
                       </Link>
                       <p className="text-muted-foreground tabular-nums">{property.code}</p>
+                      <Captor property={property} />
                     </div>
                   </div>
                 </TableCell>
@@ -48,7 +54,11 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                 </TableCell>
                 <TableCell className="whitespace-normal tabular-nums">{mainFeatures(property)}</TableCell>
                 <TableCell>
-                  <StatusBadge status={statuses[property.status]} />
+                  <div className="flex flex-col items-start gap-2">
+                    <StatusBadge status={statuses[property.status]} />
+                    {property.may_be_repeated && <StatusBadge status={repeated} />}
+                    {property.is_new_arrival && <StatusBadge status={arrivedNow} />}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -64,6 +74,8 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                 <Cover property={property} />
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge status={statuses[property.status]} />
+                  {property.may_be_repeated && <StatusBadge status={repeated} />}
+                  {property.is_new_arrival && <StatusBadge status={arrivedNow} />}
                   <span className="text-muted-foreground tabular-nums">{property.code}</span>
                 </div>
                 <Link
@@ -77,12 +89,34 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                 </p>
                 <PriceText property={property} />
                 {features && <p className="text-sm tabular-nums">{features}</p>}
+                <Captor property={property} />
               </Card>
             </li>
           );
         })}
       </ul>
     </>
+  );
+}
+
+// Only in an agency.
+function Captor({ property: { listing } }: { property: PropertySummary }) {
+  const isOwner = useCurrentUser().data?.workspace?.role === "owner";
+  if (!listing) return null;
+  const { belongs_to, captor, is_captor } = listing;
+  const name = captor?.name ?? "Ninguém";
+  if (belongs_to === "captor" && is_captor) {
+    return (
+      <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+        <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+        {isOwner ? "Seu. Só você e os administradores veem." : "Seu. Só você, o titular e os administradores veem."}
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-muted-foreground wrap-anywhere">
+      {belongs_to === "captor" ? `De ${name}, como captador` : `Captador: ${name}${is_captor ? " (você)" : ""}`}
+    </p>
   );
 }
 

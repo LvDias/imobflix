@@ -45,6 +45,7 @@ impl Config {
             "AUTH_JWT_PREVIOUS_KEY",
         ]
         .map(key);
+        let switch = |name| is_on(name, env::var(name).ok().as_deref());
         let development = is_development(env::var("APP_ENV").ok().as_deref());
         let gateways = gateways(development, |name| {
             env::var(name).ok().filter(|value| !value.is_empty())
@@ -54,6 +55,12 @@ impl Config {
             env::var("DEPARTURE_PACKAGES_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
+        )?;
+        let agency_creation_enabled = switch("AGENCY_CREATION_ENABLED")?;
+        let departures_enabled = departures_enabled(
+            development,
+            agency_creation_enabled,
+            env::var("DEPARTURES_ENABLED").ok().as_deref(),
         )?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
@@ -89,11 +96,16 @@ impl Config {
                     development,
                 )?,
                 web_url: web_url.clone(),
-                agency_creation_enabled: agency_creation_enabled(
-                    env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
-                )?,
+                agency_creation_enabled,
+                departures_enabled,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
-                properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
+                properties_enabled: switch("PROPERTIES_ENABLED")?,
+                developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
+                rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
+                agency_properties_enabled: agency_properties_enabled(
+                    development,
+                    env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
+                )?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -262,12 +274,37 @@ fn phone_code_budget(
     })
 }
 
-fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
+fn is_on(name: &str, value: Option<&str>) -> Result<bool, String> {
     match value {
         None | Some("" | "false") => Ok(false),
         Some("true") => Ok(true),
-        Some(_) => Err("AGENCY_CREATION_ENABLED must be true or false".to_string()),
+        Some(_) => Err(format!("{name} must be true or false")),
     }
+}
+
+/// Refused in production until a departure, a merge and an erasure know the properties of an agency.
+fn agency_properties_enabled(development: bool, value: Option<&str>) -> Result<bool, String> {
+    let enabled = is_on("AGENCY_PROPERTIES_ENABLED", value)?;
+    if enabled && !development {
+        return Err(
+            "AGENCY_PROPERTIES_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
+    Ok(enabled)
+}
+
+/// Without it, an agency would have people that nobody can remove.
+fn departures_enabled(
+    development: bool,
+    agency_creation: bool,
+    value: Option<&str>,
+) -> Result<bool, String> {
+    let enabled = is_on("DEPARTURES_ENABLED", value)?;
+    if agency_creation && !enabled && !development {
+        return Err("AGENCY_CREATION_ENABLED needs DEPARTURES_ENABLED".to_string());
+    }
+    Ok(enabled)
 }
 
 /// The two terms erase for good. The documents that wait never go before the original: the CPF would leave
@@ -278,11 +315,6 @@ fn departure_switches(
     waits: Option<&str>,
     originals: Option<&str>,
 ) -> Result<DepartureSwitches, String> {
-    let is_on = |name: &str, value: Option<&str>| match value {
-        None | Some("" | "false") => Ok(false),
-        Some("true") => Ok(true),
-        Some(_) => Err(format!("{name} must be true or false")),
-    };
     let switches = DepartureSwitches {
         packages: is_on("DEPARTURE_PACKAGES_ENABLED", packages)?,
         originals: is_on("DEPARTURE_ORIGINALS_TERM_ENABLED", originals)?,
@@ -311,10 +343,6 @@ fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
         Some("false") => Ok(false),
         Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
     }
-}
-
-fn is_on(value: Option<&str>) -> bool {
-    value == Some("true")
 }
 
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
@@ -579,14 +607,32 @@ mod tests {
     }
 
     #[test]
-    fn agencies_are_off_unless_turned_on_exactly() {
-        for value in [None, Some(""), Some("false")] {
-            assert_eq!(agency_creation_enabled(value), Ok(false), "{value:?}");
+    fn the_properties_of_an_agency_are_off_and_only_turned_on_in_development() {
+        for development in [true, false] {
+            for off in [None, Some(""), Some("false")] {
+                assert_eq!(agency_properties_enabled(development, off), Ok(false));
+            }
+            for wrong in ["1", "TRUE", " true"] {
+                assert!(agency_properties_enabled(development, Some(wrong)).is_err());
+            }
         }
-        assert_eq!(agency_creation_enabled(Some("true")), Ok(true));
-        for value in ["1", "TRUE", "on", " true"] {
-            assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
+        assert_eq!(agency_properties_enabled(true, Some("true")), Ok(true));
+        let refused = agency_properties_enabled(false, Some("true")).unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+    }
+
+    #[test]
+    fn no_agency_is_created_while_nobody_can_leave_it() {
+        for off in [None, Some(""), Some("false")] {
+            assert_eq!(departures_enabled(false, false, off), Ok(false));
+            assert_eq!(departures_enabled(true, true, off), Ok(false));
+            assert!(departures_enabled(false, true, off).is_err(), "{off:?}");
         }
+        for agency_creation in [true, false] {
+            let on = departures_enabled(false, agency_creation, Some("true"));
+            assert_eq!(on, Ok(true), "turned on, it needs nothing else");
+        }
+        assert!(departures_enabled(true, false, Some("1")).is_err());
     }
 
     #[test]
@@ -637,17 +683,37 @@ mod tests {
     }
 
     #[test]
-    fn properties_are_off_unless_turned_on_exactly() {
-        assert!(is_on(Some("true")));
-        for value in [
-            None,
-            Some(""),
-            Some("false"),
-            Some("1"),
-            Some("TRUE"),
-            Some(" true"),
+    fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
+        for off in [None, Some(""), Some("false")] {
+            assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
+        }
+        assert_eq!(is_on("PROPERTIES_ENABLED", Some("true")), Ok(true));
+        for wrong in ["1", "True", "TRUE", "on", " true", "true "] {
+            let refused = is_on("PROPERTIES_ENABLED", Some(wrong)).unwrap_err();
+            assert_eq!(refused, "PROPERTIES_ENABLED must be true or false");
+        }
+    }
+
+    #[test]
+    fn compose_leaves_every_key_off_in_production() {
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let keys: Vec<&str> = compose
+            .lines()
+            .filter_map(|line| line.trim().split_once(": "))
+            .filter(|(name, value)| name.ends_with("_ENABLED") && value.starts_with("${"))
+            .map(|(name, value)| {
+                assert_eq!(value, format!("${{{name}:-false}}"));
+                name
+            })
+            .collect();
+        for name in [
+            "AGENCY_CREATION_ENABLED",
+            "DEPARTURES_ENABLED",
+            "PROPERTIES_ENABLED",
+            "DEVELOPMENTS_ENABLED",
+            "RENTAL_MONTHS_ENABLED",
         ] {
-            assert!(!is_on(value), "{value:?}");
+            assert!(keys.contains(&name), "{name}");
         }
     }
 

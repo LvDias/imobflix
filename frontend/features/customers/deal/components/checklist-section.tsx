@@ -38,7 +38,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
       const { position, total } = await change({ id: item.id, by });
       setMessage(`${item.text}, posição ${position} de ${total}.`);
       requestAnimationFrame(() => {
-        if (button.isConnected && document.activeElement === document.body) button.focus();
+        focusNext(null, button);
       });
     } catch (error) {
       reportFailure(error);

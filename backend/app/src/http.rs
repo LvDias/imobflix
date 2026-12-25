@@ -22,6 +22,7 @@ use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
+use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
@@ -31,7 +32,7 @@ use crate::uploads::{self, UploadLimits};
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Imobflix API"),
-    paths(health),
+    paths(health, departure_route::start_departure),
     nest(
         (path = "/api", api = assistant::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
@@ -76,8 +77,14 @@ pub fn closed_api(
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
     let config = chat.as_ref().map(|chat| chat.config.clone());
+    let disk = photo_space.disk.clone();
     let api = routes(pool.clone(), auth, customers, config, photo_space);
-    let api = close(uploads::limit(api, upload_limits, auth.rate_limiter()));
+    let api = close(uploads::limit(
+        api,
+        upload_limits,
+        auth.rate_limiter(),
+        disk,
+    ));
     let asking = close(asking(pool, auth, chat, api.clone()));
     api.merge(asking)
 }
@@ -149,11 +156,20 @@ fn routes(
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
+    let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
     let properties = match auth.properties_enabled() {
         true => properties::router(&properties_context),
+        false => Router::new(),
+    };
+    let developments = match auth.developments_enabled() {
+        true => properties::developments_router(&properties_context),
+        false => Router::new(),
+    };
+    let rental_months = match auth.rental_months_enabled() {
+        true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
     Router::new()
@@ -165,8 +181,11 @@ fn routes(
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)
+        .merge(developments)
+        .merge(rental_months)
 }
 
 async fn no_store(mut response: Response) -> Response {

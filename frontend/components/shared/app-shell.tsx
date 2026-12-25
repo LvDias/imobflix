@@ -91,7 +91,7 @@ function Sidebar({ account, pathname, items, allowed, counters, help }: NavProps
   const main = items.slice(0, -1);
   const settings = items[items.length - 1];
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
       <Link href="/" className="m-3 flex h-9 items-center rounded-md px-3 text-base font-semibold">
         {brandName}
       </Link>
@@ -136,8 +136,9 @@ function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean
   );
 }
 
+// The names of five areas side by side: they grow with the screen, not with the text of the browser.
 const bottomItemClass =
-  "relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs transition-colors duration-150 ease-out";
+  "relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[length:min(0.75rem,3.75vw)] leading-4 transition-colors duration-150 ease-out";
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
@@ -191,7 +192,7 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
             </SheetTrigger>
             <SheetContent
               side="bottom"
-              className="pb-[env(safe-area-inset-bottom)]"
+              className="max-h-dvh pb-[env(safe-area-inset-bottom)]"
               aria-describedby={undefined}
               onCloseAutoFocus={(event) => {
                 // The page or the sheet that a row opened may already have the focus.
@@ -199,10 +200,10 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
                 navigating.current = false;
               }}
             >
-              <SheetHeader>
+              <SheetHeader className="pr-14">
                 <SheetTitle>Mais opções</SheetTitle>
               </SheetHeader>
-              <ul className="px-2 pb-4">
+              <ul className="min-h-0 overflow-y-auto px-2 pb-4">
                 {help}
                 {more.filter(allowed).map((item) => {
                   const active = isActive(pathname, item.href);

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -26,6 +26,7 @@ const flat: FoundProperty = {
 };
 const linked = { id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: true };
 const rui = { contact_id: "0193e0a0-0000-7000-8000-0000000000c1", name: "Rui Inventado" };
+const toAsk = "O proprietário do imóvel não está neste negócio. Peça ao titular ou a um administrador para incluir.";
 const buyer = { contact_id: bia.contact_id, role: "buyer" };
 
 const slots: PropertySlots = {
@@ -34,7 +35,7 @@ const slots: PropertySlots = {
       Buscar imóvel
       <input ref={ref} />
       <span>{error}</span>
-      <button type="button" onClick={() => onPick(flat)}>
+      <button type="button" onClick={() => onPick(found)}>
         {flat.title}
       </button>
     </label>
@@ -43,8 +44,9 @@ const slots: PropertySlots = {
 };
 
 let deal: Schemas["DealDto"];
+let found: FoundProperty;
 let changes: Record<string, unknown>[];
-let owners: { contact_id: string; name: string }[];
+let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
 const open = (enabled = true) =>
@@ -70,6 +72,7 @@ beforeEach(() => {
   deal = { ...openDeal, parties: openDeal.parties.slice(0, 1) };
   changes = [];
   owners = [rui];
+  found = flat;
   serveDeal(() => deal);
   server.use(
     http.get("*/api/properties/:id/owners", () =>
@@ -193,6 +196,43 @@ describe("linking", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it("sends to the captor who does not see the owners, of the property chosen nor of the one before", async () => {
+    const asked = vi.fn();
+    server.use(
+      http.get("*/api/properties/:id/owners", () => {
+        asked();
+        return refuse(404, "not_found", null, "Não encontrado");
+      }),
+    );
+    found = { ...flat, listing: { sees_everything: false } };
+    deal = { ...deal, linked_property: { ...linked, id: "antes", code: "IM-0007", lacks_owner_in_deal: null } };
+    open();
+    await press("Trocar o imóvel ligado");
+    await press(flat.title);
+    const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
+    expect(dialog).toHaveTextContent("Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.");
+    expect(asked).not.toHaveBeenCalled();
+    await press("Ligar imóvel");
+    await waitFor(() => expect(changes).toEqual([{ version: 4, property_id: flat.id }]));
+  });
+
+  it.each([
+    ["who is not in the deal", "membro-caio", true],
+    ["who is an assignee of it", "membro-ana", false],
+    ["who sees every deal", null, false],
+  ])("before linking, says what the captor will read: %s", async (_, following_captor_id, said) => {
+    const listing = { sees_everything: false, is_captor: false, captor: { name: "Caio Captador" }, following_captor_id };
+    found = { ...flat, listing };
+    open();
+    await choose();
+    const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
+    await within(dialog).findByRole("heading", { name: "O que muda no negócio" });
+    const text =
+      "Caio Captador vai acompanhar este negócio: vê a etapa, a data, o primeiro nome do comprador e a inicial do sobrenome. Não vê contato, valor nem anotações.";
+    if (said) expect(dialog).toHaveTextContent(text);
+    else expect(dialog).not.toHaveTextContent("vai acompanhar");
+  });
+
   it("asks for a property, and goes back to the search with the refusal", async () => {
     const message = "Este imóvel não está mais cadastrado.";
     server.use(http.patch("*/api/deals/:id", () => refuse(422, "validation", "property_id", message)));
@@ -233,6 +273,51 @@ describe("a linked property", () => {
     expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
   });
 
+  it("lands on the title although the question gives the focus back to the button that goes away", async () => {
+    open();
+    await press("Desligar o imóvel");
+    const button = document.querySelector<HTMLElement>("[data-slot=alert-dialog-trigger][aria-expanded=true]")!;
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const readAgain = vi.fn();
+    server.use(
+      http.get("*/api/deals/:id", async () => {
+        readAgain();
+        await held;
+        return HttpResponse.json({ data: deal });
+      }),
+    );
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+    await waitFor(() => expect(readAgain).toHaveBeenCalled());
+    await waitFor(() => expect(button).toHaveFocus());
+    const title = screen.getByRole("heading", { name: "Imóvel e valores" });
+    title.addEventListener("focus", () => button.focus(), { once: true });
+    release();
+    expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it("leaves the focus alone when it goes away after a refusal", async () => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(500)));
+    const { client } = open();
+    await press("Desligar o imóvel");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeInTheDocument());
+    await userEvent.click(document.body);
+    deal = { ...deal, version: 9, linked_property: null };
+    await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+    expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
+  it.each(["Caio Captador", null, undefined])("says who may follow the stage: %s", async (captor_follows) => {
+    const followed = { ...linked, captor_follows };
+    deal = { ...deal, linked_property: followed };
+    open();
+    const region = await section("Imóvel e valores");
+    if (captor_follows) expect(region).toHaveTextContent("Caio Captador pode acompanhar a etapa deste negócio.");
+    else expect(region).not.toHaveTextContent("acompanhar");
+  });
+
   it("says that it was removed, without a link to it", async () => {
     deal = { ...deal, linked_property: { ...linked, is_removed: true } };
     open();
@@ -240,6 +325,46 @@ describe("a linked property", () => {
     expect(screen.queryByRole("link", { name: flat.code })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Trocar o imóvel ligado" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  describe("of an agency, to a property that the person does not see any more", () => {
+    const unavailable = "O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.";
+    const mayFollow = "Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.";
+    beforeEach(() => {
+      deal = { ...deal, linked_property: null, is_link_unavailable: true };
+    });
+
+    it("says only that, and takes the link away", async () => {
+      server.use(
+        http.patch("*/api/deals/:id", async ({ request }) => {
+          changes.push((await request.json()) as Record<string, unknown>);
+          deal = { ...deal, version: 5, is_link_unavailable: false };
+          return HttpResponse.json({ data: { id: deal.id, version: 5, stage_id: deal.stage_id } });
+        }),
+      );
+      open();
+      expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      expect(screen.getByText(mayFollow)).toBeInTheDocument();
+      expect(screen.queryByText("Imóvel cadastrado")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Ligar a um imóvel" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Trocar o imóvel ligado" })).toBeInTheDocument();
+      await press("Desligar o imóvel");
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+      expect(await screen.findByText("Imóvel desligado.")).toBeInTheDocument();
+      expect(changes).toEqual([{ version: 4, property_id: null }]);
+      expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+      expect(screen.queryByText(unavailable)).not.toBeInTheDocument();
+      expect(screen.queryByText(mayFollow)).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
+    });
+
+    it("stays said in a closed deal, without a button", async () => {
+      deal = { ...deal, closed_on: "2026-12-20", missing: null };
+      open();
+      expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      expect(screen.getByText(mayFollow)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Trocar|Desligar|Ligar a|Incluir/ })).not.toBeInTheDocument();
+    });
   });
 
   it("stays in a closed deal, without a button", async () => {
@@ -282,6 +407,45 @@ describe("a linked property", () => {
       left.remove();
       Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
     }
+  });
+
+  it("says who may include it when every owner is a customer of somebody else", async () => {
+    owners = [{ contact_id: null, name: "Lia Inventada" }];
+    open();
+    const parties = within(await section("Participantes"));
+    expect(await parties.findByText(toAsk)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("says that the owner was removed from the customers, and asks nobody for it", async () => {
+    server.use(
+      http.get("*/api/properties/:id/owners", () =>
+        HttpResponse.json({ data: { property_version: 1, owners: [{ ...rui, whatsapp: null, is_removed: true }] } }),
+      ),
+    );
+    open();
+    const parties = within(await section("Participantes"));
+    const text = "O proprietário do imóvel não está neste negócio. O cadastro do proprietário foi removido de Clientes.";
+    expect(await parties.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Peça ao titular/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("says it in the sheet when the owners were only read there", async () => {
+    owners = [{ contact_id: null, name: "Lia Inventada" }];
+    server.use(http.get("*/api/properties/:id/owners", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    await press("Incluir proprietário");
+    const sheet = within(await screen.findByRole("dialog"));
+    const retry = await sheet.findByRole("button", { name: "Tentar novamente" });
+    server.use(
+      http.get("*/api/properties/:id/owners", () =>
+        HttpResponse.json({ data: { property_version: 1, owners: [{ ...owners[0], whatsapp: null, is_removed: false }] } }),
+      ),
+    );
+    await userEvent.click(retry);
+    expect(await sheet.findByText(toAsk)).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Incluir" })).not.toBeInTheDocument();
   });
 
   it("does not offer the owner when somebody already sells", async () => {

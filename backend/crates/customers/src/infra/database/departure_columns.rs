@@ -39,6 +39,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "closing_id contact_id deal_id recorded_at workspace_id",
     },
+    // Ids of items of the properties, only for the routine of the agency that keeps the request.
+    Decided {
+        table: "confirmed_erasures",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id item_id kind workspace_id",
+    },
     Decided {
         table: "contact_data_facts",
         goes: "",
@@ -89,9 +96,9 @@ const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "deals",
-        goes: "development due_on floor_plan property_title property_type property_use stage_id value_cents",
+        goes: "development due_on floor_plan property_title property_type property_use simple_stage_since stage_id value_cents",
         goes_on_a_condition: "loss_reason",
-        stays: "closed_on closing_id contract_url created_at deleted_at description external_reference fee_cents fee_percentage id position possible_duplicate property_id transferred_at updated_at version workspace_id",
+        stays: "closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
     Decided {
         table: "departure_commissions",
@@ -103,7 +110,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id departure_id document_hash left_at original_erased_at workspace_id",
+        stays: "contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id",
     },
     Decided {
         table: "departure_contests",
@@ -209,7 +216,7 @@ const DECIDED: &[Decided] = &[
         table: "erasure_requests",
         goes: "",
         goes_on_a_condition: "",
-        stays: "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+        stays: "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id items_since items_told_on question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
     },
     Decided {
         table: "follow_ups",
@@ -263,7 +270,7 @@ const DECIDED: &[Decided] = &[
         table: "owner_notices",
         goes: "",
         goes_on_a_condition: "",
-        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id",
     },
     Decided {
         table: "ownership_requests",
@@ -275,7 +282,7 @@ const DECIDED: &[Decided] = &[
         table: "stages",
         goes: "kind name",
         goes_on_a_condition: "",
-        stays: "created_at deleted_at id name_key position updated_at workspace_id",
+        stays: "created_at deleted_at id name_key position simple_stage updated_at workspace_id",
     },
 ];
 
@@ -312,12 +319,12 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 21] = [
+const ERASED_READS: [(&str, usize, &str); 24] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
         "departure_hold.rs",
-        2,
+        3,
         "who is held was not erased by the term",
     ),
     (
@@ -335,17 +342,26 @@ const ERASED_READS: [(&str, usize, &str); 21] = [
         1,
         "the agency has no copy to erase",
     ),
-    ("departure_requests.rs", 1, "who is leaving now"),
+    (
+        "departure_requests.rs",
+        2,
+        "who is leaving now; and without a package, and the term needs one",
+    ),
     (
         "erasure.rs",
         4,
         "erases, nobody else is left in the deal, and the agency has no copy to protect",
     ),
+    (
+        "followed_deals.rs",
+        1,
+        "the captor is not told the name of the buyer",
+    ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
     (
         "postgres_broker_request_repository.rs",
-        1,
-        "the agency has no copy to erase",
+        3,
+        "the agency has no copy to erase, and hides only the name of who waits in the two lists",
     ),
     (
         "postgres_contact_repository.rs",
@@ -364,8 +380,8 @@ const ERASED_READS: [(&str, usize, &str); 21] = [
     ),
     (
         "postgres_departure_record_repository.rs",
-        1,
-        "hides the name",
+        2,
+        "hides the name; and without a package, and the term needs one",
     ),
     (
         "postgres_departure_repository.rs",
@@ -396,6 +412,16 @@ const ERASED_READS: [(&str, usize, &str); 21] = [
         "postgres_privacy_repository.rs",
         1,
         "hides another record of the person",
+    ),
+    (
+        "postgres_property_arrival_repository.rs",
+        2,
+        "without a package, and the term needs one; and erased in the account where they arrived",
+    ),
+    (
+        "postgres_property_copy_repository.rs",
+        1,
+        "the term erases nobody that a property names, so it was not the term",
     ),
     ("record_access.rs", 2, "ends a conversation of the chat"),
 ];

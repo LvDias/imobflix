@@ -22,6 +22,13 @@ fn customers_migrator() -> Migrator {
     )
 }
 
+fn properties_migrator() -> Migrator {
+    migrator(
+        sqlx::migrate!("../crates/properties/migrations"),
+        "properties",
+    )
+}
+
 /// While a write of somebody else holds the tables, the migration stops soon and leaves nothing behind.
 /// Once they are free, it applies.
 async fn gives_up_on(
@@ -116,12 +123,46 @@ async fn the_copy_of_the_own_data_gives_up_on_a_busy_table(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn the_notices_of_a_departure_give_up_on_a_busy_table(pool: PgPool) {
+    let version = 20261226101700;
+    gives_up_on(
+        &pool,
+        "auth",
+        auth_migrator(),
+        version,
+        "auth.notices",
+        "notices.departure_id",
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_notice_of_the_site_form_gives_up_on_a_busy_table(pool: PgPool) {
     let migrator = customers_migrator();
     let version = 20261224140000;
     let tables = "customers.lead_form_consents, customers.lead_submissions";
     let created = "lead_form_consents.notice";
     gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}
+
+/// The deals come last: the column of the stages was already added, filled and required when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_simple_stages_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = customers_migrator();
+    let version = 20261228145000;
+    let created = "stages.simple_stage";
+    let tables = "customers.deals";
+    gives_up_on(&pool, "customers", migrator, version, tables, created).await;
+}
+
+/// The last of the seven tables it alters: the new ones were already created when it stops.
+#[sqlx::test(migrations = false)]
+async fn the_packages_of_the_properties_give_up_on_a_busy_table(pool: PgPool) {
+    let migrator = properties_migrator();
+    let version = 20261228160000;
+    let created = "departure_packages";
+    let tables = "properties.rental_month_events";
+    gives_up_on(&pool, "properties", migrator, version, tables, created).await;
 }
 
 /// It adds keys to `customers.departures`.

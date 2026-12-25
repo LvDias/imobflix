@@ -11,6 +11,7 @@ import { currentUserKey, takeArrivalNotice } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { showNotice } from "./lasting-notice";
 import { PersonWatch } from "./person-watch";
+import { useQuietHiddenFields } from "./use-quiet-hidden-fields";
 
 export function createQueryClient() {
   const recheckUser = (error: Error) => {
@@ -35,6 +36,7 @@ export function createQueryClient() {
 export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const [queryClient] = useState(createQueryClient);
   const desktop = useMediaQuery("(min-width: 1024px)");
+  useQuietHiddenFields();
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
       <QueryClientProvider client={queryClient}>

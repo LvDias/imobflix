@@ -35,7 +35,10 @@ impl OwnerDesk {
             .await?;
         Ok(PropertyOwners {
             property_version: property.record().version,
-            owners: self.owner_directory.list(actor, &ids).await?,
+            owners: self
+                .owner_directory
+                .list_of_property(actor, id, &ids)
+                .await?,
         })
     }
 }

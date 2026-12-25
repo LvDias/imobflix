@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -8,11 +9,13 @@ use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::owned_properties::OwnedProperties;
+use super::postgres_deal_repository::PropertyLock;
 use super::scope::{names_who_left, push_assigned_to, push_sees_deal, sees_contact, shown_name};
 use super::stored;
 use crate::application::queries::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
-    NextAction, PartyDetail, SourceFilter,
+    DealTotals, NextAction, PartyDetail, SourceFilter,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
@@ -26,13 +29,25 @@ const LAST_MOVEMENT: &str = "greatest(d.created_at, \
      (SELECT max(f.completed_at) FROM customers.follow_ups f \
       WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
 
+const IS_OPEN: &str = "(d.closed_on IS NULL AND d.loss_reason IS NULL)";
+
 pub struct PostgresDealQuery {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
+    property_lock: Arc<dyn PropertyLock>,
 }
 
 impl PostgresDealQuery {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(
+        pool: PgPool,
+        properties: Arc<dyn OwnedProperties>,
+        property_lock: Arc<dyn PropertyLock>,
+    ) -> Self {
+        Self {
+            pool,
+            properties,
+            property_lock,
+        }
     }
 }
 
@@ -52,6 +67,7 @@ struct CardRow {
     contact_id: Uuid,
     customer_name: String,
     property_title: Option<String>,
+    floor_plan_id: Option<Uuid>,
     value_cents: Option<i64>,
     closing_id: Option<Uuid>,
     closed_on: Option<Date>,
@@ -92,6 +108,7 @@ impl TryFrom<CardRow> for DealCard {
             contact_id: row.contact_id,
             customer_name: row.customer_name,
             property_title: row.property_title,
+            floor_plan_id: row.floor_plan_id,
             value_cents: row.value_cents,
             ending: deals::ending(row.closing_id, row.closed_on, row.loss_reason.as_deref())?,
             due_on: row.due_on,
@@ -260,6 +277,11 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Deal
     if let Some(property_id) = filter.property_id {
         query.push(" AND d.property_id = ").push_bind(property_id);
     }
+    if let Some(development_id) = filter.development_id {
+        query
+            .push(" AND d.development_id = ")
+            .push_bind(development_id);
+    }
     if let Some(stage_id) = filter.stage_id {
         query.push(" AND d.stage_id = ").push_bind(stage_id);
     }
@@ -284,7 +306,7 @@ async fn cards(
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
         "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
-         main.name AS customer_name, d.property_title, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
+         main.name AS customer_name, d.property_title, d.floor_plan_id, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
          (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) \
           ORDER BY l.name_key, l.id), '[]') FROM customers.deal_labels dl \
           JOIN customers.labels l ON l.workspace_id = dl.workspace_id AND l.id = dl.label_id \
@@ -378,11 +400,19 @@ impl DealQuery for PostgresDealQuery {
         filter: &DealFilter,
         sort: DealSort,
         page: PageRequest,
-    ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
+    ) -> Result<(Vec<DealCard>, DealTotals), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let mut count = QueryBuilder::new("SELECT count(*)");
+        let mut count = QueryBuilder::new(format!(
+            "SELECT count(*), count(*) FILTER (WHERE {IS_OPEN}), count(d.closed_on)"
+        ));
         push_matching(&mut count, scope, filter);
-        let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
+        let (total, open, closed): (i64, i64, i64) =
+            count.build_query_as().fetch_one(&mut *conn).await?;
+        let totals = DealTotals {
+            total: total.unsigned_abs(),
+            open: open.unsigned_abs(),
+            closed: closed.unsigned_abs(),
+        };
 
         let mut query = QueryBuilder::new("SELECT d.id");
         push_matching(&mut query, scope, filter);
@@ -394,6 +424,9 @@ impl DealQuery for PostgresDealQuery {
             DealSort::DueDate => query.push("d.due_on NULLS LAST, d.id"),
             DealSort::Board => query.push("d.position, d.id"),
             DealSort::LongestStopped => query.push(LAST_MOVEMENT).push(", d.id"),
+            DealSort::OpenFirst => query
+                .push(IS_OPEN)
+                .push(" DESC, d.updated_at DESC, d.id DESC"),
         };
         query
             .push(" LIMIT ")
@@ -402,7 +435,7 @@ impl DealQuery for PostgresDealQuery {
             .push_bind(page.offset());
         let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
         let cards = cards(&mut conn, scope, &ids).await?;
-        Ok((cards, total.unsigned_abs()))
+        Ok((cards, totals))
     }
 
     async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError> {
@@ -464,15 +497,26 @@ impl DealQuery for PostgresDealQuery {
         let manager = scope.agency_member().filter(|who| who.is_manager);
         let erasure_request_ids: Vec<Uuid> = match manager {
             Some(who) if deal.data().ending.is_none() => {
+                // The owner of the property may not be in the deal, and closing it holds them too.
+                let owner_ids = match deal.data().property.id {
+                    Some(property_id) => {
+                        let lock = &self.property_lock;
+                        lock.owners(&mut conn, scope.workspace_id(), property_id)
+                            .await?
+                    }
+                    None => Vec::new(),
+                };
                 sqlx::query_scalar(
                     "SELECT r.id FROM customers.erasure_requests r \
-                     JOIN customers.deal_parties p ON p.workspace_id = r.workspace_id \
-                     AND p.contact_id = r.contact_id WHERE r.workspace_id = $1 AND p.deal_id = $2 \
+                     WHERE r.workspace_id = $1 AND (r.contact_id = ANY ($4) \
+                     OR EXISTS (SELECT FROM customers.deal_parties p WHERE p.workspace_id = r.workspace_id \
+                     AND p.contact_id = r.contact_id AND p.deal_id = $2)) \
                      AND r.status = 'open' AND r.closing_refused_at IS NULL AND r.broker_member_id <> $3 ORDER BY r.id",
                 )
                 .bind(workspace_id)
                 .bind(id)
                 .bind(who.id)
+                .bind(owner_ids)
                 .fetch_all(&mut *conn)
                 .await?
             }
@@ -485,7 +529,8 @@ impl DealQuery for PostgresDealQuery {
             leads,
             created_at,
             erasure_request_ids,
-            hold: departure_hold::of_deal(&mut conn, workspace_id, id).await?,
+            hold: departure_hold::of_deal(&mut conn, self.properties.as_ref(), workspace_id, id)
+                .await?,
         }))
     }
 }

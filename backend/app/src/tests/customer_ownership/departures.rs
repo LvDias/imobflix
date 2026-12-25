@@ -1,4 +1,7 @@
+mod cards;
+mod properties;
 mod requests;
+mod start;
 
 use customers::WaitingMailer;
 
@@ -534,6 +537,19 @@ async fn leave(
     member_id: Uuid,
     version: &str,
 ) -> Result<(), UseCaseError> {
+    let departure = start_leaving(pool, workspace_id, author, member_id, version).await?;
+    departure.commit().await?;
+    Ok(())
+}
+
+/// With everything written and the locks still held.
+async fn start_leaving(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    author: &Person,
+    member_id: Uuid,
+    version: &str,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, UseCaseError> {
     let sees_all: bool =
         sqlx::query_scalar("SELECT role <> 'broker' FROM auth.members WHERE user_id = $1")
             .bind(author.user_id)
@@ -546,7 +562,9 @@ async fn leave(
     let actor =
         Actor::new(author.user_id, workspace_id, permissions, Channel::Web).in_agency(author_id);
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
-    crate::departures::depart(pool, &encryption, &actor, member_id, version).await
+    let mut tx = pool.begin().await?;
+    crate::departures::depart(&mut tx, &encryption, &actor, member_id, version).await?;
+    Ok(tx)
 }
 
 fn version(preview: &Value) -> &str {
@@ -699,6 +717,85 @@ async fn who_leaves_takes_the_customers_they_brought_and_nothing_else_changes(po
     let (status, answer) = call(&router, &of_ana, "PATCH", &uri, change).await;
     assert_eq!(status, 200, "{answer}");
     assert_eq!(text(&pool, notices).await, told);
+}
+
+/// Bia attends two customers of Caio, one of the agency and a deal that stays, and brought one customer.
+#[sqlx::test(migrations = false)]
+async fn each_owner_is_told_of_the_customers_who_lost_who_attended_them(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let mut of_caio_ids = [
+        register(&router, &of_caio, "Um do Caio", Some("me")).await,
+        register(&router, &of_caio, "Outro do Caio", Some("me")).await,
+    ];
+    of_caio_ids.sort_unstable();
+    let house = register(&router, &of_ana, "Cliente da casa", Some("agency")).await;
+    let own = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let deal = json!({ "contact_id": house });
+    let deal = create(&router, &of_ana, "/api/deals", deal).await;
+    sqlx::query("UPDATE customers.contacts SET assignee_member_id = $1")
+        .bind(bia_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO customers.deal_assignees (workspace_id, deal_id, user_id, position) \
+         VALUES ($1, $2, $3, 9)",
+    )
+    .bind(workspace_id)
+    .bind(deal)
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let versions = async || -> Vec<(Uuid, i64, bool, bool)> {
+        sqlx::query_as(
+            "SELECT id, version, assignee_member_id IS NULL, transferred_at IS NOT NULL \
+             FROM customers.contacts ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = versions().await;
+    let mine = preview(&router, &of_bia, "").await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+
+    let told: Vec<(Uuid, Uuid, String, Uuid)> = sqlx::query_as(
+        "SELECT contact_id, member_id, kind, actor_member_id FROM customers.owner_notices \
+         ORDER BY contact_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let expected = of_caio_ids.map(|id| (id, caio_id, "contact_assigned".to_owned(), bia_id));
+    assert_eq!(told, expected);
+    let written: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', kind, coalesce(contact_id::text, '-'), coalesce(deal_id::text, '-'), author_id, \
+         details->'user'->>'user_id') FROM customers.activities \
+         WHERE kind IN ('contact_assigned', 'assignee_removed') ORDER BY kind DESC, contact_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let user = bia.user_id;
+    let [one, other] = of_caio_ids.map(|id| format!("contact_assigned {id} - {user}"));
+    let removed = format!("assignee_removed - {deal} {user} {user}");
+    assert_eq!(written, [one, other, removed]);
+    let after: Vec<_> = before
+        .into_iter()
+        .map(|(id, version, ..)| (id, version + 1, true, id == own))
+        .collect();
+    assert_eq!(versions().await, after);
 }
 
 #[sqlx::test(migrations = false)]
@@ -1263,54 +1360,6 @@ async fn a_held_customer_is_never_merged_and_who_left_is_as_nobody(pool: PgPool)
     assert_eq!(snapshot(&pool).await, before);
 }
 
-/// Both need the stage and the deal: the one who moves the card is first in line for the stage.
-#[sqlx::test(migrations = false)]
-async fn a_departure_and_a_card_moved_at_the_same_time_never_stop_each_other(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
-    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
-    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
-    let bia_id = member_of(&pool, &bia).await;
-    let contact = register(&router, &of_bia, "Cliente que vai", Some("me")).await;
-    let deal = create(
-        &router,
-        &of_bia,
-        "/api/deals",
-        json!({ "contact_id": contact }),
-    )
-    .await;
-    let [_, documentation] = stages_of(&router, &of_ana).await;
-    let mine = preview(&router, &of_bia, "").await;
-    let uri = format!("/api/deals/{deal}");
-    let place = json!({ "stage_id": documentation, "place": "first" });
-    let place = with_version(&router, &of_ana, &uri, place).await;
-
-    let mut stage = pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM customers.stages WHERE id = $1 FOR UPDATE")
-        .bind(documentation)
-        .execute(&mut *stage)
-        .await
-        .unwrap();
-    let place_uri = format!("{uri}/place");
-    let moved = call(&router, &of_ana, "POST", &place_uri, place);
-    let left = async {
-        wait_for_locks(&pool, 1).await;
-        leave(&app, workspace_id, &bia, bia_id, version(&mine)).await
-    };
-    let release = async {
-        wait_for_locks(&pool, 2).await;
-        stage.commit().await.unwrap();
-    };
-    let ((status, answer), left, ()) = tokio::join!(moved, left, release);
-    assert_eq!(status, 200, "{answer}");
-    assert!(matches!(left, Err(UseCaseError::Conflict(_))), "{left:?}");
-
-    let mine = preview(&router, &of_bia, "").await;
-    leave(&app, workspace_id, &bia, bia_id, version(&mine))
-        .await
-        .unwrap();
-}
-
 /// A deal of `broker` closed after `manager` asked to erase: the customer, the request and the "yes".
 async fn open_question(router: &Router, broker: &str, manager: &str) -> (Uuid, Uuid, Value) {
     let contact = closing_questions::complete(router, broker, "52998224725").await;
@@ -1838,6 +1887,8 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         "application/pdf",
     );
     kept.await.unwrap();
+    let since = "UPDATE customers.deals SET simple_stage_since = '2026-12-01 12:00Z'";
+    sqlx::query(since).execute(&pool).await.unwrap();
     let mine = preview(&router, &of_bia, "").await;
     leave(&app, agency_id, &bia, bia_id, version(&mine))
         .await
@@ -1913,6 +1964,11 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
             ("Casa-Perdida", "lost", None, 1)
         ]
     );
+    let dated = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM customers.deals WHERE workspace_id = $1 \
+         AND simple_stage_since = '2026-12-01 12:00Z'",
+    );
+    assert_eq!(dated.bind(own_id).fetch_one(&pool).await.unwrap(), 2);
     for uri in [
         format!("/api/contacts/{buyer_there}"),
         format!("/api/contacts/{buyer_there}/timeline"),
@@ -2088,7 +2144,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
         "{text}"
     );
     assert!(
-        text.contains("https://imobflix.example/criar-conta\n"),
+        text.contains("https://imobflix.example/criar-conta?tipo=individual\n"),
         "{text}"
     );
     for hidden in ["Cliente Inventada", "Imobiliária Inventada"] {
@@ -2129,6 +2185,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
         id: Uuid::now_v7(),
         user_id: Uuid::now_v7(),
         customers: 2,
+        has_properties: false,
         last_day: clock::business_date(clock::now()),
     };
     let mailer = EmailWaitingMailer {
@@ -2188,7 +2245,7 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     assert_eq!(
         sent[0].text,
         "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
-         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n"
     );
 
     // Accepted by the provider, and the answer was lost.

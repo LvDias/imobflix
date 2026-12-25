@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::{AuthorizationDesk, AuthorizationView};
 use crate::application::audit::authorization_event;
+use crate::application::people::Entering;
 use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::value_objects::AuthorizationEventKind;
@@ -37,13 +38,13 @@ impl EndAuthorizationUseCase {
         actor.require(WRITE)?;
 
         let (property_id, id) = (request.property_id, request.id);
-        let before = self.desk.changeable(actor, property_id, id).await?;
+        let (writer, before) = self.desk.changeable(actor, property_id, id).await?;
         let today = clock::business_date(clock::now());
         let after = before.ended(request.version, request.last_day, today)?;
         let update = AuthorizationUpdate {
-            actor,
+            writer: &writer,
             authorization: &after,
-            added_signers: &[],
+            entering: &Entering::default(),
             is_new_purpose: false,
             event: AuthorizationEvent {
                 kind: AuthorizationEventKind::Ended,

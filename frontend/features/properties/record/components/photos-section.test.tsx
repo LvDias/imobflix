@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "@/test/server";
 import { broker, flat, refuse, renderSignedIn } from "../../shared/test-support";
-import type { Photo } from "../api/use-photos";
+import type { Photo, PhotosWaiting } from "../api/use-photos";
 import { PhotosSection } from "./photos-section";
 
 const push = vi.fn();
@@ -20,6 +20,7 @@ let photos: Photo[];
 let version: number;
 let sent: { action: string | null; batch: string | null; place: string | null }[];
 let signature: number;
+let photosWaiting: PhotosWaiting | null;
 
 const photo = (id: string, data: Partial<Photo> = {}): Photo => ({
   id,
@@ -41,7 +42,7 @@ const album = () => {
     is_cover: one.id === cover,
     versions: one.versions.map((size) => ({ ...size, url: `${size.url}?signature=${signature}` })),
   }));
-  return HttpResponse.json({ data, meta: { version } });
+  return HttpResponse.json({ data, meta: { version, photos_waiting: photosWaiting } });
 };
 
 function open(permissions = broker) {
@@ -70,6 +71,7 @@ beforeEach(() => {
   version = 5;
   sent = [];
   signature = 0;
+  photosWaiting = null;
   server.use(
     http.get(at, album),
     http.post(at, ({ request }) => {
@@ -87,6 +89,19 @@ beforeEach(() => {
 });
 
 describe("photos of a property", () => {
+  it.each<[PhotosWaiting, string]>([
+    [{ count: 1, reason: "arriving" }, "Falta 1 foto deste imóvel. Ela chega sozinha."],
+    [{ count: 3, reason: "arriving" }, "Faltam 3 fotos deste imóvel. Elas chegam sozinhas."],
+    [{ count: 1, reason: "no_space" }, "Falta 1 foto deste imóvel. Libere espaço para recebê-la."],
+    [{ count: 3, reason: "no_space" }, "Faltam 3 fotos deste imóvel. Libere espaço para recebê-las."],
+    [{ count: 1, reason: "too_many" }, "Falta 1 foto deste imóvel, que já tem 40. Remova uma para recebê-la."],
+    [{ count: 3, reason: "too_many" }, "Faltam 3 fotos deste imóvel, que já tem 40. Remova alguma para receber as que faltam."],
+  ])("says to everybody why some have not arrived: %o", async (waits, text) => {
+    photosWaiting = waits;
+    open(["property:read"]);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("shows the photos in order, with the cover, and only reading to who cannot write", async () => {
     photos = [waiting("a", "failed"), waiting("b", "preparing"), photo("c", { caption: "Sala" })];
     open(["property:read"]);
@@ -96,7 +111,7 @@ describe("photos of a property", () => {
     expect(within(cover).getByText("Capa")).toBeInTheDocument();
     expect(within(cover).getByRole("img", { name: "Sala" })).toHaveAttribute("src", expect.stringContaining("/c?"));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Evite fotos/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Evite fotos|envie um print/)).not.toBeInTheDocument();
   });
 
   it("sends several in one batch, and one that fails does not lose the others", async () => {
@@ -122,8 +137,9 @@ describe("photos of a property", () => {
       expect(rows).toHaveLength(3);
       return rows;
     });
-    expect(rows[1]).toHaveTextContent("Fotos HEIC ainda não são aceitas.");
+    expect(rows[1]).toHaveTextContent("Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.");
     expect(rows[2]).toHaveTextContent("Este arquivo não é JPG, PNG ou WebP.");
+    expect(within(rows[2]).getByRole("alert")).toHaveTextContent("4.pdf: Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
     expect(await screen.findByText("Envio terminado. 3 fotos não foram enviadas.")).toBeInTheDocument();
@@ -292,6 +308,15 @@ describe("photos of a property", () => {
     }
   });
 
+  it("says what to do with a photo that is too large, or that could not be prepared", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    open();
+    expect(within(await card(2)).getByText("Se tentar de novo não resolver, remova e envie um print dela.")).toBeInTheDocument();
+    await add(Object.defineProperty(file("grande.jpg"), "size", { value: 20 * 1024 * 1024 + 1 }));
+    expect(await screen.findByText("A foto passa de 20 MB. Envie uma versão menor ou um print dela.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   it("keeps the address of a photo on the screen when the list comes again", async () => {
     photos = [photo("a"), waiting("b", "failed")];
     server.use(
@@ -331,6 +356,27 @@ describe("photos of a property", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByRole("img", { name: "Varanda" })).toBeInTheDocument();
     expect(saved).toEqual([{ caption: "Varanda" }]);
+  });
+
+  it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <>
+        <Activity mode={mode}>
+          <PhotosSection id="fotos" title="Fotos" property={flat} />
+        </Activity>
+        <Toaster />
+      </>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), broker);
+    await press(1, "Legenda da");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Legenda" }), "Varanda");
+    rerender(page("hidden"));
+    // As the cache does by itself after 5 minutes.
+    client.removeQueries({ type: "inactive", predicate: ({ queryKey }) => queryKey.includes(flat.id) });
+    rerender(page("visible"));
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    expect(await card(1)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("removes a photo only after asking, and goes to the next one", async () => {

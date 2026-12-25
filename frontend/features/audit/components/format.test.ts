@@ -25,6 +25,22 @@ describe("audit format", () => {
       "Arquivo de imóvel",
       "Autorização para anunciar",
     ]);
+    expect(["property_rental", "property_rental_file"].map(entityLabel)).toEqual([
+      "Locação de imóvel",
+      "Arquivo de locação",
+    ]);
+  });
+
+  it("labels the departure of a person", () => expect(entityLabel("departure")).toBe("Saída da imobiliária"));
+
+  it("labels the records of developments", () => {
+    expect(["development", "developer", "floor_plan", "price_list", "development_photo"].map(entityLabel)).toEqual([
+      "Empreendimento",
+      "Construtora",
+      "Planta",
+      "Tabela de preços",
+      "Imagem de empreendimento",
+    ]);
   });
 
   it("labels the finance records and keeps the name of the others", () => {

@@ -44,6 +44,7 @@ const waiting: ErasureRequest = {
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: true,
+  waits_for_property_copy: false,
   waiting_since: "2026-12-30T17:10:00Z",
 };
 const over = { contest_until: "2026-12-31", attach_needs_password: true };
@@ -76,7 +77,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const open = (permissions = ["customer:read"]) =>
+const open = (permissions = ["customer:read"], hasProperties = false) =>
   renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <ErasuresPage />
@@ -84,6 +85,7 @@ const open = (permissions = ["customer:read"]) =>
     </NuqsTestingAdapter>,
     permissions,
     "agency",
+    hasProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 async function sheet(button = "Responder") {
@@ -104,6 +106,17 @@ it("asks, says since when, and never that the data goes away soon", async () => 
   expect(item).toHaveTextContent("2 negócios foram fechados com o cliente depois do pedido.");
   expect(item).toHaveTextContent("Enquanto ninguém responder, nada é apagado. Espera desde 30/12/2026, há 3 dias.");
   expect(item).not.toHaveTextContent("em breve");
+});
+
+it.each([
+  ["one deal", ["a"], "Um negócio foi fechado depois do pedido, e o cliente participou dele ou era proprietário do imóvel."],
+  ["two deals", ["a", "b"], "2 negócios foram fechados depois do pedido, e o cliente participou deles ou era proprietário dos imóveis."],
+])("says that the customer may be only the owner of the property, with %s", async (_, ids, text) => {
+  rows = [{ ...waiting, ...over, closings: ids.map((id) => closing(id)) }];
+  open(["customer:read", "property:read"], true);
+  expect(await screen.findByText((content) => content.startsWith(text))).toHaveTextContent(
+    "A conta guarda os dados por causa disso?",
+  );
 });
 
 it.each<[string, Partial<ErasureRequest>, string[], string]>([
@@ -153,6 +166,8 @@ it.each<[string, Partial<ErasureRequest>, RegExp]>([
   ["another deal already keeps the data", { ...over, kept_anyway_until: "2031-12-30", closings: [closing("a"), closing("b", { is_confirmed: true })] }, /continuam guardados até 30\/12\/2031, por causa do negócio já confirmado: Casa b\./],
   ["a deal closed before the request keeps the data", { ...over, kept_anyway_until: "2030-05-10" }, /continuam guardados até 10\/05\/2030, por causa de um negócio que foi fechado antes do pedido\./],
   ["the earlier deal keeps the data longer than the confirmed one", { ...over, kept_anyway_until: "2032-01-15", closings: [closing("a"), closing("b", { is_confirmed: true })] }, /continuam guardados até 15\/01\/2032, por causa de um negócio que foi fechado antes do pedido\./],
+  ["a rental lasts", { ...over, kept_by: "rental_in_force" }, /Uma locação em vigor guarda estes dados\. Nada é apagado enquanto ela durar\./],
+  ["a rental that ended keeps the data", { ...over, kept_by: "ended_rental", kept_anyway_until: "2031-12-30" }, /continuam guardados até 30\/12\/2031, por causa de uma locação encerrada\./],
   ["it was contested", { ...over, contested_at: "2026-12-30T15:00:00Z", attach_until: "2027-01-09" }, /Caio Teste contestou\. Sem o pedido escrito da pessoa até 09\/01\/2027/],
 ])("says what a no does when %s, without calling it an erasure", async (_, change, text) => {
   rows = [{ ...waiting, ...change }];

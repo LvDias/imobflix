@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -54,6 +55,7 @@ export function useContacts({
 
 export function useContact(id: string) {
   return useQuery({
+    ...keptForReturn,
     queryKey: contactKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })),
   });
@@ -111,6 +113,11 @@ export function useContactWrites() {
         predicate: ({ queryKey }) => !queryKey.includes(id),
       });
     },
+    forget: (id: string) =>
+      queryClient.removeQueries({
+        queryKey: ["customers"],
+        predicate: ({ queryKey }) => JSON.stringify(queryKey).includes(id),
+      }),
     async reload(id: string) {
       const queryKey = contactKey(id);
       await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
