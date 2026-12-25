@@ -40,6 +40,14 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Negócio criado.").first()).toBeVisible();
     await expect(form).toBeHidden();
+    // The record of the deal, where the first follow-up already knows both; going back leads to the board, without the form.
+    await expect(page).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);
+    await expect(heading(page, customer)).toBeVisible();
+    await expect(button(page, "Novo follow-up").first()).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("/negocios");
+    await expect(region(page, "Novo").getByRole("link", { name: customer })).toBeVisible();
+    await expect(form).toBeHidden();
   });
 
   await test.step("Início goes on with the first property", async () => {
