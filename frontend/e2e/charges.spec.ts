@@ -3,6 +3,7 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, financeBooks, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -179,6 +180,15 @@ for (const width of [768, 1024, 1280]) {
     expect(cut).toEqual([]);
   });
 }
+
+test("the lists keep every button in reach at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, path, 320);
+  await expectNothingLost(page);
+  await expectInReach(page.getByRole("link", { name: /^Ver gastos aguardando de / }));
+  await expectInReach(button(page, "Registrar pagamento de Anuidade do CRECI"));
+  await expect(button(page, "Registrar pagamento de Sala antiga")).toHaveCount(0);
+});
 
 test("Início is not left with only its title for who has no book", async ({ page }) => {
   await page.route("**/api/me", (route) =>

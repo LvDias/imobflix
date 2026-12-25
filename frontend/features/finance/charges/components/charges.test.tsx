@@ -178,8 +178,10 @@ describe("Cobranças", () => {
     const upToDate = await region("Em dia (1)");
     expect(within(upToDate).getByText("Sem responsável")).toBeInTheDocument();
     expect(within(upToDate).getByText("Os avisos vão para o titular.")).toBeInTheDocument();
-    expect(within(upToDate).queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
-    expect(within(await region("Desativadas (1)")).getByText("Desativada")).toBeInTheDocument();
+    expect(within(upToDate).getByRole("button", { name: "Registrar pagamento de Anuidade" })).toBeInTheDocument();
+    const deactivated = await region("Desativadas (1)");
+    expect(within(deactivated).getByText("Desativada")).toBeInTheDocument();
+    expect(within(deactivated).queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
     const summary = await region("Resumo");
     expect(summary).toHaveTextContent("Em atrasoR$ 450,001 cobrança");
     expect(summary).toHaveTextContent("Em atraso em cobranças desativadasR$ 450,001 cobrança. Fora do total acima.");
@@ -201,6 +203,15 @@ describe("Cobranças", () => {
       "Ações",
     ]);
     expect(within(table).getByRole("button", { name: "Registrar pagamento de Aluguel" })).toBeInTheDocument();
+  });
+
+  it.each([false, true])("leads to the expenses that wait in Lançamentos, with charges or without any: %s", async (isEmpty) => {
+    if (isEmpty) charges = [];
+    openPage();
+    expect(await screen.findByRole("link", { name: "Ver gastos aguardando de dezembro" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/financeiro\/lancamentos\?(livro=empresa&)?ano=2026&mes=12&grupo=gasto&situacao=aguardando$/),
+    );
   });
 
   it("offers to register the first charge", async () => {

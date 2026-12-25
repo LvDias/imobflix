@@ -12,6 +12,8 @@ Never miss a recurring bill, and record its payment in two taps.
 
 **Totals**, a `<dl>`: "Em atraso" with amount and "{N} cobranças"; and, only when there is any, "Em atraso em cobranças desativadas" with the text "Fora do total acima." The two are never added together. The late amount is the number of late due dates times the reference amount: "Calculado pelo valor de referência."
 
+Below them, and also when there is no charge: "O que você lançou como Aguardando não aparece aqui." † and the link "Ver gastos aguardando de dezembro" †, to Lançamentos with this month, Gasto and Aguardando. **Limit:** that list also has the purchases on a card whose invoice is not paid yet.
+
 **Lists**, each with a heading and count; an empty one is not rendered:
 
 1. "Atrasado", oldest first
@@ -22,7 +24,7 @@ Never miss a recurring bill, and record its payment in two taps.
 
 A charge whose person in charge lost access to the book shows `CircleAlert` "Sem responsável" and "Os avisos vão para o titular." (criterion 50). One with notices off shows `BellOff` "Sem aviso" and stays in the normal total.
 
-**Row:** name, badge, reference amount, "Vence em 10/01/2027", frequency. Atrasado also shows "3 em atraso · R$ 450,00". Actions: "Registrar pagamento" (not on Encerrada) and the name, which opens the sheet. 360 px: button full width under the text on Atrasado and Avisar; on Em dia and Desativadas it is inside the sheet, to keep the list short. The list goes up to 1279 px, because the table would scroll and hide the payment button. ≥ xl: table with "Cobrança", "Situação", "Próximo vencimento", "Em atraso", "Valor", actions.
+**Row:** name, badge, reference amount, "Vence em 10/01/2027", frequency. Atrasado also shows "3 em atraso · R$ 450,00". Actions: "Registrar pagamento" (not on Encerrada) and the name, which opens the sheet. 360 px: button full width under the text; on Desativadas it is inside the sheet. The list goes up to 1279 px, because the table would scroll and hide the payment button. ≥ xl: table with "Cobrança", "Situação", "Próximo vencimento", "Em atraso", "Valor", actions.
 
 ## New or edit charge (sheet)
 
