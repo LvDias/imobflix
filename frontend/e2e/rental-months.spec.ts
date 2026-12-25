@@ -106,6 +106,7 @@ const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
   due_on: "2026-12-10",
   days_late: 12,
   missing_cents: 250_000,
+  late_cents: 250_000,
   excess_cents: 0,
   to_transfer_cents: 0,
   transfer_on: null,
@@ -176,6 +177,7 @@ async function serve(
       received_cents: received,
       returned_cents: sum("return"),
       missing_cents: 250_000 - covered,
+      late_cents: covered === 250_000 ? 0 : receiver === "broker" ? 250_000 - covered : 25_000 - sum("fee"),
       excess_cents: Math.max(0, paid - 250_000),
       earned_fee_cents: covered * 0.1,
       transferred_cents: sum("transfer"),
@@ -268,13 +270,13 @@ async function serve(
       } satisfies Schemas["PropertyRentalMonthControlDto"]);
     }
     if (path === months) {
-      const others = ["2026-10", "2026-09"].map((name) => monthOf(name, { situation: "paid", missing_cents: 0, days_late: 0 }));
-      return list([monthOf("2026-12", { situation: "due", days_late: 0, due_on: "2027-01-10" }), november, ...others]);
+      const others = ["2026-10", "2026-09"].map((name) => monthOf(name, { situation: "paid", missing_cents: 0, late_cents: 0, days_late: 0 }));
+      return list([monthOf("2026-12", { situation: "due", late_cents: 0, days_late: 0, due_on: "2027-01-10" }), november, ...others]);
     }
     if (path === `${months}/2026-11/changes`) return list(changes);
     if (path === `${months}/2026-11`) return reply(november);
     if (path === `${months}/2026-11/dismissal`) {
-      november = monthOf("2026-11", { version: 1, situation: "dismissed", missing_cents: 0, days_late: 0, actions: ["undo_dismissal"] });
+      november = monthOf("2026-11", { version: 1, situation: "dismissed", missing_cents: 0, late_cents: 0, days_late: 0, actions: ["undo_dismissal"] });
       return reply(november);
     }
     if (path.startsWith(`${months}/2026-11/records`)) {
@@ -316,7 +318,7 @@ async function serve(
         due_month: url.searchParams.get("due_month")!,
         last_due_month: "2099-01",
         to_receive_cents: 99_999_999_999,
-        late_cents: november.missing_cents,
+        late_cents: november.late_cents,
         to_transfer_cents: november.to_transfer_cents,
         advanced_cents: 1,
         excess_cents: 1,
@@ -401,6 +403,7 @@ for (const width of [320, 1280]) {
         is_to_check: true,
         received_cents: 10_000,
         missing_cents: 240_000,
+        late_cents: 97_143,
         by_contract: {
           amounts: { rent_cents: 107_143, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 10_714 },
           total_cents: 107_143,
@@ -412,7 +415,7 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("radio", { name: /^A conferir \(1\)/ })).toBeChecked();
     await expect(page.getByText(/^De todos os meses\. Dos meses a conferir/)).toBeVisible();
     const link = page.getByRole("link", { name: /Novembro de 2026 A conferir/ });
-    await expect(link).toContainText("Em atraso há 12 dias. Faltam R$ 2.400,00");
+    await expect(link).toContainText("Em atraso há 12 dias. Faltam R$ 971,43");
     await expectAccessible(page, width);
     await link.press("Enter");
     await expect(row(page)).toBeFocused();
@@ -565,6 +568,7 @@ test("what was paid in excess is returned to the tenant", async ({ page }) => {
       situation: "paid",
       received_cents: 300_000,
       missing_cents: 0,
+      late_cents: 0,
       excess_cents: 50_000,
       days_late: 0,
       actions: ["receipt", "return", "transfer"],

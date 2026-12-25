@@ -99,6 +99,7 @@ const monthOf = (month: string): Detail => ({
   due_on: "2027-02-10",
   days_late: 0,
   missing_cents: 250_000,
+  late_cents: 0,
   excess_cents: 0,
   to_transfer_cents: 0,
   transfer_on: null,
