@@ -104,6 +104,9 @@ function Progress({ counted, words, opensAccount }: { counted: Counted; words: W
   );
 }
 
+// Not while the delivery is paused: nothing is being tried again.
+const isTrying = ({ is_late, is_delivery_paused }: MyDeparture) => is_late && !is_delivery_paused;
+
 function Late({ withProperties }: { withProperties: boolean }) {
   return (
     <p className="text-sm">
@@ -154,7 +157,7 @@ export function MyCustomers({ departure }: { departure: MyDeparture }) {
         </>
       )}
       <Progress counted={counted} words={customers} opensAccount />
-      {departure.is_late && <Late withProperties={departure.properties_total > 0} />}
+      {isTrying(departure) && <Late withProperties={departure.properties_total > 0} />}
     </Section>
   );
 }
@@ -216,7 +219,7 @@ export function MyProperties({ departure, rows }: { departure: MyDeparture; rows
           imóvel com locação em vigor ainda não chega à sua conta. Por enquanto, não há nada que você possa fazer aqui.
         </p>
       )}
-      {departure.is_late && people.total === 0 && <Late withProperties />}
+      {isTrying(departure) && people.total === 0 && <Late withProperties />}
     </Section>
   );
 }

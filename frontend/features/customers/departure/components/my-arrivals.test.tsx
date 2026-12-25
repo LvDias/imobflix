@@ -27,6 +27,7 @@ const nothing: MyDeparture = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 0,
+  is_delivery_paused: false,
   is_late: false,
 };
 const agency = { id: "agencia", name: "Outra Imobiliária", role: "broker", kind: "agency" };
@@ -70,6 +71,56 @@ function open(ui: React.ReactNode, active: { id: string } = agency, workspaces: 
 }
 const page = <MyDeparturePage id="saida" />;
 const region = async (name: string) => within(await screen.findByRole("region", { name }));
+
+describe("while the delivery is paused", () => {
+  const promises = /algumas horas|estão chegando|tentando de novo|demorando|continua guardado/;
+  const paused =
+    "A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são apagados.";
+
+  it("Início says how many arrived, without promising the others", async () => {
+    departure = { ...nothing, customers_waiting: 1, customers_arrived: 4, is_delivery_paused: true };
+    const { container } = open(<MyArrivalsBlock />);
+    expect(await screen.findByText("Chegaram 4 de 5 clientes. Você já pode usar a conta.")).toBeInTheDocument();
+    expect(container).not.toHaveTextContent(promises);
+  });
+
+  it("the page does not leave the term of a hold as if it still ended it", async () => {
+    const deal = {
+      deal_id: "retido", property_title: "Casa Exemplo", customer_name: "Bia I.", is_seen: true, has_left: false, takes_commission: false,
+      hold: { state: "in_progress", until: "2027-03-20", ended_on: null, reasons: ["proposal"] },
+      in_agency: null, commission: null, contest: null, contestable: null,
+    };
+    server.use(http.get("*/api/departures/saida", () => HttpResponse.json({ data: departure, deals: [deal], properties })));
+    const text = "Enquanto a entrega está parada, a retenção não termina pelo prazo.";
+    const { unmount } = open(page);
+    await region("Negócios retidos");
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    unmount();
+    departure = { ...nothing, held_deals: 1, is_delivery_paused: true };
+    open(page);
+    expect((await region("Negócios retidos")).getByText(text)).toBeInTheDocument();
+  });
+
+  it("the page says it without any request too, and does not say that it is trying again", async () => {
+    departure = { ...nothing, customers_waiting: 2, properties_total: 1, is_late: true, is_delivery_paused: true };
+    properties = [place("IM-0042")];
+    const { container, unmount } = open(page);
+    expect(await screen.findByText(paused)).toBeInTheDocument();
+    await region("Seus clientes");
+    expect(container).not.toHaveTextContent(promises);
+    unmount();
+    departure = { ...nothing, properties_total: 1, is_late: true, is_delivery_paused: true };
+    const alone = open(page);
+    await region("Seus imóveis");
+    expect(alone.container).not.toHaveTextContent(promises);
+    alone.unmount();
+    departure = { ...departure, is_delivery_paused: false };
+    open(page);
+    await region("Seus imóveis");
+    expect(screen.getByText(/Estamos tentando de novo/)).toBeInTheDocument();
+    expect(screen.queryByText(paused)).not.toBeInTheDocument();
+  });
+});
 
 describe("the customers of who left", () => {
   it("wait for an individual account, and helping in the one of somebody else is not one", async () => {

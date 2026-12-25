@@ -37,6 +37,7 @@ const mine: MyDeparture = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 0,
+  is_delivery_paused: false,
   is_late: false,
 };
 const theirs: MemberDeparture = {

@@ -92,6 +92,7 @@ describe("photos of a property", () => {
   it.each<[PhotosWaiting, string]>([
     [{ count: 1, reason: "arriving" }, "Falta 1 foto deste imóvel. Ela chega sozinha."],
     [{ count: 3, reason: "arriving" }, "Faltam 3 fotos deste imóvel. Elas chegam sozinhas."],
+    [{ count: 3, reason: "paused" }, "Faltam 3 fotos deste imóvel."],
     [{ count: 1, reason: "no_space" }, "Falta 1 foto deste imóvel. Libere espaço para recebê-la."],
     [{ count: 3, reason: "no_space" }, "Faltam 3 fotos deste imóvel. Libere espaço para recebê-las."],
     [{ count: 1, reason: "too_many" }, "Falta 1 foto deste imóvel, que já tem 40. Remova uma para recebê-la."],

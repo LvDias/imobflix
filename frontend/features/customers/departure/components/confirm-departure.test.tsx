@@ -41,6 +41,7 @@ const base: DeparturePreview = {
   held_until: "2027-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   attended_by_colleagues: 0,
   removed_customers: 0,
   held_deals: [],

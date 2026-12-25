@@ -55,6 +55,13 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
+      {/* Always the same, with an open request or without one. Nothing here may say that what waits is safe. */}
+      {departure?.is_delivery_paused && (
+        <p className="text-sm">
+          A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são
+          apagados.
+        </p>
+      )}
       {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
       {departure && data && (
         <>
@@ -62,7 +69,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           <MyProperties departure={departure} rows={data.properties} />
         </>
       )}
-      {departure && data && <Deals departureId={id} deals={data.deals} />}
+      {departure && data && <Deals departureId={id} deals={data.deals} isPaused={departure.is_delivery_paused} />}
       {departure && <KnownCustomerSearch departureId={id} />}
     </div>
   );
@@ -71,7 +78,7 @@ export function MyDeparturePage({ id }: { id: string }) {
 const leftText = ({ left_on, was_removed }: MyDeparture) =>
   `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página. A imobiliária vê as suas respostas sobre negócios e comissões. Em cada pedido de cliente, dizemos se ela vê.`;
 
-function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal[] }) {
+function Deals({ departureId, deals, isPaused }: { departureId: string; deals: SettledDeal[]; isPaused: boolean }) {
   const items = useRef(new Map<string, HTMLElement>());
   const [chosen, setChosen] = useState<SettledDeal>();
   // Kept here because a read can take the deal to another group, which mounts its row again.
@@ -153,6 +160,9 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
             Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
             trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
           </p>
+          {isPaused && (
+            <p className="text-sm">Enquanto a entrega está parada, a retenção não termina pelo prazo.</p>
+          )}
           {list(held)}
         </Section>
       )}

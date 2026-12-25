@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
 import { useMyDepartures, type MyDeparture } from "../api/use-record";
-import { CreateAccount, customersOf, DocumentsTerm, propertiesOf, useOwnAccount, waitingText } from "./my-arrivals";
+import { CreateAccount, customersOf, DocumentsTerm, progressText, propertiesOf, useOwnAccount, waitingText } from "./my-arrivals";
 
 const departurePath = ({ id }: MyDeparture) => `/configuracoes/seguranca/saidas/${id}`;
 const useMine = () => useMyDepartures(1, Boolean(useCurrentUser().data?.departures_enabled));
@@ -117,8 +117,9 @@ function OfDeparture({
     >
       {hasAccount ? (
         <p className="text-sm">
-          {onTheWay(customersOf(departure))} Isso pode levar algumas horas. Você não precisa fazer nada e já pode usar a
-          conta.
+          {departure.is_delivery_paused
+            ? `${progressText(customersOf(departure))} Você já pode usar a conta.`
+            : `${onTheWay(customersOf(departure))} Isso pode levar algumas horas. Você não precisa fazer nada e já pode usar a conta.`}
         </p>
       ) : (
         <>
