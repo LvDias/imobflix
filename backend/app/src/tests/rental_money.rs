@@ -3,8 +3,10 @@
 use shared_kernel::clock;
 
 use super::deal_properties::read;
-use super::property_owners::{contact, set_owners, takes_the_role};
-use super::property_rentals::{Ready, anonymize, ended_rental, long_ago, ready, registered};
+use super::property_owners::{contact, set_owners, shown_to_go, takes_the_role};
+use super::property_rentals::{
+    Ready, anonymize, ended_rental, long_ago, one_after_the_other, ready, registered,
+};
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -389,5 +391,65 @@ async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
         assert_eq!(made.unwrap().len(), expected);
     }
     drop(conn);
+    app.close().await;
+}
+
+/// Refused, or there: without the person who was erased, and with the record that stays of a merge.
+#[sqlx::test(migrations = false)]
+async fn a_transfer_never_keeps_who_is_erased_or_merged_at_the_same_time(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for round in 0..20 {
+        let ready = ready(&router, &session).await;
+        let twin = new_contact(&router, &session, "Rui Repetido").await;
+        let (one, _) = ended_rental(&router, &session, &ready, managed(), "2020-06-01").await;
+        stored_month(&pool, &one).await;
+        record(&pool, &one, ("receipt", 250_000, None)).await;
+
+        let transfer = json!({ "action_id": Uuid::now_v7(), "rental_version": 2, "month_version": 1,
+            "record": { "kind": "transfer", "on": "2018-03-12", "amount_cents": 225_000,
+                "contact_id": ready.rui } });
+        let transfer = ("POST", format!("{one}/months/2018-03/records"), transfer);
+        let (is_merge, transfer_is_first) = (round % 2 == 0, round % 4 < 2);
+        let (left, gone) = if is_merge {
+            let body = json!({ "version": 1, "other_id": ready.rui, "other_version": 1 });
+            (("POST", format!("/api/contacts/{twin}/merge"), body), 200)
+        } else {
+            let shown = shown_to_go(&router, &session, &ready.rui, "Rui Inventado").await;
+            let uri = format!("/api/contacts/{}/anonymize", ready.rui);
+            (("POST", uri, shown), 204)
+        };
+
+        let who = (&router, session.as_str());
+        let (paid, left) = if round >= 4 {
+            tokio::join!(
+                call(&router, &session, transfer.0, &transfer.1, transfer.2),
+                call(&router, &session, left.0, &left.1, left.2)
+            )
+        } else if transfer_is_first {
+            let mut answers = one_after_the_other(&pool, who, [transfer, left]).await;
+            let left = answers.remove(1);
+            assert_eq!(answers[0].0, 200, "{round} {answers:?}");
+            (answers.remove(0), left)
+        } else {
+            let mut answers = one_after_the_other(&pool, who, [left, transfer]).await;
+            let paid = answers.remove(1);
+            assert_eq!(paid.0, 409, "{round} {paid:?}");
+            (paid, answers.remove(0))
+        };
+        assert_eq!(left.0, gone, "{round} {left:?}");
+        assert!([200, 409].contains(&paid.0), "{round} {paid:?}");
+        let stored: Vec<Option<Uuid>> = sqlx::query_scalar(
+            "SELECT contact_id FROM properties.rental_month_records WHERE rental_id = $1 AND kind = 'transfer'",
+        )
+        .bind(id_of(&one))
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let to = is_merge.then(|| Uuid::parse_str(&twin).unwrap());
+        let expected = if paid.0 == 200 { vec![to] } else { vec![] };
+        assert_eq!(stored, expected, "{round} {paid:?}");
+    }
     app.close().await;
 }

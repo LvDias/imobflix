@@ -648,7 +648,7 @@ async fn a_merge_keeps_both_roles_of_the_person_and_moves_the_versions(pool: PgP
 }
 
 /// They stop at the properties, and go on in the order they are sent.
-async fn one_after_the_other(
+pub(super) async fn one_after_the_other(
     pool: &PgPool,
     (router, session): (&Router, &str),
     requests: [(&'static str, String, Value); 2],
