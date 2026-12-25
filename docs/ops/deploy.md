@@ -182,7 +182,12 @@ Choose the previous commit as the Git ref and press **Deploy**. If the update br
 
 ### Turn Imóveis and Locação off
 
-Take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Nothing is erased: properties, photos, files and rentals come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
+Take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Turning it off erases nothing: properties, photos, files and rentals come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
+
+**While it is off,** two things still reach the properties, without anybody being able to open them:
+
+- anonymizing the only owner of a property that no rental holds **empties that property for good,** and turning it on again does not bring the data back;
+- the owner of a property cannot be removed until it is on again.
 
 ### Go back to a version without Locação
 
@@ -191,12 +196,13 @@ The rentals came with the migration `20261228100000` (PR #163). It is applied by
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has that migration, when the update brought no newer one | only the Git ref and **Deploy** | nothing |
+| a commit that has that migration, when the update brought a newer one | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Its part about rentals tells how each one comes back |
 | a commit from `343ee25b` on, without that migration | the backup from before the update, with `backup.md` or `restore-after-changes.md` | every rental, with its people, adjustments, history and files, and whatever else the guide used says |
 | a commit before `343ee25b` | never | |
 
 To know whether a commit has it, look for the file `backend/crates/properties/migrations/20261228100000_properties_rentals.sql` in that commit, on GitHub.
 
-In a version without Locação nothing holds the data of who was in a rental. **Anonymize no customer** before doing what the guide says about rentals, from the copy that was put aside.
+In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
 
 ## 8. Backup
 
