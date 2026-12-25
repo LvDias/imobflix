@@ -25,66 +25,96 @@ export function ErasuresToConfirm() {
   const { sheet, show, landOn } = useSheet(titleRef);
   const [chosen, setChosen] = useState<ErasureToConfirm>();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const rows = query.data ?? [];
-  if (rows.length === 0 && !query.isError && !sheet.open) return null;
+  const rows = query.data?.data ?? [];
+  const waiting = query.data?.waits_for_property_copy ?? [];
+  const copies = waiting.length > 0 && <WaitingForCopy rows={waiting} />;
+  if (rows.length === 0 && !query.isError && !sheet.open) return copies;
   return (
-    <Section title="Esperam a sua conferência" ref={headingRef}>
-      <p className="text-sm">
-        Estes clientes pediram para apagar os dados. Depois do pedido, mudou a lista do que será apagado nos imóveis.
-        Enquanto ninguém conferir, nada é apagado.
-      </p>
-      {query.isError && (
-        <LoadFailure
-          retrying={query.isFetching}
-          onRetry={() => {
-            headingRef.current?.focus();
-            void query.refetch();
-          }}
-        >
-          Não foi possível {query.data ? "atualizar" : "carregar"} o que espera a sua conferência.
-        </LoadFailure>
-      )}
-      {rows.length > 0 && (
-        <Card className="py-0">
-          <ul className="divide-y px-4">
-            {rows.map((one) => (
-              <li key={`${one.departure_id} ${one.contact_id}`} className="space-y-3 py-4 text-sm wrap-anywhere">
-                <div className="space-y-1">
-                  <h3 className="font-semibold">Apagar os dados de {nameOf(one)}</h3>
-                  <p className="first-letter:uppercase">{whenLeft(one)}.</p>
-                  {!one.customer_name && <p>O cadastro dele já foi apagado, porque o prazo acabou.</p>}
-                </div>
-                <Button
-                  className="h-11 w-full md:h-9 md:w-auto"
-                  aria-label={`Conferir: ${nameOf(one)}, que ${whenLeft(one)}`}
-                  onClick={({ currentTarget }) => {
-                    setChosen(one);
-                    show(currentTarget);
-                  }}
-                >
-                  Conferir
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-      {chosen && (
-        <FormSheet title="Conferir o que será apagado" startsAtTitle {...sheet}>
-          <ConfirmForm
-            key={chosen.contact_id}
-            erasure={rows.find(({ contact_id }) => contact_id === chosen.contact_id) ?? chosen}
-            isOver={query.isSuccess && !rows.some(({ contact_id }) => contact_id === chosen.contact_id)}
-            onDone={() => {
-              landOn(() => headingRef.current ?? titleRef.current);
-              sheet.onOpenChange(false);
+    <>
+      <Section title="Esperam a sua conferência" ref={headingRef}>
+        <p className="text-sm">
+          Estes clientes pediram para apagar os dados. Depois do pedido, mudou a lista do que será apagado nos imóveis.
+          Enquanto ninguém conferir, nada é apagado.
+        </p>
+        {query.isError && (
+          <LoadFailure
+            retrying={query.isFetching}
+            onRetry={() => {
+              headingRef.current?.focus();
+              void query.refetch();
             }}
-          />
-        </FormSheet>
-      )}
-    </Section>
+          >
+            Não foi possível {query.data ? "atualizar" : "carregar"} o que espera a sua conferência.
+          </LoadFailure>
+        )}
+        {rows.length > 0 && (
+          <Card className="py-0">
+            <ul className="divide-y px-4">
+              {rows.map((one) => (
+                <li key={`${one.departure_id} ${one.contact_id}`} className="space-y-3 py-4 text-sm wrap-anywhere">
+                  <div className="space-y-1">
+                    <Who erasure={one} />
+                  </div>
+                  <Button
+                    className="h-11 w-full md:h-9 md:w-auto"
+                    aria-label={`Conferir: ${nameOf(one)}, que ${whenLeft(one)}`}
+                    onClick={({ currentTarget }) => {
+                      setChosen(one);
+                      show(currentTarget);
+                    }}
+                  >
+                    Conferir
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {chosen && (
+          <FormSheet title="Conferir o que será apagado" startsAtTitle {...sheet}>
+            <ConfirmForm
+              key={chosen.contact_id}
+              erasure={rows.find(({ contact_id }) => contact_id === chosen.contact_id) ?? chosen}
+              isOver={query.isSuccess && !rows.some(({ contact_id }) => contact_id === chosen.contact_id)}
+              onDone={() => {
+                landOn(() => headingRef.current ?? titleRef.current);
+                sheet.onOpenChange(false);
+              }}
+            />
+          </FormSheet>
+        )}
+      </Section>
+      {copies}
+    </>
   );
 }
+
+// Asked for after the customer left. Nothing to do here, and never which property.
+const WaitingForCopy = ({ rows }: { rows: ErasureToConfirm[] }) => (
+  <Section title="Esperam a cópia de um imóvel">
+    <p className="text-sm">
+      Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados destes clientes são apagados depois
+      disso. Pode demorar se o imóvel tiver uma locação em vigor. Você não precisa fazer nada.
+    </p>
+    <Card className="py-0">
+      <ul className="divide-y px-4">
+        {rows.map((one) => (
+          <li key={`${one.departure_id} ${one.contact_id}`} className="space-y-1 py-4 text-sm wrap-anywhere">
+            <Who erasure={one} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  </Section>
+);
+
+const Who = ({ erasure }: { erasure: ErasureToConfirm }) => (
+  <>
+    <h3 className="font-semibold">Apagar os dados de {nameOf(erasure)}</h3>
+    <p className="first-letter:uppercase">{whenLeft(erasure)}.</p>
+    {!erasure.customer_name && <p>O cadastro dele já foi apagado, porque o prazo acabou.</p>}
+  </>
+);
 
 function ConfirmForm({ erasure, isOver, onDone }: { erasure: ErasureToConfirm; isOver: boolean; onDone: () => void }) {
   const { contact_id, broker_name, customer_name } = erasure;

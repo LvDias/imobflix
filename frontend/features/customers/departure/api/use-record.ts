@@ -110,12 +110,12 @@ export function useBrokerRequests(enabled: boolean) {
   });
 }
 
-// Who left and is not erased until what leaves of the properties is confirmed again.
+// Who left and is not erased yet: what leaves of the properties has to be confirmed again, or a copy comes first.
 export function useErasuresToConfirm(enabled: boolean) {
   return useQuery({
     queryKey: erasuresToConfirmKey,
     enabled,
-    queryFn: async ({ signal }) => (await whole(api.GET("/api/member-departures/erasures-to-confirm", { signal }))).data,
+    queryFn: ({ signal }) => whole(api.GET("/api/member-departures/erasures-to-confirm", { signal })),
   });
 }
 
