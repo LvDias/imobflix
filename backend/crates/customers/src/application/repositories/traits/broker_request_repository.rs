@@ -3,7 +3,7 @@ use shared_kernel::{Actor, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{CustomerRequestKind, DueRequest, SearchedNumber};
+use super::{CustomerRequestKind, DueRequest, SearchedNumber, ShownToErase};
 use crate::application::ports::AccountPeople;
 
 /// Where the customer is for the agency. The person who left is never told which.
@@ -65,9 +65,10 @@ pub struct BrokerRequest {
 }
 
 pub enum BrokerRequestAnswer {
-    /// `saw_held`: whether the page said that everything is erased. Required to erase.
+    /// `saw_held`: whether the page said that everything is erased. Required to erase. `shown` only counts then.
     Done {
         saw_held: Option<bool>,
+        shown: ShownToErase,
     },
     Refused {
         reason: String,

@@ -32,12 +32,14 @@ impl Asked {
         answer["data"].as_array().unwrap().clone()
     }
 
-    /// Without `saw_held`, as a page that was just read.
+    /// Without `saw_held` or a list of what leaves, as a page that was just read.
     pub(super) async fn decides(&self, mut body: Value) -> (u16, Value) {
         let open = self.passed_on().await;
         if body.get("saw_held").is_none() {
             body["saw_held"] = json!(open[0]["place"] == "held");
         }
+        let contact = open[0]["contact_id"].as_str().unwrap();
+        let body = self.with_shown(contact, body).await;
         let uri = format!("{OF_THE_AGENCY}/{}/answer", open[0]["id"].as_str().unwrap());
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
@@ -59,7 +61,7 @@ impl Asked {
         assert_eq!(self.page_of(bia).await, page);
     }
 
-    async fn cancels(&self, request: Uuid) {
+    pub(super) async fn cancels(&self, request: Uuid) {
         let uri = format!("/api/erasure-requests/{request}/cancel");
         let (status, answer) = call(&self.router, &self.of_ana, "POST", &uri, Value::Null).await;
         assert_eq!(status, 204, "{answer}");
@@ -396,7 +398,7 @@ fn contested() -> Value {
     json!({ "answer": "contested", "reason": "Ainda atendo" })
 }
 
-async fn held(pool: PgPool) -> Left {
+pub(super) async fn held(pool: PgPool) -> Left {
     let before = Before {
         is_held: true,
         ..Before::default()

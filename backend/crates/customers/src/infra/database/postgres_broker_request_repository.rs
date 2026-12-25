@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::{hold, take_copy};
+use super::departure_package::request::{confirm_items, hold, take_copy};
 use super::departure_requests::name_for_the_broker;
 use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
@@ -20,7 +20,7 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace,
     CustomerRequestKind, Departed, DueRequest, ErasureChange, KnownCustomer, NewBrokerRequest,
-    OwnDeparture, SearchedNumber,
+    OwnDeparture, SearchedNumber, ShownToErase,
 };
 use crate::enterprise::entities::{
     DataBlock, ErasureTarget, OwnerNoticeKind, reminds_questions_told_until,
@@ -496,9 +496,11 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let is_erasure = kind_from(&kind)? == CustomerRequestKind::Erasure;
         let mut storage_keys = Vec::new();
         let mut waits_for_copy = false;
-        let (step, reason, saw_held) = match answer {
-            BrokerRequestAnswer::Refused { reason } => ("refused", Some(reason), None),
-            BrokerRequestAnswer::Done { saw_held } => ("done", None, saw_held),
+        let (step, reason, saw_held, shown) = match answer {
+            BrokerRequestAnswer::Refused { reason } => {
+                ("refused", Some(reason), None, ShownToErase::default())
+            }
+            BrokerRequestAnswer::Done { saw_held, shown } => ("done", None, saw_held, shown),
         };
         // Given to somebody else meanwhile, the customer is not of who asked any more.
         if step == "done" && is_erasure {
@@ -516,13 +518,19 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             if saw_held != Some(is_held) {
                 return Err(UseCaseError::Conflict("customer request".into()));
             }
-            if let Some((place, broker)) = held_or_removed_by {
-                let open = open_whole_request(&mut tx, departed).await?;
+            let open = match held_or_removed_by {
+                Some(_) => open_whole_request(&mut tx, departed).await?,
+                None => None,
+            };
+            if let Some((place, _)) = held_or_removed_by {
                 if place == CustomerPlace::Removed && open.is_none() {
                     return Err(refused(
                         "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
                     ));
                 }
+            }
+            confirm_items(&mut tx, self.properties.as_ref(), departed, &shown, now).await?;
+            if let Some((_, broker)) = held_or_removed_by {
                 let by = Confirmed {
                     actor,
                     author,

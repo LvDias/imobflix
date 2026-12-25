@@ -239,7 +239,7 @@ async fn get_erasure_items(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not owner or admin, the broker of the request, not an agency, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: something else would leave, so read it again. refused, with the message to show: no open request about the whole customer", body = ErrorBody),
+        (status = 409, description = "conflict: something else would leave, so read it again. refused, with the message to show: no request about the whole customer is open, or waits to erase the copy of who left", body = ErrorBody),
         (status = 422, description = "Field current_password", body = ErrorBody),
         (status = 429, description = "Too many wrong passwords", body = ErrorBody),
     )

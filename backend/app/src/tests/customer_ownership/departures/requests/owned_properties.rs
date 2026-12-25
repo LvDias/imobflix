@@ -1,3 +1,5 @@
+mod confirmed;
+
 use super::by_the_broker::{SENT, arrived, arrived_from, erasure, yes};
 use super::on_leaving::{Before, Left};
 use super::*;

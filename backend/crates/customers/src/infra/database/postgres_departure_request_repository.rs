@@ -7,7 +7,7 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_package::arrival::name_outside;
-use super::departure_package::request::{erase_copy, hold};
+use super::departure_package::request::{confirm_items, erase_copy, hold};
 use super::departure_requests::{
     IS_GONE, document_hash, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
 };
@@ -393,6 +393,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
+        if new.kind == CustomerRequestKind::Erasure {
+            confirm_items(&mut tx, self.properties.as_ref(), departed, &new.shown, now).await?;
+        }
         let name = if is_erased {
             let outside = name_outside(&mut tx, &self.encryption, departed).await?;
             outside.map(|name| short_name(&name))

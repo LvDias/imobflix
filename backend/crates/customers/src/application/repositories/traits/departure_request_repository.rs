@@ -3,7 +3,7 @@ use shared_kernel::{Actor, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Departed;
+use super::{Departed, ShownToErase};
 use crate::enterprise::entities::DataBlock;
 use crate::enterprise::value_objects::DocumentKind;
 
@@ -76,6 +76,8 @@ pub struct NewCustomerRequest {
     pub kind: CustomerRequestKind,
     /// What to correct.
     pub note: Option<String>,
+    /// Only counts for an erasure.
+    pub shown: ShownToErase,
 }
 
 #[derive(Clone, PartialEq, Eq)]
