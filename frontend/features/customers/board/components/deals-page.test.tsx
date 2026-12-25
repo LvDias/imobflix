@@ -446,6 +446,16 @@ describe("DealsPage", () => {
       /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes\.$/,
     );
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+
+    // Nothing asks about a customer who was already registered.
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    expect(save).not.toHaveAccessibleDescription();
+    await userEvent.type(sheet.getByLabelText(/^Valor/), "1");
+    expect(save).toHaveAccessibleDescription(
+      "O negócio de antes pode já ter sido criado. Confira em Negócios antes de salvar este.",
+    );
+    await userEvent.clear(sheet.getByLabelText(/^Valor/));
+    expect(save).not.toHaveAccessibleDescription();
   });
 
   describe("a new deal sent again", () => {
@@ -525,9 +535,19 @@ describe("DealsPage", () => {
       const region = await quick();
       await region.findByRole("alert");
       const name = region.getByLabelText("Nome");
-      await userEvent.type(name, "s{Enter}");
+      const add = region.getByRole("button", { name: "Adicionar" });
+      expect(add).not.toHaveAccessibleDescription();
+      await userEvent.type(name, "s");
+      const earlier = "O negócio de antes pode já ter sido criado. Confira em Negócios antes de adicionar este.";
+      expect(region.getByText(earlier)).toHaveRole("status");
+      expect(add).toHaveAccessibleDescription(earlier);
+      await userEvent.type(name, "{Enter}");
       await region.findByText("Recusado.");
-      await userEvent.type(name, "{Backspace}{Enter}");
+      expect(add).toHaveAccessibleDescription(earlier);
+      await userEvent.type(name, "{Backspace}");
+      expect(add).not.toHaveAccessibleDescription();
+      expect(region.queryByText(earlier)).not.toBeInTheDocument();
+      await userEvent.type(name, "{Enter}");
       await waitFor(() => expect(sent).toHaveLength(3));
       expect(sent[1]!.action_id).not.toBe(sent[0]!.action_id);
       expect(sent[2]).toEqual(sent[0]);
