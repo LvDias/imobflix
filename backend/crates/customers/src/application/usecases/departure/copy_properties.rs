@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use super::{PROPERTY_PACKAGE_FOLDER, copy_checked};
 use crate::application::repositories::traits::{
-    PropertyCopyRepository, PropertyFileCopy, PropertyToCopy,
+    PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
 };
+use crate::application::usecases::contact_document::delete_file;
 
 /// Copies the properties of who left to a package of each one, outside the agency.
 pub struct CopyPropertiesUseCase {
@@ -53,6 +54,22 @@ impl CopyPropertiesUseCase {
             ));
         }
         let mut copies = Vec::new();
+        let written = match self.copy_files(property, files, &mut copies).await {
+            Ok(()) => self.properties.store(property, &copies, now).await,
+            Err(error) => Err(error),
+        };
+        if !matches!(written, Ok(true)) {
+            self.erase_copies(property.departure_id, &copies).await;
+        }
+        written.map(|_| ())
+    }
+
+    async fn copy_files(
+        &self,
+        property: &PropertyToCopy,
+        files: Vec<PropertyFile>,
+        copies: &mut Vec<PropertyFileCopy>,
+    ) -> Result<(), UseCaseError> {
         for file in files {
             let Some(key) = file.storage_key.as_deref() else {
                 continue;
@@ -64,13 +81,19 @@ impl CopyPropertiesUseCase {
             let from = (property.workspace_id, key);
             let to = (property.departure_id, storage_key.as_str());
             let storage = self.storage.as_ref();
-            let copied = copy_checked(storage, from, to, &file.content_type, None).await?;
+            let expected = file.sha256.as_deref();
+            let copied = copy_checked(storage, from, to, &file.content_type, expected).await?;
             // Unlike a customer, it waits whole: who left would not know what is missing.
             let Some((sha256, size_bytes)) = copied else {
                 return Err(UseCaseError::ExternalService(
                     "a file of a property does not exist".into(),
                 ));
             };
+            if expected.is_some_and(|expected| expected != sha256) {
+                return Err(UseCaseError::ExternalService(
+                    "a photo of a property is not the one that was sent".into(),
+                ));
+            }
             copies.push(PropertyFileCopy {
                 id,
                 file,
@@ -79,8 +102,22 @@ impl CopyPropertiesUseCase {
                 size_bytes,
             });
         }
-        // The files of a package that was not written are leftovers for the cleanup.
-        self.properties.store(property, &copies, now).await?;
         Ok(())
+    }
+
+    /// Of this run alone. After an error the package may have been written: what it uses stays, and what cannot be
+    /// checked is left for the cleanup.
+    async fn erase_copies(&self, departure_id: Uuid, copies: &[PropertyFileCopy]) {
+        let keys: Vec<_> = copies.iter().map(|copy| copy.storage_key.clone()).collect();
+        let in_use = match self.properties.keys_in_use(departure_id, &keys).await {
+            Ok(in_use) => in_use,
+            Err(error) => {
+                tracing::warn!(%departure_id, %error, "copies of a property were not erased, the cleanup will");
+                return;
+            }
+        };
+        for key in keys.iter().filter(|key| !in_use.contains(key)) {
+            delete_file(self.storage.as_ref(), departure_id, key).await;
+        }
     }
 }

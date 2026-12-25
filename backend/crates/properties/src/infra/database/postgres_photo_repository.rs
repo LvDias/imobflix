@@ -210,11 +210,11 @@ async fn places(
     Ok(places.collect())
 }
 
-/// One upload at a time in the whole server, until the end of the transaction.
 /// The copies of who left are on the same disk, and of no account.
 const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
      WHERE k.kind IN ('photo', 'photo_version') AND k.arrived_at IS NULL";
 
+/// One upload at a time in the whole server, until the end of the transaction.
 async fn hold_space(
     conn: &mut PgConnection,
     photo: &Photo,

@@ -19,7 +19,8 @@ use uuid::Uuid;
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
 pub struct PropertiesOfCustomers {
     pub encryption: Encryption,
-    pub disk: Arc<dyn Disk>,
+    /// None in a departure, which copies nothing.
+    pub disk: Option<Arc<dyn Disk>>,
 }
 
 fn to_copy(property: &PropertyToCopy) -> properties::PropertyToCopy {
@@ -205,12 +206,16 @@ impl OwnedProperties for PropertiesOfCustomers {
             storage_key: file.storage_key,
             content_type: file.content_type,
             size_bytes: file.size_bytes,
+            sha256: file.sha256,
         });
         Ok(files.collect())
     }
 
     fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError> {
-        Ok(self.disk.space()?.has_room_for(bytes.unsigned_abs()))
+        let disk = self.disk.as_ref().ok_or_else(|| {
+            UseCaseError::Internal("the copies need the space of the disk".into())
+        })?;
+        Ok(disk.space()?.has_room_for(bytes.unsigned_abs()))
     }
 
     async fn store_package(
@@ -229,6 +234,7 @@ impl OwnedProperties for PropertiesOfCustomers {
                     storage_key: file.storage_key,
                     content_type: file.content_type,
                     size_bytes: file.size_bytes,
+                    sha256: file.sha256,
                 },
                 storage_key: copy.storage_key.clone(),
                 sha256: copy.sha256.clone(),

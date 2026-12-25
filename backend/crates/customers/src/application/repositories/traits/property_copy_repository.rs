@@ -23,6 +23,8 @@ pub struct PropertyFile {
     pub storage_key: Option<String>,
     pub content_type: String,
     pub size_bytes: i64,
+    /// Recorded when it was sent, of the original of a photo.
+    pub sha256: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

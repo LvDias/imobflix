@@ -34,6 +34,8 @@ pub struct PropertyFile {
     pub content_type: String,
     /// An estimate for a version of a photo.
     pub size_bytes: i64,
+    /// Recorded when it was sent, of the original of a photo.
+    pub sha256: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +149,7 @@ struct FileRow {
     storage_key: Option<String>,
     content_type: String,
     size_bytes: i64,
+    sha256: Option<Vec<u8>>,
     details: String,
 }
 
@@ -159,6 +162,7 @@ impl FileRow {
             storage_key: self.storage_key.clone(),
             content_type: self.content_type.clone(),
             size_bytes: self.size_bytes,
+            sha256: self.sha256.clone(),
         }
     }
 }
@@ -176,22 +180,22 @@ async fn read_files(
     let lost = has_lost_someone();
     let files = format!(
         "SELECT 'photo' AS kind, f.id AS of_id, NULL::int AS width, '{folder}/' || f.file_id || '/original' AS storage_key, \
-         f.content_type, f.size_bytes, ({photo} - {OF_THE_COPY})::text AS details FROM properties.photos f \
+         f.content_type, f.size_bytes, f.sha256, ({photo} - {OF_THE_COPY})::text AS details FROM properties.photos f \
          WHERE f.workspace_id = $1 AND f.property_id = $2 \
          UNION ALL SELECT 'photo_version', f.id, v.width, '{folder}/' || f.file_id || '/' || v.width || '.webp', \
-         'image/webp', f.versions_bytes / cardinality(f.version_widths), jsonb_build_object('height', v.height)::text \
+         'image/webp', f.versions_bytes / cardinality(f.version_widths), NULL, jsonb_build_object('height', v.height)::text \
          FROM properties.photos f CROSS JOIN LATERAL unnest(f.version_widths, f.version_heights) AS v (width, height) \
          WHERE f.workspace_id = $1 AND f.property_id = $2 AND f.status = 'ready' \
-         UNION ALL SELECT 'document', f.id, NULL, f.storage_key, f.content_type, f.size_bytes, \
+         UNION ALL SELECT 'document', f.id, NULL, f.storage_key, f.content_type, f.size_bytes, NULL, \
          ({document} - {OF_THE_COPY})::text FROM properties.documents f WHERE f.workspace_id = $1 AND f.property_id = $2 \
          UNION ALL SELECT 'authorization', a.id, NULL, CASE WHEN NOT lost.is_lost THEN a.storage_key END, \
-         a.content_type, a.size_bytes, CASE WHEN lost.is_lost THEN '{{}}' ELSE (SELECT jsonb_object_agg(e.key, e.value) \
+         a.content_type, a.size_bytes, NULL, CASE WHEN lost.is_lost THEN '{{}}' ELSE (SELECT jsonb_object_agg(e.key, e.value) \
          FROM jsonb_each({authorization}) AS e WHERE e.key IN ('content_type', 'file_name', 'sent_at'))::text END \
          FROM properties.authorizations a \
          CROSS JOIN LATERAL (SELECT a.anonymized_signers > 0 OR {MISSING_SIGNERS} > 0 AS is_lost) AS lost \
          WHERE a.workspace_id = $1 AND a.property_id = $2 AND a.storage_key IS NOT NULL AND {IS_GIVEN} \
          UNION ALL SELECT 'rental_file', f.id, NULL, CASE WHEN NOT lost.is_lost THEN f.storage_key END, \
-         f.content_type, f.size_bytes, \
+         f.content_type, f.size_bytes, NULL, \
          (jsonb_build_object('rental_id', r.id) || CASE WHEN lost.is_lost THEN jsonb_build_object('kind', f.kind) \
          ELSE {rental_file} - {OF_THE_COPY} END)::text FROM properties.rentals r \
          JOIN properties.rental_files f ON f.workspace_id = r.workspace_id AND f.rental_id = r.id \

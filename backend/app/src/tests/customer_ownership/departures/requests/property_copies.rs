@@ -29,6 +29,9 @@ const REST: &str = "WITH p AS (SELECT * FROM properties.properties), photo AS ( 
     size_bytes, sent_by_member_id, created_at) SELECT uuidv7(), workspace_id, id, 'contract', 'contrato-inventado.pdf', \
     'property-rentals/contrato.pdf', 'application/pdf', 4, id, now() FROM rental";
 
+const SENT_PHOTO: &str = "UPDATE properties.photos \
+    SET sha256 = sha256(convert_to(concat('property-photos/', file_id, '/original'), 'UTF8'))";
+
 struct SmallDisk;
 
 impl Disk for SmallDisk {
@@ -62,6 +65,7 @@ impl Asked {
             );
             kept.await.unwrap();
         }
+        asked.run(SENT_PHOTO).await;
         asked
     }
 
@@ -273,7 +277,7 @@ async fn without_a_file_or_room_for_all_of_them_the_property_waits_whole(pool: P
     let properties = asked.context.properties.clone();
     asked.context.properties = Arc::new(PropertiesOfCustomers {
         encryption: encryption(),
-        disk: Arc::new(SmallDisk),
+        disk: Some(Arc::new(SmallDisk)),
     });
     asked.copy_properties().await;
     assert_eq!(
@@ -285,16 +289,27 @@ async fn without_a_file_or_room_for_all_of_them_the_property_waits_whole(pool: P
 
     let (agency, key) = (asked.agency().await, "property-documents/iptu.pdf");
     asked.context.storage.delete(agency, key).await.unwrap();
-    asked.copy_properties().await;
-    assert_eq!(asked.packaged().await, "0 0 0");
-    asked.clean_up().await;
-    assert_eq!(asked.files().await, 0);
+    for _ in 0..2 {
+        asked.copy_properties().await;
+        assert_eq!(asked.packaged().await, "0 0 0");
+        assert_eq!(asked.files().await, 0, "nothing waits for the cleanup");
+    }
 
     let again = asked
         .context
         .storage
         .put(agency, key, b"iptu".to_vec(), "application/pdf");
     again.await.unwrap();
+    asked
+        .run("UPDATE properties.photos SET sha256 = decode(repeat('ab', 32), 'hex')")
+        .await;
+    asked.copy_properties().await;
+    assert_eq!(
+        (asked.packaged().await, asked.files().await),
+        ("0 0 0".into(), 0),
+        "the photo is not the one that was sent"
+    );
+    asked.run(SENT_PHOTO).await;
     asked.copy_properties().await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
 }
@@ -331,6 +346,14 @@ async fn a_change_during_the_copy_leaves_no_half_package(pool: PgPool) {
     let both = tokio::time::timeout(Duration::from_secs(30), both).await;
     both.expect("the property has a file to copy");
     assert_eq!(asked.packaged().await, "0 0 0");
+    assert_eq!(asked.files().await, 0);
+    // What a run that stopped in the middle left.
+    let departure = "SELECT id::text FROM customers.departures LIMIT 1";
+    let departure = text(&asked.pool, departure).await.parse().unwrap();
+    let key = format!("{FOLDER}/{}.pdf", Uuid::now_v7());
+    storage.go_on.notify_one();
+    let left = storage.put(departure, &key, b"sobra".to_vec(), "application/pdf");
+    left.await.unwrap();
     asked.clean_up().await;
     assert_eq!(asked.files().await, 0);
 }
@@ -377,6 +400,52 @@ async fn a_property_of_who_was_erased_by_the_broker_is_never_copied(pool: PgPool
         (asked.packaged().await, asked.files().await),
         ("0 0 0".into(), 0)
     );
+}
+
+const EXPIRED: &str = "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+    recorded_by_member_id, recorded_by_user_id, created_at, answer_until, answer, answered_at) \
+    SELECT uuidv7(), workspace_id, departure_id, contact_id, 'erasure', contact_id, contact_id, now(), current_date, \
+    'expired', now() FROM customers.departure_contacts WHERE contact_id = $1";
+
+/// Rui owns it, signed the authorization and rented it. Lia left in the same departure.
+#[sqlx::test(migrations = false)]
+async fn whose_request_ended_without_an_answer_only_goes_as_the_last_owner(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let rui = asked.who_left().await;
+    let expired = sqlx::query(EXPIRED).bind(rui).execute(&asked.pool).await;
+    assert_eq!(expired.unwrap().rows_affected(), 1);
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+
+    for sql in [
+        "DELETE FROM properties.departure_package_files",
+        "DELETE FROM properties.departure_package_people",
+        "DELETE FROM properties.departure_package_rentals",
+        "DELETE FROM properties.departure_packages",
+    ] {
+        asked.run(sql).await;
+    }
+    asked.clean_up().await;
+    let lia = register(
+        &asked.router,
+        &asked.of_ana,
+        "Lia Inventada",
+        Some("agency"),
+    )
+    .await;
+    for sql in [
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT workspace_id, id, $1, now() FROM customers.departures",
+        "INSERT INTO properties.owners SELECT workspace_id, id, $1, id, now() FROM properties.properties",
+    ] {
+        let added = sqlx::query(sql).bind(lia).execute(&asked.pool).await;
+        assert_eq!(added.unwrap().rows_affected(), 1);
+    }
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "1 4 1 owner");
+    assert_eq!(asked.files().await, 4);
+    let people = "SELECT contact_id::text FROM properties.departure_package_people";
+    assert_eq!(text(&asked.pool, people).await, lia.to_string());
 }
 
 /// With everything on, the document of the customer stays in the package of the customer until 90 days after the

@@ -23,19 +23,21 @@ impl PostgresPropertyCopyRepository {
 }
 
 /// Of the people in a property, the ones who go with the broker: they left in the same departure, and nobody
-/// erased them, not even who left. None: everyone who owned it was erased by who left.
+/// erased them, not even who left. Whose request ended without an answer does not go either, unless they are an owner
+/// and no other one goes: that would erase the property. None: everyone who owned it was erased by who left.
 async fn who_goes(
     conn: &mut PgConnection,
     property: &PropertyToCopy,
     people: &[(Uuid, bool)],
 ) -> Result<Option<Vec<Uuid>>, UseCaseError> {
     let ids: Vec<Uuid> = people.iter().map(|(id, _)| *id).collect();
-    let listed: Vec<(Uuid, bool)> = sqlx::query_as(
-        "SELECT l.contact_id, c.anonymized_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
-         WHERE r.workspace_id = l.workspace_id AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
-         AND r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'done') \
-         FROM customers.departure_contacts l \
+    let listed: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "SELECT l.contact_id, c.anonymized_at IS NOT NULL OR coalesce('done' = ANY (asked.answers), false), \
+         coalesce('expired' = ANY (asked.answers), false) FROM customers.departure_contacts l \
          JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+         CROSS JOIN LATERAL (SELECT array_agg(r.answer) AS answers FROM customers.departure_requests r \
+         WHERE r.workspace_id = l.workspace_id AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
+         AND r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL) AS asked \
          WHERE l.workspace_id = $1 AND l.departure_id = $2 AND l.contact_id = ANY ($3) AND l.left_at IS NOT NULL",
     )
     .bind(property.workspace_id)
@@ -44,16 +46,17 @@ async fn who_goes(
     .fetch_all(conn)
     .await?;
     let is_owner = |id: &Uuid| people.contains(&(*id, true));
-    let owners: Vec<bool> = listed
-        .iter()
-        .filter(|(id, _)| is_owner(id))
-        .map(|(_, is_erased)| *is_erased)
-        .collect();
-    if !owners.is_empty() && !owners.contains(&false) {
+    let owners: Vec<_> = listed.iter().filter(|(id, ..)| is_owner(id)).collect();
+    if !owners.is_empty() && owners.iter().all(|(_, is_erased, _)| *is_erased) {
         return Ok(None);
     }
-    let going = listed.iter().filter(|(_, is_erased)| !is_erased);
-    Ok(Some(going.map(|(id, _)| *id).collect()))
+    let has_owner_left = owners
+        .iter()
+        .any(|(_, is_erased, is_expired)| !is_erased && !is_expired);
+    let going = listed.iter().filter(|(id, is_erased, is_expired)| {
+        !is_erased && !(*is_expired && (has_owner_left || !is_owner(id)))
+    });
+    Ok(Some(going.map(|(id, ..)| *id).collect()))
 }
 
 #[async_trait]
