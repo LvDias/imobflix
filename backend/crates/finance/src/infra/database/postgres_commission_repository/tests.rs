@@ -6,7 +6,7 @@ use super::*;
 use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::EntryData;
 use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
-use crate::test_support::{Catalog, cents, migrated, owner};
+use crate::test_support::{Catalog, cents, insert_transfer, migrated, owner};
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 12:00 UTC);
 
@@ -136,13 +136,7 @@ async fn only_income_that_may_be_of_the_commission_is_read_and_only_of_its_book(
     let stored = stored(&pool).await;
     let workspace_id = stored.actor.workspace_id();
     let catalog = &stored.catalog;
-    let transfer_id = Uuid::now_v7();
-    sqlx::query("INSERT INTO finance.transfers (id, workspace_id) VALUES ($1, $2)")
-        .bind(transfer_id)
-        .bind(workspace_id)
-        .execute(&pool)
-        .await
-        .unwrap();
+    let transfer_id = insert_transfer(&pool, workspace_id).await;
     let days = (date!(2026 - 10 - 01), date!(2026 - 12 - 30));
     let base = || EntryData {
         date: days.0,
