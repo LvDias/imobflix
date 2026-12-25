@@ -17,6 +17,8 @@
 | `/api/health` | DNS, certificate, proxy, API, and a query in the database |
 | `/entrar` | the web app |
 
+What has to be closed (the webhook, the stored files and their administration) and the headers are another button, only by hand: `deploy.md`, section 4.
+
 It does **not** check stored files, e-mails, WhatsApp, the backup (which has its own warning, see `backup.md`), or whether the site is slow. The API itself warns `ALERT_EMAIL` about the disk, the stopped queue of events, a routine that stopped and the files that were not erased (`gateways.md`), but only while it is running.
 
 ## Limits

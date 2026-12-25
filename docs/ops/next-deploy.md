@@ -108,7 +108,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
       ```
 
       If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
-   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes. With sign-ups closed, do its item 5 from an invitation: invite an e-mail of yours and sign up with it.
+   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes, where checks 1 to 3 are a button on GitHub. With sign-ups closed, do its item 5 from an invitation: invite an e-mail of yours and sign up with it.
    3. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
    4. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was, and loads the new version by itself when it goes to another page. One from a version before the active account says "Atualize a página para continuar." when saving.
    5. Sign in with the account that already existed.
@@ -212,7 +212,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    5. If `TERMS_VERSIONS` is on your list, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
 
    If you closed the sign-ups before having an account, change it back to `SIGN_UP_OPEN=true`, deploy and go back to item 2.
-7. Do sections 4 and 5 of `deploy.md`. The real sign-up that check 5 asks for is the one you just made.
+7. Do sections 4 and 5 of `deploy.md`; checks 1 to 3 are a button on GitHub, with no command. The real sign-up that check 5 asks for is the one you just made.
 8. Turn on the daily backup ("Turn it on", in `backup.md`), with a bucket and a `RESTIC_PASSWORD` that the test never used. The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
 9. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
