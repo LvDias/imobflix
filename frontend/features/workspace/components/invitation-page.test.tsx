@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { currentUserKey, replaceDocument } from "@/lib/session";
+import { ContinueSignUp } from "@/features/sign-up/components/continue-sign-up";
 import { server } from "@/test/server";
 import type { OpenedInvitation } from "../api/use-opened-invitation";
 import { InvitationPage } from "./invitation-page";
@@ -100,6 +101,40 @@ describe("an invitation only to create an account", () => {
 });
 
 describe("InvitationPage", () => {
+  it.each([
+    ["to join an account", () => invitation({ viewer: "signed_out" })],
+    ["only to create an account", () => ownAccount("signed_out")],
+  ])("%s, offers who is signed out to go on with the sign-up already started", async (_, answer) => {
+    server.use(
+      signedOut(),
+      http.get(url, answer),
+      http.get("*/api/sign-ups/current", () => HttpResponse.json({ data: { completed: false } })),
+    );
+    renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    const link = await screen.findByRole("link", { name: "Continuar de onde parei" });
+    expect(link).toHaveAttribute("href", "/cadastro/verificacao");
+    expect(screen.getByRole("link", { name: "Fazer cadastro" })).toBeInTheDocument();
+  });
+
+  it("speaks of no sign-up when there is none, nor to who is signed in", async () => {
+    let asked = 0;
+    server.use(
+      http.get("*/api/sign-ups/current", () => {
+        asked += 1;
+        return fail(401);
+      }),
+    );
+    const { unmount } = renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    await screen.findByRole("button", { name: "Aceitar convite" });
+    expect(asked).toBe(0);
+    unmount();
+    server.use(signedOut(), http.get(url, () => ownAccount("signed_out")));
+    renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    await screen.findByRole("link", { name: "Fazer cadastro" });
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();
+  });
+
   it("sends the token of the link once it knows the person, and takes it out of the address", async () => {
     const calls: string[] = [];
     server.use(

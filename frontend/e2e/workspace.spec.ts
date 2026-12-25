@@ -16,7 +16,7 @@ async function view(page: Page, width: number, colorScheme: "light" | "dark" = "
 
 const heading = (page: Page, name: string, level = 1) => page.getByRole("heading", { level, name });
 
-async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean }) {
+async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean; signingUp?: boolean }) {
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
     id: "0197a000-0000-7000-8000-000000000001",
@@ -33,6 +33,9 @@ async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | 
     api.user ? route.fulfill({ json: { data: api.user } }) : refuse(route, 401),
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+  await page.route("**/api/sign-ups/current", (route) =>
+    start.signingUp ? route.fulfill({ json: { data: { completed: false } } }) : refuse(route, 401),
+  );
   await page.route("**/api/sign-in", (route) => {
     api.user = { ...owner, workspace: null, workspaces: [] };
     return route.fulfill({ json: { data: { status: "signed_in" } } });
@@ -166,10 +169,11 @@ for (const width of [360, 1280]) {
     });
 
     test(`invitation states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
-      const api = await mockEntry(page, { user: null, invitation: true });
+      const api = await mockEntry(page, { user: null, invitation: true, signingUp: true });
       await view(page, width, colorScheme);
       await page.goto("/convite");
       await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Continuar de onde parei" })).toBeVisible();
       await expectAccessible(page, width);
       api.user = { ...owner, workspace: null, workspaces: [] };
       await page.reload();
@@ -182,6 +186,10 @@ for (const width of [360, 1280]) {
       api.opened = false;
       await page.reload();
       await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+      await expectAccessible(page, width);
+      api.user = null;
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
       await expectAccessible(page, width);
     });
 
