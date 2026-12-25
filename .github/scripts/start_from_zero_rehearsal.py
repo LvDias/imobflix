@@ -128,7 +128,11 @@ def start_the_outside():
     openssl("x509", "-req", "-days", "2", "-in", "resend.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
             "-extfile", "resend.ext", "-out", "resend.pem")
     os.chmod(f"{WORK}/ca.pem", 0o644)
-    resend, meta = (ThreadingHTTPServer(("0.0.0.0", port), Outside) for port in (443, 8081))
+    # Some runners already have something on 443 or 8081: each server takes a free port, and what the containers send is taken to it.
+    resend, meta = (ThreadingHTTPServer(("0.0.0.0", 0), Outside) for _ in range(2))
+    for port, server in ((443, resend), (8081, meta)):
+        shell("iptables", "-w", "-t", "nat", "-I", "PREROUTING", "-p", "tcp", "-m", "addrtype", "--dst-type", "LOCAL", "--dport", str(port),
+              "-j", "REDIRECT", "--to-ports", str(server.server_port))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(f"{WORK}/resend.pem", f"{WORK}/resend.key")
     resend.socket = context.wrap_socket(resend.socket, server_side=True)
