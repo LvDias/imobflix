@@ -2,7 +2,7 @@ use sqlx::Row;
 
 use super::deal_properties::{buyer, close, deal};
 use super::property_authorizations::give;
-use super::property_owners::{anonymize, contact, property, set_owners};
+use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
 use super::restore::{BACKUP, KEEP, erase_authorization, run};
 use super::uploads::{JPG, upload};
 use super::*;
@@ -395,5 +395,170 @@ async fn a_version_without_the_owners_of_a_closing_says_which_deals_were_closed(
             && row.get::<Uuid, _>("id").to_string() == id
     });
     assert!(listed);
+    drop_copy(&pool, restored).await;
+}
+
+/// Rented in 2018. The answer is the id of the rental, in version 1.
+async fn rent(
+    (router, session): (&Router, &str),
+    property_id: &str,
+    [landlord, tenant]: [&str; 2],
+) -> String {
+    let uri = format!("/api/properties/{property_id}");
+    let (_, property) = get_as(router, session, &uri).await;
+    let body = json!({ "property_version": property["data"]["version"], "terms": {
+        "kind": "residential", "landlord_ids": [landlord], "tenant_ids": [tenant],
+        "starts_on": "2018-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": 5,
+        "adjustment_index": "O que a Lia pediu" } });
+    let uri = format!("{uri}/rentals?action_id={}", Uuid::now_v7());
+    let (status, saved) = call(router, session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+    saved["data"]["id"].as_str().unwrap().into()
+}
+
+async fn end(
+    (router, session): (&Router, &str),
+    [property_id, rental_id]: [&str; 2],
+    version: i64,
+) {
+    let uri = format!("/api/properties/{property_id}/rentals/{rental_id}/ending");
+    let body = json!({ "version": version, "ended_on": "2020-06-01", "reason": "A Lia mudou" });
+    let ended = call(router, session, "POST", &uri, body).await;
+    assert_eq!(ended.0, 200, "{}", ended.1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_rentals_come_back_as_they_are_now_and_hold_whoever_was_in_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let mut people = Vec::new();
+    for name in ["Rui", "Lia", "Caio", "Caio Repetido"] {
+        people.push(contact(&old, &session, person(name)).await);
+    }
+    let [rui, lia, caio, twin] = people.try_into().unwrap();
+    let mut flats = Vec::new();
+    for _ in 0..5 {
+        let id = property(&old, &session, json!({ "purpose": "sale_and_rent" })).await;
+        let set = set_owners(&old, &session, &id, (1, &[&rui])).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        flats.push(id);
+    }
+    let [erased, ended, new, of_twin, of_both] = flats.try_into().unwrap();
+    let who = (&old, session.as_str());
+    let of_lia = rent(who, &erased, [&rui, &lia]).await;
+    end(who, [&erased, &of_lia], 1).await;
+    let of_caio = rent(who, &ended, [&rui, &caio]).await;
+    rent(who, &of_twin, [&rui, &twin]).await;
+
+    let (pool, restored) = copy(pool).await;
+    // The purpose was changed after the backup.
+    let sale = format!("UPDATE properties.properties SET purpose = 'sale' WHERE id = '{new}'");
+    run(&restored, &sale).await;
+    let current = router(pool.clone());
+    let session = ana.sign_in(&current).await;
+    let who = (&current, session.as_str());
+    assert_eq!(anonymize(&current, &session, &lia, "Lia").await, 204);
+    end(who, [&ended, &of_caio], 1).await;
+    let newer = contact(&current, &session, person("Nova Inquilina")).await;
+    let left_alone = rent(who, &new, [&rui, &newer]).await;
+    let guessed = rent(who, &of_both, [&rui, &twin]).await;
+    let lost_flat = property(&current, &session, json!({ "purpose": "rent" })).await;
+    let set = set_owners(&current, &session, &lost_flat, (1, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let lost = rent(who, &lost_flat, [&rui, &newer]).await;
+    let merge = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+    let uri = format!("/api/contacts/{caio}/merge");
+    let merged = call(&current, &session, "POST", &uri, merge).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+
+    let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
+    let lists = run(&restored, &keep).await;
+    let listed: Vec<(String, String)> = lists
+        .iter()
+        .filter_map(|row| {
+            let lost: String = row.try_get("lost").ok()?;
+            let is_ours = lost.contains("rental");
+            is_ours.then(|| (lost, row.get::<Uuid, _>("id").to_string()))
+        })
+        .collect();
+    let line = |lost: &str, id: &str| (lost.to_string(), id.to_string());
+    assert_eq!(
+        listed,
+        [
+            line("rental that was lost", &lost),
+            line("customer of a rental that was lost, not to anonymize", &rui),
+            line("rental left without somebody", &left_alone),
+            line("rental to check who is in it", &guessed),
+            line("property only for sale with a rental in force", &new),
+        ]
+    );
+
+    let back = router(restored.clone());
+    let session = ana.sign_in(&back).await;
+    for (id, state, status, expected) in [
+        (&erased, "ended", "off_market", vec![]),
+        (&ended, "ended", "off_market", vec![&caio]),
+        (&new, "in_force", "available", vec![]),
+        (&of_twin, "in_force", "rented", vec![&twin]),
+        (&of_both, "in_force", "rented", vec![&caio, &twin]),
+    ] {
+        let uri = format!("/api/properties/{id}");
+        let (_, flat) = get_as(&back, &session, &uri).await;
+        assert_eq!(flat["data"]["status"], status, "{id}");
+        let (_, rentals) = get_as(&back, &session, &format!("{uri}/rentals")).await;
+        let one = &rentals["data"][0];
+        assert_eq!(one["state"], state, "{rentals}");
+        let tenants = one["tenants"].as_array().unwrap().iter();
+        let mut tenants: Vec<_> = tenants
+            .map(|one| one["contact_id"].as_str().unwrap())
+            .collect();
+        tenants.sort_unstable();
+        assert_eq!(tenants, expected, "{rentals}");
+    }
+    let uri = format!("/api/properties/{erased}/rentals");
+    let (_, rentals) = get_as(&back, &session, &uri).await;
+    assert_eq!(rentals["data"][0]["removed_parties"], 1);
+    assert!(!rentals.to_string().contains("Lia"), "{rentals}");
+    for (id, name) in [(&caio, "Caio"), (&twin, "Caio Repetido")] {
+        assert_eq!(anonymize(&back, &session, id, name).await, 409, "{name}");
+    }
+    drop_copy(&pool, restored).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn after_a_plain_restore_a_rental_ends_again_before_its_people_are_erased(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let rui = contact(&old, &session, person("Rui")).await;
+    let lia = contact(&old, &session, person("Lia")).await;
+    let id = property(&old, &session, json!({ "purpose": "rent" })).await;
+    let set = set_owners(&old, &session, &id, (1, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let rental = rent((&old, &session), &id, [&rui, &lia]).await;
+
+    let (pool, restored) = copy(pool).await;
+    let current = router(pool.clone());
+    let session = ana.sign_in(&current).await;
+    end((&current, &session), [&id, &rental], 1).await;
+    assert_eq!(anonymize(&current, &session, &lia, "Lia").await, 204);
+
+    run(&restored, &what_the_guide_hides(&pool).await).await;
+    let back = router(restored.clone());
+    let session = ana.sign_in(&back).await;
+    let shown = shown_to_go(&back, &session, &lia, "Lia").await;
+    let uri = format!("/api/contacts/{lia}/anonymize");
+    let refused = call(&back, &session, "POST", &uri, shown).await;
+    assert_eq!(
+        (refused.0, &refused.1["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    end((&back, &session), [&id, &rental], 1).await;
+    assert_eq!(anonymize(&back, &session, &lia, "Lia").await, 204);
     drop_copy(&pool, restored).await;
 }

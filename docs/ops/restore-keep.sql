@@ -549,6 +549,11 @@ CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE signerless_authorizations (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_owners (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_signers (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE partyless_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE guessed_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
 -- A merge made after the backup is undone, so what it moved goes back to who had it in the backup.
 CREATE TEMP TABLE undone_merges ON COMMIT DROP AS
 WITH RECURSIVE undone AS (
@@ -630,10 +635,71 @@ DO $$ BEGIN
             SELECT a.id FROM properties.authorizations a
              WHERE NOT EXISTS (SELECT 1 FROM properties.authorization_signers s WHERE s.authorization_id = a.id);
         END IF;
+        -- Rentals: every one of a property that exists is as it is now, never as in the backup, which has the reason and the people that were erased.
+        IF to_regclass('properties.rentals') IS NOT NULL AND to_regclass('was_properties.rentals') IS NOT NULL THEN
+            CREATE TEMP TABLE backup_parties ON COMMIT DROP AS SELECT * FROM properties.rental_parties;
+            CREATE TEMP TABLE backup_rented ON COMMIT DROP AS SELECT property_id FROM properties.rentals WHERE ended_on IS NULL;
+            DELETE FROM properties.rental_files;
+            DELETE FROM properties.rental_events;
+            DELETE FROM properties.rental_adjustments;
+            DELETE FROM properties.rental_parties;
+            CALL pg_temp.replace_rows('properties.rentals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+            CALL pg_temp.replace_rows('properties.rental_adjustments', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_files', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_parties', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)
+                AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
+            -- Who each one of the undone merges was in the backup, in the same role.
+            CREATE TEMP TABLE moved_parties ON COMMIT DROP AS
+            SELECT b.*, u.kept_id FROM backup_parties b JOIN undone_merges u ON u.merged_id = b.contact_id
+              JOIN was_properties.rental_parties w ON w.rental_id = b.rental_id AND w.role = b.role AND w.contact_id = u.kept_id;
+            DELETE FROM properties.rental_parties t USING moved_parties m
+             WHERE t.rental_id = m.rental_id AND t.role = m.role AND t.contact_id = m.kept_id AND NOT EXISTS (
+                SELECT 1 FROM backup_parties b WHERE b.rental_id = t.rental_id AND b.role = t.role AND b.contact_id = t.contact_id);
+            INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role)
+            SELECT workspace_id, rental_id, contact_id, role FROM moved_parties ON CONFLICT DO NOTHING;
+            -- When the backup does not say, all of them, also the one that was kept: the 5 years hold whoever it was.
+            WITH linked AS (INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role)
+            SELECT w.workspace_id, w.rental_id, u.merged_id, w.role
+              FROM was_properties.rental_parties w JOIN undone_merges u ON u.kept_id = w.contact_id
+              JOIN properties.rentals r ON r.id = w.rental_id
+             WHERE NOT EXISTS (SELECT 1 FROM moved_parties m WHERE m.rental_id = w.rental_id AND m.role = w.role AND m.kept_id = w.contact_id)
+               AND NOT EXISTS (SELECT 1 FROM backup_parties b WHERE b.rental_id = w.rental_id AND b.role = w.role AND b.contact_id = w.contact_id)
+                ON CONFLICT DO NOTHING RETURNING rental_id)
+            INSERT INTO guessed_rentals SELECT DISTINCT rental_id FROM linked;
+            INSERT INTO partyless_rentals
+            SELECT DISTINCT w.rental_id FROM was_properties.rental_parties w JOIN properties.rentals r ON r.id = w.rental_id
+             WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
+               AND NOT EXISTS (SELECT 1 FROM undone_merges u JOIN properties.rental_parties t ON t.contact_id = u.merged_id
+                                WHERE u.kept_id = w.contact_id AND t.rental_id = w.rental_id AND t.role = w.role);
+            UPDATE properties.properties p SET status = 'rented'
+             WHERE p.status NOT IN ('rented', 'sold') AND p.purpose <> 'sale' AND EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+            UPDATE properties.properties p SET status = 'off_market'
+             WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
+               AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+            INSERT INTO sale_only_rentals
+            SELECT p.id FROM properties.properties p JOIN properties.rentals r ON r.property_id = p.id
+             WHERE r.ended_on IS NULL AND p.purpose = 'sale';
+        END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
             ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);
     END IF;
+END $$;
+-- Also when the version of the backup has properties and no rentals.
+DO $$ BEGIN
+    IF to_regclass('was_properties.rentals') IS NULL THEN
+        RETURN;
+    END IF;
+    IF to_regclass('properties.rentals') IS NULL THEN
+        INSERT INTO lost_rentals SELECT w.id FROM was_properties.rentals w;
+    ELSE
+        INSERT INTO lost_rentals SELECT w.id FROM was_properties.rentals w WHERE NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.id);
+    END IF;
+    -- With the ones merged after the backup, who are back.
+    INSERT INTO lost_rental_parties
+    SELECT DISTINCT c.id FROM was_properties.rental_parties w JOIN lost_rentals l ON l.id = w.rental_id
+      JOIN customers.contacts c ON c.id = w.contact_id OR c.id IN (SELECT u.merged_id FROM undone_merges u WHERE u.kept_id = w.contact_id);
 END $$;
 
 -- History, and nothing already sent goes out again.
@@ -711,7 +777,17 @@ SELECT 'authorization left without who gave it', id FROM signerless_authorizatio
 UNION ALL
 SELECT 'property to check who owns it', id FROM guessed_owners
 UNION ALL
-SELECT 'authorization to check who gave it', id FROM guessed_signers;
+SELECT 'authorization to check who gave it', id FROM guessed_signers
+UNION ALL
+SELECT 'rental that was lost', id FROM lost_rentals
+UNION ALL
+SELECT 'customer of a rental that was lost, not to anonymize', id FROM lost_rental_parties
+UNION ALL
+SELECT 'rental left without somebody', id FROM partyless_rentals
+UNION ALL
+SELECT 'rental to check who is in it', id FROM guessed_rentals
+UNION ALL
+SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

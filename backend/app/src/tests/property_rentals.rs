@@ -494,6 +494,11 @@ async fn a_merge_keeps_both_roles_of_the_person_and_moves_the_versions(pool: PgP
     let ending = json!({ "version": 2, "ended_on": "2026-03-01" });
     let ended = call(&router, &session, "POST", &uri, ending).await;
     assert_eq!(ended.0, 200, "{}", ended.1);
+    // The landlord moved in the rental and in the property, so the ending can still be undone.
+    let uri = format!("{uri}?version=3");
+    let undone = call(&router, &session, "DELETE", &uri, json!({})).await;
+    assert_eq!(undone.0, 200, "{}", undone.1);
+    assert_eq!(undone.1["data"]["state"], "in_force");
     app.close().await;
 }
 
