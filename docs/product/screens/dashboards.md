@@ -104,6 +104,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
 - **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, also between parentheses, and so is a count divided by a count. What cannot be told is a number, and never money.
 - "Título", with "Não escreva nome de pessoa." †, the width and the height.
+- **At sight:** the field, its suggestions, the result and the button. Closed, one touch away: "Exemplos prontos", "Usar um cartão", "Funções" and "Título, formato e tamanho" †, whose line says what is chosen: "Minha conta · Dinheiro (R$) · Um quarto da linha".
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
 
 ### Saving

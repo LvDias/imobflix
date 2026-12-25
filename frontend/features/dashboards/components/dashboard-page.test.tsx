@@ -742,6 +742,21 @@ describe("the editing", () => {
       expect(field()).toHaveValue("=rec");
     });
 
+    it("opens with only the field, the result and the button, and says what is closed", async () => {
+      await create();
+      const closed = [...document.querySelectorAll("details")];
+      expect(closed.map(({ open }) => open)).toEqual([false, false, false, false]);
+      expect(closed.map((each) => each.querySelector("summary")?.textContent)).toEqual([
+        "Exemplos prontos",
+        "Usar um cartão",
+        "Funções",
+        expect.stringMatching(/^Título, formato e tamanhoMinha conta · Número · /),
+      ]);
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      await press(/^Quanto sobra de cada receita ?=/);
+      expect(closed[3]).toHaveTextContent("Quanto sobra de cada receita · Porcentagem (%)");
+    });
+
     it("is changed by the names of now, and refuses to depend on itself", async () => {
       await edit();
       await press("Ajustar Quanto sobra de cada receita");
