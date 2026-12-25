@@ -40,7 +40,7 @@ BACKUP_OFF, CONTAINERS = "mv /opt/imobflix-backup", "docker ps -a --filter"
 VOLUMES, WHO = "docker volume ls --filter", "SELECT email, created_at"
 USED = {
     (NEXT, ZERO): [BACKUP_OFF, CONTAINERS, VOLUMES, WHO],
-    (DEPLOY, INSTANCE): ["/instance/create"],
+    (DEPLOY, INSTANCE): ["/instance/create", "settings in force"],
     (DEPLOY, CHECK): ["AS rewrites_audit", "evolution-instances-2 postgres-data"],
     (RESEARCH, BODY): ["otp-cloud"],
 }
@@ -294,9 +294,18 @@ def misspell_the_sign_ups(panel):
     panel.save()
 
 
-def close_the_sign_ups(panel, owner):
+def expect_what_counts(terminal, sign_up):
+    line = json.loads(terminal.run(DEPLOY, INSTANCE, "settings in force", api_container=container("imobflix-api")))
+    fields = line["fields"]
+    expect([fields[name] for name in ("sign_up", "terms", "properties", "chat")], [sign_up, "none", "off", "off"],
+           "the log says what counts")
+
+
+def close_the_sign_ups(terminal, panel, owner):
+    expect_what_counts(terminal, "open")
     panel.save(SIGN_UP_OPEN="false")
     deploy(panel)
+    expect_what_counts(terminal, "closed")
     owner.sign_in()
     _, status, answer = register("Nina")
     expect((status, answer["error"]["code"]), (403, "sign_up_closed"), "nobody else signs up, and the owner still enters")
@@ -382,7 +391,7 @@ def main():
     early = open_an_account("Dora", panel)
     stranger, status, _ = register("Rui")
     expect(status, 201, "somebody else signs up in the meantime")
-    close_the_sign_ups(panel, early)
+    close_the_sign_ups(terminal, panel, early)
     expect(who_signed_up(terminal), [(early.email, "t"), (stranger, "f")], "the guide shows who is not the owner")
 
     print("\n=== From zero again", flush=True)
@@ -390,7 +399,7 @@ def main():
     put_on_the_air(terminal, panel)
     owner = open_an_account("Dora", panel)
     misspell_the_sign_ups(panel)
-    close_the_sign_ups(panel, owner)
+    close_the_sign_ups(terminal, panel, owner)
     expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
     expect_production(terminal)
 

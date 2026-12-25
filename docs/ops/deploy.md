@@ -88,6 +88,18 @@ No other service gets a domain, and nothing publishes a port.
 
 Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
+**After every Deploy, read what counts.** A variable with its name misspelled never reaches the API, which starts with the default and no error. One line of its log says what is on, never a secret:
+
+```
+docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
+```
+
+- `sign_up`: `open` or `closed`. `terms`: `none`, or the number and the day of each version.
+- Each switch is `on` or `off`, already with what it depends on: `rental_months` is `off` while `properties` is.
+- `person_events_kept_days`: `all`, or the days. `photos_gb_per_account` and `photos_gb_total`: the limits of the photos.
+
+If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
+
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
 
 ```
@@ -183,7 +195,7 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
    - **The Deploy stops with `required variable <name> is missing a value`:** that name is not in the panel, is empty or is misspelled. Compose reads the variables before it touches a container, so the version that was on the air goes on. That is so with `docker compose`, and was not seen in EasyPanel: open the site, and if it answers, correct the name and press **Deploy** again. If it does not answer, correct the name all the same, press **Deploy**, and tell whoever keeps this guide.
-5. Repeat checks 1 to 4, and check 8.
+5. Repeat checks 1 to 4, and check 8, and read what counts (section 3).
 
 **When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. **First, do check 8 of section 4. If both are already running, stop nothing and ask for help.** With only one set running, before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 

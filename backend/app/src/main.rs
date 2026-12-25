@@ -31,6 +31,7 @@ mod photo_space;
 mod property_members;
 mod property_owners;
 mod routines;
+mod settings;
 mod shutdown;
 mod spend_mailer;
 mod storage;
@@ -143,6 +144,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
+    settings::log(
+        &config.auth,
+        config.departures,
+        &config.photo_space,
+        chat.is_some(),
+    );
     let encryption = config.auth.keys.encryption();
     let charge_mailer = Arc::new(EmailChargeMailer {
         pool: pool.clone(),
