@@ -149,6 +149,7 @@ impl OwnerLock for CustomersOf {
             id: contact.id,
             brought_by: self.0.brought_by(contact.id),
             is_asked_to_be_erased: false,
+            is_retained: false,
         });
         Ok(held.collect())
     }

@@ -14,6 +14,8 @@ pub struct HeldCustomer {
     pub brought_by: Option<Uuid>,
     /// Only by `hold_for_rental`.
     pub is_asked_to_be_erased: bool,
+    /// Only by `hold_for_rental`: a held deal keeps them after their broker left.
+    pub is_retained: bool,
 }
 
 /// Somebody whom a property names, whoever sees them.

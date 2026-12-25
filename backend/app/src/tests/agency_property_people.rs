@@ -481,6 +481,56 @@ async fn the_reference_of_who_is_no_longer_an_owner_finds_nobody(pool: PgPool) {
     assert_eq!(answers[0], answers[1]);
 }
 
+/// A new rental would keep them for longer than the deal does. The one they already were in goes on.
+#[sqlx::test(migrations = false)]
+async fn who_a_held_deal_keeps_enters_no_other_rental(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let ana = &team.of_ana;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(ana, "Lia da Ana").await;
+    let (by_rui, by_lia) = (rui.to_string(), lia.to_string());
+    let property = team.property("agency", team.caio_id, &[lia]).await;
+    let other = team.property("agency", team.caio_id, &[lia, rui]).await;
+    let rented = team
+        .rent(ana, property, terms(&[&by_lia], &by_rui, 5))
+        .await;
+    assert_eq!(rented.0, 201, "{}", rented.1);
+    team.retain(rui).await;
+
+    let nina = team.customer(ana, "Nina da Ana").await.to_string();
+    let mut guaranteed = terms(&[&by_lia], &nina, 5);
+    guaranteed["guarantee"] = json!("guarantor");
+    guaranteed["guarantor_ids"] = json!([by_rui]);
+    for (terms, field) in [
+        (terms(&[&by_lia], &by_rui, 5), "tenant_ids"),
+        (terms(&[&by_rui], &nina, 5), "landlord_ids"),
+        (guaranteed, "guarantor_ids"),
+    ] {
+        let answer = team.rent(ana, other, terms).await;
+        refused(&answer, 422, field);
+        assert_eq!(
+            answer.1["error"]["message"],
+            "Este cliente está retido e não entra em outra locação."
+        );
+    }
+    assert_eq!(team.version(other).await, 1);
+
+    let rental = rented.1["data"]["id"].as_str().unwrap();
+    let rental = format!("/api/properties/{property}/rentals/{rental}");
+    let correction = json!({ "version": 1, "terms": terms(&[&by_lia], &by_rui, 6) });
+    let adjustment = json!({ "version": 2, "starts_on": "2026-06-01", "from_rent_cents": 250_000,
+        "agreed_rent_cents": 260_000 });
+    let ending = json!({ "version": 3, "ended_on": "2026-07-01" });
+    for (method, uri, body) in [
+        ("PUT", rental.clone(), correction),
+        ("POST", format!("{rental}/adjustments"), adjustment),
+        ("POST", format!("{rental}/ending"), ending),
+    ] {
+        let changed = team.call(ana, method, &uri, body).await;
+        assert!((200..300).contains(&changed.0), "{uri} {}", changed.1);
+    }
+}
+
 /// The request to erase, the departure, the hold and the removal answer the same to who sent the reference of
 /// an owner they do not see.
 #[sqlx::test(migrations = false)]
