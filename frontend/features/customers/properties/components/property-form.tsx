@@ -88,6 +88,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   before,
   save,
   unconfirmed,
+  explain,
   notice,
   submitLabel,
   pendingLabel,
@@ -103,12 +104,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
   save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
   // What to say when the sheet was discarded and the answer of `save` was lost.
   unconfirmed?: () => string | undefined;
+  // What to show in place of the common failure while the sheet is open, after reading again what it needs.
+  explain?: (error: Error) => Promise<React.ReactNode>;
   notice: string;
   submitLabel?: string;
   pendingLabel?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
+  const [explained, setExplained] = useState<React.ReactNode>();
   const saidLate = useLateFailure();
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
@@ -132,13 +136,17 @@ export function PropertyForm<Input extends FieldValues, Output>({
 
   async function submit(values: Output) {
     setFailure(undefined);
+    setExplained(undefined);
     try {
       if (!(await before(values))) return;
       // Nothing was sent yet, and nothing is.
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) setFailure(error);
+      if (saidLate(error, unconfirmed?.()) || showFieldFailure(form, error, fieldNames) || !(error instanceof Error)) return;
+      const explanation = await explain?.(error);
+      if (!explanation) setFailure(error);
+      else if (!saidLate(error, unconfirmed?.())) setExplained(explanation);
       return;
     }
     toast.success(notice);
@@ -162,6 +170,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       ) : (
         failure && <SaveFailure error={failure} onReload={reload} />
       )}
+      {explained}
       {children}
       <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
         {submitLabel}

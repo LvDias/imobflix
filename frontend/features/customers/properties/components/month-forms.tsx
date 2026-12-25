@@ -1,17 +1,24 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { OptionSelect } from "@/components/shared/option-select";
 import { RadioField } from "@/components/shared/radio-field";
+import { useActionId } from "@/components/shared/use-action-id";
+import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ApiError } from "@/lib/api/client";
 import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
 import {
   amountsSchema,
@@ -30,10 +37,66 @@ import { ConfirmTick } from "./confirm-tick";
 import { monthText, reais, reasonTexts } from "./month-texts";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
-const unconfirmed = () => "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.";
+const unconfirmed = "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.";
 const before = async () => true;
 const selectAll = (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select();
 const proposal = (cents: number) => (cents > 0 ? formatMoney(cents) : "");
+
+// Of the month, in place of a failure. With `read`, offers to read it again.
+function MonthNotice({ text, read }: { text: string; read?: () => Promise<unknown> }) {
+  const { isError, isPending, isSuccess, mutate } = useMutation({ networkMode: "always", mutationFn: async () => read?.() });
+  return (
+    <div key={String(isSuccess)} ref={focusOnMount} tabIndex={-1}>
+      <FormAlert>
+        <p>{isSuccess ? "O mês foi atualizado. Confira antes de salvar de novo." : text}</p>
+        {read && !isSuccess && (
+          <Button
+            variant="outline"
+            type="button"
+            className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+            aria-disabled={isPending}
+            onClick={() => {
+              if (!isPending) mutate();
+            }}
+          >
+            {isPending ? "Conferindo…" : "Conferir"}
+          </Button>
+        )}
+        <p role="status" className="empty:sr-only">
+          {isError && "Não foi possível conferir. Tente de novo."}
+        </p>
+      </FormAlert>
+    </div>
+  );
+}
+
+type MonthFormProps = PropertyFormProps<MonthDetail> & {
+  readAgain: () => Promise<MonthDetail>;
+  // From the names of the API to the ones of the form.
+  fieldNames?: Record<string, string>;
+};
+
+// The month on the screen. When it changed elsewhere, or the answer was lost, only it is read again: what was typed stays.
+function useMonth(start: MonthDetail, readAgain: MonthFormProps["readAgain"], lostText: string, follow: (now: MonthDetail) => void) {
+  const [month, setMonth] = useState(start);
+  async function read() {
+    const now = await readAgain();
+    follow(now);
+    setMonth(now);
+  }
+  async function explain(error: Error) {
+    if (error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused") {
+      const wasRead = await read().then(
+        () => true,
+        () => false,
+      );
+      const text = "Este mês mudou. Confira o que falta antes de salvar.";
+      return <MonthNotice text={text} read={wasRead ? undefined : read} />;
+    }
+    return isUnconfirmed(error) && <MonthNotice text={lostText} read={read} />;
+  }
+  return { month, explain };
+}
 
 type RecordTexts = { title: string; day: string; submit: string; notice: string };
 
@@ -111,29 +174,37 @@ function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<Recor
   return proposal(amounts[kind]);
 }
 
+const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
+const onlyLandlord = ({ landlords }: MonthDetail) => (landlords.length === 1 ? landlords[0]!.id : "");
+
 export function MonthRecordForm({
-  start: month,
+  start,
   kind,
   code,
+  readAgain,
   save,
   ...props
-}: PropertyFormProps<MonthDetail> & {
+}: MonthFormProps & {
   kind: RecordKind;
   // Of the property: the sheet has no name of a person in its title.
   code: string;
-  save: (record: NewRecord) => Promise<unknown>;
+  // `month` is the one whose amounts were on the screen.
+  save: (record: NewRecord, actionId: string, month: MonthDetail) => Promise<unknown>;
 }) {
-  const texts = recordTexts(kind, month.way);
-  const { landlords } = month;
-  const chosen = { reason: "", feeKind: "administration" } as const;
+  const actionIdOf = useActionId();
+  const onlyBrokerage = start.feeToReceive === 0 && missesBrokerage(start);
+  const chosen = { reason: "", feeKind: onlyBrokerage ? "brokerage" : "administration" } as const;
   const defaultValues: RecordValues = {
     ...chosen,
     day: businessDate(),
-    landlord: landlords.length === 1 ? landlords[0]!.id : "",
-    amount: proposedAmount(kind, month, chosen),
+    landlord: onlyLandlord(start),
+    amount: proposedAmount(kind, start, chosen),
     lateCharges: "",
     confirmsAdvance: false,
   };
+  const { month, explain } = useMonth(start, readAgain, unconfirmed, follow);
+  const texts = recordTexts(kind, month.way);
+  const { landlords } = month;
   const form = useForm<RecordValues>({ resolver: zodResolver(recordSchema(kind, month)), defaultValues });
   const { clearErrors, control, formState, getValues, register, setValue } = form;
   const { errors } = formState;
@@ -141,7 +212,7 @@ export function MonthRecordForm({
   const proposed = useRef(defaultValues.amount);
   const missingId = useId();
   const onlyCharges = takesOnlyLateCharges(kind, month);
-  const hasBrokerage = Boolean(month.brokerage && month.brokerage.missing > 0);
+  const hasBrokerage = missesBrokerage(month);
   const paysOwner = kind === "transfer" || kind === "deduction";
 
   // It was given for the amount, the day and the person that were on the screen.
@@ -151,11 +222,21 @@ export function MonthRecordForm({
   }
 
   // Follows the choice until the person types an amount.
-  function propose() {
+  function propose(now = month) {
     clearTick();
     if (getValues("amount") !== proposed.current) return;
-    proposed.current = proposedAmount(kind, month, getValues());
-    setValue("amount", proposed.current, { shouldValidate: formState.isSubmitted });
+    proposed.current = proposedAmount(kind, now, getValues());
+    setValue("amount", proposed.current, { shouldValidate: now === month && formState.isSubmitted });
+  }
+
+  // Only what is not there to choose any more leaves.
+  function follow(now: MonthDetail) {
+    if (!now.landlords.some(({ id }) => id === getValues("landlord"))) setValue("landlord", onlyLandlord(now));
+    if (!missesBrokerage(now)) {
+      setValue("feeKind", "administration");
+      if (getValues("reason") === "brokerage") setValue("reason", "");
+    }
+    propose(now);
   }
 
   return (
@@ -164,9 +245,13 @@ export function MonthRecordForm({
       form={form}
       notice={texts.notice}
       submitLabel={texts.submit}
-      unconfirmed={unconfirmed}
+      unconfirmed={() => unconfirmed}
+      explain={explain}
       before={before}
-      save={(values) => save(toRecord(kind, month, values))}
+      save={(values) => {
+        const record = toRecord(kind, month, values);
+        return save(record, actionIdOf(record), month);
+      }}
     >
       <div className="space-y-1 text-sm tabular-nums">
         <p className="text-muted-foreground">
@@ -222,7 +307,7 @@ export function MonthRecordForm({
           {(field) => (
             <OptionSelect
               {...field}
-              {...register("reason", { onChange: propose })}
+              {...register("reason", { onChange: () => propose() })}
               options={deductions.filter(({ value }) => value !== "brokerage" || hasBrokerage)}
             />
           )}
@@ -269,7 +354,14 @@ export function MonthRecordForm({
           help={`Não entra no valor do mês.${month.way === "account" ? " Vai para o proprietário e não tem taxa sua." : ""}${onlyCharges ? " Registre só o que já aconteceu. O sistema não movimenta dinheiro." : ""}`}
           error={errors.lateCharges?.message}
         >
-          {(field) => <MoneyField {...field} {...register("lateCharges")} onFocus={selectAll} />}
+          {(field) => (
+            <MoneyField
+              {...field}
+              aria-describedby={onlyCharges ? `${field["aria-describedby"]} ${missingId}` : field["aria-describedby"]}
+              {...register("lateCharges")}
+              onFocus={selectAll}
+            />
+          )}
         </FormField>
       )}
       {paysOwner && (
@@ -286,32 +378,52 @@ export function MonthRecordForm({
   );
 }
 
+const typedAmounts = ({ amounts }: MonthDetail) => ({
+  rent: formatMoney(amounts.rent),
+  condominium: amounts.condominium === null ? "" : formatMoney(amounts.condominium),
+  propertyTax: amounts.propertyTax === null ? "" : formatMoney(amounts.propertyTax),
+  fee: formatMoney(amounts.fee),
+});
+const amountFields = ["rent", "condominium", "propertyTax", "fee"] as const;
+
 export function MonthAmountsForm({
-  start: month,
+  start,
+  readAgain,
   save,
   ...props
-}: PropertyFormProps<MonthDetail> & { save: (amounts: MonthAmounts, confirmsLower: boolean) => Promise<unknown> }) {
+}: MonthFormProps & {
+  // `month` is the one whose amounts were on the screen.
+  save: (amounts: MonthAmounts, confirmsLower: boolean, month: MonthDetail) => Promise<unknown>;
+}) {
+  const lostText = "Não deu para confirmar se os valores mudaram. Confira o mês antes de repetir.";
+  const { month, explain } = useMonth(start, readAgain, lostText, follow);
   const { amounts } = month;
   const form = useForm<AmountValues>({
     resolver: zodResolver(amountsSchema(month)),
-    defaultValues: {
-      rent: formatMoney(amounts.rent),
-      condominium: amounts.condominium === null ? "" : formatMoney(amounts.condominium),
-      propertyTax: amounts.propertyTax === null ? "" : formatMoney(amounts.propertyTax),
-      fee: formatMoney(amounts.fee),
-      confirmsLower: false,
-    },
+    defaultValues: { ...typedAmounts(start), confirmsLower: false },
   });
-  const { clearErrors, control, formState, register, setValue } = form;
+  const { clearErrors, control, formState, getValues, register, setValue } = form;
   const fields = [
-    { name: "rent", label: "Aluguel deste mês", isShown: true },
-    { name: "condominium", label: "Condomínio", isShown: amounts.condominium !== null },
-    { name: "propertyTax", label: "IPTU", isShown: amounts.propertyTax !== null },
-    { name: "fee", label: "Taxa de administração", isShown: true },
+    { name: "rent", label: "Aluguel deste mês", isShown: true, help: undefined },
+    { name: "condominium", label: "Condomínio", isShown: amounts.condominium !== null, help: undefined },
+    { name: "propertyTax", label: "IPTU", isShown: amounts.propertyTax !== null, help: undefined },
+    {
+      name: "fee",
+      label: "Taxa de administração",
+      isShown: true,
+      help: "Não muda sozinha quando você muda o aluguel.",
+    },
   ] as const;
   function clearTick() {
     setValue("confirmsLower", false);
     clearErrors("confirmsLower");
+  }
+  // What the person did not touch takes the new amount, or saving would undo the change of somebody else.
+  function follow(now: MonthDetail) {
+    const shown = typedAmounts(month);
+    const next = typedAmounts(now);
+    for (const name of amountFields) if (getValues(name) === shown[name]) setValue(name, next[name]);
+    clearTick();
   }
   return (
     <PropertyForm
@@ -319,11 +431,12 @@ export function MonthAmountsForm({
       form={form}
       notice="Valores do mês alterados."
       submitLabel="Salvar valores"
-      unconfirmed={() => "Não deu para confirmar se os valores mudaram. Confira o mês antes de repetir."}
+      unconfirmed={() => lostText}
+      explain={explain}
       before={before}
       save={(values) => {
         const { condominium = null, fee = 0, propertyTax = null, rent = 0 } = toAmounts(month, values);
-        return save({ rent, condominium, propertyTax, fee }, values.confirmsLower);
+        return save({ rent, condominium, propertyTax, fee }, values.confirmsLower, month);
       }}
     >
       <div className="space-y-1 text-sm">
@@ -333,9 +446,9 @@ export function MonthAmountsForm({
         </p>
       </div>
       {fields.map(
-        ({ isShown, label, name }) =>
+        ({ help, isShown, label, name }) =>
           isShown && (
-            <FormField key={name} label={label} error={formState.errors[name]?.message}>
+            <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
               {(field) => <MoneyField {...field} {...register(name, { onChange: clearTick })} onFocus={selectAll} />}
             </FormField>
           ),
@@ -367,7 +480,8 @@ export function RentalControlForm({
   start,
   save,
   ...props
-}: PropertyFormProps<ControlStart> & { save: (choices: ControlChoices) => Promise<unknown> }) {
+}: PropertyFormProps<ControlStart> &
+  Pick<MonthFormProps, "fieldNames"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
   const [year = "", month = ""] = start.firstMonth.split("-");
   const form = useForm<ControlValues>({
     resolver: zodResolver(controlSchema(start)),

@@ -46,7 +46,7 @@ Newest first, the last three, then "Ver todos os meses (14)", which loads the re
 | Case | Badge | Second line |
 |---|---|---|
 | Before the due date | "A vencer" (neutral) | "Faltam R$ 1.000,00", only when part was paid |
-| Late | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …" |
+| Late, and the first line says "venceu em 10/02/2027" | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …" |
 | Paid, with money to pass on | "Pago" (success) | "A repassar: R$ 2.250,00 em 15/02/2027" |
 | Paid, second way, with fee to receive | "Pago" | "Taxa a receber: R$ 250,00" |
 | Paid, all done | "Pago" | none |
@@ -77,7 +77,7 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 | "Dispensar o mês" | nothing recorded, of any kind (R 10) |
 | "Desfazer dispensa" | dismissed |
 
-**The contract changed after something was recorded** (R 7), an `Alert` inside the month: "Pelo contrato, este mês seria R$ 2.620,50. Aqui está R$ 2.500,00." + "Usar este valor" (with both). `ConfirmDialog` "Usar R$ 2.620,50 neste mês?", "A taxa e o repasse são calculados de novo. O que você já registrou continua.", "Usar este valor". Toast "Valor do mês alterado." **When the total is the same, the text names what differs,** one line for each: "Pelo contrato, a taxa deste mês seria R$ 300,00. Aqui está R$ 250,00.", and the same with "o aluguel", "o condomínio" and "o IPTU". The question is then "Usar os valores do contrato neste mês?", with those lines before the rest. By the contract the month would not exist: "Pelo contrato, este mês não teria aluguel. O que foi pago passa a ser pago a mais."
+**The contract changed after something was recorded** (R 7), an `Alert` inside the month: "Pelo contrato, este mês seria R$ 2.620,50. Aqui está R$ 2.500,00." + "Usar este valor" (with both). `ConfirmDialog` "Usar R$ 2.620,50 neste mês?", "A taxa e o repasse são calculados de novo. O que você já registrou continua.", "Usar este valor". Toast "Valor do mês alterado." **When the total is the same, the text names what differs,** one line for each: "Pelo contrato, a taxa deste mês seria R$ 300,00. Aqui está R$ 250,00.", and the same with "o aluguel", "o condomínio" and "o IPTU". The question is then "Usar os valores do contrato neste mês?", with those lines before the rest. By the contract the month would not exist: "Pelo contrato, este mês não teria aluguel. O que foi pago passa a ser pago a mais.", and the question is "Deixar este mês sem aluguel?" †. In the second way there is no transfer: here and in "Remover", "A taxa é calculada de novo." †
 
 **"Registros do mês",** under it, newest first: "Recebido · R$ 1.500,00 · 10/02/2027", with "e R$ 60,00 de multa e juros"; "Repassado para {nome} · …"; "Desconto: Condomínio · …"; "Taxa recebida: Administração · …"; "Devolvido ao inquilino · …"; "Valores alterados: aluguel de R$ 2.500,00 para R$ 2.400,00"; "Mês dispensado"; and "O mês voltou a valer". Late charges alone: "Recebido · R$ 260,00 de multa e juros · 12/03/2027". Each with "por {autor}, 11/02/2027 às 14:32". A removed one stays, crossed out and with the word "Removido", without for whom it was. "Remover" on each active one.
 
@@ -108,7 +108,7 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 - **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." No suggested number. In the second way, only "Não entra no valor do mês." In a month already paid, it is the only amount, required, without "(opcional)": "O aluguel deste mês está pago. Registre só a multa e os juros." Empty or zero: "Informe a multa e os juros." While something is missing, "Valor" may be zero when there are late charges.
 - **"Para quem":** radios with the landlords, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
 - **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
-- **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
+- **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
 
 **Advanced.** When the API asks for it, for a transfer or a deduction above what there is, the sheet stays open with a tick beside the notice, as the lower rent in "Reajustar": "**Este valor passa do que há para repassar.** O resto vai ficar como adiantado." + "Confirmo que adiantei o resto". The focus goes to the tick. Changing the amount, the day or for whom clears it. With nothing received: "O inquilino ainda não pagou este mês."
 
@@ -121,19 +121,19 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 | Day after today | "Use hoje ou um dia que já passou." |
 | Receipt above what is missing | "Passa do que falta neste mês. Se houver multa e juros, informe ao lado." |
 | Return above the excess, brokerage or fee above what is missing | the message of the API, in the amount |
-| Somebody recorded before (409) | "Este mês mudou. Confira o que falta antes de salvar.", with the new amounts on the screen, the focus on the notice, and what was typed kept |
+| Somebody recorded before (409) | "Este mês mudou. Confira o que falta antes de salvar.", with the new amounts on the screen, the focus on the notice, and what was typed kept. What the person did not touch takes the new amount. If the month could not be read, "Conferir" reads it |
 | A party was anonymized (409) | the message of the API; the sheet has only "Fechar" |
-| No connection, or 5xx before the answer | "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.", with "Conferir", which reads the month again |
+| No connection, or 5xx before the answer | "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.", with "Conferir", which reads the month again, keeps what was typed, and says "O mês foi atualizado. Confira antes de salvar de novo." †; when that fails, "Não foi possível conferir. Tente de novo." |
 
 Repeating after a lost answer sends the same action, so nothing is recorded twice.
 
 **After saving:** the sheet closes, the month stays open, the amounts and the badge change, and the focus goes to the button that opened it or, if it left, to the row of the month. The toast has no amount and no name.
 
-**"Remover",** `ConfirmDialog`: "Remover este recebimento?" (or "pagamento", "repasse", "desconto", "taxa", "devolução"), "R$ 1.500,00, de 10/02/2027. O histórico mostra que foi removido. Isso não mexe no dinheiro.", "Remover". For a receipt, also "A taxa e o repasse são calculados de novo." Toast "Registro removido." Focus on the row of that record. A receipt already returned to the tenant (409): "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.", inside the dialog, which keeps only "Fechar".
+**"Remover",** `ConfirmDialog`: "Remover este recebimento?" (or "pagamento", "repasse", "desconto", "taxa", "devolução"), "R$ 1.500,00, de 10/02/2027. O histórico mostra que foi removido. Isso não mexe no dinheiro.", "Remover". With late charges, both amounts: "R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027." For a receipt, also "A taxa e o repasse são calculados de novo." The question stays open until the answer. Toast "Registro removido." Focus on the row of that record. A receipt already returned to the tenant (409): "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.", inside the dialog, which keeps only "Fechar".
 
 ## 4. Changing or dismissing a month
 
-**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Toast "Valores do mês alterados."
+**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Under the fee: "Não muda sozinha quando você muda o aluguel." † Toast "Valores do mês alterados."
 
 - Zero rent: "Para não cobrar nada, use Dispensar o mês." Fee above the rent: "A taxa não pode passar do aluguel do mês."
 - Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor" and, beside it, "O novo valor é menor do que já foi pago. A diferença fica como pago a mais."

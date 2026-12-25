@@ -1,17 +1,29 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatDateTime } from "@/components/shared/date-time";
+import { focusOnMount } from "@/components/shared/failure-text";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import type { MonthAction, MonthChange, MonthDetail, MonthRecord, MonthSummary } from "../schemas/month";
 import { ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
 import {
+  calculatedAgain,
   contractTexts,
   dueText,
   isRecord,
@@ -20,6 +32,7 @@ import {
   monthText,
   monthTitle,
   reais,
+  recordAmount,
   recordNoun,
   situations,
 } from "./month-texts";
@@ -236,6 +249,11 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
   const { byContract, total } = month;
   if (!byContract || texts.length === 0) return null;
   const isSameTotal = byContract.total === total;
+  const question = isSameTotal
+    ? "Usar os valores do contrato neste mês?"
+    : byContract.total === 0
+      ? "Deixar este mês sem aluguel?"
+      : `Usar ${reais(byContract.total)} neste mês?`;
   return (
     <Alert>
       <AlertDescription className="space-y-2 text-foreground">
@@ -247,8 +265,8 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
             label="Usar este valor"
             about={`em ${monthText(month.month)}`}
             pendingLabel="Salvando…"
-            title={isSameTotal ? "Usar os valores do contrato neste mês?" : `Usar ${reais(byContract.total)} neste mês?`}
-            description={`${isSameTotal ? `${texts.join(" ")} ` : ""}A taxa e o repasse são calculados de novo. O que você já registrou continua.`}
+            title={question}
+            description={`${isSameTotal ? `${texts.join(" ")} ` : ""}${calculatedAgain(month.way)} O que você já registrou continua.`}
             confirmLabel="Usar este valor"
             destructive={false}
             write={() => writes.useContract(month)}
@@ -390,21 +408,91 @@ function RemoveRecord({
   writes: MonthWrites;
   headingRef: Heading;
 }) {
+  const { isPending, run } = useReportedWrite();
+  const [isOpen, setIsOpen] = useState(false);
+  const [refusal, setRefusal] = useState<string>();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const landingRef = useRef<HTMLElement>(null);
   const noun = recordNoun(record.kind, month.way);
-  const amount = record.amount > 0 ? reais(record.amount) : `${reais(record.lateCharges)} de multa e juros`;
-  const again = record.kind === "receipt" ? " A taxa e o repasse são calculados de novo." : "";
+  const what = `${recordAmount(record)}, de ${formatDay(record.on)}`;
+
+  // The question stays open until the answer: a refusal is said in it.
+  async function remove() {
+    let isRefused = false;
+    // Before the answer: the list may be drawn without this button, and the question leaves with it.
+    landingRef.current = buttonRef.current?.closest("li") ?? null;
+    const wasRemoved = await run(
+      () => writes.remove(month, record),
+      "Registro removido.",
+      (reason) => {
+        isRefused = true;
+        setRefusal(reason);
+      },
+    );
+    if (!wasRemoved) landingRef.current = null;
+    if (!isRefused) setIsOpen(false);
+  }
+
   return (
-    <ConfirmedWrite
-      label="Remover"
-      about={`${noun}, ${amount}, de ${formatDay(record.on)}`}
-      pendingLabel="Removendo…"
-      title={`Remover ${noun}?`}
-      description={`${amount}, de ${formatDay(record.on)}. O histórico mostra que foi removido. Isso não mexe no dinheiro.${again}`}
-      confirmLabel="Remover"
-      write={() => writes.remove(month, record)}
-      notice="Registro removido."
-      landing={(button) => button.closest("li")}
-      headingRef={headingRef}
-    />
+    <>
+      <WriteButton
+        ref={buttonRef}
+        isPending={isPending}
+        onClick={() => {
+          setRefusal(undefined);
+          setIsOpen(true);
+        }}
+      >
+        Remover
+        <span className="sr-only">
+          {" "}
+          {noun}, {what}
+        </span>
+      </WriteButton>
+      <AlertDialog
+        open={isOpen}
+        onOpenChange={(next) => {
+          if (!isPending) setIsOpen(next);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = landingRef.current ?? buttonRef.current;
+            (target?.isConnected ? target : headingRef.current)?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover {noun}?</AlertDialogTitle>
+            {refusal ? (
+              <AlertDialogDescription key="refusal" ref={focusOnMount} tabIndex={-1} className="text-foreground">
+                {refusal}
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription>
+                {what}. O histórico mostra que foi removido. Isso não mexe no dinheiro.
+                {record.kind === "receipt" && ` ${calculatedAgain(month.way)}`}
+              </AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11 md:h-9">{refusal ? "Fechar" : "Cancelar"}</AlertDialogCancel>
+            {!refusal && (
+              <AlertDialogAction
+                variant="destructive"
+                className="h-11 aria-disabled:opacity-50 md:h-9"
+                aria-disabled={isPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (!isPending) void remove();
+                }}
+              >
+                {isPending ? "Removendo…" : "Remover"}
+              </AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { ApiError } from "@/lib/api/client";
 import type { MonthChange, MonthDetail } from "../schemas/month";
 import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
 import { january, paid, receipt } from "./month-test-support";
@@ -46,7 +47,7 @@ const value = (label: string) => screen.queryByText(label, { selector: "dt" })?.
 it("says the situation in the name of the row", () => {
   open(january({ situation: "late", daysLate: 12, missing: 100_000, received: 150_000 }));
   expect(screen.getByRole("button", { expanded: true })).toHaveAccessibleName(
-    "Janeiro de 2027 Em atraso R$ 2.500,00 · vence em 10/02/2027 Há 12 dias. Faltam R$ 1.000,00",
+    "Janeiro de 2027 Em atraso R$ 2.500,00 · venceu em 10/02/2027 Há 12 dias. Faltam R$ 1.000,00",
   );
 });
 
@@ -100,6 +101,16 @@ it("uses the fee of the contract when only the fee changed", async () => {
   await userEvent.click(within(question).getByRole("button", { name: "Usar este valor" }));
   expect(await screen.findByText("Valor do mês alterado.")).toBeInTheDocument();
   expect(writes.useContract).toHaveBeenCalledExactlyOnceWith(month);
+  expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
+});
+
+it("asks to leave without rent a month that the contract does not have, with no word of a transfer in the second way", async () => {
+  const byContract = { rent: 0, condominium: null, propertyTax: null, fee: 0, total: 0 };
+  open(paid({ way: "direct", byContract }));
+  await userEvent.click(screen.getByRole("button", { name: /^Usar este valor/ }));
+  const question = await screen.findByRole("alertdialog", { name: "Deixar este mês sem aluguel?" });
+  expect(question).toHaveTextContent("A taxa é calculada de novo. O que você já registrou continua.");
+  expect(question).not.toHaveTextContent("repasse");
 });
 
 it("dismisses a month and lands on its row", async () => {
@@ -109,6 +120,15 @@ it("dismisses a month and lands on its row", async () => {
   await userEvent.click(within(question).getByRole("button", { name: "Dispensar" }));
   expect(await screen.findByText("Mês dispensado.")).toBeInTheDocument();
   expect(writes.dismiss).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
+});
+
+it("undoes a dismissal and lands on the row of the month", async () => {
+  open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
+  await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
+  expect(await screen.findByText("O mês voltou a valer.")).toBeInTheDocument();
+  expect(writes.undoDismissal).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
 });
 
 describe("the records of a month", () => {
@@ -124,6 +144,31 @@ describe("the records of a month", () => {
     expect(await screen.findByText("Registro removido.")).toBeInTheDocument();
     expect(writes.remove).toHaveBeenCalledExactlyOnceWith(expect.anything(), record);
     await waitFor(() => expect(within(region()).getByRole("listitem")).toHaveFocus());
+  });
+
+  it("says the penalty too, and nothing of a transfer in the second way", async () => {
+    open(january({ way: "direct" }), [receipt({ lateCharges: 26_000 })]);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover este pagamento/ }));
+    const question = await screen.findByRole("alertdialog", { name: "Remover este pagamento?" });
+    expect(question).toHaveTextContent("R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027.");
+    expect(question).toHaveTextContent("A taxa é calculada de novo.");
+    expect(question).not.toHaveTextContent("repasse");
+  });
+
+  it("says in the question why one that was returned stays, with only a way out", async () => {
+    const message = "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.";
+    writes.remove.mockRejectedValueOnce(
+      new ApiError(new Response(null, { status: 409 }), { error: { code: "refused", field: null, message } }),
+    );
+    open(january(), [receipt()]);
+    const button = screen.getByRole("button", { name: /^Remover este recebimento/ });
+    await userEvent.click(button);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este recebimento?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    expect(await question.findByText(message)).toHaveFocus();
+    expect(question.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Fechar"]);
+    await userEvent.click(question.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(button).toHaveFocus());
   });
 
   it("keeps a removed one, in words, without a button", () => {

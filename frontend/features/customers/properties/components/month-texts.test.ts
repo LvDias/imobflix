@@ -11,6 +11,7 @@ it("names a month and moves over the year", () => {
 it("says the day of the week only of a due date on a weekend", () => {
   expect(dueText(january())).toBe("R$ 2.500,00 · vence em 10/02/2027");
   expect(dueText(january({ dueOn: "2027-04-10" }))).toBe("R$ 2.500,00 · vence em 10/04/2027, sábado");
+  expect(dueText(january({ situation: "late" }))).toBe("R$ 2.500,00 · venceu em 10/02/2027");
 });
 
 describe("what is missing in a month", () => {

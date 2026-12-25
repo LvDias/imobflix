@@ -38,9 +38,9 @@ export const situations: Record<MonthSummary["situation"], Status> = {
   dismissed: { label: "Dispensado", icon: CircleOff, tone: "muted" },
 };
 
-export function dueText({ dueOn, total }: Pick<MonthSummary, "dueOn" | "total">) {
+export function dueText({ dueOn, situation, total }: Pick<MonthSummary, "dueOn" | "situation" | "total">) {
   const isWeekend = [0, 6].includes(new Date(dueOn).getUTCDay());
-  return `${reais(total)} · vence em ${formatDay(dueOn)}${isWeekend ? `, ${weekday(dueOn)}` : ""}`;
+  return `${reais(total)} · ${situation === "late" ? "venceu" : "vence"} em ${formatDay(dueOn)}${isWeekend ? `, ${weekday(dueOn)}` : ""}`;
 }
 
 export const lateText = (days: number) => `há ${days} ${days === 1 ? "dia" : "dias"}`;
@@ -104,7 +104,18 @@ export function recordNoun(kind: RecordKind, way: MonthSummary["way"]) {
   return nouns[kind];
 }
 
-function recordText({ amount, kind, landlord, lateCharges, on, reason }: MonthRecord, way: MonthSummary["way"]) {
+// What the fee and the transfer do when the month changes. In the second way there is no transfer.
+export const calculatedAgain = (way: MonthSummary["way"]) =>
+  way === "direct" ? "A taxa é calculada de novo." : "A taxa e o repasse são calculados de novo.";
+
+export function recordAmount({ amount, lateCharges }: Pick<MonthRecord, "amount" | "lateCharges">) {
+  const charges = `${reais(lateCharges)} de multa e juros`;
+  if (lateCharges === 0) return reais(amount);
+  return amount === 0 ? charges : `${reais(amount)} e ${charges}`;
+}
+
+function recordText(record: MonthRecord, way: MonthSummary["way"]) {
+  const { kind, landlord, on, reason } = record;
   const names: Record<RecordKind, string> = {
     receipt: way === "direct" ? "Pago ao proprietário" : "Recebido",
     transfer: landlord ? `Repassado para ${landlord}` : "Repassado",
@@ -112,9 +123,7 @@ function recordText({ amount, kind, landlord, lateCharges, on, reason }: MonthRe
     return: "Devolvido ao inquilino",
     fee: `Taxa recebida${reason ? `: ${reasonTexts[reason]}` : ""}`,
   };
-  const charges = `${reais(lateCharges)} de multa e juros`;
-  if (lateCharges > 0 && amount === 0) return `${names[kind]} · ${charges} · ${formatDay(on)}`;
-  return `${names[kind]} · ${reais(amount)}${lateCharges > 0 ? ` e ${charges}` : ""} · ${formatDay(on)}`;
+  return `${names[kind]} · ${recordAmount(record)} · ${formatDay(on)}`;
 }
 
 export const isRecord = (change: MonthChange): change is MonthRecord => "amount" in change;

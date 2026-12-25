@@ -12,15 +12,17 @@ const isStale = (error: unknown) =>
 
 export function useReportedWrite() {
   const [isPending, setIsPending] = useState(false);
-  // Whether it was saved. The failure is said here.
-  async function run(write: () => Promise<unknown>, notice: string) {
+  // Whether it was saved. The failure is said here, but the reason of a refusal that the caller shows.
+  async function run(write: () => Promise<unknown>, notice: string, onRefused?: (reason: string) => void) {
     setIsPending(true);
     try {
       await write();
       toast.success(notice);
       return true;
     } catch (error) {
-      if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
+      if (onRefused && error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
+        onRefused(error.detail.message);
+      } else if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
       return false;
     } finally {
       setIsPending(false);
