@@ -8,7 +8,6 @@ import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
-import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
@@ -32,14 +31,14 @@ import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shar
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { contactKey, useContact, useContactWrites, type Contact } from "../api/use-contacts";
-import { useContactProperties, useContactTimeline } from "../api/use-record";
+import { useContactProperties, useContactRentals, useContactTimeline } from "../api/use-record";
 import { ArrivalCard } from "./arrival-card";
 import { ContactTags } from "./contact-tags";
 import { AddressSection, ContactSection, DocumentsSection, PersonalSection, ProfileSection } from "./data-sections";
 import { ErasureNotices } from "./erasure-notices";
 import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
-import { PropertiesBlock } from "./properties-block";
+import { PropertiesBlock, RentalsBlock, useOwnBlock } from "./properties-block";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
 import { RepeatedNotice } from "./repeated-notice";
 
@@ -135,26 +134,20 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const source = useFollowUpSource();
   const timeline = useContactTimeline(contact.id);
   const canSeeDocuments = useCanSeeDocuments();
+  const { canRead: readsProperties } = usePropertyAccess();
   const owned = useContactProperties(contact.id);
-  const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
-  // "Not found" is also the answer of an account without properties: asking again brings the same.
-  const hasNone = useRefusal(contact.id, owned) === "gone";
-  const { canRead: readsProperties, seesOnlySome } = usePropertyAccess();
-  const showsProperties =
-    !hasNone &&
-    ((readsProperties && seesOnlySome) || owned.isLoadingError || retriesProperties || Boolean(owned.data?.total));
-  const propertiesHadFocus = useRef(false);
+  const rented = useContactRentals(contact.id);
+  const { isShown: showsProperties, hadFocusRef: propertiesHadFocus } = useOwnBlock(contact.id, owned, readsProperties);
+  const { isShown: showsRentals, hadFocusRef: rentalsHadFocus } = useOwnBlock(
+    contact.id,
+    rented,
+    readsProperties && canSeeDocuments,
+  );
   const contactId = contact.id;
   const mergeFrom =
     PrivacyActions && canMerge
       ? (other: { id: string; name: string }, opener: HTMLElement) => setMergeWith({ ...other, opener })
       : undefined;
-
-  useEffect(() => {
-    if (showsProperties || !propertiesHadFocus.current) return;
-    propertiesHadFocus.current = false;
-    focusNext(null, shownTitle());
-  }, [showsProperties]);
 
   useEffect(() => {
     document.getElementById(window.location.hash.slice(1))?.focus();
@@ -173,6 +166,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const followUps = { id: "follow-ups", title: "Follow-ups" };
   const deals = { id: "negocios", title: "Negócios" };
   const properties = { id: "imoveis", title: "Imóveis" };
+  const rentals = { id: "locacoes", title: "Locações" };
   const files = { id: "arquivos", title: "Arquivos" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
@@ -196,6 +190,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
             followUps,
             deals,
             ...(showsProperties ? [properties] : []),
+            ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
             history,
             privacy,
@@ -216,6 +211,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
             <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
             <DealsBlock {...deals} contactId={contactId} />
             {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
+            {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
             {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
           </div>
           <div className="min-w-0 lg:col-start-1">

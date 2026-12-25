@@ -669,6 +669,55 @@ describe("registering", () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
+  describe("in an account with one city", () => {
+    const place = { state: "GO", city: "Goiânia", districts: ["Centro"] };
+    const serveOne = (wait?: Promise<void>) =>
+      server.use(
+        http.get("*/api/properties/places", async () => {
+          await wait;
+          return HttpResponse.json({ data: [place] });
+        }),
+      );
+
+    it("comes with it, free to change, and closes without asking", async () => {
+      serveOne();
+      open("?novo=1");
+      const dialog = await sheet();
+      await waitFor(() => expect(within(dialog).getByLabelText("Cidade")).toHaveValue("Goiânia"));
+      expect(within(dialog).getByLabelText("Estado (UF)")).toHaveValue("GO");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("sends what was put in its place", async () => {
+      serveOne();
+      open("?novo=1");
+      const dialog = await sheet();
+      const city = within(dialog).getByLabelText("Cidade");
+      await waitFor(() => expect(city).toHaveValue("Goiânia"));
+      await userEvent.clear(city);
+      await fillRequired(dialog);
+      await userEvent.clear(city);
+      await userEvent.type(city, "Anápolis");
+      await save(dialog);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]).toMatchObject({ state: "GO", city: "Anápolis" });
+    });
+
+    it("does not touch what was already chosen when it arrives late", async () => {
+      let arrive = () => {};
+      serveOne(new Promise((resolve) => (arrive = resolve)));
+      const { client } = open("?novo=1");
+      const dialog = await sheet();
+      await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "SP");
+      arrive();
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+      expect(within(dialog).getByLabelText("Estado (UF)")).toHaveValue("SP");
+      expect(within(dialog).getByLabelText("Cidade")).toHaveValue("");
+    });
+  });
+
   it("offers the cities and the neighborhoods already used", async () => {
     open("?novo=1");
     const dialog = await sheet();

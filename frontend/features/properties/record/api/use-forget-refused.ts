@@ -4,7 +4,7 @@ import type { refusalOf } from "@/components/shared/use-refused-record";
 import { isOfProperties } from "../../shared/api/forget-properties";
 
 // Lists that have the property inside, and not in their address.
-const lists = ["contact-properties", "followed-deals", "owner-notices"];
+const lists = ["contact-properties", "contact-rentals", "followed-deals", "owner-notices"];
 const isListedIn = ({ queryKey, state }: Query, id: string | undefined) =>
   lists.includes(String(queryKey[1])) && Boolean(id && JSON.stringify(state.data)?.includes(id));
 

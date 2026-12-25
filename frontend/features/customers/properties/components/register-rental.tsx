@@ -1,44 +1,53 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
-import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
+import { useDocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
-import { useRentals, type RentalProperty } from "../api/use-rentals";
+import { useHasRentalMonths } from "../api/use-rental-months";
+import { useRentals, type Rental, type RentalProperty } from "../api/use-rentals";
 import { PropertySheet } from "./property-form";
 import { RentalForm } from "./rental-form";
 import { rentalSection } from "./rental-places";
+import { StartControl } from "./start-control";
 
 export function useCanChangeRentals(property: Pick<RentalProperty, "listing">) {
   const canSeeDocuments = useCanSeeDocuments();
   return useCanChangeProperty(property) && canSeeDocuments;
 }
 
+// The sheet that registers and the one of the monthly control that follows it.
+export function useRegisterSheets(headingRef: React.RefObject<HTMLElement | null>) {
+  return { registering: useDocumentSheet(headingRef), starting: useDocumentSheet(headingRef) };
+}
+
+export type RegisterSheets = ReturnType<typeof useRegisterSheets>;
+
 // In the section of the rentals and, for a property only for rent, in the header. `otherwise` is for who cannot register now.
 export function RegisterRental({
   property,
   variant,
-  control,
+  controls,
   otherwise = null,
 }: {
   property: RentalProperty;
   variant?: "outline";
   // Of the section, which stays without the documents. The header has its own here.
-  control?: DocumentSheet;
+  controls?: RegisterSheets;
   otherwise?: React.ReactNode;
 }) {
   const canChange = useCanChangeRentals(property);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const own = useDocumentSheet(buttonRef);
+  const own = useRegisterSheets(buttonRef);
   if (!canChange) return otherwise;
   return (
     <Register
       property={property}
       variant={variant}
       buttonRef={buttonRef}
-      registering={control ?? own}
+      controls={controls ?? own}
       otherwise={otherwise}
     />
   );
@@ -48,17 +57,28 @@ function Register({
   property,
   variant,
   buttonRef,
-  registering,
+  controls: { registering, starting },
   otherwise,
 }: {
   property: RentalProperty;
   variant: "outline" | undefined;
   buttonRef: React.RefObject<HTMLButtonElement | null>;
-  registering: DocumentSheet;
+  controls: RegisterSheets;
   otherwise: React.ReactNode;
 }) {
   const rentals = useRentals(property.id);
   const owners = usePropertyOwners(property);
+  const hasMonths = useHasRentalMonths();
+  const registered = useRef<Rental>(undefined);
+  const [managedId, setManagedId] = useState<string>();
+
+  // When this sheet is gone, so that the next one opens over the page and not over it.
+  function land() {
+    const rental = registered.current;
+    if (hasMonths && rental?.management && rental.kind !== "vacation") setManagedId(rental.id);
+    return rentalSection();
+  }
+
   if (rentals.isPending) return null;
   const canRegister = rentals.data?.can_register && owners.data;
   return (
@@ -83,9 +103,19 @@ function Register({
           reload={async () => (await owners.refetch({ throwOnError: true })).data}
           control={registering}
         >
-          {({ onSaved, ...props }) => <RentalForm {...props} property={property} onSaved={() => onSaved(rentalSection)} />}
+          {({ onSaved, ...props }) => (
+            <RentalForm
+              {...props}
+              property={property}
+              onRegistered={(rental) => {
+                registered.current = rental;
+              }}
+              onSaved={() => onSaved(land)}
+            />
+          )}
         </PropertySheet>
       )}
+      {managedId && <StartControl key={managedId} propertyId={property.id} rentalId={managedId} control={starting} />}
     </>
   );
 }

@@ -116,6 +116,7 @@ const monthOf = (month: string): Detail => ({
   transferred_cents: 0,
   by_contract: null,
   landlords: [{ contact_id: "bia", name: "Bia Inventada", is_landlord: true, transferred_cents: 0 }],
+  late_tenants: null,
   brokerage: null,
   actions: ["receipt", "transfer", "dismiss"],
 });

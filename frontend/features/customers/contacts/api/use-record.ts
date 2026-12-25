@@ -3,6 +3,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -12,6 +13,8 @@ type Schemas = components["schemas"];
 export type Deal = Schemas["DealCardDto"];
 
 export type ContactProperty = Schemas["PropertySummaryDto"];
+
+export type ContactRental = Schemas["ContactRentalDto"] & { id: string };
 
 const dealsPerPage = 10;
 
@@ -48,6 +51,26 @@ export function useContactProperties(contactId: string) {
       });
       if (!data) throw new ApiError(response, error);
       return data;
+    },
+    ...pages,
+    select: joinPages,
+  });
+}
+
+// Where the customer is a landlord, a tenant or a guarantor.
+export function useContactRentals(contactId: string) {
+  const { canRead } = usePropertyAccess();
+  const canSeeDocuments = useCanSeeDocuments();
+  return useInfiniteQuery({
+    queryKey: ["customers", "contact-rentals", contactId],
+    enabled: canRead && canSeeDocuments,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/rentals-of/{contact_id}", {
+        params: { path: { contact_id: contactId }, query: { page: pageParam } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return { ...data, data: data.data.map((rental): ContactRental => ({ ...rental, id: rental.rental_id })) };
     },
     ...pages,
     select: joinPages,

@@ -1,9 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
+import type { components } from "@/lib/api/schema";
 import type { ContactProperty } from "../api/use-record";
 import { ContactPage } from "./contact-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
@@ -194,4 +195,94 @@ it("says that who owns a property cannot be removed, and why it was refused", as
   );
   await userEvent.click(screen.getByRole("button", { name: "Remover" }));
   expect(await screen.findByText(reason)).toBeInTheDocument();
+});
+
+describe("the rentals of the customer", () => {
+  const rental = (number: number, change: Partial<components["schemas"]["ContactRentalDto"]> = {}) => ({
+    rental_id: `locacao-${number}`,
+    property_id: `imovel-${number}`,
+    code: `IM-000${number}`,
+    title: `Casa Exemplo ${number}`,
+    roles: ["tenant" as const],
+    state: "in_force" as const,
+    starts_on: "2026-02-01",
+    ends_on: null,
+    ended_on: null,
+    is_property_removed: false,
+    ...change,
+  });
+  const path = "*/api/properties/rentals-of/:id";
+  let read: string[];
+  const serveRentals = (rentals: ReturnType<typeof rental>[]) =>
+    server.use(
+      http.get(path, ({ params }) => {
+        read.push(String(params.id));
+        return list(rentals);
+      }),
+    );
+  const rentals = () => screen.findByRole("region", { name: "Locações" });
+
+  beforeEach(() => {
+    read = [];
+    serve([]);
+  });
+
+  it("say which property it is, what the customer is in it, and lead to the rental", async () => {
+    serveRentals([
+      rental(1),
+      rental(2, { roles: ["landlord", "guarantor"], state: "end_passed", ends_on: "2026-11-30" }),
+      rental(3, { state: "ended", ended_on: "2026-06-30", is_property_removed: true }),
+    ]);
+    open();
+    const rows = within(await rentals()).getAllByRole("listitem");
+    expect(within(rows[0]!).getByRole("link", { name: "Casa Exemplo 1" })).toHaveAttribute(
+      "href",
+      "/imoveis/imovel-1?locacao=locacao-1",
+    );
+    expect(rows[0]).toHaveTextContent("IM-0001Em vigorInquilinoDe 01/02/2026, sem prazo");
+    expect(rows[1]).toHaveTextContent("Prazo terminouLocador e FiadorDe 01/02/2026, até 30/11/2026");
+    expect(rows[2]).toHaveTextContent("Casa Exemplo 3 (imóvel removido)IM-0003EncerradaInquilinoDe 01/02/2026, encerrada em 30/06/2026");
+    expect(within(rows[2]!).queryByRole("link")).not.toBeInTheDocument();
+    expect(read).toEqual([bia.id]);
+    expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Locações" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument();
+  });
+
+  it("are not shown for who is in none", async () => {
+    serveRentals([]);
+    open();
+    await screen.findByRole("region", { name: "Negócios" });
+    await waitFor(() => expect(read).toHaveLength(1));
+    expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Locações" })).not.toBeInTheDocument();
+  });
+
+  it("say to who does not see every property that others are not here", async () => {
+    serveRentals([]);
+    open(broker, "agency");
+    expect(await rentals()).toHaveTextContent("Aqui aparecem só as locações dos imóveis que você pode ver.");
+    expect(await within(await rentals()).findByText("Nenhuma locação para mostrar.")).toBeInTheDocument();
+  });
+
+  it("fail alone, and try again", async () => {
+    serveRentals([rental(1)]);
+    server.use(http.get(path, () => refuse(500), { once: true }));
+    open();
+    expect(await within(await rentals()).findByText("Não foi possível carregar as locações deste cliente.")).toBeInTheDocument();
+    await userEvent.click(within(await rentals()).getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("link", { name: "Casa Exemplo 1" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["with properties turned off", broker, false],
+    ["without property:read", broker.filter((permission) => permission !== "property:read"), true],
+    ["without the documents", broker.filter((permission) => permission !== "customer:document"), true],
+  ] as const)("are not asked for %s", async (_, permissions, enabled) => {
+    serveRentals([rental(1)]);
+    open([...permissions], "individual", enabled);
+    await screen.findByRole("region", { name: "Negócios" });
+    await act(async () => {});
+    expect(read).toEqual([]);
+    expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
+  });
 });

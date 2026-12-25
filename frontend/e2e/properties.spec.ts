@@ -541,6 +541,31 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
 });
 
+test("a property without photos leads to where they are added, at 320px", async ({ page }) => {
+  await serve(page);
+  await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+    route.fulfill({ json: { data: [], meta: { version: 1, photos_waiting: null } } }),
+  );
+  await open(page, `/imoveis/${id(1)}`, 320);
+  await page.getByRole("button", { name: "Faltam 2 dados" }).press("Enter");
+  await expectAccessible(page, 320);
+  await page.getByRole("button", { name: "Fotos", exact: true }).press("Enter");
+  const add = page.getByRole("button", { name: "Adicionar fotos" });
+  await expect(add).toBeFocused();
+  await expect(add).toBeInViewport();
+});
+
+test("the only city of the account comes filled, and closes without a question, at 320px", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis?novo=1", 320);
+  const form = sheet(page, "Cadastrar imóvel");
+  await expect(form.getByLabel("Cidade")).toHaveValue("Goiânia");
+  await expect(form.getByLabel("Estado (UF)")).toHaveValue("GO");
+  await expectAccessible(page, 320);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  await expect(form).toBeHidden();
+});
+
 test("photos are sent, and the keyboard changes their order without losing the place", async ({ page }) => {
   await serve(page);
   let saved = [photo(2, "ready", "Sala"), photo(4, "ready", "Cozinha")];

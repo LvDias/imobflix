@@ -182,7 +182,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await form.getByLabel("Buscar cliente").fill(second.name);
     await form.getByRole("list", { name: "Clientes encontrados" }).getByRole("button", { name: second.name }).click();
     await save(page, "Adicionar proprietário", "Salvar", "Proprietário adicionado.");
-    await expect(section.getByRole("link", { name: second.name })).toBeVisible();
+    await expect(section.getByRole("link", { name: second.name, exact: true })).toBeVisible();
     expect((await owners()).owners.map(({ contact_id }) => contact_id).sort()).toEqual([first.id, added.id].sort());
   });
 

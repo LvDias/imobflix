@@ -35,6 +35,15 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
 
 const Send = ({ property }: { property: Property }) => <button>Enviar {property.code}</button>;
 const sendName = `Enviar ${flat.code}`;
+
+const photo: components["schemas"]["PropertyPhotoDto"] = {
+  id: "foto-1",
+  is_cover: true,
+  status: "ready",
+  caption: null,
+  created_at: flat.created_at,
+  versions: [],
+};
 const notFound = () => refuse(404, "Não encontrado", null, "not_found");
 const section = (name: string) => screen.findByRole("region", { name });
 
@@ -59,7 +68,7 @@ beforeEach(() => {
   servePlaces();
   server.use(
     http.get(at, () => HttpResponse.json({ data: saved })),
-    http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
+    http.get(`${at}/photos`, () => HttpResponse.json({ data: [photo], meta: { version: 1 } })),
     http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: false } })),
     http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
     http.patch(at, async ({ request }) => {
@@ -507,6 +516,27 @@ describe("what is missing", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       await waitFor(() => expect(opener).toHaveFocus());
     }
+  });
+
+  it("leads to where photos are added while there is none", async () => {
+    server.use(http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })));
+    open({ missing: ["description"], description: null });
+    await userEvent.click(await screen.findByRole("button", { name: "Faltam 2 dados" }));
+    const items = within(await section("Falta preencher")).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Fotos", "Descrição"]);
+    await userEvent.click(screen.getByRole("button", { name: "Fotos" }));
+    expect(screen.getByRole("button", { name: "Adicionar fotos" })).toHaveFocus();
+  });
+
+  it.each([
+    ["while they arrive by themselves", { data: [], meta: { version: 1, photos_waiting: { count: 3, reason: "arriving" } } }],
+    ["when there is one", { data: [photo], meta: { version: 1 } }],
+  ])("does not ask for photos %s", async (_, photos) => {
+    server.use(http.get(`${at}/photos`, () => HttpResponse.json(photos)));
+    open({ missing: ["description"], description: null });
+    expect(await screen.findByRole("button", { name: "Falta 1 dado" })).toBeInTheDocument();
+    await within(await section("Fotos")).findByText(photos.data.length ? "Capa" : "Nenhuma foto.");
+    expect(screen.getByRole("button", { name: "Falta 1 dado" })).toBeInTheDocument();
   });
 
   it("counts one, and lands on the section when nothing is missing any more", async () => {

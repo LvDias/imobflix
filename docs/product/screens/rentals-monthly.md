@@ -23,6 +23,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 - `h4` "Meses", under the `h3` of the rental. "Acompanhe o que foi recebido, o que está atrasado e o que falta repassar." + "Controlar o mês a mês" (`outline`, with both).
 - Without `property:write`: "O controle mês a mês não está ligado."
 - Also in an ended rental, to record its last months.
+- Right after "Registrar locação" of such a rental, the sheet below opens by itself, once, with one more line under its title: "A locação já está salva. Se preferir, feche e ligue o controle depois, em Meses." † Closed, the rental stays saved and the focus goes to "Meses", beside the button. It does not open when the control cannot be read, nor over something that the person opened meanwhile. Turning the control on is still a choice of the person: without it, the rental is not in "Aluguéis do mês" nor in the late notices.
 
 **"Controlar o mês a mês",** `FormSheet`. First line: "O sistema guarda o que você registrar. Ele não movimenta dinheiro nem emite boleto."
 
@@ -65,6 +66,8 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 - "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
 
 **Buttons,** with both. One is `default`, the next thing to do: the receipt while something is missing, then the transfer (or the fee), and none when all is done. The others are `outline`; from the fourth on, in "Mais ações".
+
+**A late month, first way** (`late_tenants`): after the buttons, for each tenant that the person may open, the name, the number and "Escrever no WhatsApp" (new tab, the name in the accessible name), with this text: "Olá! Aqui é {nome}. Pode me confirmar o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor." † {nome} is whoever is signed in. It never says that the rent is late, an amount, days, a penalty, the address or the landlord: somebody else may read it. Without the first name of the tenant until the API says who is a company. Under them: "Evite mandar à noite, aos domingos e em feriados." † Nothing is recorded and nothing says that it was sent. With real customers, only after the answer of the lawyer (B12).
 
 | Button | When |
 |---|---|
