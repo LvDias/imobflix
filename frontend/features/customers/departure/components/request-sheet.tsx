@@ -28,12 +28,19 @@ import { UnsureFailure } from "./unsure-failure";
 
 export type RequestAction = "erase" | "contest";
 type Props = { departureId: string; request: CustomerRequest; waitForAnswer: (waits: boolean) => void; onDone: () => void };
+// Whether any property left with this person, never whether this customer is in one.
+type EraseProps = Props & { hasProperties: boolean };
 
 // The page behind is read again: the request changed, or the answer was lost and may have been recorded.
 const mayHaveChanged = (error: unknown) =>
   error instanceof Error && (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status)));
 
-export function RequestSheet({ action, sheet, ...props }: Props & { action: RequestAction; sheet: SheetControl["sheet"] }) {
+export function RequestSheet({
+  action,
+  sheet,
+  hasProperties,
+  ...props
+}: EraseProps & { action: RequestAction; sheet: SheetControl["sheet"] }) {
   const { request } = props;
   // Once it is answered the name is gone, and the title must not change under who is typing.
   const [who] = useState(() => whoAsked(request));
@@ -42,7 +49,7 @@ export function RequestSheet({ action, sheet, ...props }: Props & { action: Requ
   return (
     <FormSheet title={action === "erase" ? erase : "Contestar o pedido"} startsAtTitle {...sheet}>
       {request.answer && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
-      {action === "erase" ? <EraseForm {...props} /> : <ContestForm {...props} what={what} />}
+      {action === "erase" ? <EraseForm {...props} hasProperties={hasProperties} /> : <ContestForm {...props} what={what} />}
     </FormSheet>
   );
 }
@@ -57,7 +64,7 @@ function eraseEffect(request: CustomerRequest) {
   return "Eles não vão chegar à sua conta.";
 }
 
-function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
+function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone }: EraseProps) {
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
   const isLate = useLateFailure(unsureAnswer);
@@ -127,9 +134,18 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {arrival}
       {failure && !(arrivedMeanwhile && isConflict) && <UnsureFailure error={failure} unsure={unsureAnswer} />}
-      <p id={`${id}-effect`} className="text-sm">
-        {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
-      </p>
+      <div id={`${id}-effect`} className="space-y-2 text-sm">
+        <p>
+          {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
+        </p>
+        {hasProperties && !isOneItem(request) && (
+          <p>
+            Se esta pessoa é a única proprietária de um imóvel que ainda espera por você, o imóvel, as fotos e os
+            arquivos também são apagados. Se há outro proprietário, sai só ela, a autorização que só ela deu e os
+            arquivos das locações em que ela está.
+          </p>
+        )}
+      </div>
       <FormField label="Senha atual" error={errors.current_password?.message}>
         {(control) => (
           <PasswordField
