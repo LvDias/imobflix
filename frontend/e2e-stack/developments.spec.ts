@@ -8,7 +8,6 @@ test.describe.configure({ timeout: 180_000 });
 
 type Development = Schemas["DevelopmentDto"];
 
-// The images are left out: the API does not serve them yet, so the record shows that they did not load.
 const name = "Residencial Inventado";
 const plan = "2 quartos";
 const firstDay = `${businessDate().slice(0, 7)}-01`;
