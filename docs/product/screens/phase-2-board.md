@@ -131,7 +131,7 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 ## List view (`?ver=lista`)
 
-- **≥ md:** `Table`: "Cliente" (link), "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Responsáveis", "Última mudança", and the "Mover" button. "Atrasado" / "Parado" under the customer's name. Below 1280 px the table scrolls inside its card.
+- **≥ md:** `Table`: "Cliente" (link), "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Responsáveis", "Última mudança", and the "Mover" button. "Atrasado" / "Parado" under the customer's name. "Responsáveis" shows only when some deal of the page is not only of who reads: an individual account may have other people. "Última mudança" shows from 1536 px on; below, "Ordenar por" still orders by it. So the table fits at 1280 px for who works alone, and at 1440 px for a team. **Limit:** with "Responsáveis" at 1280 px, and below it, the table scrolls inside its card, with "Mover" always in sight.
 - **< md:** cards as on the board, with the stage as a `Badge`, one under the other.
 - "Ordenar por" (`ordem`): "Última mudança" (default, newest first), "Maior valor", "Menor valor", "Prazo mais próximo". Deals without a value or a date go last.
 - Shared pagination, 20 per page. Changing a filter or the order returns to page 1.
