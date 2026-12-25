@@ -4,7 +4,9 @@ use time::Date;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{BrokerRequestAnswer, CustomerPlace, KnownCustomer};
+use crate::application::repositories::traits::{
+    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase,
+};
 use crate::application::usecases::departure::broker_request::ListedBrokerRequest;
 use crate::infra::http::options::{CustomerRequestKindDto, iso_date};
 
@@ -133,6 +135,15 @@ pub struct AnswerBrokerRequestBody {
     current_password: Option<String>,
     /// Required when done erases: whether the page showed place held, where everything is erased.
     saw_held: Option<bool>,
+    /// Only when done erases: every one of properties with has_other_owners false, in getErasureItems.
+    #[serde(default)]
+    erased_property_ids: Vec<Uuid>,
+    /// Only when done erases: the ids of every line of erased_property_authorizations.
+    #[serde(default)]
+    erased_authorization_ids: Vec<Uuid>,
+    /// Only when done erases: every one of erased_rental_files.
+    #[serde(default)]
+    erased_rental_file_ids: Vec<Uuid>,
 }
 
 impl AnswerBrokerRequestBody {
@@ -140,6 +151,11 @@ impl AnswerBrokerRequestBody {
         let answer = match self.answer {
             BrokerRequestAnswerDto::Done => BrokerRequestAnswer::Done {
                 saw_held: self.saw_held,
+                shown: ShownToErase {
+                    property_ids: self.erased_property_ids,
+                    authorization_ids: self.erased_authorization_ids,
+                    rental_file_ids: self.erased_rental_file_ids,
+                },
             },
             BrokerRequestAnswerDto::Refused => BrokerRequestAnswer::Refused {
                 reason: self.reason.unwrap_or_default(),

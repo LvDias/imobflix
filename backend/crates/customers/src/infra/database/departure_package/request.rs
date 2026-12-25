@@ -5,14 +5,16 @@ use uuid::Uuid;
 
 use super::hold_people;
 use crate::application::audit::contact_anonymized;
-use crate::application::repositories::traits::{Departed, Erased};
+use crate::application::repositories::traits::{Departed, Erased, ShownToErase};
 use crate::enterprise::entities::ErasureTarget;
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
+use crate::infra::database::confirmed_erasures;
 use crate::infra::database::erasure::{
     Cause, Closings, Reach, deals_of, erase, erase_package, erase_what_may_be_of, last_closing,
     lock_deals, lock_deals_of_person, rented,
 };
+use crate::infra::database::postgres_erasure_request_repository::seen_items;
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
 pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<bool, UseCaseError> {
@@ -27,6 +29,46 @@ pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<bool, U
     .fetch_optional(conn)
     .await?;
     Ok(has_arrived.unwrap_or(false))
+}
+
+async fn is_there(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// 409 when more would leave of the properties than who asks saw. What leaves is kept until the copy goes. The
+/// caller called `hold`, and the deals and the properties stay locked for `take_copy`, in its order.
+pub async fn confirm_items(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departed: Departed,
+    shown: &ShownToErase,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let Departed {
+        workspace_id,
+        contact_id,
+        ..
+    } = departed;
+    if is_there(conn, workspace_id, contact_id).await? {
+        lock_deals(conn, workspace_id, contact_id).await?;
+    } else {
+        lock_deals_of_person(conn, workspace_id, contact_id).await?;
+    }
+    properties.lock(conn, workspace_id, contact_id).await?;
+    let today = clock::business_date(now);
+    let items = seen_items(conn, properties, workspace_id, contact_id, shown, today).await?;
+    confirmed_erasures::replace(conn, workspace_id, contact_id, &items).await
 }
 
 /// Answers the files to delete. The routine tries again while the agency cannot lose its copy.
@@ -78,14 +120,7 @@ pub async fn take_copy(
     if waits_for_a_property(conn, properties, workspace_id, contact_id).await? {
         return Ok(None);
     }
-    let is_there: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NULL)",
-    )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .fetch_one(&mut *conn)
-    .await?;
+    let is_there = is_there(conn, workspace_id, contact_id).await?;
     let erased = if is_there {
         erase_original(conn, properties, departed, now).await?
     } else {
@@ -149,8 +184,9 @@ async fn erase_what_the_term_left(
         return Ok(None);
     }
     let gone = properties
-        .erase_owner(conn, workspace_id, contact_id, now)
+        .erase_owner(&mut *conn, workspace_id, contact_id, now)
         .await?;
+    confirmed_erasures::delete(conn, workspace_id, contact_id).await?;
     Ok(Some(Erased {
         property_ids: gone.ids,
         authorization_ids: gone.authorization_ids,

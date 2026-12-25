@@ -40,7 +40,7 @@ pub async fn ask_to_erase(
     if fields.iter().any(is_one_item) {
         return send_form(router, session, &uri, fields).await;
     }
-    let shown = shown_to_go(router, session, contact).await;
+    let shown = shown_to_go(router, session, &contact.to_string()).await;
     let mut fields = fields.to_vec();
     for (name, ids) in &shown {
         fields.extend(ids.iter().map(|id| (*name, id.as_bytes())));
@@ -49,10 +49,10 @@ pub async fn ask_to_erase(
 }
 
 /// The three lists that the screen sends back. Empty for who does not read them.
-async fn shown_to_go(
+pub(super) async fn shown_to_go(
     router: &Router,
     session: &str,
-    contact: Uuid,
+    contact: &str,
 ) -> [(&'static str, Vec<String>); 3] {
     let uri = format!("/api/contacts/{contact}/erasure-items");
     let (_, read) = get_as(router, session, &uri).await;

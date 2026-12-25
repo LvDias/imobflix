@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::confirmed_erasures;
 use super::contacts::{self, STILL_STORED};
-use super::departure_package::request::waits_for_a_property;
+use super::departure_package::request::{hold, waits_for_a_property};
 use super::departure_requests::{
     OpenRequest, ask_who_left, end_with_the_request, last_day, reply_to,
 };
@@ -739,8 +739,35 @@ async fn may_open(
     })
 }
 
+/// A request about who left, or the yes to one, that waits to erase the copy of the agency.
+async fn waits_for_the_copy(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Option<(Uuid, Departed)>, UseCaseError> {
+    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, departure_id FROM customers.departure_requests WHERE workspace_id = $1 \
+         AND contact_id = $2 AND kind = 'erasure' AND block IS NULL AND document_id IS NULL \
+         AND copy_erased_at IS NULL AND erasure_request_id IS NULL \
+         UNION ALL SELECT id, departure_id FROM customers.broker_requests WHERE workspace_id = $1 \
+         AND contact_id = $2 AND waits_for_copy LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|(id, departure_id)| {
+        let departed = Departed {
+            workspace_id,
+            departure_id,
+            contact_id,
+        };
+        (id, departed)
+    }))
+}
+
 /// What leaves of the properties now. The caller holds them. 409 when who asks did not see all of it.
-async fn seen_items(
+pub(super) async fn seen_items(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
     workspace_id: Uuid,
@@ -934,10 +961,22 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(contact_id)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some(id) = open else {
-            return refuse(NOTHING_TO_CONFIRM);
+        let id = if let Some(id) = open {
+            lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
+            id
+        } else {
+            if let Some((_, departed)) =
+                waits_for_the_copy(&mut tx, workspace_id, contact_id).await?
+            {
+                hold(&mut tx, departed).await?;
+            }
+            // Again with the customer locked: the routine may have just erased the copy.
+            let waits = waits_for_the_copy(&mut tx, workspace_id, contact_id).await?;
+            let Some((id, _)) = waits else {
+                return refuse(NOTHING_TO_CONFIRM);
+            };
+            id
         };
-        let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
         let properties = self.properties.as_ref();
         properties.lock(&mut tx, workspace_id, contact_id).await?;
         let today = clock::business_date(now);
@@ -954,7 +993,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let change = ErasureChange {
             request_id: id,
             contact_id,
-            target: row.target()?,
+            target: ErasureTarget::Contact,
         };
         outbox::publish(&mut tx, &audit(change, &items)?).await?;
         tx.commit().await?;

@@ -178,7 +178,8 @@ pub trait ErasureRequestRepository: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<ItemsToErase, UseCaseError>;
 
-    /// What was seen for the open request about the whole customer, in place of what was seen before.
+    /// What was seen for the request about the whole customer, open or waiting for the copy of who left, in
+    /// place of what was seen before.
     async fn confirm_items(
         &self,
         scope: Scope,

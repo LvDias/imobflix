@@ -132,7 +132,7 @@ impl BrokerRequestUseCase {
                     .ok_or_else(|| UseCaseError::validation("reason", "Escreva o motivo."))?;
                 BrokerRequestAnswer::Refused { reason }
             }
-            BrokerRequestAnswer::Done { saw_held } => {
+            BrokerRequestAnswer::Done { saw_held, shown } => {
                 if kind == CustomerRequestKind::Erasure {
                     if saw_held.is_none() {
                         return Err(UseCaseError::validation(
@@ -145,7 +145,7 @@ impl BrokerRequestUseCase {
                         .check(actor.user_id(), &password, &request.ip_subject)
                         .await?;
                 }
-                BrokerRequestAnswer::Done { saw_held }
+                BrokerRequestAnswer::Done { saw_held, shown }
             }
         };
         let people = self.people_of(workspace_id).await?;
