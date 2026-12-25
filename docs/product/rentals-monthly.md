@@ -1,16 +1,16 @@
 # The month of a rental: P4c
 
-**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. Luan answers the three questions at the end, and the first slice may then be planned. Track: Full (migrations, isolation, money of third parties, and later a second module).
+**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end), so the first slice may be planned. Track: Full (migrations, isolation, money of third parties, and later a second module).
 
 Goal: the broker who manages rentals knows, on any day, who did not pay, what has to be passed on to each owner, and what the fee of the month is.
 
 **Imobflix moves no money and issues no boleto.** It keeps what the person says that happened. Every "Recebido" and "Repassado" is a note of a payment made somewhere else, and the screen says so.
 
-**The amounts were read by the finance check on 2026-12-25,** and everything here is still subject to the answers of Luan.
+**The amounts were read by the finance check on 2026-12-25.** They follow the decisions at the end.
 
 Screens and their texts: `screens/rentals-monthly.md`.
 
-Marks, as in `properties.md`: **[L]** said by Luan. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[Qn]** follows question n. **[confirmar]** legal or accounting reading. **†** a text of the screen that waits for review. "P 64" is criterion 64 of `properties.md`.
+Marks, as in `properties.md`: **[L]** decided by the product owner. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[confirmar]** legal or accounting reading. **†** a text of the screen that waits for review. "P 64" is criterion 64 of `properties.md`.
 
 ## The two ways of the money [L]
 
@@ -86,7 +86,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
    It is by the days of the month, and not over 30 as the penalty of P 86, so that a whole month never differs from the rent. **[confirmar]** It is a proposal: the person may change it (8).
 7. **Nothing is created by a routine.** The months until today, and the next one, are calculated from the contract each time they are read. A month is stored when something is recorded in it, **and from then on its amounts and the way of the money do not change alone.** If the contract changes after it (adjustment with a past date, "Corrigir", "Encerrar", undoing), the month says "Pelo contrato, este mês seria R$ 2.620,50." † with "Usar este valor" †. Only that press changes it.
 8. **"Mudar valores do mês"** †: rent, condominium, IPTU and fee of that month only, for a discount agreed, a repair paid by the tenant or an IPTU that is not equal every month. The history keeps old and new. It never changes the contract. The fee may not pass the rent of the month (422). **A month that goes below what was already received asks for a confirmation of its own,** because it creates an excess (11). Giving up what is left of a month is done here, with the amount that was paid. Zero is refused (422): that is "Dispensar o mês".
-9. **Condominium and IPTU,** each one with a choice of its own, required when the contract has the amount: "O inquilino paga direto" †, and it is not in the month; or "Vem com o aluguel" †, and it is part of what the tenant owes, with the same proportion of 6. If the broker then pays the bill, it is a deduction of the transfer (17). [Q1]
+9. **Condominium and IPTU,** each one with a choice of its own, required when the contract has the amount: "O inquilino paga direto" †, and it is not in the month; or "Vem com o aluguel" †, and it is part of what the tenant owes, with the same proportion of 6. If the broker then pays the bill, it is a deduction of the transfer (17). [L]
 10. **"Dispensar o mês"** †: nothing is owed, as in a grace period or a debt that was given up. It asks for a confirmation, stays in the list and may be undone. Refused with a receipt recorded.
 11. **Paid in excess.** After the ending, there are no new months after the last day. One that has something recorded stays, and by the contract it is worth less, or zero (6). While nobody presses "Usar este valor", nothing changes. After it, what was received above the month is "Pago a mais: R$ 1.428,57" †: the fee stops at the one of the month, and the excess is neither in "A repassar" nor in "De proprietários com você". **"Registrar devolução"** † records "Devolvido ao inquilino", day and amount, up to the excess (422 above it). Months not paid stay open, with their notices.
 
@@ -110,10 +110,10 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 16. **Fee of the month,** from the contract: the fixed amount, or the percentage over the base of P 64 calculated with the amounts of this month. The base does not depend on who pays condominium and IPTU: paid directly, they enter it with the proportion of the month (6). A fixed fee is whole in the first and last months, **up to the rent of the month.**
     - **The part already earned follows what the tenant paid until now:** fee × all that was received, less what was returned, ÷ amount of the month, to the cent, less what was already earned. Never receipt by receipt, which would leave a cent over. What is above the month earns nothing, so it never passes the whole fee.
-    - Late charges have no fee and go to the owner. [Q2]
+    - Late charges have no fee and go to the owner. [L]
 17. **"A repassar"** † = received, less what was returned, up to the amount of the month, + late charges − part of the fee − deductions − already transferred. A deduction has an amount and one of these kinds, without free text: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". The brokerage is offered from the contract, **in one or more parts until its total,** and each part is never above what is to transfer in that month.
 18. **Day of the transfer:** each receipt has its own, the first day of transfer of the contract on or after the due date; received after it, the day of the receipt. The screen and the notice show the oldest one still to be done. Transfers pay the oldest first. Without a day in the contract, "A repassar" shows with no date and no notice.
-19. **"Registrar repasse"** †: day, today or earlier, amount, proposed as what is missing, and to whom. **Above "A repassar"** it asks for a confirmation of its own, `confirms_advance`: "Este valor passa do que há para repassar. O resto vai ficar como adiantado." † Then the month shows "Você adiantou R$ 2.250,00." † while what was transferred and deducted passes what there is to transfer: the tenant paying covers it, and a month that went down may create it. The same for a deduction above it, other than the brokerage. [Q3]
+19. **"Registrar repasse"** †: day, today or earlier, amount, proposed as what is missing, and to whom. **Above "A repassar"** it asks for a confirmation of its own, `confirms_advance`: "Este valor passa do que há para repassar. O resto vai ficar como adiantado." † Then the month shows "Você adiantou R$ 2.250,00." † while what was transferred and deducted passes what there is to transfer: the tenant paying covers it, and a month that went down may create it. The same for a deduction above it, other than the brokerage. [L]
 20. **Several landlords:** each transfer goes to one of them, chosen in it. With only one landlord, already chosen. The month shows how much each one received; it does not say how much is of each, because P4a does not keep the shares. Dividing by percentage is for later (rule in "Left for later").
 21. **The tenant pays the owner directly:** 12 to 15 are the same, with "Pago ao proprietário". There is no transfer and no deduction. The part of the fee already earned is "Taxa a receber" †, and "Registrar taxa" † records day and amount, whole or in part, and its kind: "Administração" or "Corretagem da locação". **The brokerage does not reduce "Taxa a receber",** which is only of the administration; its total adds what was deducted in the first way and recorded in the second. A fee above what there is to receive, of its kind, is refused (422). No notice, because the contract has no day for it.
 22. **Changing who receives,** in "Corrigir": months with something recorded keep the way they had. With "Você administra este aluguel?" back to no, there are no new months nor notices, and **what is missing in the months already recorded can still be recorded.**
@@ -236,11 +236,8 @@ In no fixed order: dividing the transfer among landlords by percentage (it must 
 
 Charging in advance (4); weekend and holiday (5); the part of a month by its days (6); temporada out (3); late charges, their limits and who keeps them (16, 28); keeping the money of third parties, and whether it asks for a separate account; the receipt (29); the hold of months, debts and transfers (30); what the guarantor may ask for (32); tax withheld, invoice of the fee and Dimob.
 
-## Perguntas para o Luan
+## Decisions of the product owner, 2026-12-25
 
-1. **O condomínio e o IPTU: o inquilino paga por fora, ou paga tudo junto para você?**
-   *Recomendação:* escolher em cada locação, sem resposta pronta. Se vier junto e você pagar a conta, o valor sai do repasse.
-2. **Quando o inquilino paga atrasado ou só uma parte, como fica a sua taxa, e de quem são a multa e os juros?**
-   *Recomendação:* a taxa sai na proporção do que ele pagou, e a multa e os juros vão inteiros para o proprietário, sem taxa.
-3. **Você repassa ao proprietário só depois que o inquilino paga, ou garante o repasse no dia certo mesmo sem receber?**
-   *Recomendação:* repassar só depois de receber. Se você adiantar alguma vez, o Imobflix aceita, pede para confirmar e mostra quanto você adiantou.
+1. **Condominium and IPTU are chosen in each rental,** without a suggested answer. When they come with the rent and the broker pays the bill, it leaves the transfer (9, 17).
+2. **With a part paid, the fee is in proportion to what was paid. The penalty and the interest go whole to the owner,** without a fee (16).
+3. **The transfer is made after receiving.** An advance is accepted after a confirmation, and the month shows how much was advanced (19).

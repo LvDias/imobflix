@@ -2,7 +2,7 @@
 
 **Status, 2026-12-25: proposal, only the texts, before the code.** Rules: `../rentals-monthly.md`; "R 19" is criterion 19 there. Contract screens: `properties.md`, "Locação" (P4a), whose words, sheets, permissions and patterns hold here. Every text in Portuguese is †. The contract of the API is the backend's and wins: "What the API answers" is a request, not a contract.
 
-The three answers of Luan are still missing. The texts follow the recommendations, marked **[Q1]**, **[Q2]** and **[Q3]**; "If Luan answers something else" says what changes.
+The texts follow the decisions of the product owner of 2026-12-25, at the end of the rules.
 
 **The API calculates everything (R 38).** The screen shows amounts, situations and dates as they come, and adds nothing up.
 
@@ -28,7 +28,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 
 1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
 2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
-3. Only for each amount that the contract has [Q1]: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
+3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
 4. Only when the money goes through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa."
 
 - "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the `h3` "Meses".
@@ -58,9 +58,9 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 **Open month,** in `Values`, only what exists, in this order:
 
-- "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU" [Q1]; "Valor do mês"; "Vencimento".
+- "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
 - "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar"; "Multa e juros".
-- First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole [Q2]; "Descontos do repasse"; "Repassado"; "A repassar", with "até 15/02/2027".
+- First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado"; "A repassar", with "até 15/02/2027".
 - Second way: "Taxa de administração", "Taxa recebida", "Taxa a receber". Nothing about transfer or deduction. While late: "Confirme com o proprietário se o aluguel foi pago."
 - "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
 
@@ -105,12 +105,12 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 | Toast | "Recebimento registrado." / "Pagamento registrado." | "Repasse registrado." | "Desconto registrado." | "Devolução registrada." | "Taxa registrada." |
 
 - **Under every amount:** "Registre só o que já aconteceu. O sistema não movimenta dinheiro."
-- **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." [Q2] No suggested number. In the second way, only "Não entra no valor do mês."
+- **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." No suggested number. In the second way, only "Não entra no valor do mês."
 - **"Para quem":** radios with the landlords, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
 - **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
 - **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
 
-**Advanced [Q3].** When the API asks for it, for a transfer or a deduction above what there is, the sheet stays open with a tick beside the notice, as the lower rent in "Reajustar": "**Este valor passa do que há para repassar.** O resto vai ficar como adiantado." + "Confirmo que adiantei o resto". The focus goes to the tick. Changing the amount, the day or for whom clears it. With nothing received: "O inquilino ainda não pagou este mês."
+**Advanced.** When the API asks for it, for a transfer or a deduction above what there is, the sheet stays open with a tick beside the notice, as the lower rent in "Reajustar": "**Este valor passa do que há para repassar.** O resto vai ficar como adiantado." + "Confirmo que adiantei o resto". The focus goes to the tick. Changing the amount, the day or for whom clears it. With nothing received: "O inquilino ainda não pagou este mês."
 
 **Errors,** beside the field, in the order of the screen, with the focus on the first one:
 
@@ -133,7 +133,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 ## 4. Changing or dismissing a month
 
-**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent [Q1], "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Toast "Valores do mês alterados."
+**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Toast "Valores do mês alterados."
 
 - Zero rent: "Para não cobrar nada, use Dispensar o mês." Fee above the rent: "A taxa não pode passar do aluguel do mês."
 - Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor".
@@ -208,14 +208,3 @@ A request to the backend; the names are its own.
 3. For the page: the five sums, the number of each filter, and rows with id, title and code only.
 4. A reason, apart from the text, for each 409: month changed, person anonymized, receipt already returned.
 5. A 422 in the confirmation of advanced, separate from the one of the amount.
-
-## If Luan answers something else
-
-| Question | Other answer | What changes here |
-|---|---|---|
-| **Q1** condominium and IPTU | always paid directly | step 3 of section 1, the two rows of section 2 and the two fields of section 4 leave. The deductions "Condomínio" and "IPTU" stay |
-| | always with the rent | step 3 becomes one line of text: "Condomínio e IPTU do contrato entram no valor do mês." |
-| **Q2** fee and late charges | whole fee, even with a part paid | "Já descontada" shows it from the first receipt; the texts are the same |
-| | late charges are his, or shared | the help of "Multa e juros" says to whom: "Fica com você." or "Metade fica com você." If it changes by contract, a new field when turning on the control |
-| **Q3** transfer before receiving | he guarantees the day | the tick of advanced leaves; "Repasses para fazer" also shows months not received, with "O inquilino ainda não pagou."; "Adiantado por você" is always shown |
-| | never before receiving | the tick leaves and the API refuses: "Passa do que há para repassar." |
