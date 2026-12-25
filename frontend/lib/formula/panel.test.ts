@@ -212,6 +212,8 @@ describe("what the person reads when it is wrong", () => {
       ["=[Receitas]-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
       ["=[Receitas]+-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
       ["=40000+[Imposto]", "Para somar [Imposto], escreva 40000*(1+[Imposto])."],
+      ["=[Receitas]/[Negócios]-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+      ["=[Negócios]/[Receitas]+[Imposto]", "Para somar [Imposto], escreva (a conta)*(1+[Imposto])."],
       ["=[Margem]+5", "Para usar 5%, escreva 5%."],
       ['=SE([Margem]>30;"Boa";"Baixa")', "Para comparar com 30%, escreva 30%."],
       ['=SE(12,5<=[Margem];"Boa";"Baixa")', "Para comparar com 12,5%, escreva 12,5%."],
@@ -230,6 +232,7 @@ describe("what the person reads when it is wrong", () => {
       ["=SE({Margem}*100>30;1;0)", 100],
       ["=1-{Margem}", 60],
       ["={r}/{d}-{Imposto}", 244],
+      ["={n}/{n}-10%", 90],
       ['=SOMASE({l}.Parte;"<150%";{l}.Valor)', 100_000],
     ])("still calculates %s", (text, expected) => expect(units(one(text, "number", cards))).toBe(expected));
 
