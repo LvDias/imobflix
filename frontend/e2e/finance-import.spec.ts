@@ -202,7 +202,7 @@ for (const isLarge of [false, true]) {
     if (isLarge) await largeText(page);
     await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_months_enabled: true } } }));
     const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
-    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most };
+    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most, status: "pending" as const };
     const shown = [
       before(11, "2026-12-05"),
       line(1),
