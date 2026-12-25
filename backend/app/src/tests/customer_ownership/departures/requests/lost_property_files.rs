@@ -131,6 +131,32 @@ async fn a_property_stays_when_the_file_nobody_had_is_there_again(pool: PgPool) 
     assert_eq!(asked.property().await, super::owned_properties::EMPTIED);
 }
 
+/// The other sizes still open: decided as `lost`, they would keep the property in the agency for good.
+#[sqlx::test(migrations = false)]
+async fn a_photo_that_lost_one_size_is_only_given_by_hand(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let (of, agency) = (asked.left_property().await, asked.agency().await);
+    let photo = text(&asked.pool, "SELECT id::text FROM properties.photos").await;
+    let size = "SELECT concat('property-photos/', file_id, '/480.webp') FROM properties.photos";
+    let size = text(&asked.pool, size).await;
+    asked.context.storage.delete(agency, &size).await.unwrap();
+    let accept =
+        |reason: &str| format!("accept {of} --decided-by Luan --reason {reason} --file {photo}");
+    let held = clock::now() - Duration::hours(25);
+    let lost = asked.property_command(&accept("lost"), held).await;
+    assert!(refusal(lost).contains("another size of the photo"));
+    asked
+        .property_command(&accept("by-hand"), held)
+        .await
+        .unwrap();
+    asked.copy().await;
+    asked.copy_properties().await;
+    let told = asked.emails.sent().len();
+    asked.originals(31).await;
+    assert_eq!(asked.property().await, super::owned_properties::EMPTIED);
+    assert_eq!(asked.emails.sent().len(), told);
+}
+
 /// The file is found after the decision, and goes as always. Lost again outside, it is decided again.
 #[sqlx::test(migrations = false)]
 async fn a_decided_file_that_is_there_after_all_is_copied(pool: PgPool) {

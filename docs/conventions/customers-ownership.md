@@ -285,7 +285,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
   - **A file lost for good** is decided by the operation with a command (`usecases/departure/lost_files.rs`, `app lost-files`), with no route. It erases nothing: a line in `departure_losses` for each file, by `document_id`, which holds 24 whole hours later and can be undone while the agency has its copy. The routines read the file again: whole, it goes on as always, and the arrival ends the decision, so that it never covers another loss; missing or changed, the decision covers it, and a changed one never reaches the broker; unread, it waits. Of one decided as `lost`, the term and the sweep of the files with no customer named read the original again too: one that opens, or cannot be read, is kept and the operation is told, because it may be the last copy. One given `by_hand` is not read there. Who already arrived is decided by how many files were missing, and only the difference is recorded. Not in the audit, because the agency reads it and it would tell who waits or arrived. **Known limit:** a file with no customer named may stay in the agency after the copy of one of its customers is gone, and the decision of that customer about it cannot be undone any more. If its original comes back then, the file stays and the operation is told every day. Nobody is told of an `undo`, and `ended_at` does not say whether the decision was taken back or the file was found. After 3 files in a row that cannot be read, the sweep ends too.
   - It waits for a held customer, for a rental in force, for the 5 years of a closed deal or of a rental that ended, and for any request to erase the customer or one item that the agency or the customer made, also one that the 5 years keep and a yes with `waits_for_copy`: the request erases, and `original_erased_at` stays empty.
   - **It skips who is in a property** of the agency or of the broker, also a removed one: an owner, who gave an authorization, or who is in a rental, also one that ended more than 5 years ago. No file of theirs is read, and it is asked again with the customer locked. The log says only how many. The properties go first, so who was only in one that left goes in the same run.
-  - **The original of a property that left goes by the same term,** before the customers (`ownership/original_term.rs`, in `properties`): from the 31st day after it left, with a package checked at least 7 days before that was not erased. Its files are read again there, and so is the original of each one that nobody had. A difference keeps the property and alerts the operation, as for a customer. Everything of it goes: photos, files, authorizations, ended rentals with their months, also of less than 5 years [to confirm with the lawyer], owners and private notes. The empty row stays with `original_erased_at`, because the deals point to it, and so does the package. It waits for a rental in force and for an open request to erase anybody in it; what who left passed on without an answer does not hold it.
+  - **The original of a property that left goes by the same term,** before the customers (`ownership/original_term.rs`, in `properties`): from the 31st day after it left, with a package checked at least 7 days before that was not erased. Its files are read again there, and so is the original of each one that nobody had. A difference keeps the property and alerts the operation, as for a customer. These go: address, description, private notes, photos, files, authorizations, ended rentals with their months, also of less than 5 years [to confirm with the lawyer], and owners. So does a file that never had a copy, because it names somebody who did not go. These stay, with no name or address: the changes of status and of price, with their dates, and the prices of the row. The row stays with `original_erased_at`, because the deals point to it, and so does the package. It waits for a rental in force and for an open request to erase anybody in it; what who left passed on without an answer does not hold it.
   - **Kept, and only counted in the log,** until there is a rule: a property that the broker had removed before leaving, and one with no package, or whose package was erased, when it was not emptied, or while somebody is still in an ended rental of it. Who is in any of them stays.
   - **A deal of the agency that closes at the same time** does not stop the term, and neither does the term stop it: a property that left has no owner for a closing to record, and the deal keeps its link to the empty row. The one that comes second waits for the row of the property.
   - Nobody is told. What who left passed on without an answer becomes `expired`, never a yes. A request to erase stays open instead for who is in a property (below). The event names no one and does not say whether the customer arrived.
@@ -381,13 +381,51 @@ WITH due AS (
         ('marital_status', g.marital_status IS NOT NULL), ('profession', g.profession IS NOT NULL), ('address', g.has_address)) v (block, has_value)
      WHERE v.has_value AND NOT EXISTS (SELECT 1 FROM customers.departure_fields f
          WHERE f.departure_id = g.departure_id AND f.contact_id = g.contact_id AND f.block = v.block)
+), going_properties AS (
+    SELECT d.workspace_id, d.departure_id, d.property_id, k.id AS package_id, k.content IS NOT NULL AS waits
+      FROM properties.departure_properties d
+      JOIN properties.properties p ON p.id = d.property_id AND p.transferred_at IS NOT NULL
+      JOIN properties.departure_packages k ON k.property_id = d.property_id AND k.erased_at IS NULL
+     WHERE (d.left_at AT TIME ZONE 'America/Sao_Paulo')::date < (now() AT TIME ZONE 'America/Sao_Paulo')::date - 30
+       AND k.checked_at <= now() - interval '7 days' AND d.original_erased_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = d.property_id AND r.ended_on IS NULL)
+), stayed AS (
+    SELECT DISTINCT g.property_id, person.contact_id FROM going_properties g CROSS JOIN LATERAL (
+        SELECT s.contact_id FROM properties.authorizations a JOIN properties.authorization_signers s ON s.authorization_id = a.id
+         WHERE a.property_id = g.property_id
+        UNION SELECT t.contact_id FROM properties.rentals r JOIN properties.rental_parties t ON t.rental_id = r.id
+         WHERE r.property_id = g.property_id
+        UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m ON m.rental_id = r.id
+         WHERE r.property_id = g.property_id AND m.contact_id IS NOT NULL) AS person
+     WHERE NOT EXISTS (SELECT 1 FROM customers.departure_contacts l
+         WHERE l.departure_id = g.departure_id AND l.contact_id = person.contact_id AND l.left_at IS NOT NULL)
+), property_files AS (
+    SELECT f.of_id AS id FROM going_properties g JOIN properties.departure_package_files f ON f.package_id = g.package_id
+     WHERE f.storage_key IS NULL AND NOT EXISTS (SELECT 1 FROM properties.departure_losses l
+         WHERE l.property_id = g.property_id AND l.file_id = f.of_id)
+    UNION SELECT a.id FROM going_properties g JOIN properties.authorizations a ON a.property_id = g.property_id
+     WHERE a.storage_key IS NOT NULL AND (a.anonymized_signers > 0
+        OR EXISTS (SELECT 1 FROM stayed s JOIN properties.authorization_signers t ON t.contact_id = s.contact_id
+            WHERE s.property_id = g.property_id AND t.authorization_id = a.id)
+        OR (g.waits AND NOT EXISTS (SELECT 1 FROM properties.departure_package_files f
+            WHERE f.package_id = g.package_id AND f.of_id = a.id)))
+    UNION SELECT f.id FROM going_properties g JOIN properties.rentals r ON r.property_id = g.property_id
+      JOIN properties.rental_files f ON f.rental_id = r.id
+     WHERE r.anonymized_parties > 0
+        OR EXISTS (SELECT 1 FROM stayed s JOIN properties.rental_parties t ON t.contact_id = s.contact_id
+            WHERE s.property_id = g.property_id AND t.rental_id = r.id)
+        OR EXISTS (SELECT 1 FROM stayed s JOIN properties.rental_month_records m ON m.contact_id = s.contact_id
+            WHERE s.property_id = g.property_id AND m.rental_id = r.id)
 )
 SELECT (SELECT count(*) FROM going) AS customers_that_go, (SELECT min(left_at)::date FROM going) AS oldest_departure,
        (SELECT count(*) FROM due) - (SELECT count(*) FROM going) AS kept_by_a_closed_deal,
        (SELECT count(*) FROM only_here) AS customers_with_something_only_here,
        (SELECT count(DISTINCT id) FROM files) AS files_only_here,
-       (SELECT count(DISTINCT id) FROM files WHERE kind = 'contract') + (SELECT count(DISTINCT id) FROM links) AS contracts_only_here;
+       (SELECT count(DISTINCT id) FROM files WHERE kind = 'contract') + (SELECT count(DISTINCT id) FROM links) AS contracts_only_here,
+       (SELECT count(*) FROM going_properties) AS properties_that_go, (SELECT count(*) FROM property_files) AS property_files_only_here;
 SQL
 ```
+
+**`property_files_only_here`:** the signed authorizations and the files of a rental that name somebody who did not go with the broker. The package has at most their line, without the file, by design, so the check of the copies finds nothing wrong and **the term erases the only one there is.** Turning it on needs Luan's yes to that number too. A file that the operation decided to go on without is not counted, unless it also names somebody who stayed.
 
 The routine reads the closed deals again, also the ones a customer was taken out of, and waits for the open requests: it may erase fewer. Notes and comments that the agency wrote are erased and are not counted.
