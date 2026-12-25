@@ -272,7 +272,7 @@ function Months({
   const toCheck = data?.rows.filter(({ isToCheck }) => isToCheck).length ?? 0;
   // Only of the months already read.
   const counted = (count: number) => (hasNextPage ? `${count} ou mais meses` : count === 1 ? "1 mês" : `${count} meses`);
-  useRowNote(late > 0 && `${counted(late)} em atraso`, true);
+  useRowNote(late > 0 && `${counted(late)} em atraso`, "first");
   useRowNote(toCheck > 0 && `${counted(toCheck)} a conferir`, true);
   const place = data && wanted ? data.rows.findIndex(({ month }) => month === wanted) : -1;
   const isFound = place >= 0;

@@ -401,7 +401,10 @@ for (const { name, url, isInAddress, open, fill, field, text, reply, said } of c
     await expect(page).toHaveURL(/novo=1/);
     await page.waitForTimeout(500);
     await expect(form).toHaveCount(1);
-    if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
+    if (field === "Categoria") {
+      await expect(form.getByRole("radiogroup", { name: field })).toBeVisible();
+      await expect(form.getByRole("radio", { checked: true })).toHaveCount(0);
+    } else if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
     if (field === value) await expect(form.getByRole("button", { name: /Bia Teste/ })).toHaveCount(0);
     await expect(form.locator("button[type=submit]")).toBeEnabled();
     expect(sent).toHaveLength(1);
