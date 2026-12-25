@@ -120,6 +120,16 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     }
     if (path.endsWith("/arrival")) return reply(null);
     if (path.endsWith("/anonymize")) return reply({ contest_until: until.contest_until, rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] });
+    if (path.endsWith("/erasure-items")) {
+      return reply({
+        properties: [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }],
+        erased_property_authorizations: [{ ids: ["a", "b"], property_id: "so-dela", code: "IM-0001", is_removed: false, count: 2, signed_files: 1 }],
+        erased_rental_files: [{ id: "f", property_id: "so-dela", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" }],
+        kept_property_files: [],
+        kept_property_photos: [],
+        kept_property_authorizations: [],
+      } satisfies Schemas["ErasureItemsDto"]);
+    }
     if (path === `contacts/${bia.id}`) {
       if (call.method() === "PATCH") {
         return refuse("Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.");
@@ -142,6 +152,12 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     if (call.method() === "GET") return list([], path === "owner-notices" ? 12 : 0);
     sent.push(`${path.split("/").at(-1)} ${call.postData() ?? ""}`);
     if (path.endsWith("/erasure-requests")) {
+      const form = call.postData() ?? "";
+      const isShown = ["property_ids", "authorization_ids", "rental_file_ids"].every((name) => form.includes(`name="erased_${name}"`));
+      // Like the API: nothing is asked about the whole customer when the page did not say what leaves.
+      if (!/name="(block|document_id)"/.test(form) && !isShown) {
+        return route.fulfill({ status: 409, json: { error: { code: "conflict", field: null, message: "Mudou" } } });
+      }
       requests = [{ ...request("waiting", false), is_contact_removed: isRemoved }];
       return reply({ id: "waiting" }, 201);
     }
