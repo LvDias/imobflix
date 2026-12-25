@@ -160,7 +160,7 @@ class Panel:
         self.fixed = {
             "WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "WHATSAPP_GATEWAY": "cloud_api", "EVOLUTION_INSTANCE": "otp-cloud",
             "EMAIL_FROM": "Imobflix <no-reply@mail.example.com>", "ALERT_EMAIL": "operation@example.com",
-            "NEXT_PUBLIC_SUPPORT_EMAIL": "support@example.com",
+            "NEXT_PUBLIC_SUPPORT_EMAIL": "support@example.com", "SIGN_UP_OPEN": "true",
         }
         self.has_domains = False
         self.secrets = {name: secrets.token_hex(8 if name.endswith("ACCESS_KEY") else 32) for name in required - set(self.fixed)}
@@ -171,16 +171,23 @@ class Panel:
             file.writelines(f"{name}={value}\n" for name, value in {**self.fixed, **self.secrets, **more}.items())
 
 
-def compose(panel, *arguments):
+def compose_command(panel, *arguments):
     files = [f"{ROOT}/deploy/compose.prod.yml", f"{ROOT}/.github/scripts/start_from_zero.compose.yml"]
     if panel.has_domains:
         files.append(f"{ROOT}/.github/scripts/start_from_zero.domains.yml")
     command = ["docker", "compose", "--env-file", f"{WORK}/panel.env", *(part for file in files for part in ("-f", file))]
-    subprocess.run([*command, *arguments], check=True)
+    return [*command, *arguments]
+
+
+def compose(panel, *arguments):
+    subprocess.run(compose_command(panel, *arguments), check=True)
+
+
+DEPLOYED = ("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "imobflix-evolution")
 
 
 def deploy(panel):
-    compose(panel, "up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "imobflix-evolution")
+    compose(panel, *DEPLOYED)
 
 
 def content_of(volume):
@@ -267,6 +274,24 @@ def register(name):
             "password": f"Senha-longa-{number}!", "terms": True, "terms_version": stranger.ok("GET", "/terms")["version"]}
     status, answer = stranger.call("POST", "/sign-ups", body)
     return body["email"], status, answer
+
+
+def misspell_the_sign_ups(panel):
+    """The Deploy stops before it touches anything."""
+    def running():
+        return shell("docker", "ps", "-a", "--no-trunc", "--filter", "label=com.docker.compose.project=imobflix",
+                     "--format", "{{.ID}} {{.Names}} {{.State}}")
+
+    before = running()
+    with open(f"{WORK}/panel.env", encoding="utf-8") as file:
+        text = file.read()
+    with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
+        file.write(text.replace("SIGN_UP_OPEN=true", "SIGNUP_OPEN=false"))
+    refused = subprocess.run(compose_command(panel, *DEPLOYED), capture_output=True, text=True)
+    expect_that(refused.returncode and "required variable SIGN_UP_OPEN is missing a value" in refused.stderr,
+                "with the name misspelled the Deploy stops, with the words of the guide")
+    expect((running(), send(f"{SITE}/api/health")[0]), (before, 200), "and the version that was on the air goes on, in the same containers")
+    panel.save()
 
 
 def close_the_sign_ups(panel, owner):
@@ -364,6 +389,7 @@ def main():
     panel = destroy(terminal, panel)
     put_on_the_air(terminal, panel)
     owner = open_an_account("Dora", panel)
+    misspell_the_sign_ups(panel)
     close_the_sign_ups(panel, owner)
     expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
     expect_production(terminal)

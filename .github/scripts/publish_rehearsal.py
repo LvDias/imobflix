@@ -54,7 +54,7 @@ def use_version(folder, image):
 
 def turn_everything_off():
     with open(f"{WORK}/panel.env", encoding="utf-8") as file:
-        lines = [line for line in file if not line.endswith("=true\n")]
+        lines = [line for line in file if not line.endswith("=true\n") or line.startswith("SIGN_UP_OPEN=")]
     with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
         file.writelines(lines)
 
