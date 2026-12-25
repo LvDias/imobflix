@@ -841,14 +841,8 @@ async fn who_asked_to_be_erased_enters_no_rental_and_stays_in_the_one_they_were(
     let ended = ended_rental(&router, &session, &ready, json!({}), "2026-01-15").await;
     let (one, mut terms) = ended;
     ask(&ready.lia).await;
-    let undone = call(
-        &router,
-        &session,
-        "DELETE",
-        &format!("{one}/ending?version=2"),
-        Value::Null,
-    );
-    let undone = undone.await;
+    let uri = format!("{one}/ending?version=2");
+    let undone = call(&router, &session, "DELETE", &uri, Value::Null).await;
     assert_eq!(undone.0, 200, "{}", undone.1);
     terms["due_day"] = json!(6);
     let correct = async |version: i64, terms: &Value| {
