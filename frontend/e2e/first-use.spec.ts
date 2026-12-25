@@ -60,7 +60,8 @@ for (const width of [360, 1280]) {
       );
       let properties = 0;
       await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
-        const total = new URL(route.request().url()).pathname === "/api/properties" ? properties : 0;
+        const { pathname, searchParams } = new URL(route.request().url());
+        const total = pathname === "/api/properties" && !searchParams.has("arrival") ? properties : 0;
         return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total } } });
       });
       await open(page, "/", width, colorScheme);

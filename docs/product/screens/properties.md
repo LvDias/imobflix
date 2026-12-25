@@ -170,6 +170,18 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 
 **"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada". A change without an author, here and in the prices, says "Autor não disponível".
 
+### The property that arrived from an agency †
+
+Only in the individual account of who left it. Loading or failing shows nothing.
+
+- **The card,** first in the record: "Este imóvel chegou de uma imobiliária", "Em {data}.", without the name of the agency. Until somebody checks it: "O código agora é {código}. As anotações internas não vieram."; "Título, descrição, legendas e nomes de arquivos vieram como estavam e podem citar outra pessoa. Confira antes de publicar."; and only what applies: no owner (for `customer:read`), the authorization that ended with the departure or that was given to the captor, how many files did not come, an ended rental without one of the parties. Each with the way to its section, except the rental in a property only for sale, which has no such section. Why something did not come is never said, because the reason may be a person.
+- **"Já conferi"** (`property:write`) leaves only the title and the date, with the focus on the title.
+- **List:** badge "Chegou agora" until then, and `/imoveis?chegada=pendentes`, of any situation, with "Ver todos os imóveis". Nobody left: "Você já conferiu todos."
+- **Início,** after "Clientes que chegaram": "Imóveis que chegaram ({N})", "Confira cada um.", "Ver imóveis".
+- **Fotos,** for everybody who reads the property, until none is missing: "Faltam {n} fotos deste imóvel." and "Elas chegam sozinhas.", "Libere espaço para recebê-las." or ", que já tem 40. Remova alguma para receber as que faltam." While they arrive by themselves the photos are read again every 30 seconds.
+- **Histórico:** "Imóvel chegou de uma imobiliária", with the date only. What was changed before by somebody else says that it changed, and not from what to what: "Situação alterada", "Preço alterado".
+- **Known limit:** a list does not say which file did not come, only the card says how many.
+
 ### "Fotos" (P2a)
 
 The first section. Not designed before the build: the choices below are of the build, for review.

@@ -6,6 +6,7 @@ import { erasuresToConfirmKey } from "@/features/customers/shared/api/use-erasur
 type Schemas = components["schemas"];
 
 export type DepartedProperty = Schemas["DepartedPropertyDto"];
+export type MyDepartedProperty = Schemas["MyDepartedPropertyDto"];
 export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
 export type MemberDeparture = Schemas["MemberDepartureDto"];
@@ -34,8 +35,9 @@ async function done(request: Result<unknown>) {
   if (!response.ok) throw new ApiError(response, error);
 }
 
-export function useMyDepartures(page: number) {
+export function useMyDepartures(page: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...recordKey, "mine", "list", page],
     queryFn: ({ signal }) =>
       whole(api.GET("/api/departures", { params: { query: { page, per_page: departuresPerPage } }, signal })),
@@ -43,10 +45,16 @@ export function useMyDepartures(page: number) {
   });
 }
 
-export function useMyDeparture(id: string) {
+// The ones that a hold keeps in the agency do not move by themselves.
+const isOnTheWay = ({ data, properties }: Schemas["MyDepartureResponse"]) =>
+  data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as);
+
+// Without an individual account nothing arrives.
+export function useMyDeparture(id: string, hasAccount: boolean) {
   return useQuery({
     queryKey: [...recordKey, "mine", "one", id],
     queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
+    refetchInterval: ({ state: { data } }) => (hasAccount && data && isOnTheWay(data) ? 30_000 : false),
   });
 }
 

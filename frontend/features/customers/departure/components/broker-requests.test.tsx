@@ -143,6 +143,22 @@ describe("what who left recorded for a customer", () => {
     expect(screen.queryByText(erased)).not.toBeInTheDocument();
   });
 
+  it("says before and after a yes that it waits for the copy of a property, and promises no day", async () => {
+    rows = [{ ...waiting, waits_for_property_copy: true }];
+    open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    expect(await form.findByRole("button", { name: "Apagar dados" })).toHaveAccessibleDescription(
+      /Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com .+, e os dados só são apagados depois que a cópia para o corretor for feita\. Pode demorar se o imóvel tiver uma locação em vigor\./,
+    );
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(
+      await screen.findByText("Pedido aceito. Os dados são apagados depois que a cópia for feita."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Pedido para apagar aceito.")).not.toBeInTheDocument();
+  });
+
   it("asks for a new click when the term erased the copy with the sheet open", async () => {
     const { client } = open();
     await press("Apagar dados: pedido de Bia I.");
@@ -313,9 +329,10 @@ describe("what who left recorded for a customer", () => {
     };
     await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(send());
-    const notice = await form.findByText("O que será apagado mudou. Confira a lista e confirme de novo.");
-    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
-    expect(form.getByText("IM-0002, Casa")).toBeInTheDocument();
+    // The notice of before has the same words.
+    expect(await form.findByText("IM-0002, Casa")).toBeInTheDocument();
+    const notice = form.getByText("O que será apagado mudou. Confira a lista e confirme de novo.");
+    await waitFor(() => expect(notice.closest("[tabindex='-1']")).toHaveFocus());
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
     expect(sent).toHaveLength(1);
     respond = () => new HttpResponse(null, { status: 204 });

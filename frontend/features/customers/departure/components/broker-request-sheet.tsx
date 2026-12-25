@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { erasedIds } from "@/features/customers/shared/api/use-erasures";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { copyMayTake } from "@/features/customers/shared/components/erasure-status";
 import { erasedPropertiesParts, useShownItems } from "@/features/customers/shared/components/use-shown-items";
 import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { text } from "@/features/customers/shared/schemas/text";
@@ -82,11 +83,22 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
       </>
     );
   }
+  // Also true of a held customer: nothing is erased before the copy.
+  const waits = request.waits_for_property_copy && (
+    <>
+      {" "}
+      <strong className="font-semibold">
+        Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com{" "}
+        {request.broker_name ?? "um corretor"}, e os dados só são apagados depois que a cópia para o corretor for feita.
+      </strong>{" "}
+      {copyMayTake}
+    </>
+  );
   if (request.is_copy_erased) {
     return (
       <>
         {copyErased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é
-        apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}
+        apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}{waits}
       </>
     );
   }
@@ -97,7 +109,7 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
     return (
       <>
         A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. {properties}Os dados que foram com{" "}
-        {broker} não mudam. {final}
+        {broker} não mudam. {final}{waits}
       </>
     );
   }
@@ -106,6 +118,7 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
       Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
       retenção. {properties}Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
       <strong className="font-semibold">Depois, não dá para desfazer.</strong>
+      {waits}
     </>
   );
 }
@@ -127,10 +140,13 @@ function AnswerForm({ action, request, isOver, isListUnread, waitForAnswer, onDo
   const password = useWatch({ control: form.control, name: "current_password" });
 
   // The hold or the term ended with the sheet open: another thing would be erased, so the person reads it and clicks again.
-  const hasMoved = shown.place !== request.place || shown.is_copy_erased !== request.is_copy_erased;
+  const hasMoved =
+    shown.place !== request.place ||
+    shown.is_copy_erased !== request.is_copy_erased ||
+    shown.waits_for_property_copy !== request.waits_for_property_copy;
   if (action === "erase" && hasMoved && !isOver && !isSubmitting && !isDone) {
     setShown(request);
-    setMoved(request.is_copy_erased ? termEndedText : movedText);
+    setMoved(request.is_copy_erased && !shown.is_copy_erased ? termEndedText : movedText);
   }
   const { setValue } = form;
   // What moved asks to read everything again, so it speaks also for the lists.
@@ -162,7 +178,11 @@ function AnswerForm({ action, request, isOver, isListUnread, waitForAnswer, onDo
       return;
     }
     setDone(true);
-    toast.success(words[action].done);
+    toast.success(
+      action === "erase" && request.waits_for_property_copy
+        ? "Pedido aceito. Os dados são apagados depois que a cópia for feita."
+        : words[action].done,
+    );
     await reload();
     // An answer that is late must not close the sheet of another request.
     if (document.getElementById(id)) onDone();

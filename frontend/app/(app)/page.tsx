@@ -10,6 +10,7 @@ import {
   StoppedDealsBlock,
   TodayBlock,
 } from "@/features/customers/agenda/components/home-blocks";
+import { MyArrivalsBlock } from "@/features/customers/departure/components/my-arrivals-block";
 import { MonthNoticesBlock } from "@/features/customers/properties/components/month-rentals";
 import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
@@ -37,6 +38,7 @@ const entries: HomeEntry[] = [
 export default function Page() {
   const start = (
     <>
+      <MyArrivalsBlock />
       <ErasuresBlock />
       <ArrivalsBlock />
       <PropertyArrivalsBlock />
