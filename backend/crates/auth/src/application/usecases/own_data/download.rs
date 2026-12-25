@@ -8,6 +8,7 @@ use super::file::{self, Images, StoredImage};
 use super::held_until;
 use crate::application::copy_slots::{CopySlot, CopySlots};
 use crate::application::current_password::CurrentPasswordCheck;
+use crate::application::ports::OwnDashboards;
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::{
     DataCopy, OwnDataRepository, ProfileRepository, TwoFactorRepository, UserRepository,
@@ -34,6 +35,7 @@ pub struct DownloadOwnDataUseCase {
     pub two_factor_repository: Arc<dyn TwoFactorRepository>,
     pub profile_repository: Arc<dyn ProfileRepository>,
     pub own_data_repository: Arc<dyn OwnDataRepository>,
+    pub own_dashboards: Option<Arc<dyn OwnDashboards>>,
     pub storage: Arc<dyn Storage>,
     pub current_password: CurrentPasswordCheck,
     pub codes: TwoFactorCodes,
@@ -137,7 +139,10 @@ impl DownloadOwnDataUseCase {
     ) -> Result<Option<Vec<u8>>, UseCaseError> {
         let data = self.own_data_repository.read(user.id(), now).await?;
         let profile = self.profile_repository.find_by_user_id(user.id()).await?;
-        let (data, profile) = data.zip(profile).ok_or(UseCaseError::Unauthorized)?;
+        let (mut data, profile) = data.zip(profile).ok_or(UseCaseError::Unauthorized)?;
+        if let Some(dashboards) = &self.own_dashboards {
+            data.dashboards = dashboards.of(user.id()).await?;
+        }
         let images = timeout(self.images_within, self.images(&profile))
             .await
             .map_err(|_| UseCaseError::ExternalService("the images took too long".into()))??;

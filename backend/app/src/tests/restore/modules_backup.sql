@@ -11,6 +11,8 @@ SELECT id('a', 1), id('v', n), 'contact', id('c', 5), '2026-01-01T12:00Z' FROM g
 INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, business_day, reserved_micros, started_at)
 VALUES (id('mc', 1), id('a', 1), id('u', 3), id('an', 1), 'm', '2026-01-01', 100, '2026-01-01T12:00Z');
 INSERT INTO assistant.spend_warnings VALUES ('2025-12-01', '2025-12-30T12:00Z');
+INSERT INTO dashboards.dashboards
+SELECT id('db', n), id('a', 1), id('m', 3), 'old', '[]', 1, '2026-01-01T12:00Z', '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 
 -- 1 is removed later, 2 emptied, 3 edited and 4 anonymized.
 INSERT INTO properties.code_counters VALUES (id('a', 1), 4);

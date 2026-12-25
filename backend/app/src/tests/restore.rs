@@ -11,7 +11,7 @@ const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'properties') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
@@ -241,7 +241,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     let told: Vec<bool> = sqlx::query_scalar(told).fetch_all(&restored).await.unwrap();
     assert_eq!(told, [true]);
 
-    // Conversation 4 is of a membership that was lost.
+    // Conversation 4 and dashboard 4 are of a membership that was lost.
     let chat = async |database: &PgPool| -> Vec<String> {
         sqlx::query_scalar(
             "SELECT line FROM (SELECT 'account ' || t::text AS line FROM assistant.account_choices t \
@@ -249,6 +249,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'books ' || t::text FROM assistant.personal_book_choices t \
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
              UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
+             UNION ALL SELECT 'dashboard ' || t::text FROM dashboards.dashboards t WHERE id <> id('db', 4) \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
@@ -259,7 +260,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 17);
+    assert_eq!(kept.len(), 19);
     assert_eq!(kept, chat(&pool).await);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
