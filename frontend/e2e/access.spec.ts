@@ -15,7 +15,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
-    for (const path of ["/termos", "/privacidade"]) {
+    for (const path of ["/termos", "/privacidade", "/termos/0.1"]) {
       test(`${path} has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
         await open(page, path, width, colorScheme);
         await expectAccessible(page, width);
@@ -50,6 +50,17 @@ test("legal pages show no app navigation, link to each other and set their title
   await page.getByRole("link", { name: "Política de privacidade" }).click();
   await expect(page).toHaveTitle(`Política de privacidade · ${brandName}`);
   await expect(page.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeFocused();
+});
+
+test("each version of the legal texts has its address, and leads to the one in force", async ({ page }) => {
+  await open(page, "/privacidade/0.1", 360);
+  await expect(page).toHaveTitle(`Política de privacidade · ${brandName}`);
+  await expect(page.getByText("Versão 0.1, de 21 de dezembro de 2026.")).toBeVisible();
+  await page.getByRole("link", { name: "Ver a versão em vigor" }).click();
+  await expect(page).toHaveURL("/privacidade");
+  await page.goto("/termos/9.9");
+  await expect(page.getByRole("heading", { level: 1, name: "Termos de uso" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
 test("access layout has no card at 360px and a max-w-md card 64px from the top at 1280px", async ({ page }) => {

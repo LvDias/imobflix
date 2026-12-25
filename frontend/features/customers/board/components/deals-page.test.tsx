@@ -14,6 +14,9 @@ import { DealsPage, type EndingRequest } from "./deals-page";
 import { findSpot, moveCard } from "./moves";
 import { column, deal } from "./test-support";
 
+const push = vi.fn();
+vi.mock("next/navigation", async (original) => ({ ...(await original()), useRouter: () => ({ push }) }));
+
 const labelId = "0193e0a0-0000-7000-8000-0000000000e1";
 let columns: Column[];
 let placed: Record<string, unknown>[];
@@ -601,6 +604,8 @@ describe("DealsPage", () => {
     await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
+    expect(push).toHaveBeenCalledWith("/negocios/n");
     expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000 });
   });
 
@@ -699,6 +704,20 @@ describe("DealsPage", () => {
     server.use(http.get("*/api/deals/board", () => error({ status: 422, code: "x", message: "x" })));
     open();
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["who may close", ["customer:read", "customer:write", "deal:close"], true],
+    ["nobody else", ["customer:read", "customer:write"], false],
+  ])("says in an empty Fechado what closing asks for, to %s", async (_, permissions, says) => {
+    const text = "Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra.";
+    const withCard = open();
+    expect(within(await stageRegion("Fechado")).queryByText(text)).not.toBeInTheDocument();
+    withCard.unmount();
+    columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
+    open("", { permissions });
+    expect(await within(await stageRegion("Fechado")).findByText("Nenhum negócio nesta etapa.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByText(text)).toHaveLength(says ? 1 : 0));
   });
 
   it("invites to the first deal, and says when the filters find nothing", async () => {

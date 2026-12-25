@@ -15,21 +15,21 @@ import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/lib/api/schema";
-import { newTermsVersions } from "@/lib/legal";
+import { legalVersions, type LegalVersion } from "@/lib/legal";
 import { replaceDocument, returnPath, signOut, useCurrentUser } from "@/lib/session";
 import { useAcceptTerms, useTermsAcceptances } from "../api/use-terms";
 
 type PendingTerms = components["schemas"]["PendingTermsDto"];
-type Versions = typeof newTermsVersions;
 
 const title = "Novos Termos e Política de privacidade";
 const goBack = () => returnPath(window.location.search);
 
 // From the version asked back to the last one accepted, without it. Empty when this page does not have the text asked.
-function versionsSince(asked: string, accepted?: string): Versions {
-  const first = newTermsVersions.findIndex(({ number }) => number === asked);
-  const last = newTermsVersions.findIndex(({ number }) => number === accepted);
-  return first === -1 ? [] : newTermsVersions.slice(first, last === -1 ? undefined : last);
+function versionsSince(asked: string, accepted?: string) {
+  const news = legalVersions.slice(0, -1);
+  const first = news.findIndex(({ number }) => number === asked);
+  const last = news.findIndex(({ number }) => number === accepted);
+  return first === -1 ? [] : news.slice(first, last === -1 ? undefined : last);
 }
 
 // `conversations`: how to read and erase the own ones, which comes from another feature.
@@ -89,7 +89,7 @@ export function TermsPage({ conversations }: { conversations?: React.ReactNode }
   );
 }
 
-function Changes({ versions }: { versions: Versions }) {
+function Changes({ versions }: { versions: LegalVersion[] }) {
   return (
     <section className="space-y-3">
       <h2 className="text-base font-semibold">O que mudou</h2>
@@ -108,8 +108,8 @@ function Changes({ versions }: { versions: Versions }) {
         </div>
       ))}
       <div className="flex flex-col md:flex-row md:gap-6">
-        <TextLink href="/termos">Ler os Termos de uso</TextLink>
-        <TextLink href="/privacidade">Ler a Política de privacidade</TextLink>
+        <TextLink href={`/termos/${versions[0].number}`}>Ler os Termos de uso</TextLink>
+        <TextLink href={`/privacidade/${versions[0].number}`}>Ler a Política de privacidade</TextLink>
       </div>
     </section>
   );

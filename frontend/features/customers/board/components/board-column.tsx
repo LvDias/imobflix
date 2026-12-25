@@ -6,6 +6,7 @@ import { Ban } from "lucide-react";
 import { Fragment, useRef } from "react";
 import { isOpenStage } from "@/features/customers/shared/components/stage-rules";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
+import { useCurrentUser } from "@/lib/session";
 import type { Column } from "../api/use-deals";
 import { DealCard } from "./deal-card";
 import { stageHeadingId } from "./focus-deal";
@@ -33,6 +34,7 @@ export function BoardColumn({
   onCreated: OnCreated;
 }) {
   const { stage, deals, total } = column;
+  const canClose = useCurrentUser().data?.workspace?.permissions.includes("deal:close");
   const listRef = useRef<HTMLUListElement>(null);
   const more = useMutation({ networkMode: "always", mutationFn: () => onLoadMore(column) });
   const gapIndex =
@@ -98,7 +100,14 @@ export function BoardColumn({
               <p className="text-muted-foreground">Adicione o primeiro com nome e WhatsApp.</p>
             </>
           ) : (
-            <p className="text-muted-foreground">Nenhum negócio nesta etapa.</p>
+            <>
+              <p className="text-muted-foreground">Nenhum negócio nesta etapa.</p>
+              {stage.kind === "closed" && canClose && (
+                <p className="mt-2">
+                  Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra.
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

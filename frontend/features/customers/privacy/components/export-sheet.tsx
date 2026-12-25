@@ -19,7 +19,8 @@ import { exportContact } from "../api/use-privacy";
 import { customers, goneText, type CustomerList } from "./use-final-write";
 
 const listed = (codes: string[]) => new Intl.ListFormat("pt-BR").format(codes);
-const withoutRentalFiles = "O contrato e as vistorias das locações não entram no arquivo, nem como lista.";
+const listsRentalFiles = "O contrato e as vistorias das locações entram só como lista, com o tipo e a data.";
+const opensRentalFiles = "Se a pessoa pedir o arquivo, abra e cubra os dados das outras pessoas antes de entregar.";
 const revokeAfterMs = 40_000;
 
 function download(content: unknown) {
@@ -93,7 +94,7 @@ function ExportForm({
   const [unread, setUnread] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   // With the area off nothing speaks of rentals before the file shows that there is one.
-  const [lacksRentalFiles, setLacksRentalFiles] = useState(false);
+  const [hasRentals, setHasRentals] = useState(false);
 
   useEffect(
     () => () => {
@@ -112,14 +113,14 @@ function ExportForm({
     setFailure(undefined);
     setUnopenable(0);
     setUnread([]);
-    setLacksRentalFiles(false);
+    setHasRentals(false);
     try {
       const content = await exportContact(contactId, attempt.signal);
       if (!attempt.signal.aborted) {
         download(content);
         toast.success("Arquivo baixado.");
         setUnopenable(content.files_of_removed_deals);
-        setLacksRentalFiles(!hasProperties && Boolean(content.rentals?.length));
+        setHasRentals(!hasProperties && Boolean(content.rentals?.length));
         const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
         const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
         setUnread(codesOf(rentals));
@@ -147,7 +148,7 @@ function ExportForm({
           <FormAlert>{failure}</FormAlert>
         </div>
       )}
-      {(unopenable > 0 || unread.length > 0 || lacksRentalFiles) && (
+      {(unopenable > 0 || unread.length > 0 || hasRentals) && (
         <div ref={focusOnMount} tabIndex={-1} className="space-y-3">
           {unopenable > 0 && (
             <Alert role="note">
@@ -160,10 +161,10 @@ function ExportForm({
               </AlertDescription>
             </Alert>
           )}
-          {lacksRentalFiles && (
+          {hasRentals && (
             <Alert role="note">
               <TriangleAlert className="text-warning!" aria-hidden />
-              <AlertDescription className="text-foreground">{withoutRentalFiles}</AlertDescription>
+              <AlertDescription className="text-foreground">{listsRentalFiles}</AlertDescription>
             </Alert>
           )}
           {unread.length > 0 && (
@@ -187,7 +188,13 @@ function ExportForm({
           Quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta não entram, nem como lista.
           {inAgency && " O pedido escrito da pessoa, anexado em Pedir para apagar, também não entra."}
         </p>
-        {hasProperties && <p>{withoutRentalFiles}</p>}
+        {hasProperties && (
+          <p>
+            {listsRentalFiles}
+            {/* Who does not open the property does not open them either. */}
+            {readsProperties && ` ${opensRentalFiles}`}
+          </p>
+        )}
         {readsProperties && (
           <p>
             Vão também os imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços,

@@ -34,10 +34,14 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 ## 3. Preview
 
-- **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of two:
-  - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
-  - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
-  The system does not recognize these lines: the person unticks them. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
+- **Warning** (`Alert`) above everything, "Deixe de fora, para não contar duas vezes:" † and a list of three:
+  - "Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá." †
+  - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
+  - "Movimentos entre contas do mesmo livro."
+
+  After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
+
+  The system recognizes only some of these lines, so the person unticks the others. An entry in Aguardando already counts in the totals. The line of the bank becomes "Parece repetida" only with the same amount and up to 3 days apart, 10 for the payment of a charge or of a loan and 60 for a commission. The payment of an invoice is recognized only when it is already recorded in Cartões. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
 
@@ -45,10 +49,11 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 |---|---|---|---|
 | Nova | `Plus` | yes | |
 | Já importada | `CircleCheck` | cannot be ticked | "Importada antes nesta conta bancária." |
-| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." |
+| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.kind` `awaited_commission`) the label is "Confira" †, with `TriangleAlert`, because that money is not in the book as received; the line stays in the count and in the filter "Parecem repetidas": "Pode ser a comissão que você espera: {descrição}, prevista para {data}. Se for, não importe esta linha: em Lançamentos, toque em Marcar como efetivado na comissão, com a data do extrato." † For an invoice (`invoice`, whose id is the one of the payment, so it opens no entry): "Parece o pagamento da fatura de {cartão}, já registrado em {data}. Se for, não importe esta linha." † For a charge or a loan (`charge`, `loan`): "Parece {descrição}, já registrada em {data}. Se for, não importe esta linha." † |
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
 - **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
+- **How to choose,** above the list, with two lines or more that can go in: "Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez as selecionadas que estão sem." †
 - **In bulk:** "Selecionar as {N} linhas deste filtro" and, for the ticked ones, "Definir categoria": sheet with a category for "Entradas ({N})" and another for "Saídas ({N})". "Só nas linhas sem categoria" starts ticked.
 - **Fixed footer:** "98 selecionadas · entradas R$ 12.000,00 · saídas R$ 8.400,00" and the button "Importar 98 lançamentos". When a ticked row has no category, the button takes the person there instead of failing: "Falta a categoria de 12 linhas." + "Mostrar essas linhas" (`?situacao=sem-categoria`).
 - The entries go in as Efetivado: said above the list.
@@ -58,6 +63,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 ## 4. Result
 
 - `h2` "Importação concluída", focused. "98 lançamentos importados em {conta bancária}." and, when it applies, "20 linhas ficaram de fora: 15 já importadas, 3 não selecionadas, 2 com erro."
+- **A line that may be an awaited commission stayed out:** "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão." † or "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma." †, never saying that it is the same money. Link "Ver lançamentos aguardando" † to the income in Aguardando of the month they were planned for, or of the whole year when there is more than one month. Planned for more than one year, one link for each: "Ver lançamentos aguardando de 2026" †. It has its own name because the button below opens another month.
 - Buttons "Ver lançamentos" (the month of the newest entry) and "Importar outro arquivo". In a PJ book with a contribution or withdrawal: link "Conciliar com o livro pessoal", with the year of the newest entry.
 
 ## States

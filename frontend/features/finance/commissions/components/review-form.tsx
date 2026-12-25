@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useInsertionEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api/client";
 import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { BookPicker } from "../../shared/components/book-picker";
@@ -19,17 +22,25 @@ import { CategoriesFailure } from "../../shared/components/categories-failure";
 import { CategoryChoices } from "../../shared/components/choices";
 import { BlockSkeleton } from "../../shared/components/finance-block";
 import { NoCategories } from "../../shared/components/no-categories";
-import { RecordForm } from "../../shared/components/record-form";
+import { QuestionAsked, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { SelectField } from "../../shared/components/select-field";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { isTooLow } from "../../shared/installments";
-import { confirmCommission, type Commission, type Confirmation } from "../api/commissions";
+import {
+  confirmCommission,
+  similarIncomeKey,
+  similarIncomeOf,
+  useSimilarIncome,
+  type Commission,
+  type Confirmation,
+} from "../api/commissions";
 import { equalParts } from "../parts";
 import { confirmationSchema, differenceOf, readTimes, type ConfirmationInput } from "../schemas/confirmation";
-import { confirmationText, confirmed } from "../texts";
+import { confirmationText, confirmed, leftToSettleText, similarIncomeAsked } from "../texts";
 import { DifferenceDialog, type Difference } from "./difference-dialog";
 import { PartList, type ReviewFormReturn } from "./part-list";
+import { SimilarIncomeQuestion } from "./similar-income";
 
 const suggestedCategory = "Vendas diretas";
 
@@ -72,6 +83,18 @@ export function ReviewForm({
   const partsRef = useRef<HTMLHeadingElement>(null);
   const agreed = useRef<string>(undefined);
   const [difference, setDifference] = useState<Difference>();
+  const client = useQueryClient();
+  const placeOf = useSheetPlace();
+  const otherIncome = useRef<string>(undefined);
+  const similarIncome = useSimilarIncome(book.id, commission.id);
+  // Each answer asks from the start, also about the same income.
+  const [{ asked, isSame }, setQuestion] = useState({ asked: 0, isSame: false });
+  const asksAboutIncome = similarIncome && books.some(({ id }) => id === book.id);
+  // Closing the sheet or choosing another book, and not leaving the page: the steps to follow are on another one.
+  useInsertionEffect(
+    () => () => client.removeQueries({ queryKey: similarIncomeKey(book.id, commission.id) }),
+    [book.id, client, commission.id],
+  );
 
   const count = readTimes(installments);
   const total = parseMoney(amount);
@@ -105,8 +128,27 @@ export function ReviewForm({
     const saved = await confirmCommission(commission.id, {
       ...body,
       accepts_difference: agreed.current === JSON.stringify(body),
+      ...(otherIncome.current && { similar_income_id: otherIncome.current }),
+    }).catch((error: unknown) => {
+      const income = similarIncomeOf(error);
+      if (!income) throw error;
+      const place = placeOf();
+      // Under a book that is no longer the one of the form nobody would see it, and it would stay in the memory.
+      const isSameBook = form.getValues("book") === body.book;
+      if (place === "shown" && !isSameBook) {
+        const error = { code: "refused", message: similarIncomeAsked, field: null };
+        throw new ApiError(new Response(null, { status: 409 }), { error });
+      }
+      if ((place === "shown" || place === "hidden") && isSameBook) {
+        client.setQueryData(similarIncomeKey(body.book, commission.id), income);
+        setQuestion((last) => ({ asked: last.asked + 1, isSame: false }));
+      }
+      throw new QuestionAsked(similarIncomeAsked);
     });
-    return { saved, text: confirmationText(saved, body) };
+    const text = confirmationText(saved, body);
+    const isAsAsked = text === confirmed;
+    const isLeftToSettle = isAsAsked && isSame && similarIncome?.status === "settled";
+    return { saved, isAsAsked, text: isLeftToSettle ? leftToSettleText(body, similarIncome) : text };
   };
 
   const askAboutDifference = (event: React.FormEvent) => {
@@ -123,13 +165,21 @@ export function ReviewForm({
     wrapper.current?.querySelector("form")?.requestSubmit();
   };
 
+  const confirmOtherIncome = () => {
+    otherIncome.current = similarIncome?.id;
+    const button = wrapper.current?.querySelector<HTMLButtonElement>("[type=submit]");
+    // The question leaves with the button that was pressed.
+    button?.focus();
+    button?.form?.requestSubmit();
+  };
+
   return (
     <div ref={wrapper} onSubmitCapture={askAboutDifference}>
       <RecordForm
         form={form}
         onSave={save}
         done={({ text }) => text}
-        doneTone={({ text }) => (text === confirmed ? "success" : "warning")}
+        doneTone={({ isAsAsked }) => (isAsAsked ? "success" : "warning")}
         doneAction={({ saved }) => {
           if (saved.status !== "confirmed" || !saved.book) return undefined;
           const address = href("/financeiro/lancamentos", { livro: saved.book.id, comissao: saved.id });
@@ -140,6 +190,20 @@ export function ReviewForm({
         headingRef={headingRef}
         onClose={onClose}
       >
+        {asksAboutIncome && (
+          <SimilarIncomeQuestion
+            key={asked}
+            income={similarIncome}
+            book={book}
+            isSame={isSame}
+            onSame={(next) => {
+              // The last answer is the one that counts: "É outro dinheiro" may have been sent, and failed.
+              otherIncome.current = undefined;
+              setQuestion({ asked, isSame: next });
+            }}
+            onOther={confirmOtherIncome}
+          />
+        )}
         <BookPicker
           books={knownBooks}
           book={book}
@@ -220,8 +284,8 @@ export function ReviewForm({
         )}
         {count && (
           <p className="text-sm wrap-anywhere">
-            Cria {count === 1 ? "1 receita" : `${count} receitas`} aguardando no livro {book.name}. Quando receber, marque
-            como efetivado.
+            Cria {count === 1 ? "1 receita" : `${count} receitas`} aguardando no livro {book.name}. Quando receber, em
+            Lançamentos, toque em Marcar como efetivado.
           </p>
         )}
       </RecordForm>

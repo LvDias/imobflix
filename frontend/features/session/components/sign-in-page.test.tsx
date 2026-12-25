@@ -37,7 +37,12 @@ async function fillAndSubmit() {
   await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
 }
 
-beforeEach(() => server.use(http.get("*/api/me", () => fail(401))));
+beforeEach(() =>
+  server.use(
+    http.get("*/api/me", () => fail(401)),
+    http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open: true } })),
+  ),
+);
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
 describe("SignInPage", () => {
@@ -90,12 +95,28 @@ describe("SignInPage", () => {
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("E-mail ou senha incorretos.")).toBeInTheDocument();
     expect(
-      within(alert).getByText("Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail."),
+      await within(alert).findByText("Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail."),
     ).toBeInTheDocument();
     expect(password()).toHaveValue("");
     expect(password()).toHaveFocus();
     expect(email()).toHaveValue("ana@exemplo.com");
     expect(screen.queryByText("Preencha este campo.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["closed", 404, "Ele está fechado no momento: peça um convite a quem já usa o sistema."],
+    ["closed, with an invitation opened in this browser", 200, "Faça o cadastro de novo com o mesmo e-mail."],
+    ["closed, with no answer about the invitation", 500, "Faça o cadastro de novo com o mesmo e-mail."],
+  ])("on 401 with the sign-up %s, says what whoever stopped halfway can do", async (_, status, text) => {
+    server.use(
+      signIn(() => fail(401)),
+      http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open: false } })),
+      http.get("*/api/opened-invitation", () => (status === 200 ? HttpResponse.json({ data: {} }) : fail(status))),
+    );
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText(`Não terminou o cadastro? ${text}`)).toBeInTheDocument();
+    expect(screen.getByText("E-mail ou senha incorretos.")).toBeInTheDocument();
   });
 
   it.each([

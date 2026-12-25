@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
-import { newTermsVersions } from "@/lib/legal";
+import { legalVersions } from "@/lib/legal";
 import { server } from "@/test/server";
 import { TermsCard } from "./terms-card";
 
@@ -19,7 +19,12 @@ let fails: boolean;
 beforeEach(() => {
   reads = 0;
   fails = false;
-  newTermsVersions.splice(0, Infinity, { number: "1.0", effectiveOn: "2027-01-15", changes: ["Mudança"] });
+  legalVersions.splice(
+    0,
+    Infinity,
+    { number: "1.0", effectiveOn: "2027-01-15", changes: ["Mudança"] },
+    { number: "0.1", effectiveOn: "2026-12-21", changes: [] },
+  );
 });
 
 function open(news: Record<string, unknown> = {}) {
@@ -55,8 +60,10 @@ it("says the last version accepted, and lists them with day and time", async () 
   const rows = within(await screen.findByRole("dialog", { name: "Meus aceites" })).getAllByRole("listitem");
   expect(rows).toHaveLength(2);
   expect(rows[0]).toHaveTextContent("Aceita em 15/01/2027 22:30");
-  expect(within(rows[0]).queryByRole("link")).not.toBeInTheDocument();
-  expect(within(rows[1]).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/termos", "/privacidade"]);
+  expect(rows.map((row) => within(row).getAllByRole("link").map((link) => link.getAttribute("href")))).toEqual([
+    ["/termos/1.0", "/privacidade/1.0"],
+    ["/termos/0.1", "/privacidade/0.1"],
+  ]);
 });
 
 it("takes who has a version to accept to it, and back here", async () => {
@@ -76,10 +83,14 @@ it("offers to try again when the acceptances cannot be read", async () => {
   await waitFor(() => expect(reads).toBe(2));
 });
 
-it("shows and asks nothing while there is a single version", async () => {
-  newTermsVersions.splice(0);
+it("has only the links of the texts while there is a single version, and reads nothing", async () => {
+  legalVersions.splice(0, 1);
   const client = open();
   await waitFor(() => expect(client.isFetching()).toBe(0));
-  expect(screen.queryByText("Termos e privacidade")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["Termos de uso (abre em nova aba)", "/termos"],
+    ["Política de privacidade (abre em nova aba)", "/privacidade"],
+  ]);
+  expect(screen.queryByText("Carregando os seus aceites…")).not.toBeInTheDocument();
   expect(reads).toBe(0);
 });

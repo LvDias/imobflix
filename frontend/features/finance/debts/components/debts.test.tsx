@@ -415,6 +415,10 @@ describe("loans", () => {
     openDebts();
     await press("Registrar parcela paga de Carro");
     expect(await screen.findByText("Parcela 13 de 48")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Se esta parcela já entrou pela importação do extrato, não registre de novo: edite o empréstimo, mude “Parcelas já pagas” para 13 e atualize “Vencimento da próxima parcela”.",
+    );
+    expect(screen.getByLabelText("Data do pagamento")).toHaveAccessibleDescription("O dia em que o dinheiro saiu da conta.");
     expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Amortização");
     expect(screen.queryByRole("option", { name: "Vendas" })).not.toBeInTheDocument();
     await press("Registrar parcela 13");
@@ -426,6 +430,13 @@ describe("loans", () => {
         body: { number: 13, amount: 120_000, date: "2026-12-22", category: "amortizacao" },
       },
     ]);
+  });
+
+  it("does not ask for a next due date when the installment is the last one", async () => {
+    loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    expect(await screen.findByText(/mude “Parcelas já pagas” para 48\.$/)).toBeInTheDocument();
   });
 
   it("says that the last installment pays the loan off", async () => {

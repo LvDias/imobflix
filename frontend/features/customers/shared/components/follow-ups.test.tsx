@@ -126,21 +126,58 @@ describe("follow-ups", () => {
   it("opens the next follow-up already filled, and giving it up does not undo the first", async () => {
     const create = vi.fn(async () => {});
     const complete = vi.fn(async () => {});
+    const select = vi.spyOn(HTMLInputElement.prototype, "select");
     renderSignedIn(<Example change={{ create, complete }} items={[late]} />);
     await press(`Concluir: ${late.action}`);
     await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
     await press("Concluir");
     const sheet = await screen.findByRole("dialog", { name: "Novo follow-up" });
     expect(complete).toHaveBeenCalledWith("ligar", null);
-    expect(within(sheet).getByLabelText("O que fazer?")).toHaveFocus();
+    const text = within(sheet).getByLabelText<HTMLInputElement>("O que fazer?");
+    expect(text).toHaveFocus();
+    expect(text).toHaveValue(late.action);
+    // user-event loses the selection when the form writes the same value again: e2e/agenda.spec.ts types over it.
+    expect(select.mock.contexts).toEqual([text]);
+    expect(screen.queryByRole("link", { name: "Abrir negócio" })).not.toBeInTheDocument();
     expect(within(sheet).getByText("Bia Inventada")).toBeInTheDocument();
     expect(within(sheet).getByLabelText("Negócio (opcional)")).toHaveValue("negocio");
     expect(await within(sheet).findByRole("radio", { name: "Caio Teste" })).toBeChecked();
+    select.mockRestore();
     await press("Cancelar");
     await closed();
     expect(create).not.toHaveBeenCalled();
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Follow-ups" })).toHaveFocus());
+  });
+
+  it("creates the next one with the same text", async () => {
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ create }} items={[late]} />);
+    await press(`Concluir: ${late.action}`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
+    await press("Concluir");
+    await screen.findByRole("dialog", { name: "Novo follow-up" });
+    await press("Amanhã");
+    await screen.findByRole("radio", { name: "Caio Teste" });
+    await press("Salvar");
+    await closed();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ action: late.action, due_on: businessDate(1) }), expect.any(String));
+  });
+
+  it.each([
+    ["with a deal", late, undefined, 1],
+    ["without a deal", next, undefined, 0],
+    ["in the page of the deal", late, { deal: late.deal }, 0],
+  ])("leads to the deal from the notice of a completed one: %s", async (_, followUp, fixed, links) => {
+    renderSignedIn(<Example items={[followUp]} fixed={fixed} />);
+    await press(`Concluir: ${followUp.action}`);
+    await screen.findByRole("dialog", { name: "Concluir follow-up" });
+    await press("Concluir");
+    await closed();
+    expect(await screen.findByText("Follow-up concluído.")).toBeInTheDocument();
+    const way = screen.queryAllByRole("link", { name: "Abrir negócio" });
+    expect(way).toHaveLength(links);
+    for (const link of way) expect(link).toHaveAttribute("href", "/negocios/negocio");
   });
 
   it("creates one for a customer found by search", async () => {
@@ -416,6 +453,7 @@ describe("follow-ups", () => {
     renderSignedIn(<Example change={{ update }} />);
     await press(`Editar: ${next.action}`);
     const sheet = await screen.findByRole("dialog", { name: "Editar follow-up" });
+    await waitFor(() => expect(within(sheet).getByRole("heading", { name: "Editar follow-up" })).toHaveFocus());
     expect(within(sheet).getByLabelText("Horário (opcional)")).toHaveValue("14:00");
     await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");

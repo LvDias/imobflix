@@ -37,6 +37,8 @@ export function useUnseenNotices() {
 export function useMarkSeen() {
   const queryClient = useQueryClient();
   return useMutation({
+    // Nobody pressed anything: it waits for the network, and goes by itself.
+    networkMode: "online",
     mutationFn: async (ids: string[]) => {
       const { error, response } = await api.POST("/api/owner-notices/seen", { body: { ids } });
       if (!response.ok) throw new ApiError(response, error);

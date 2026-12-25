@@ -4,11 +4,12 @@ use customers::{
     Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
     ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty,
     ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
-    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
-    FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties,
-    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesLeaving,
-    PropertiesOnTheWay, PropertiesPreview, PropertyArrival, PropertyAuthorizations, PropertyFile,
-    PropertyFileArriving, PropertyPackage, PropertyToCopy, RentalLink, RentalsOnTheWay, StoredFile,
+    ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth,
+    ExportedTenantReceipt, FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
+    PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
+    RentalLink, RentalsOnTheWay, StoredFile,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
@@ -658,6 +659,14 @@ impl OwnedProperties for PropertiesOfCustomers {
                     brokerage_cents: terms.brokerage_cents,
                 }),
                 months: rental.months.into_iter().map(exported_month).collect(),
+                files: rental
+                    .files
+                    .into_iter()
+                    .map(|file| ExportedRentalFile {
+                        kind: file.kind,
+                        sent_at: file.created_at,
+                    })
+                    .collect(),
             },
         });
         Ok(exported.collect())

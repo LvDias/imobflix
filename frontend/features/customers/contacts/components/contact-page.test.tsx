@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -78,6 +79,19 @@ describe("data", () => {
     expect(screen.getByText("Anúncio")).toBeInTheDocument();
     const [newDeal] = screen.getAllByRole("link", { name: "Novo negócio" });
     expect(newDeal).toHaveAttribute("href", `/negocios?novo=1&cliente=${bia.id}`);
+  });
+
+  it.each([
+    ["+5562999990000", "https://wa.me/5562999990000"],
+    ["+351912345678", "https://wa.me/351912345678"],
+  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+    contact = { ...bia, whatsapp };
+    open();
+    const data = within(await section("Contato"));
+    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    expect(write).toHaveAttribute("href", address);
+    expect(write).toHaveAttribute("rel", "noopener noreferrer");
+    expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);
   });
 
   it("asks a company for a CNPJ, and not for RG or birth date", async () => {
@@ -923,4 +937,12 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
   });
+});
+
+it("shows that it is loading while the first reading waits for the network", async () => {
+  onTestFinished(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  open();
+  expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });

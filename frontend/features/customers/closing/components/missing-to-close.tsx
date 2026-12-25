@@ -207,6 +207,7 @@ export function MissingToClose({
             <div className="space-y-1 text-sm">
               <p>Complete os dados de quem compra:</p>
               <p className="text-muted-foreground">Estes dados vão para o cadastro do cliente.</p>
+              <p className="text-muted-foreground">Ainda não tem tudo? Volte quando tiver: o negócio continua aberto.</p>
             </div>
           )}
           {people.map((party) => {

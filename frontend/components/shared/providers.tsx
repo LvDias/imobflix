@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, onlineManager, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui/sonner";
@@ -28,6 +28,8 @@ export function createQueryClient() {
         retry: (count, error) =>
           !((error instanceof ApiError && error.status < 500) || error instanceof TermsOutdatedError) && count < 2,
       },
+      // Without network, what the person sends fails at once: waiting, it would leave by itself long after, on another page.
+      mutations: { networkMode: "always" },
     },
   });
   return queryClient;
@@ -37,6 +39,7 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
   const [queryClient] = useState(createQueryClient);
   const desktop = useMediaQuery("(min-width: 1024px)");
   useQuietHiddenFields();
+  useNetworkOnReturn();
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
       <QueryClientProvider client={queryClient}>
@@ -53,6 +56,18 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
       </QueryClientProvider>
     </ThemeProvider>
   );
+}
+
+// A phone that slept may miss the event that says that the network is back, and every reading would go on waiting. Only this
+// way: `navigator.onLine` may say no by mistake.
+function useNetworkOnReturn() {
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) onlineManager.setOnline(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 }
 
 function ArrivalNotice() {

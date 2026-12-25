@@ -96,7 +96,13 @@ function Overview({ book, period }: { book: Book; period: Period }) {
         {({ has_entries, shown, month, year, opening_balance }) => (
           <div className="space-y-6">
             {has_entries ? (
-              <IncomeCard shown={shown} month={month.statement.income} year={year.statement.income} />
+              <IncomeCard
+                shown={shown}
+                month={month.statement.income}
+                left={month.statement.balance.settled}
+                expense={month.statement.expense}
+                year={year.statement.income}
+              />
             ) : (
               <EmptyBook />
             )}
@@ -138,33 +144,71 @@ function Overview({ book, period }: { book: Book; period: Period }) {
   );
 }
 
-function IncomeCard({ shown, month, year }: { shown: { year: number; month: number }; month: Totals; year: Totals }) {
+function IncomeCard({
+  shown,
+  month,
+  left,
+  expense,
+  year,
+}: {
+  shown: { year: number; month: number };
+  month: Totals;
+  left: number;
+  expense: Totals;
+  year: Totals;
+}) {
   const { href } = useFinanceAddress();
   const period = periodLabel({ ...shown, wholeYear: false });
+  const pendingExpense = expense.counted - expense.settled;
   const pendingInYear = year.counted - year.settled;
   const incomeHref = (mes: string, situacao: string) =>
     href(entriesPath, { ano: String(shown.year), mes, grupo: entryGroups.income.slug, situacao });
+  const monthText = String(shown.month);
   const amounts = [
-    { label: `Recebido em ${period}`, cents: month.settled, status: "efetivado" },
-    { label: `Ainda a receber em ${period}`, cents: month.counted - month.settled, status: "aguardando" },
+    { label: `Recebido em ${period}`, cents: month.settled, href: incomeHref(monthText, "efetivado") },
+    { label: `Ainda a receber em ${period}`, cents: month.counted - month.settled, href: incomeHref(monthText, "aguardando") },
+    {
+      label: `${left < 0 ? "Faltou" : "Sobrou"} em ${period}`,
+      cents: Math.abs(left),
+      href: href(entriesPath, { ano: String(shown.year), mes: monthText, situacao: "efetivado" }),
+    },
   ];
   return (
     <Card className="gap-4 p-4">
       <dl className="grid gap-x-6 gap-y-3 md:grid-cols-[auto_minmax(0,1fr)] md:items-center">
-        {amounts.map(({ label, cents, status }) => (
-          <div key={status} className="md:contents">
+        {amounts.map(({ label, cents, href }) => (
+          <div key={label} className="md:contents">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="flex">
               <AmountLink
                 label={label}
                 cents={cents}
-                href={incomeHref(String(shown.month), status)}
+                href={href}
                 className="text-2xl font-semibold large-text:text-lg"
               />
             </dd>
           </div>
         ))}
       </dl>
+      <LeftHelp isShort={left < 0} />
+      {pendingExpense > 0 && (
+        <div className="flex">
+          <Link
+            href={href(entriesPath, {
+              ano: String(shown.year),
+              mes: monthText,
+              grupo: entryGroups.expense.slug,
+              situacao: "aguardando",
+            })}
+            className={textLink}
+          >
+            <span>
+              Gastos aguardando:{" "}
+              <span className="whitespace-nowrap large-text:whitespace-normal">R$ {formatMoney(pendingExpense)}</span>
+            </span>
+          </Link>
+        </div>
+      )}
       {pendingInYear > 0 && (
         <div className="flex border-t pt-4">
           <Link href={incomeHref(wholeYear, "aguardando")} className={textLink}>
@@ -179,10 +223,22 @@ function IncomeCard({ shown, month, year }: { shown: { year: number; month: numb
   );
 }
 
+function LeftHelp({ isShort = false }: { isShort?: boolean }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {isShort
+        ? "O que faltou é o Saldo do mês só com o que já foi efetivado: as saídas passaram das entradas."
+        : "O que sobrou é o Saldo do mês só com o que já foi efetivado: as entradas menos as saídas."}{" "}
+      Não é o saldo do banco: a compra no cartão só conta quando a fatura é paga.
+    </p>
+  );
+}
+
 function IncomeCardSkeleton() {
   return (
     <Card className="gap-4 p-4">
-      <Skeleton className="h-[116px] w-full md:h-[76px]" />
+      <Skeleton className="h-[180px] w-full md:h-[120px]" />
+      <LeftHelp />
       <div className="border-t pt-4">
         <Skeleton className="h-11 w-full md:h-6" />
       </div>

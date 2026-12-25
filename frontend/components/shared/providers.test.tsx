@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -9,6 +10,8 @@ vi.mock("nuqs/adapters/next/app", () => ({ NuqsAdapter: ({ children }: React.Pro
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   toast.dismiss();
+  onlineManager.setOnline(true);
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -48,4 +51,21 @@ it("shows no notice on a page that stopped because the account changed", async (
   await wait(100);
   expect(screen.getByText(/A conta ativa mudou em outra aba/)).toBeInTheDocument();
   expect(screen.queryByText("O envio falhou.")).not.toBeInTheDocument();
+});
+
+it("knows, when the page is seen again, that the network came back meanwhile", () => {
+  const hasNetwork = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const see = () => act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  render(<Providers>Página</Providers>);
+  onlineManager.setOnline(false);
+  see();
+  expect(onlineManager.isOnline()).toBe(false);
+  hasNetwork.mockReturnValue(true);
+  visibility.mockReturnValue("hidden");
+  see();
+  expect(onlineManager.isOnline()).toBe(false);
+  visibility.mockReturnValue("visible");
+  see();
+  expect(onlineManager.isOnline()).toBe(true);
 });

@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::Date;
 use uuid::Uuid;
 
 use super::InMemoryEntryRepository;
@@ -148,6 +149,25 @@ impl CommissionRepository for InMemoryCommissionRepository {
             entry.workspace_id() == workspace_id
                 && matches!(entry.data().origin,
                     EntryOrigin::Commission(id) if commission_ids.contains(&id))
+        });
+        Ok(entries)
+    }
+
+    async fn income_like(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        cents: &[i64],
+        (first_day, last_day): (Date, Date),
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        let mut entries = self.entries.entries();
+        entries.retain(|entry| {
+            let data = entry.data();
+            entry.workspace_id() == workspace_id
+                && entry.book_id() == book_id
+                && entry.may_be_a_commission()
+                && cents.contains(&data.amount.cents())
+                && (first_day..=last_day).contains(&data.date)
         });
         Ok(entries)
     }

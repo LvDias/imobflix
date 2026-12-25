@@ -10,9 +10,11 @@ use crate::application::usecases::commission::confirm::{ConfirmCommissionRequest
 use crate::application::usecases::commission::list::{
     CommissionView, ListCommissionsRequest, ListCommissionsResponse,
 };
-use crate::enterprise::entities::InstallmentPart;
+use crate::enterprise::entities::{InstallmentPart, SimilarIncome};
 use crate::enterprise::value_objects::Amount;
-use crate::infra::http::dto::{CommissionIssueDto, CommissionStatusDto, business_date};
+use crate::infra::http::dto::{
+    CommissionIssueDto, CommissionStatusDto, EntryStatusDto, business_date,
+};
 use crate::infra::http::entry_dto::EntryReferenceDto;
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
@@ -213,6 +215,61 @@ pub struct ConfirmCommissionBody {
     parts: Option<Vec<CommissionPartBody>>,
     #[serde(default)]
     accepts_difference: bool,
+    /// After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+    similar_income_id: Option<Uuid>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct SimilarIncomeDto {
+    id: Uuid,
+    amount: i64,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    description: String,
+    /// settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled.
+    status: EntryStatusDto,
+    /// How many there are, with this one, the nearest to an installment.
+    count: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ConfirmCommissionErrorDetail {
+    #[schema(example = "similar_income")]
+    code: &'static str,
+    message: &'static str,
+    field: Option<String>,
+    #[schema(required = false)]
+    similar_income: SimilarIncomeDto,
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "similar_income comes only with the code similar_income; every other 409 has the usual shape"
+)]
+pub struct ConfirmCommissionErrorBody {
+    error: ConfirmCommissionErrorDetail,
+}
+
+impl From<SimilarIncome> for ConfirmCommissionErrorBody {
+    fn from(similar: SimilarIncome) -> Self {
+        Self {
+            error: ConfirmCommissionErrorDetail {
+                code: "similar_income",
+                message: "Já existe uma receita deste valor no livro. \
+                          Confira se é o dinheiro desta comissão antes de confirmar.",
+                field: None,
+                similar_income: SimilarIncomeDto {
+                    id: similar.id,
+                    amount: similar.amount.cents(),
+                    date: similar.date,
+                    description: similar.description,
+                    status: similar.status.into(),
+                    count: similar.count,
+                },
+            },
+        }
+    }
 }
 
 impl ConfirmCommissionBody {
@@ -253,6 +310,7 @@ impl ConfirmCommissionBody {
             amount: Amount::new("amount", self.amount)?,
             installments,
             accepts_difference: self.accepts_difference,
+            similar_income_id: self.similar_income_id,
             now,
         })
     }

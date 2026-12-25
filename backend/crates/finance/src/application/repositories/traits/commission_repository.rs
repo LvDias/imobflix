@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::action::Action;
@@ -63,6 +63,15 @@ pub trait CommissionRepository: Send + Sync {
         &self,
         workspace_id: Uuid,
         commission_ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError>;
+
+    /// The entries of one book that may be the money of a commission (`Entry::may_be_a_commission`).
+    async fn income_like(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        cents: &[i64],
+        days: (Date, Date),
     ) -> Result<Vec<Entry>, UseCaseError>;
 
     async fn save(&self, change: &CommissionChange<'_>) -> Result<(), UseCaseError>;

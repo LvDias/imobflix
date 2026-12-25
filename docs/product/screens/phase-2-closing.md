@@ -29,7 +29,7 @@ Title: "Fechar negócio de {cliente}".
 
 Only when something is missing. "Complete os dados de quem compra:", then one block per person, with **only the missing fields** of that person: CPF or CNPJ, RG and issuer, address. The person does not leave the sheet or lose what they typed above.
 
-- "Salvar dados de {nome}" saves on that person's record, with its version; it is independent of the closing and stays saved if the closing is cancelled. A line says so: "Estes dados vão para o cadastro do cliente.".
+- "Salvar dados de {nome}" saves on that person's record, with its version; it is independent of the closing and stays saved if the closing is cancelled. A line says so: "Estes dados vão para o cadastro do cliente.". Another says that the deal can wait: "Ainda não tem tudo? Volte quando tiver: o negócio continua aberto." †.
 - When saved, the block becomes `CircleCheck` "{nome}: dados completos", and focus goes to the next block or to "Fechar negócio".
 - Typed but not saved when "Fechar negócio" is pressed: above that person's button, in the style of a field error and tied to the button, "Salve os dados de {nome} para fechar o negócio.". Focus goes to the button. It goes away on save.
 - A person who buys is not given by the API any more: "Este cliente não está mais disponível." (†, new text) in its place, with nothing to press. If their data was typed, a notice that stays says "O que você digitou não foi salvo.".

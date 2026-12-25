@@ -13,6 +13,7 @@ import { requiredField, serverFailed, submitFailed, tooManyAttempts } from "@/co
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordField } from "@/components/shared/password-field";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -32,6 +33,8 @@ export function SignInPage() {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { isSuccess: signedIn, isFetching } = useCurrentUser();
   const { mutateAsync, isIdle, isSuccess, error } = useSignIn();
+  // Asked with the first attempt, whatever its answer: the help must not tell one e-mail from another.
+  const { data: signUpAccess } = useSignUpAccess(!isIdle);
   const { control, formState, handleSubmit, register, setError, setFocus, setValue } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { email: "", password: "" },
@@ -75,7 +78,7 @@ export function SignInPage() {
       </Suspense>
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !refusedEmail && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !refusedEmail && <FormAlert>{failureText(error, signUpAccess)}</FormAlert>}
           <FormField label="E-mail" error={formState.errors.email?.message}>
             {(field) => (
               <Input
@@ -126,13 +129,20 @@ function Notice() {
   );
 }
 
-function failureText(error: Error) {
+function failureText(error: Error, signUpAccess: ReturnType<typeof useSignUpAccess>["data"]) {
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 401) {
     return (
       <>
         <p>E-mail ou senha incorretos.</p>
-        <p>Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail.</p>
+        {signUpAccess && (
+          <p>
+            Não terminou o cadastro?{" "}
+            {signUpAccess === "closed"
+              ? "Ele está fechado no momento: peça um convite a quem já usa o sistema."
+              : "Faça o cadastro de novo com o mesmo e-mail."}
+          </p>
+        )}
       </>
     );
   }

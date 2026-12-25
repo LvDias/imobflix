@@ -235,6 +235,33 @@ impl CommissionRepository for PostgresCommissionRepository {
         .collect()
     }
 
+    async fn income_like(
+        &self,
+        workspace_id: Uuid,
+        book_id: Uuid,
+        cents: &[i64],
+        (first_day, last_day): (Date, Date),
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        sqlx::query_as::<_, EntryRow>(concat!(
+            "SELECT ",
+            entry_columns!(),
+            " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
+             AND entry_date BETWEEN $3 AND $4 AND amount_cents = ANY ($5) \
+             AND entry_group = 'income' AND status <> 'cancelled' AND origin <> 'commission' \
+             AND transfer_id IS NULL AND deleted_at IS NULL ORDER BY id"
+        ))
+        .bind(workspace_id)
+        .bind(book_id)
+        .bind(first_day)
+        .bind(last_day)
+        .bind(cents)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
+    }
+
     async fn save(&self, change: &CommissionChange<'_>) -> Result<(), UseCaseError> {
         let (before, after) = (change.before.record(), change.after.record());
         let mut tx = self.pool.begin().await?;

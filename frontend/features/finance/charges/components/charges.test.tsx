@@ -377,7 +377,12 @@ describe("a payment", () => {
     const sheet = await openPayment();
     expect(sheet).toHaveTextContent("Vencimento de 10/10/2026É o mais antigo em aberto.");
     expect(sheet).toHaveTextContent("Cria um gasto de R$ 150,00 em Escritório e passa ao próximo vencimento.");
-    expect(within(sheet).getByLabelText("Data do pagamento")).toHaveValue("2026-12-22");
+    expect(sheet).toHaveTextContent(
+      "Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago até” para 10/10/2026.",
+    );
+    const date = within(sheet).getByLabelText("Data do pagamento");
+    expect(date).toHaveValue("2026-12-22");
+    expect(date).toHaveAccessibleDescription("O dia em que o dinheiro saiu da conta.");
     await type("Valor pago em reais", "160");
     await press("Registrar pagamento");
     expect(await screen.findByText("Pagamento registrado. Ainda há 2 em atraso.")).toBeInTheDocument();
@@ -396,6 +401,8 @@ describe("a payment", () => {
     const sheet = await openPayment();
     expect(sheet).not.toHaveTextContent("É o mais antigo em aberto.");
     expect(sheet).toHaveTextContent("Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento.");
+    expect(sheet).not.toHaveTextContent("O dia em que o dinheiro saiu da conta.");
+    expect(sheet).not.toHaveTextContent("extrato");
     await press("Registrar pagamento");
     expect(await screen.findByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeInTheDocument();
   });

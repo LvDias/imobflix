@@ -46,6 +46,7 @@ export function NewDealForm({
   property,
   development,
   onCreated,
+  onOpen,
   onClose,
 }: {
   customer: Customer | null;
@@ -53,6 +54,8 @@ export function NewDealForm({
   property?: FixedProperty;
   development?: FixedDevelopment;
   onCreated: (deal: { id: string }) => void;
+  // Where the page stays the same after saving.
+  onOpen?: (id: string) => void;
   onClose: () => void;
 }) {
   const [failure, setFailure] = useState<Error>();
@@ -115,7 +118,10 @@ export function NewDealForm({
           ...(!takesTitle && { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
-        toast.success("Negócio criado.");
+        toast.success(
+          "Negócio criado.",
+          onOpen && { duration: 10_000, action: { label: "Abrir negócio", onClick: () => onOpen(deal.id) } },
+        );
         afterSuccess(() => onCreated(deal), onClose);
         // After: the first deal of a property takes the button that opened this form away.
         await refresh();

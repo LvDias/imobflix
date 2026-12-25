@@ -544,17 +544,22 @@ describe("exporting", () => {
     unmount();
     open(undefined, "individual", true);
     await press("Exportar dados");
-    expect(await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "O contrato e as vistorias das locações entram só como lista, com o tipo e a data. Se a pessoa pedir o arquivo, abra e cubra os dados das outras pessoas antes de entregar.",
+      ),
+    ).toBeInTheDocument();
     expect(await screen.findByText(/^Vão também os imóveis .*, inclusive os removidos, com endereço, matrícula.* As fotos e os arquivos dos imóveis entram só como lista.*cubra os dados de outras pessoas antes de entregar\. Os de um imóvel removido só abrem depois de restaurar o imóvel\..*revise antes de entregar\.$/)).toBeInTheDocument();
   });
 
-  it("says after the download that the files of a rental are not there, with the area off", async () => {
+  it("says after the download that the files of a rental are only listed, with the area off", async () => {
     const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
     server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
     open();
     await press("Exportar dados");
     await press("Baixar arquivo");
-    const notice = await screen.findByText("O contrato e as vistorias das locações não entram no arquivo, nem como lista.");
+    // Nothing of opening them: without the area nobody can.
+    const notice = await screen.findByText("O contrato e as vistorias das locações entram só como lista, com o tipo e a data.");
     expect(notice.closest("[tabindex='-1']")).toHaveFocus();
   });
 

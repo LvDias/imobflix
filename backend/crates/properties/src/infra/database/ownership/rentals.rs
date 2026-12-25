@@ -119,6 +119,13 @@ pub struct RentalTransfer {
     pub amount_cents: i64,
 }
 
+/// The name of the file may have the one of another party, and does not come.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SentRentalFile {
+    pub kind: String,
+    pub created_at: OffsetDateTime,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartyRentalData {
     pub property_code: String,
@@ -146,6 +153,8 @@ pub struct PartyRentalData {
     pub landlord: Option<LandlordTerms>,
     /// Empty for who is only a guarantor.
     pub months: Vec<PartyMonth>,
+    /// Of the whole rental: no file is of one party.
+    pub files: Vec<SentRentalFile>,
 }
 
 /// A rental where nothing more can be recorded once the person is erased, and that still has money of
@@ -439,6 +448,14 @@ pub async fn export_party_rentals(
     let mut exported = Vec::with_capacity(rentals.len());
     for (property, rental) in rentals {
         let ledger = read_ledger(conn, workspace_id, rental.record().id).await?;
+        let files: Vec<SentRentalFile> = sqlx::query_as(
+            "SELECT kind, created_at FROM properties.rental_files \
+             WHERE workspace_id = $1 AND rental_id = $2 ORDER BY created_at, id",
+        )
+        .bind(workspace_id)
+        .bind(rental.record().id)
+        .fetch_all(&mut *conn)
+        .await?;
         let record = rental.record();
         let terms = &record.terms;
         let ending = record.ending.as_ref();
@@ -480,6 +497,7 @@ pub async fn export_party_rentals(
                 .contains(&RentalRole::Landlord)
                 .then(|| landlord_terms(&rental)),
             months: months.map(|sheet| month_of(sheet, &roles)).collect(),
+            files,
             roles: roles.iter().map(|role| role.as_str().to_owned()).collect(),
         });
     }

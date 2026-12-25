@@ -117,7 +117,7 @@ impl Scene {
             .handle(person, self.request(text.as_bytes(), None))
             .await?;
         match response.data {
-            RegisteredStatement::Preview(preview) => Ok(preview),
+            RegisteredStatement::Preview(preview) => Ok(*preview),
             RegisteredStatement::ColumnsToChoose(_) => panic!("not an OFX file"),
         }
     }

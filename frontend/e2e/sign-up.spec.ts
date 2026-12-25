@@ -1,6 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -26,7 +26,7 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404, open = 
     current: undefined as SignUp | undefined,
     signedIn: false,
     phoneInUse: false,
-    terms: legalVersion.number as string | undefined,
+    terms: legalVersions[legalVersions.length - 1].number as string | undefined,
     signUps: [] as components["schemas"]["CreateSignUpBody"][],
   };
   const answer = (route: Route, status = 200) => route.fulfill({ status, json: { data: api.current } });
@@ -181,12 +181,12 @@ for (const width of [360, 1280]) {
     await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("senhalonga1!");
     expect(api.signUps).toEqual([]);
 
-    api.terms = legalVersion.number;
+    api.terms = legalVersions[legalVersions.length - 1].number;
     await page.reload();
     await fillSignUp(page);
     await submit(page);
     await expect(page.getByRole("heading", { level: 1, name: "Confirme seu e-mail e seu celular" })).toBeVisible();
-    expect(api.signUps).toMatchObject([{ terms_version: legalVersion.number }]);
+    expect(api.signUps).toMatchObject([{ terms_version: legalVersions[legalVersions.length - 1].number }]);
   });
 }
 
