@@ -17,7 +17,7 @@
 | `/api/health` | DNS, certificate, proxy, API, and a query in the database |
 | `/entrar` | the web app |
 
-It does **not** check stored files, e-mails, WhatsApp, the backup (which has its own warning, see `backup.md`), or whether the site is slow. The API itself warns `ALERT_EMAIL` about the disk, the stopped queue of events and the files that were not erased (`gateways.md`), but only while it is running.
+It does **not** check stored files, e-mails, WhatsApp, the backup (which has its own warning, see `backup.md`), or whether the site is slow. The API itself warns `ALERT_EMAIL` about the disk, the stopped queue of events, a routine that stopped and the files that were not erased (`gateways.md`), but only while it is running.
 
 ## Limits
 
