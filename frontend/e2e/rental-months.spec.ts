@@ -753,6 +753,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await expect(notice.locator("[data-content]")).toHaveText(text);
       await expect(notice).toBeInViewport({ ratio: 0.99 });
       await expectNothingLost(page);
+      const [box, bar] = [(await notice.boundingBox())!, (await menu(page).boundingBox())!];
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
       const close = notice.getByRole("button", { name: "Fechar" });
       await expectInReach(close);
       // The page goes on with the notice open.

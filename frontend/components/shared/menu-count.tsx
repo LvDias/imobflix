@@ -5,7 +5,7 @@ export function MenuCount({ count }: { count: number | undefined }) {
     <>
       <span
         aria-hidden
-        className="tabular-nums in-data-corner:absolute in-data-corner:top-1 in-data-corner:left-[calc(50%+0.75rem)] in-data-corner:font-semibold"
+        className="tabular-nums in-data-corner:absolute in-data-corner:top-1 in-data-corner:left-[calc(50%+0.75rem)] in-data-corner:font-semibold in-data-corner:large-text:right-0 in-data-corner:large-text:left-auto"
       >
         <span className="in-data-corner:hidden"> (</span>
         {count}

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -270,6 +270,25 @@ test("quick entry on the phone fits above the keyboard and is saved without movi
   await expect(form).toBeHidden();
   await expect(page).not.toHaveURL(/novo=1/);
 });
+
+for (const isLarge of [false, true]) {
+  test(`a notice does not cover the floating button at 320px${isLarge ? " with large text" : ""}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await visit(page, "?livro=empresa&novo=1", 320);
+    const form = sheet(page, "Novo lançamento");
+    await form.getByLabel("Valor em reais").fill("1234,50");
+    await form.getByLabel("Descrição").fill("Anúncio");
+    await form.getByLabel("Categoria").selectOption("Marketing");
+    await button(page, "Salvar").click();
+    await expect(form).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Lançamento salvo." });
+    // A finger on it stops its clock: it would be there for as long as the person needs the button.
+    await notice.hover();
+    await settled(page);
+    const [box, add] = [(await notice.boundingBox())!, (await button(page, "Novo lançamento").boundingBox())!];
+    expect(box.y + box.height).toBeLessThanOrEqual(add.y);
+  });
+}
 
 test("the fixed button covers neither the last row nor the focus", async ({ page }) => {
   await visit(page, december, 360);
