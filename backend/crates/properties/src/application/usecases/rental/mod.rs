@@ -1,8 +1,18 @@
+pub mod adjust;
+mod change;
+pub mod change_end;
+pub mod correct;
+pub mod dismiss_renewal;
+pub mod end;
 pub mod get_situation;
 pub mod list;
+pub mod list_changes;
 pub mod list_notices;
 pub mod list_of_contact;
+pub mod preview_penalty;
 pub mod register;
+pub mod undo_adjustment;
+pub mod undo_ending;
 
 use std::sync::Arc;
 
@@ -10,11 +20,11 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::PropertyDesk;
+use super::property::{PropertyDesk, WRITE};
 use crate::application::audit::property_event;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
 use crate::application::repositories::traits::{PropertyMove, RentalRepository};
-use crate::enterprise::entities::{Property, Rental, RentalTerms};
+use crate::enterprise::entities::{Property, Rental, RentalSteps, RentalTerms};
 use crate::enterprise::value_objects::RentalRole;
 
 pub struct RentalView {
@@ -22,6 +32,7 @@ pub struct RentalView {
     /// Without the ones who were anonymized.
     pub contacts: Vec<OwnerContact>,
     pub today: Date,
+    pub steps: RentalSteps,
 }
 
 #[derive(Clone)]
@@ -35,13 +46,26 @@ impl RentalDesk {
     async fn views(
         &self,
         actor: &Actor,
+        property: &Property,
         rentals: Vec<Rental>,
     ) -> Result<Vec<RentalView>, UseCaseError> {
         let parties = rentals.iter().flat_map(|one| one.record().terms.parties());
         let ids = distinct(parties.map(|(_, id)| id).collect());
         let contacts = self.owner_directory.list(actor, &ids).await?;
         let today = clock::business_date(clock::now());
+        let may_change = actor.require(WRITE).is_ok() && property.record().anonymized_at.is_none();
+        let steps = |rental: &Rental| {
+            let steps = rental.steps(today);
+            RentalSteps {
+                can_undo_ending: steps.can_undo_ending && property.data().purpose.has_rent(),
+                ..steps
+            }
+        };
         let view = |rental: Rental| RentalView {
+            steps: match may_change {
+                true => steps(&rental),
+                false => RentalSteps::default(),
+            },
             contacts: contacts
                 .iter()
                 .filter(|contact| {
@@ -62,11 +86,12 @@ impl RentalDesk {
         property_id: Uuid,
         id: Uuid,
     ) -> Result<RentalView, UseCaseError> {
+        let property = self.property_desk.find(actor, property_id).await?.property;
         let found = self
             .rental_repository
             .find(actor.workspace_id(), property_id, id);
         let found = found.await?.into_iter().collect();
-        let mut views = self.views(actor, found).await?;
+        let mut views = self.views(actor, &property, found).await?;
         views.pop().ok_or(UseCaseError::NotFound("property rental"))
     }
 

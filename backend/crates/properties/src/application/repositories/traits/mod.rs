@@ -19,4 +19,7 @@ pub use property_repository::{
     StoredProperty,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
-pub use rental_repository::{PropertyMove, RentalRepository, RentalUpdate, RentedProperty};
+pub use rental_repository::{
+    AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
+    RentedProperty,
+};

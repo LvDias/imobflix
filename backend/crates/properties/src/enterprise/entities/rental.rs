@@ -1,9 +1,13 @@
+mod changes;
+
 use std::fmt;
 
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
+
+pub use changes::{AdjustmentForm, EndingForm, NewRent, RentalSteps};
 
 use super::property::MAX_CENTS;
 use crate::enterprise::value_objects::{
@@ -156,6 +160,21 @@ impl RentalTerms {
         Ok(())
     }
 
+    /// Empty when it is not an amount.
+    fn fee_in_money(&self, fee: RentalFee, rent_cents: i64) -> Option<i64> {
+        match fee {
+            RentalFee::Amount(cents) => Some(cents),
+            RentalFee::Percentage(percentage, base) => {
+                let charges = [self.condominium_fee_cents, self.property_tax_cents];
+                let charges: i64 = match base {
+                    RentalFeeBase::Rent => 0,
+                    RentalFeeBase::RentAndCharges => charges.into_iter().flatten().sum(),
+                };
+                rental_math::monthly_fee(rent_cents + charges, percentage)
+            }
+        }
+    }
+
     fn check_amounts(&self) -> Result<(), UseCaseError> {
         if !(1..=MAX_CENTS).contains(&self.rent_cents) {
             return refuse("rent_cents", PRICE);
@@ -189,6 +208,12 @@ impl RentalTerms {
             }
             _ => {}
         }
+        let fee = management
+            .fee
+            .map(|fee| self.fee_in_money(fee, self.rent_cents));
+        if fee.is_some_and(|cents| cents.is_none_or(|cents| cents > self.rent_cents)) {
+            return refuse("fee", "A taxa não pode ser maior que o aluguel.");
+        }
         match (management.transfer_day, management.rent_receiver) {
             (Some(_), RentReceiver::Landlord) => refuse(
                 "transfer_day",
@@ -208,6 +233,8 @@ pub struct Adjustment {
     /// Empty when the rent was agreed.
     pub percentage: Option<Decimal>,
     pub starts_on: Date,
+    /// The date of the next adjustment that an undo brings back.
+    pub previous_adjustment_on: Option<Date>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -230,6 +257,8 @@ pub struct RentalRecord {
     pub adjustments: Vec<Adjustment>,
     pub ending: Option<Ending>,
     pub is_renewal_dismissed: bool,
+    /// Whether no other one was registered in the property after it.
+    pub is_last: bool,
     pub anonymized_parties: i16,
     pub registered_by_member_id: Uuid,
     pub version: i64,
@@ -295,26 +324,24 @@ impl Rental {
 
     /// An adjustment may be recorded before the day it starts.
     pub fn rent_on(&self, day: Date) -> i64 {
-        let started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
+        let mut started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
         started
-            .last()
+            .next_back()
             .map_or(self.0.terms.rent_cents, |one| one.new_rent_cents)
     }
 
     /// In money, by the rent of that day.
     pub fn fee_on(&self, day: Date) -> Option<i64> {
         let terms = &self.0.terms;
-        match terms.management.as_ref()?.fee? {
-            RentalFee::Amount(cents) => Some(cents),
-            RentalFee::Percentage(percentage, base) => {
-                let charges = [terms.condominium_fee_cents, terms.property_tax_cents];
-                let charges: i64 = match base {
-                    RentalFeeBase::Rent => 0,
-                    RentalFeeBase::RentAndCharges => charges.into_iter().flatten().sum(),
-                };
-                rental_math::monthly_fee(self.rent_on(day) + charges, percentage)
-            }
-        }
+        terms.fee_in_money(terms.management.as_ref()?.fee?, self.rent_on(day))
+    }
+
+    /// The last dates that already give a notice: of the adjustment and of the guarantee, of the end, and
+    /// of the end of a commercial one.
+    pub fn noticed_until(today: Date) -> [Date; 3] {
+        // A year before 29/02 is 28/02, and a year after it is 28/02 again.
+        let renewal = rental_math::plus_months(today, 12) + Duration::DAY;
+        [today + NOTICE, today + NOTICE_OF_END, renewal]
     }
 
     /// By date.
@@ -380,7 +407,7 @@ mod tests {
 
     const TODAY: Date = date!(2027 - 06 - 15);
 
-    fn terms() -> RentalTerms {
+    pub(super) fn terms() -> RentalTerms {
         RentalTerms {
             kind: RentalKind::Residential,
             landlord_ids: vec![Uuid::now_v7()],
@@ -401,7 +428,7 @@ mod tests {
         }
     }
 
-    fn rental(terms: RentalTerms) -> Result<Rental, UseCaseError> {
+    pub(super) fn rental(terms: RentalTerms) -> Result<Rental, UseCaseError> {
         Rental::new(RentalRecord {
             id: Uuid::now_v7(),
             workspace_id: Uuid::now_v7(),
@@ -412,6 +439,7 @@ mod tests {
             adjustments: vec![],
             ending: None,
             is_renewal_dismissed: false,
+            is_last: true,
             anonymized_parties: 0,
             registered_by_member_id: Uuid::now_v7(),
             version: 1,
@@ -593,6 +621,7 @@ mod tests {
             new_rent_cents: 262_050,
             percentage: None,
             starts_on: date!(2028 - 01 - 01),
+            previous_adjustment_on: None,
         }];
         let adjusted = Rental::restore(record);
         assert_eq!(adjusted.rent_on(date!(2027 - 12 - 31)), 250_000);
@@ -662,5 +691,40 @@ mod tests {
             ..saved.record().clone()
         });
         assert_eq!(dismissed.notices(date!(2028 - 06 - 30)).len(), 2);
+    }
+    #[test]
+    fn every_notice_is_inside_the_dates_that_are_searched() {
+        for (kind, ends_on, first_day) in [
+            (
+                RentalKind::Commercial,
+                date!(2028 - 02 - 29),
+                date!(2027 - 02 - 28),
+            ),
+            (
+                RentalKind::Commercial,
+                date!(2028 - 03 - 31),
+                date!(2027 - 03 - 31),
+            ),
+            (
+                RentalKind::Residential,
+                date!(2028 - 02 - 29),
+                date!(2027 - 12 - 31),
+            ),
+        ] {
+            let saved = rental(RentalTerms {
+                kind,
+                ends_on: Some(ends_on),
+                ..terms()
+            })
+            .unwrap();
+            let [_, end, renewal] = Rental::noticed_until(first_day);
+            let until = match kind {
+                RentalKind::Commercial => renewal,
+                _ => end,
+            };
+            assert_eq!(saved.notices(first_day).len(), 1, "{ends_on}");
+            assert!(saved.notices(first_day - Duration::DAY).is_empty());
+            assert!(ends_on <= until, "{ends_on}");
+        }
     }
 }

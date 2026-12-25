@@ -251,6 +251,7 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
                     &authorization
                 }
                 "/api/properties/{id}/authorizations/{authorization_id}/file" => "?version=1",
+                "/api/properties/{id}/rentals/{rental_id}/files" => "?kind=contract",
                 _ => "",
             };
             let request = Request::builder()

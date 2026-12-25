@@ -5,8 +5,8 @@ use crate::application::repositories::traits::{AuthorizationFilter, PropertySort
 use crate::enterprise::entities::{Missing, RentalNoticeKind, RentalState, Standing};
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
-    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalFeeBase, RentalGuarantee, RentalKind,
-    RentalRole, Section, Status, TaxPeriod,
+    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
+    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
 };
 
 macro_rules! option_dtos {
@@ -71,6 +71,8 @@ option_dtos! {
     impl both PropertyRentReceiverDto = RentReceiver { Broker, Landlord }
     impl both PropertyRentalFeeBaseDto = RentalFeeBase { Rent, RentAndCharges }
     impl shown PropertyRentalNoticeKindDto = RentalNoticeKind { Adjustment, GuaranteeEnd, End, Renewal }
+    impl shown PropertyRentalEventKindDto = RentalEventKind { Registered, Corrected, Adjusted, AdjustmentUndone, Renewed, WentOnWithoutEnd, Ended, EndingUndone }
+    impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }

@@ -11,13 +11,15 @@ use super::OwnerLock;
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
 use crate::application::repositories::traits::{
-    PropertyMove, RentalRepository, RentalUpdate, RentedProperty,
+    AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
+    RentedProperty,
 };
 use crate::enterprise::entities::{
     Adjustment, Ending, Management, Rental, RentalFee, RentalRecord, RentalTerms, property_code,
 };
 use crate::enterprise::value_objects::{
-    HistoryKind, RentReceiver, RentalFeeBase, RentalGuarantee, RentalKind, Status,
+    HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalGuarantee,
+    RentalKind,
 };
 
 const IN_FORCE: &str = "Este imóvel já tem uma locação em vigor. Encerre antes de registrar outra.";
@@ -42,7 +44,13 @@ impl PostgresRentalRepository {
         let held = self
             .owner_lock
             .hold(conn, update.actor, update.added_parties);
+        let is_undoing = update.event.as_ref().map(|event| event.kind);
+        let is_undoing = is_undoing == Some(RentalEventKind::EndingUndone);
         held.await.map_err(|error| match error {
+            UseCaseError::NotFound(_) if is_undoing => UseCaseError::Refused(
+                "Uma pessoa desta locação não está mais cadastrada. O encerramento não pode ser desfeito."
+                    .into(),
+            ),
             UseCaseError::NotFound(_) => UseCaseError::validation(
                 "tenant_ids",
                 "Um destes clientes não está mais cadastrado. Confira as pessoas da locação.",
@@ -176,7 +184,9 @@ fn select(more: &str) -> String {
         )
     };
     format!(
-        "SELECT r.*, {}, {}, {}, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed \
+        "SELECT r.*, {}, {}, {}, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed, \
+         NOT EXISTS (SELECT 1 FROM properties.rentals later WHERE later.workspace_id = r.workspace_id \
+         AND later.property_id = r.property_id AND later.created_at > r.created_at) AS is_last \
          FROM properties.rentals r JOIN properties.properties p \
          ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
          WHERE r.workspace_id = $1 AND {more}",
@@ -225,6 +235,7 @@ struct RentalRow {
     code_number: i32,
     title: String,
     is_property_removed: bool,
+    is_last: bool,
 }
 
 impl RentalRow {
@@ -287,6 +298,7 @@ impl RentalRow {
                     .map(|(agreed, in_proportion)| [agreed, in_proportion]),
             }),
             is_renewal_dismissed: self.is_renewal_dismissed,
+            is_last: self.is_last,
             anonymized_parties: self.anonymized_parties,
             registered_by_member_id: self.registered_by_member_id,
             version: self.version,
@@ -310,6 +322,20 @@ struct AdjustmentRow {
     new_rent_cents: i64,
     percentage: Option<Decimal>,
     starts_on: Date,
+    previous_adjustment_on: Option<Date>,
+}
+
+impl From<&AdjustmentRow> for Adjustment {
+    fn from(row: &AdjustmentRow) -> Self {
+        Self {
+            id: row.id,
+            old_rent_cents: row.old_rent_cents,
+            new_rent_cents: row.new_rent_cents,
+            percentage: row.percentage.map(|percentage| percentage.normalize()),
+            starts_on: row.starts_on,
+            previous_adjustment_on: row.previous_adjustment_on,
+        }
+    }
 }
 
 async fn read(
@@ -319,8 +345,7 @@ async fn read(
 ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
     let adjustments: Vec<AdjustmentRow> = sqlx::query_as(
-        "SELECT rental_id, id, old_rent_cents, new_rent_cents, percentage, starts_on \
-         FROM properties.rental_adjustments \
+        "SELECT * FROM properties.rental_adjustments \
          WHERE workspace_id = $1 AND rental_id = ANY ($2) AND undone_at IS NULL ORDER BY starts_on",
     )
     .bind(workspace_id)
@@ -329,14 +354,7 @@ async fn read(
     .await?;
     let of = |rental_id: Uuid| {
         let ours = adjustments.iter().filter(|row| row.rental_id == rental_id);
-        ours.map(|row| Adjustment {
-            id: row.id,
-            old_rent_cents: row.old_rent_cents,
-            new_rent_cents: row.new_rent_cents,
-            percentage: row.percentage.map(|percentage| percentage.normalize()),
-            starts_on: row.starts_on,
-        })
-        .collect()
+        ours.map(Adjustment::from).collect()
     };
     rows.into_iter()
         .map(|row| {
@@ -422,25 +440,124 @@ async fn insert_parties(conn: &mut PgConnection, rental: &Rental) -> Result<(), 
     Ok(())
 }
 
+async fn save_adjustment(
+    conn: &mut PgConnection,
+    update: &RentalUpdate<'_>,
+    change: &AdjustmentChange,
+) -> Result<(), UseCaseError> {
+    let record = update.rental.record();
+    let one = match change {
+        AdjustmentChange::Added(one) => one,
+        AdjustmentChange::Undone(id) => {
+            sqlx::query(
+                "UPDATE properties.rental_adjustments SET undone_at = $4 \
+                 WHERE workspace_id = $1 AND rental_id = $2 AND id = $3",
+            )
+            .bind(record.workspace_id)
+            .bind(record.id)
+            .bind(id)
+            .bind(clock::now())
+            .execute(conn)
+            .await?;
+            return Ok(());
+        }
+    };
+    sqlx::query(
+        "INSERT INTO properties.rental_adjustments (id, workspace_id, rental_id, old_rent_cents, \
+         new_rent_cents, percentage, starts_on, previous_adjustment_on, created_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(one.id)
+    .bind(record.workspace_id)
+    .bind(record.id)
+    .bind(one.old_rent_cents)
+    .bind(one.new_rent_cents)
+    .bind(one.percentage)
+    .bind(one.starts_on)
+    .bind(one.previous_adjustment_on)
+    .bind(clock::now())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 async fn record_event(
     conn: &mut PgConnection,
     update: &RentalUpdate<'_>,
+    adjustment: Option<&AdjustmentChange>,
 ) -> Result<(), UseCaseError> {
     let record = update.rental.record();
-    sqlx::query(
-        "INSERT INTO properties.rental_events \
-         (id, workspace_id, rental_id, kind, member_id, occurred_at) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
-    )
-    .bind(Uuid::now_v7())
-    .bind(record.workspace_id)
-    .bind(record.id)
-    .bind(update.event.as_str())
-    .bind(update.member_id)
-    .bind(clock::now())
-    .execute(&mut *conn)
-    .await?;
+    if let Some(event) = &update.event {
+        let is = |kind| event.kind == kind;
+        let ending = record
+            .ending
+            .as_ref()
+            .filter(|_| is(RentalEventKind::Ended));
+        let ends_on = record.terms.ends_on;
+        sqlx::query(
+            "INSERT INTO properties.rental_events (id, workspace_id, rental_id, kind, fields, \
+             adjustment_id, ends_on, ended_on, penalty_cents, member_id, occurred_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(event.kind.as_str())
+        .bind(
+            event
+                .fields
+                .iter()
+                .map(|field| field.as_str())
+                .collect::<Vec<_>>(),
+        )
+        .bind(adjustment.map(|change| match change {
+            AdjustmentChange::Added(one) => one.id,
+            AdjustmentChange::Undone(id) => *id,
+        }))
+        .bind(ends_on.filter(|_| is(RentalEventKind::Renewed)))
+        .bind(ending.map(|ending| ending.ended_on))
+        .bind(
+            ending
+                .and_then(|ending| ending.penalty)
+                .map(|[_, cents]| cents),
+        )
+        .bind(update.member_id)
+        .bind(clock::now())
+        .execute(&mut *conn)
+        .await?;
+    }
     outbox::publish(conn, &update.audit).await
+}
+
+#[derive(sqlx::FromRow)]
+struct ChangeRow {
+    kind: String,
+    fields: Vec<String>,
+    adjustment_id: Option<Uuid>,
+    ends_on: Option<Date>,
+    ended_on: Option<Date>,
+    penalty_cents: Option<i64>,
+    member_id: Uuid,
+    occurred_at: OffsetDateTime,
+}
+
+impl ChangeRow {
+    fn read(self, adjustments: &[AdjustmentRow]) -> Result<RentalChange, UseCaseError> {
+        let field = |field: &String| stored("rental_events.fields", RentalField::parse(field));
+        let ours = |row: &&AdjustmentRow| Some(row.id) == self.adjustment_id;
+        Ok(RentalChange {
+            event: RentalEvent {
+                kind: stored("rental_events.kind", RentalEventKind::parse(&self.kind))?,
+                fields: self.fields.iter().map(field).collect::<Result<_, _>>()?,
+            },
+            adjustment: adjustments.iter().find(ours).map(Adjustment::from),
+            ends_on: self.ends_on,
+            ended_on: self.ended_on,
+            penalty_cents: self.penalty_cents,
+            member_id: self.member_id,
+            occurred_at: self.occurred_at,
+        })
+    }
 }
 
 fn only_rentals(read: Vec<(RentedProperty, Rental)>) -> Vec<Rental> {
@@ -562,24 +679,118 @@ impl RentalRepository for PostgresRentalRepository {
             return Err(UseCaseError::NotFound("property rental"));
         }
         insert_parties(&mut tx, update.rental).await?;
-        record_event(&mut tx, &update).await?;
+        record_event(&mut tx, &update, None).await?;
         tx.commit().await?;
         Ok(update.rental.clone())
+    }
+
+    async fn save(
+        &self,
+        update: RentalUpdate<'_>,
+        before_version: i64,
+        adjustment: Option<AdjustmentChange>,
+    ) -> Result<(), UseCaseError> {
+        let record = update.rental.record();
+        let ending = record.ending.as_ref();
+        let penalty = ending.and_then(|ending| ending.penalty);
+        let mut tx = self.pool.begin().await?;
+        self.hold(&mut tx, &update).await?;
+        let query = sqlx::query(
+            "UPDATE properties.rentals SET version = $4, kind = $5, starts_on = $6, \
+             term_started_on = $7, ends_on = $8, rent_cents = $9, condominium_fee_cents = $10, \
+             property_tax_cents = $11, due_day = $12, guarantee = $13, guarantee_ends_on = $14, \
+             adjustment_index = $15, next_adjustment_on = $16, rent_receiver = $17, \
+             fee_cents = $18, fee_percentage = $19, fee_base = $20, transfer_day = $21, \
+             brokerage_cents = $22, ended_on = $23, ending_reason = $24, \
+             agreed_penalty_cents = $25, penalty_cents = $26, is_renewal_dismissed = $27 \
+             WHERE workspace_id = $1 AND id = $2 AND version = $3 \
+             AND ($23::date IS NOT NULL OR NOT EXISTS (SELECT 1 FROM properties.rentals other \
+             WHERE other.workspace_id = $1 AND other.property_id = rentals.property_id \
+             AND other.id <> $2 AND other.ended_on IS NULL))",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(before_version);
+        let written = bind_changeable!(query, record)
+            .bind(ending.map(|ending| ending.ended_on))
+            .bind(ending.and_then(|ending| ending.reason.as_ref()))
+            .bind(penalty.map(|[agreed, _]| agreed))
+            .bind(penalty.map(|[_, in_proportion]| in_proportion))
+            .bind(record.is_renewal_dismissed)
+            .execute(&mut *tx)
+            .await?;
+        if written.rows_affected() == 0 {
+            return Err(UseCaseError::Conflict("property rental".into()));
+        }
+        move_property(&mut tx, &update.property, update.member_id).await?;
+        check_landlords(&mut tx, &update).await?;
+        sqlx::query(
+            "DELETE FROM properties.rental_parties WHERE workspace_id = $1 AND rental_id = $2",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .execute(&mut *tx)
+        .await?;
+        insert_parties(&mut tx, update.rental).await?;
+        if let Some(change) = &adjustment {
+            save_adjustment(&mut tx, &update, change).await?;
+        }
+        record_event(&mut tx, &update, adjustment.as_ref()).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn list_changes(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<RentalChange>, u64), UseCaseError> {
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.rental_events WHERE workspace_id = $1 AND rental_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await?;
+        let rows: Vec<ChangeRow> = sqlx::query_as(
+            "SELECT * FROM properties.rental_events WHERE workspace_id = $1 AND rental_id = $2 \
+             ORDER BY occurred_at DESC, id DESC LIMIT $3 OFFSET $4",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(page.limit())
+        .bind(page.offset())
+        .fetch_all(&self.pool)
+        .await?;
+        // The history keeps the ones that were undone.
+        let adjustments: Vec<AdjustmentRow> = sqlx::query_as(
+            "SELECT * FROM properties.rental_adjustments WHERE workspace_id = $1 AND rental_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        let changes = rows.into_iter().map(|row| row.read(&adjustments));
+        Ok((changes.collect::<Result<_, _>>()?, total.unsigned_abs()))
     }
 
     async fn list_with_dates_until(
         &self,
         workspace_id: Uuid,
-        until: Date,
+        [soon, end, renewal]: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let sql = select(
             "r.ended_on IS NULL AND p.deleted_at IS NULL \
-             AND least(r.next_adjustment_on, r.guarantee_ends_on, r.ends_on) <= $2",
+             AND (least(r.next_adjustment_on, r.guarantee_ends_on) <= $2 OR r.ends_on <= $3 \
+             OR (r.ends_on <= $4 AND r.kind = 'commercial' AND NOT r.is_renewal_dismissed))",
         );
         let rows = sqlx::query_as(AssertSqlSafe(sql))
             .bind(workspace_id)
-            .bind(until)
+            .bind(soon)
+            .bind(end)
+            .bind(renewal)
             .fetch_all(&mut *conn)
             .await?;
         read(&mut conn, workspace_id, rows).await

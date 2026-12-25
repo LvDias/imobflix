@@ -5,60 +5,30 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::ports::OwnerContact;
+use crate::application::repositories::traits::RentalChange;
 use crate::application::usecases::rental::RentalView;
 use crate::application::usecases::rental::get_situation::RentalSituation;
 use crate::application::usecases::rental::list::ListRentalsResponse;
+use crate::application::usecases::rental::list_changes::ListRentalChangesResponse;
 use crate::application::usecases::rental::list_notices::ListRentalNoticesResponse;
 use crate::application::usecases::rental::list_of_contact::ListRentalsOfContactResponse;
 use crate::enterprise::entities::{
-    Adjustment, Ending, Management, RentalFee, RentalNotice, RentalTerms,
+    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NewRent, RentalFee, RentalNotice,
+    RentalTerms,
 };
-use crate::enterprise::value_objects::rental_math::fee_percentage;
+use crate::enterprise::value_objects::rental_math::{
+    Penalty, adjustment_percentage, fee_percentage,
+};
 use crate::infra::http::authorization::dto::date;
 use crate::infra::http::options::{
-    PropertyRentReceiverDto, PropertyRentalFeeBaseDto, PropertyRentalGuaranteeDto,
-    PropertyRentalKindDto, PropertyRentalNoticeKindDto, PropertyRentalRoleDto,
-    PropertyRentalStateDto,
+    PropertyRentReceiverDto, PropertyRentalEventKindDto, PropertyRentalFeeBaseDto,
+    PropertyRentalFieldDto, PropertyRentalGuaranteeDto, PropertyRentalKindDto,
+    PropertyRentalNoticeKindDto, PropertyRentalRoleDto, PropertyRentalStateDto,
 };
 use crate::infra::http::property::dto::PropertyAuthorDto;
 
 fn text(date: Option<Date>) -> Option<String> {
     date.map(|date| date.to_string())
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum PropertyRentalEventKindDto {
-    Registered,
-    Corrected,
-    Adjusted,
-    AdjustmentUndone,
-    Renewed,
-    WentOnWithoutEnd,
-    Ended,
-    EndingUndone,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum PropertyRentalFieldDto {
-    Kind,
-    Landlords,
-    Tenants,
-    Guarantors,
-    Start,
-    End,
-    Rent,
-    CondominiumFee,
-    PropertyTax,
-    DueDay,
-    Guarantee,
-    GuaranteeEnd,
-    AdjustmentIndex,
-    NextAdjustment,
-    Management,
-    Brokerage,
-    EndedOn,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -76,7 +46,7 @@ pub struct PropertyRentalVersionQuery {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[schema(
-    description = "Only when the person manages the rental. At most one of fee_cents and fee_percentage, which has up to 2 decimal places. fee_base comes with the percentage, and rent_and_charges needs the condominium fee or the property tax of the rental. transfer_day, from 1 to 31, is optional with the receiver broker, and refused with landlord"
+    description = "Only when the person manages the rental. At most one of fee_cents and fee_percentage, which has up to 2 decimal places. fee_base comes with the percentage, and rent_and_charges needs the condominium fee or the property tax of the rental. A fee above the rent is refused in fee. transfer_day, from 1 to 31, is optional with the receiver broker, and refused with landlord"
 )]
 struct PropertyRentalManagementTerms {
     rent_receiver: PropertyRentReceiverDto,
@@ -213,15 +183,15 @@ pub struct RegisterPropertyRentalBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "rent_cents can only change before the first adjustment. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it"
+    description = "rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it"
 )]
 pub struct CorrectPropertyRentalBody {
-    version: i64,
-    terms: PropertyRentalTerms,
+    pub version: i64,
+    pub terms: PropertyRentalTerms,
     #[schema(format = Date)]
-    ended_on: Option<String>,
+    pub ended_on: Option<String>,
     #[serde(default)]
-    confirms_new_ended_on: bool,
+    pub confirms_new_ended_on: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -229,7 +199,7 @@ pub struct CorrectPropertyRentalBody {
     description = "One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice"
 )]
 pub struct AdjustPropertyRentalBody {
-    version: i64,
+    pub version: i64,
     #[schema(example = "4.82")]
     percentage: Option<String>,
     agreed_rent_cents: Option<i64>,
@@ -246,24 +216,64 @@ pub struct AdjustPropertyRentalBody {
     confirms_early_adjustment: bool,
 }
 
+impl AdjustPropertyRentalBody {
+    pub fn form(self) -> Result<AdjustmentForm, UseCaseError> {
+        let new_rent = match (self.percentage, self.agreed_rent_cents) {
+            (Some(percentage), None) => NewRent::Percentage(adjustment_percentage(&percentage)?),
+            (None, Some(cents)) => NewRent::Agreed(cents),
+            _ => {
+                return Err(UseCaseError::validation(
+                    "percentage",
+                    "Informe a porcentagem ou o aluguel combinado.",
+                ));
+            }
+        };
+        let next = self.next_adjustment_on;
+        Ok(AdjustmentForm {
+            new_rent,
+            starts_on: date("starts_on", &self.starts_on)?,
+            next_adjustment_on: next
+                .map(|next| date("next_adjustment_on", &next))
+                .transpose()?,
+            from_rent_cents: self.from_rent_cents,
+            confirms_lower_rent: self.confirms_lower_rent,
+            confirms_early_adjustment: self.confirms_early_adjustment,
+        })
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(
     description = "One of ends_on, which renews the rental from 60 days before its end, and has_no_end, only after the end passed. ends_on is after the current end; a vacation still has at most 90 days from the start. The rent does not change"
 )]
 pub struct ChangePropertyRentalEndBody {
-    version: i64,
+    pub version: i64,
     #[schema(format = Date)]
     ends_on: Option<String>,
     #[serde(default)]
     has_no_end: bool,
 }
 
+impl ChangePropertyRentalEndBody {
+    /// Empty to go on without an end.
+    pub fn new_end(&self) -> Result<Option<Date>, UseCaseError> {
+        if self.ends_on.is_some() == self.has_no_end {
+            return Err(UseCaseError::validation(
+                "ends_on",
+                "Escolha o novo fim ou Segue sem prazo.",
+            ));
+        }
+        let end = self.ends_on.as_ref();
+        end.map(|end| date("ends_on", end)).transpose()
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct PreviewPropertyRentalPenaltyBody {
     #[schema(format = Date)]
-    ended_on: String,
+    pub ended_on: String,
     /// The whole penalty of the contract.
-    agreed_penalty_cents: i64,
+    pub agreed_penalty_cents: i64,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -271,12 +281,22 @@ pub struct PreviewPropertyRentalPenaltyBody {
     description = "ended_on is today or earlier, and never before the start. agreed_penalty_cents is the whole penalty of the contract, only before the end of a rental that has one. The penalty in proportion is a calculation kept in the history, and not a charge"
 )]
 pub struct EndPropertyRentalBody {
-    version: i64,
+    pub version: i64,
     #[schema(format = Date)]
     ended_on: String,
     #[schema(max_length = 500)]
     reason: Option<String>,
     agreed_penalty_cents: Option<i64>,
+}
+
+impl EndPropertyRentalBody {
+    pub fn form(self) -> Result<EndingForm, UseCaseError> {
+        Ok(EndingForm {
+            ended_on: date("ended_on", &self.ended_on)?,
+            reason: self.reason,
+            agreed_penalty_cents: self.agreed_penalty_cents,
+        })
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -463,14 +483,14 @@ impl From<RentalView> for PropertyRentalDto {
             brokerage_cents: terms.brokerage_cents,
             ending: record.ending.as_ref().map(Into::into),
             notices: rental.notices(today).into_iter().map(Into::into).collect(),
-            // shortcut: nothing changes a rental yet, each one comes with its route
-            can_correct: false,
-            can_adjust: false,
-            can_undo_adjustment: false,
-            can_renew: false,
-            can_go_on_without_end: false,
-            can_end: false,
-            can_undo_ending: false,
+            can_correct: view.steps.can_correct,
+            can_adjust: view.steps.can_adjust,
+            can_undo_adjustment: view.steps.can_undo_adjustment,
+            can_renew: view.steps.can_renew,
+            can_go_on_without_end: view.steps.can_go_on_without_end,
+            can_end: view.steps.can_end,
+            can_undo_ending: view.steps.can_undo_ending,
+            // shortcut: comes with the route of the removal, in the slice of the files
             can_remove: false,
             created_at: record.created_at,
         }
@@ -554,6 +574,18 @@ pub struct PropertyRentalPenaltyResponse {
     data: PropertyRentalPenaltyDto,
 }
 
+impl From<Option<Penalty>> for PropertyRentalPenaltyResponse {
+    fn from(penalty: Option<Penalty>) -> Self {
+        let data = PropertyRentalPenaltyDto {
+            has_penalty: penalty.is_some(),
+            penalty_cents: penalty.map(|penalty| penalty.cents),
+            months_left: penalty.map(Penalty::months_left),
+            total_months: penalty.map(Penalty::total_months),
+        };
+        Self { data }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 #[schema(
     description = "fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on and penalty_cents with ended. changed_by is null when the person left the account"
@@ -576,6 +608,25 @@ struct PropertyRentalChangeDto {
 pub struct PropertyRentalChangeListResponse {
     data: Vec<PropertyRentalChangeDto>,
     meta: PageMeta,
+}
+
+impl From<ListRentalChangesResponse> for PropertyRentalChangeListResponse {
+    fn from(listed: ListRentalChangesResponse) -> Self {
+        let dto = |(change, name): (RentalChange, Option<String>)| PropertyRentalChangeDto {
+            kind: change.event.kind.into(),
+            fields: change.event.fields.into_iter().map(Into::into).collect(),
+            adjustment: change.adjustment.as_ref().map(Into::into),
+            ends_on: text(change.ends_on),
+            ended_on: text(change.ended_on),
+            penalty_cents: change.penalty_cents,
+            changed_by: name.map(|name| PropertyAuthorDto { name }),
+            changed_at: change.occurred_at,
+        };
+        Self {
+            data: listed.data.into_iter().map(dto).collect(),
+            meta: listed.meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

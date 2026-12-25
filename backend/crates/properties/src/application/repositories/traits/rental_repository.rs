@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Property, Rental};
-use crate::enterprise::value_objects::RentalEventKind;
+use crate::enterprise::entities::{Adjustment, Property, Rental};
+use crate::enterprise::value_objects::{RentalEventKind, RentalField};
 
 /// What a rental does to its property. Its version always moves, so that a page read before it
 /// saves nothing over it.
@@ -15,15 +15,37 @@ pub struct PropertyMove {
     pub audit: Option<OutboxEvent>,
 }
 
+pub struct RentalEvent {
+    pub kind: RentalEventKind,
+    pub fields: Vec<RentalField>,
+}
+
+pub enum AdjustmentChange {
+    Added(Adjustment),
+    Undone(Uuid),
+}
+
+/// A line of the history. Its dates and its penalty are the ones of that moment.
+pub struct RentalChange {
+    pub event: RentalEvent,
+    pub adjustment: Option<Adjustment>,
+    pub ends_on: Option<Date>,
+    pub ended_on: Option<Date>,
+    pub penalty_cents: Option<i64>,
+    pub member_id: Uuid,
+    pub occurred_at: OffsetDateTime,
+}
+
 pub struct RentalUpdate<'a> {
     pub actor: &'a Actor,
     pub rental: &'a Rental,
-    /// The customers who enter the rental now.
+    /// The ones who have to be customers now: who enters it, or everybody when an ending is undone.
     pub added_parties: &'a [Uuid],
     /// The ones who have to own the property now.
     pub added_landlords: &'a [Uuid],
     pub property: PropertyMove,
-    pub event: RentalEventKind,
+    /// Without one the history says nothing.
+    pub event: Option<RentalEvent>,
     pub member_id: Uuid,
     pub audit: OutboxEvent,
 }
@@ -65,11 +87,25 @@ pub trait RentalRepository: Send + Sync {
     /// The one that stays, which is an earlier one when the key was repeated. `Refused` when the
     /// property already has one in force, also when that happens at the same instant.
     async fn register(&self, update: RentalUpdate<'_>) -> Result<Rental, UseCaseError>;
-    /// The ones in force that have a date until then.
+    /// `Conflict` when it is not in that version any more.
+    async fn save(
+        &self,
+        update: RentalUpdate<'_>,
+        before_version: i64,
+        adjustment: Option<AdjustmentChange>,
+    ) -> Result<(), UseCaseError>;
+    /// The newest first.
+    async fn list_changes(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<RentalChange>, u64), UseCaseError>;
+    /// The ones in force that have a date until `Rental::noticed_until`.
     async fn list_with_dates_until(
         &self,
         workspace_id: Uuid,
-        until: Date,
+        until: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError>;
     /// The last to start first, whatever happened to the property.
     async fn list_of_contact(

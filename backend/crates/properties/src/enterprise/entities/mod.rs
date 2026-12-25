@@ -12,8 +12,10 @@ pub use authorization::{
 pub use document::{Document, DocumentRecord, sent_at};
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
-pub use property::{Missing, PriceChange, Property, PropertyData, PropertyRecord, property_code};
+pub use property::{
+    Missing, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE, property_code,
+};
 pub use rental::{
-    Adjustment, Ending, Management, Rental, RentalFee, RentalNotice, RentalNoticeKind,
-    RentalRecord, RentalState, RentalTerms,
+    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NewRent, Rental, RentalFee,
+    RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };
