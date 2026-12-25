@@ -39,13 +39,13 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "Movimentos entre contas do mesmo livro."
   - Only with `rental_months_enabled`: "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." †
-  Its height with everything it can say in sight, and the list folded, measured in December 2026: 706 px at 360 px, and 1,606 px at 320 px with large text. A new sentence here has to take the place of another.
+  Its height with everything it can say in sight, and the list folded, measured in December 2026: 726 px at 360 px, and 1,666 px at 320 px with large text. A new sentence here has to take the place of another.
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
 
   In sight, only with `rental_months_enabled`: "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu." † It is the same for everybody and looks at no rental: these lines come as Nova, already ticked.
 
-  With everything that it can say in sight, and the rules folded, it is 706 px high at 360 px, and 1.606 px at 320 px with large text (measured in Chromium).
+  With everything that it can say in sight, and the rules folded, it is 726 px high at 360 px, and 1.666 px at 320 px with large text (measured in Chromium).
 
   First of all, only when the preview was opened by its address, and not by a file sent now: "Se você já tinha começado a conferir, as escolhas não ficaram guardadas. Confira de novo antes de importar." † The system does not know if there were any.
 
