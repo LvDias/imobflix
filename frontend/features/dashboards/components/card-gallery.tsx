@@ -26,8 +26,8 @@ export function CardGallery({
   bookId?: string;
   creditCards: ReturnType<typeof useCreditCards>;
   cards: Card[];
-  // `done` closes the sheet, and says who gets the focus then.
-  formula: (done: (landing: () => void) => void) => React.ReactNode;
+  // `done` puts the card and closes the sheet. What it puts says who gets the focus then.
+  formula: (done: (put: () => () => void) => void) => React.ReactNode;
   onAdd: (offer: Offer) => () => void;
   // With the mouse the card is born under it, and the person puts it where they want.
   onCarry: (offer: Offer, from: Point, by: "loose" | "pressed") => () => void;
@@ -44,8 +44,10 @@ export function CardGallery({
     cards.some((card) => entryOf(card)?.title === title && (!creditCard || card.filter?.card_id === creditCard.id));
   const formulas = cards.filter(({ kind }) => kind === "formula").length;
   const isFull = cards.length - formulas >= maxNumbers;
-  const close = (land: () => void) => {
-    setLanding({ land });
+  const close = (put: () => () => void) => {
+    // It stays on the screen while it leaves: a second press there would bring a second card.
+    if (!open) return;
+    setLanding({ land: put() });
     setOpen(false);
   };
   return (
@@ -88,7 +90,7 @@ export function CardGallery({
         <section key={area} aria-label={area} className="space-y-1">
           <h3 className="text-sm font-semibold">{area}</h3>
           {area === "Cartão de crédito" && <NoCreditCard bookId={bookId} creditCards={creditCards} />}
-          <Offers offers={offers.filter((offer) => offer.area === area)} isThere={isThere} onAdd={(offer) => close(onAdd(offer))} onCarry={(...how) => close(onCarry(...how))} />
+          <Offers offers={offers.filter((offer) => offer.area === area)} isThere={isThere} onAdd={(offer) => close(() => onAdd(offer))} onCarry={(...how) => close(() => onCarry(...how))} />
         </section>
       ))}
     </FormSheet>

@@ -313,6 +313,33 @@ describe("the editing", () => {
     expect(saved[0].body.cards.map(({ title }) => title)).toContain("Perdidos por motivo");
   });
 
+  it.each([
+    ["the mouse", true, /^Pôr: Clientes novos$/, "Clientes novos"],
+    ["a finger", false, /^Pôr: Clientes novos$/, "Clientes novos"],
+    ["a formula", false, "Pôr no painel", "Minha conta"],
+  ])("brings one card, and not two, to who presses twice while the sheet closes: %s", async (_, matches, button, name) => {
+    vi.mocked(window.matchMedia).mockImplementation(() => Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList);
+    // The sheet stays on the page while it leaves, as in the browser.
+    const leaving = document.head.appendChild(document.createElement("style"));
+    leaving.textContent = '[role=dialog][data-state="closed"] { animation-name: leave; }';
+    try {
+      await edit();
+      await press("Pôr cartão");
+      if (name === "Minha conta") {
+        await press(/^Criar com fórmula/);
+        await userEvent.type(screen.getByRole("combobox", { name: "Fórmula" }), "1");
+      }
+      const put = screen.getByRole("button", { name: button });
+      await userEvent.click(put);
+      expect(put).toBeInTheDocument();
+      await userEvent.click(put);
+      expect(document.querySelectorAll("[data-place]")).toHaveLength(0);
+      expect([...document.querySelectorAll("[data-card] h2")].filter((title) => title.textContent === name)).toHaveLength(1);
+    } finally {
+      leaving.remove();
+    }
+  });
+
   it("is dragged from its row in the list, and not from the button, which has its click", async () => {
     vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
     await edit();
