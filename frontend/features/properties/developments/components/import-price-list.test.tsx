@@ -169,7 +169,7 @@ it("goes from the file to a new price list, and nothing else of the file leaves 
 it("leaves empty what the spreadsheet did not bring, instead of the price of the last list", async () => {
   signedIn(page);
   const dialog = await openSheet();
-  await choose(dialog, "3 quartos;1.234\n3 quartos;850000,00", "tabela.csv");
+  await choose(dialog, "3 quartos;0.500\n3 quartos;850000,00", "tabela.csv");
   await within(dialog).findByLabelText("Linha dos títulos");
   await select(dialog, "Linha dos títulos", "Sem títulos");
   await select(dialog, "Planta", "Coluna A");
@@ -183,6 +183,66 @@ it("leaves empty what the spreadsheet did not bring, instead of the price of the
   const other = await group(dialog, /^3 quartos/);
   expect(within(other).getByLabelText("Preço")).toHaveValue("850.000,00");
   expect(within(other).getByText("Linha 1: o valor pode ser lido de duas formas.")).toBeInTheDocument();
+});
+
+describe("prices as 596.000", () => {
+  async function toAmounts() {
+    signedIn(page);
+    const dialog = await openSheet();
+    await choose(dialog, "Planta;Preço;Entrada\n2 quartos com suíte;596.000;60.000\n3 quartos;800.000;", "tabela.csv");
+    await within(dialog).findByLabelText("Linha dos títulos");
+    await select(dialog, "Linha dos títulos", /^Linha 1/);
+    await select(dialog, "Planta", /^Coluna A/);
+    await select(dialog, "Preço", /^Coluna B/);
+    await select(dialog, "Entrada (opcional)", /^Coluna C/);
+    await next(dialog);
+    const title = await within(dialog).findByRole("heading", { name: "Como estão os preços nesta planilha?" });
+    await waitFor(() => expect(title).toHaveFocus());
+    return dialog;
+  }
+  const answer = (dialog: HTMLElement, name: string) =>
+    userEvent.click(within(dialog).getByRole("radio", { name }));
+  const thousands = "596.000 é R$ 596.000,00";
+  const decimals = "596.000 é R$ 596,00";
+  const field = async (dialog: HTMLElement, plan: RegExp, label: string) =>
+    within(await group(dialog, plan)).getByLabelText(label);
+
+  it("are asked once, with nothing chosen, and the answer is kept on the way back", async () => {
+    const dialog = await toAmounts();
+    for (const radio of within(dialog).getAllByRole("radio")) expect(radio).not.toBeChecked();
+    await next(dialog);
+    expect(await within(dialog).findByText("Escolha como ler os preços.")).toBeInTheDocument();
+    await answer(dialog, decimals);
+    await next(dialog);
+    expect(await within(dialog).findByLabelText("3 quartos")).toHaveAccessibleDescription(
+      "Linha 3: R$ 800,00. Sugestão pelo nome igual. Confira.",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(await within(dialog).findByRole("radio", { name: decimals })).toBeChecked();
+  });
+
+  it("change with the answer, but not the ones that the person already changed", async () => {
+    const dialog = await toAmounts();
+    await answer(dialog, thousands);
+    await next(dialog);
+    await within(dialog).findByLabelText("3 quartos");
+    await next(dialog);
+    const price = await field(dialog, /^2 quartos/, "Preço");
+    await waitFor(() => expect(price).toHaveValue("596.000,00"));
+    const other = await field(dialog, /^3 quartos/, "Preço");
+    await userEvent.clear(other);
+    await userEvent.type(other, "810000");
+    await userEvent.tab();
+    const typed = (other as HTMLInputElement).value;
+
+    await answer(dialog, decimals);
+    await waitFor(() => expect(price).toHaveValue("596,00"));
+    expect(await field(dialog, /^2 quartos/, "Entrada (opcional)")).toHaveValue("60,00");
+    expect(other).toHaveValue(typed);
+    await answer(dialog, thousands);
+    await waitFor(() => expect(price).toHaveValue("596.000,00"));
+    expect(other).toHaveValue(typed);
+  });
 });
 
 it("asks for the sheet when there is more than one, and says that something is hidden", async () => {

@@ -16,6 +16,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { FloorPlan } from "../api/use-developments";
 import {
+  exampleOf,
   groupRows,
   importPrices,
   offersOf,
@@ -23,10 +24,12 @@ import {
   rowsByPlan,
   rowsText,
   suggestedPlan,
+  type AmountExample,
   type Columns,
-  type ImportedPrices,
+  type Imported,
   type PlanGroup,
   type PricePick,
+  type Way,
 } from "../spreadsheet/prices";
 import { readSpreadsheet } from "../spreadsheet/read-spreadsheet";
 import { columnName, problems, SpreadsheetError, type Cell, type Table } from "../spreadsheet/table";
@@ -38,21 +41,29 @@ const notUsed = "none";
 const withoutTitles = "0";
 const leftPage = "A planilha foi fechada quando você saiu da página. Escolha o arquivo de novo.";
 
-type Matched = { groups: PlanGroup[]; withoutValue: number[]; choices?: string[] };
+// The groups are the same in both ways, in the same order: only their amounts change.
+type Matched = {
+  byWay: Record<Way, PlanGroup[]>;
+  way?: Way;
+  example?: AmountExample;
+  withoutValue: number[];
+  choices?: string[];
+};
 type Step =
   | { name: "file"; isReading?: boolean; problem?: string; notice?: string }
   | { name: "sheet"; file: File; sheets: SheetInfo[] }
   | { name: "columns"; file: File; sheet?: number; isHidden: boolean; table: Table }
   // From here on, only the connected columns are in the memory.
-  | ({ name: "plans"; file: File; sheet?: number } & Matched)
-  | ({ name: "prices"; file: File; sheet?: number; choices: string[] } & Matched);
+  | ({ name: "amounts"; file: File; sheet?: number } & Matched)
+  | ({ name: "plans"; file: File; sheet?: number; way: Way } & Matched)
+  | ({ name: "prices"; file: File; sheet?: number; way: Way; choices: string[] } & Matched);
 
 /**
  * From the file to the prices of each floor plan. The spreadsheet may have names of buyers: it is only in the state of this
  * component, and it is dropped when the sheet closes or the page is left. Nothing here is `data-dirty`, so that the still
  * copy of the page does not take it either.
  */
-export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (prices: ImportedPrices) => void }) {
+export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (imported: Imported) => void }) {
   const [step, setStep] = useState<Step>({ name: "file" });
   const reading = useRef<AbortController>(undefined);
   useAskBeforeClosing(step.name !== "file");
@@ -93,21 +104,47 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (pr
         table={step.table}
         isHidden={step.isHidden}
         onBack={backToFile}
-        onNext={(matched) => setStep({ name: "plans", file, sheet, ...matched })}
+        onNext={(matched) =>
+          setStep(
+            matched.example
+              ? { name: "amounts", file, sheet, ...matched }
+              : { name: "plans", file, sheet, ...matched, way: "thousands" },
+          )
+        }
       />
     );
   }
-  const { groups, withoutValue } = step;
-  const finish = (choices: string[], picks: Record<string, PricePick>) => onDone(importPrices(plans, groups, choices, picks));
+  const { byWay, example } = step;
+  if (step.name === "amounts") {
+    return (
+      <AmountsStep
+        example={example}
+        way={step.way}
+        onBack={() => void read(file, sheet)}
+        onNext={(way) => setStep({ ...step, name: "plans", way })}
+      />
+    );
+  }
+  const { way } = step;
+  const groups = byWay[way];
+  function finish(choices: string[], picks: Record<string, PricePick>) {
+    const pricesOf = (each: Way) => importPrices(plans, byWay[each], choices, picks);
+    onDone({ byWay: { thousands: pricesOf("thousands"), decimals: pricesOf("decimals") }, way, example });
+  }
   if (step.name === "plans") {
     return (
       <PlansStep
         plans={plans}
-        {...step}
-        onBack={() => void read(file, sheet)}
+        groups={groups}
+        withoutValue={step.withoutValue}
+        choices={step.choices}
+        onBack={() => {
+          if (example) setStep({ ...step, name: "amounts" });
+          else void read(file, sheet);
+        }}
         onNext={(choices) => {
           const hasToPick = rowsByPlan(plans, groups, choices).some(({ rows }) => offersOf(rows).length > 1);
-          if (hasToPick) setStep({ name: "prices", file, sheet, groups, withoutValue, choices });
+          if (hasToPick) setStep({ ...step, name: "prices", choices });
           else finish(choices, {});
         }}
       />
@@ -119,7 +156,7 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (pr
       plans={plans}
       groups={groups}
       choices={choices}
-      onBack={() => setStep({ name: "plans", file, sheet, groups, withoutValue, choices })}
+      onBack={() => setStep({ ...step, name: "plans" })}
       onNext={(picks) => finish(choices, picks)}
     />
   );
@@ -265,6 +302,55 @@ function SheetStep({ sheets, onBack, onNext }: { sheets: SheetInfo[]; onBack: ()
   );
 }
 
+export const howAmountsAre = "Como estão os preços nesta planilha?";
+
+export function AmountWay({
+  example,
+  ...field
+}: { example: AmountExample } & Omit<React.ComponentProps<typeof RadioField>, "options">) {
+  const option = (way: Way) => ({ value: way, label: `${example.text} é R$ ${example[way]}` });
+  return <RadioField {...field} options={[option("thousands"), option("decimals")]} />;
+}
+
+function AmountsStep({
+  example,
+  way,
+  onBack,
+  onNext,
+}: {
+  example: AmountExample | undefined;
+  way: Way | undefined;
+  onBack: () => void;
+  onNext: (way: Way) => void;
+}) {
+  const form = useForm<{ way: string }>({
+    resolver: zodResolver(z.object({ way: z.string().min(1, "Escolha como ler os preços.") })),
+    defaultValues: { way: way ?? "" },
+  });
+  return (
+    <StepForm onBack={onBack} onSubmit={form.handleSubmit((values) => onNext(values.way as Way))}>
+      <StepTitle>{howAmountsAre}</StepTitle>
+      {example && (
+        <Controller
+          control={form.control}
+          name="way"
+          render={({ field: { ref, value, onChange }, fieldState }) => (
+            <AmountWay
+              ref={ref}
+              example={example}
+              legend={`Quanto é ${example.text}?`}
+              help="A resposta vale para todos os valores escritos assim."
+              value={value}
+              onValueChange={onChange}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      )}
+    </StepForm>
+  );
+}
+
 const columnsSchema = z
   .object({
     header: z.string().min(1, "Escolha a linha dos títulos."),
@@ -323,6 +409,9 @@ function ColumnsStep({
       down: columnOf(values.down),
       installment: columnOf(values.installment),
     };
+    const example = exampleOf(table, chosen);
+    const groupsIn = (way: Way) =>
+      groupRows(pricedRows(table, chosen, example && { separator: example.separator, way }).rows);
     const { rows, withoutValue } = pricedRows(table, chosen);
     const groups = groupRows(rows);
     if (!rows.some(({ price }) => price.cents !== undefined || price.problem)) {
@@ -330,7 +419,7 @@ function ColumnsStep({
     } else if (groups.length > mostGroups) {
       const message = `Esta coluna tem ${groups.length} textos diferentes. Escolha a que diz o tipo da planta, e não a unidade.`;
       form.setError("plan", { message }, { shouldFocus: true });
-    } else onNext({ groups, withoutValue });
+    } else onNext({ byWay: { thousands: groupsIn("thousands"), decimals: groupsIn("decimals") }, example, withoutValue });
   }
 
   return (
@@ -430,7 +519,14 @@ function PlansStep({
   choices,
   onBack,
   onNext,
-}: { plans: FloorPlan[]; onBack: () => void; onNext: (choices: string[]) => void } & Matched) {
+}: {
+  plans: FloorPlan[];
+  groups: PlanGroup[];
+  withoutValue: number[];
+  choices: string[] | undefined;
+  onBack: () => void;
+  onNext: (choices: string[]) => void;
+}) {
   const suggested = groups.map(({ name }) => suggestedPlan(name, plans));
   const form = useForm({
     resolver: zodResolver(plansSchema),

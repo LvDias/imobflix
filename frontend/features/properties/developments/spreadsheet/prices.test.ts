@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupRows, importPrices, offersOf, pricedRows, rowsText, suggestedPlan, type Columns, type PricePick } from "./prices";
+import { exampleOf, groupRows, importPrices, offersOf, pricedRows, rowsText, suggestedPlan, type Columns, type PricePick } from "./prices";
 import type { Cell, Merge, Table } from "./table";
 
 const plans = [
@@ -61,6 +61,48 @@ describe("an amount", () => {
     [{ kind: "no-result", text: "" }, "fórmula sem resultado"],
   ])("%s is said, never guessed", (written, problem) => {
     expect(amount(written)).toBe(problem);
+  });
+});
+
+describe("an amount that can be read in two ways", () => {
+  const read = (written: string, separator: "." | ",", way: "thousands" | "decimals") => {
+    const [row] = pricedRows(tableOf([titles, ["a", written]]), columns, { separator, way }).rows;
+    return row.price.cents ?? row.price.problem;
+  };
+  const doubt = "o valor pode ser lido de duas formas";
+
+  it.each<[string, "." | ",", number | string, number | string]>([
+    ["596.000", ".", 59_600_000, 59_600],
+    ["R$ 1.250", ".", 125_000, 125],
+    ["596,000", ",", 59_600_000, 59_600],
+    // It has no third decimal as money.
+    ["1.234", ".", 123_400, "o valor não serve como preço"],
+    // The answer was about the other separator, or no thousand starts with zero.
+    ["596,000", ".", doubt, doubt],
+    ["0.500", ".", doubt, doubt],
+    // Never in doubt.
+    ["596.000,00", ".", 59_600_000, 59_600_000],
+    ["596,00", ".", 59_600, 59_600],
+  ])("%s, about %s", (written, separator, thousands, decimals) => {
+    expect(read(written, separator, "thousands")).toBe(thousands);
+    expect(read(written, separator, "decimals")).toBe(decimals);
+  });
+
+  it("is asked with an example of the spreadsheet, that is money in both ways when there is one", () => {
+    const table = tableOf([["Planta", "1.000"], ["a", "R$ 1.234"], ["b", "596.000"], ["c", 5, "7,000"]]);
+    expect(exampleOf(table, columns)).toEqual({
+      text: "596.000",
+      separator: ".",
+      thousands: "596.000,00",
+      decimals: "596,00",
+    });
+    expect(exampleOf(tableOf([titles, ["a", "1.234"]]), columns)?.decimals).toBe("1,234");
+    expect(exampleOf(tableOf([titles, ["a", 5, null, "2.500"]]), columns)?.text).toBe("2.500");
+  });
+
+  it("is not asked without one", () => {
+    const table = tableOf([titles, ["596.000", "596.000,00", "596,00", 1234], ["b", "0.500", null, null, "1.000"]]);
+    expect(exampleOf(table, columns)).toBeUndefined();
   });
 });
 

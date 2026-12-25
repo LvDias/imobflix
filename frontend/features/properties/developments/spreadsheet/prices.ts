@@ -5,6 +5,13 @@ import type { Cell, Table } from "./table";
 // The row of the titles, 0 without one, and the columns that the person connected.
 export type Columns = { header: number; plan: number; price: number; down?: number; installment?: number };
 
+// What three digits after the only separator are: "596.000" is 596 thousand, or 596 with three decimals.
+export type Way = "thousands" | "decimals";
+type Separator = "." | ",";
+type Reading = { separator: Separator; way: Way };
+// One of these amounts, as it is written in the spreadsheet, and what it is in each way.
+export type AmountExample = { text: string; separator: Separator } & Record<Way, string>;
+
 type Amount = { cents?: number; problem?: string };
 export type PricedRow = { number: number; plan: string; price: Amount; down: Amount; installment: Amount };
 export type PlanGroup = { name: string; rows: PricedRow[] };
@@ -13,9 +20,18 @@ type Plan = { id: string; name: string };
 const notMoney = "o valor não serve como preço";
 const twoWays = "o valor pode ser lido de duas formas";
 
-function centsOfText(text: string) {
-  const amount = text.replace(/\s/g, "").replace(/^R\$/i, "");
-  if (/^\d{1,3}[.,]\d{3}$/.test(amount)) return twoWays;
+const cleanAmount = (text: string) => text.replace(/\s/g, "").replace(/^R\$/i, "");
+const inTwoWays = /^(\d{1,3})([.,])(\d{3})$/;
+
+function centsOfText(text: string, reading: Reading | undefined) {
+  const amount = cleanAmount(text);
+  const [, whole, separator, rest] = inTwoWays.exec(amount) ?? [];
+  if (whole) {
+    // The answer is about one separator: the other one in the same spreadsheet stays in doubt.
+    if (separator !== reading?.separator || whole.startsWith("0")) return twoWays;
+    if (reading.way === "thousands") return Number(whole + rest) * 100;
+    return rest.endsWith("0") ? Number(whole + rest) / 10 : notMoney;
+  }
   // Two digits after the only dot are cents, and nothing else.
   return parseMoney(/^\d+\.\d{1,2}$/.test(amount) ? amount.replace(".", ",") : amount) ?? notMoney;
 }
@@ -27,11 +43,11 @@ function centsOfNumber(value: number) {
   return cents;
 }
 
-function amountOf(cell: Cell | undefined, isPrice = false): Amount {
+function amountOf(cell: Cell | undefined, reading: Reading | undefined, isPrice = false): Amount {
   if (!cell) return {};
   if (cell.kind === "no-result") return { problem: "fórmula sem resultado" };
   if (cell.kind === "other") return { problem: notMoney };
-  const cents = cell.kind === "number" ? centsOfNumber(cell.value) : centsOfText(cell.text);
+  const cents = cell.kind === "number" ? centsOfNumber(cell.value) : centsOfText(cell.text, reading);
   if (typeof cents === "string") return { problem: cents };
   return isPrice && cents === 0 ? { problem: notMoney } : { cents };
 }
@@ -53,8 +69,32 @@ function planTexts({ rows, merges }: Table, column: number) {
   );
 }
 
+/** What to ask about, when an amount written as text can be read in two ways. */
+export function exampleOf(table: Table, { header, price, down, installment }: Columns): AmountExample | undefined {
+  const found = [price, down, installment].flatMap((column) =>
+    table.rows.flatMap(({ number, cells }) => {
+      const cell = column === undefined || number <= header ? undefined : cells.get(column);
+      const [text, whole, separator, rest] = (cell?.kind === "text" && inTwoWays.exec(cleanAmount(cell.text))) || [];
+      if (!text || !whole || whole.startsWith("0")) return [];
+      return [{ text, separator: separator as Separator, whole, rest }];
+    }),
+  );
+  const { separator } = found.find((one) => one.separator === ".") ?? found[0] ?? {};
+  const same = found.filter((one) => one.separator === separator);
+  // One that is an amount in both ways, if there is any.
+  const chosen = same.find(({ rest }) => rest.endsWith("0")) ?? same[0];
+  if (!chosen) return;
+  const { text, whole, rest } = chosen;
+  return {
+    text,
+    separator: chosen.separator,
+    thousands: formatMoney(Number(whole + rest) * 100),
+    decimals: `${whole},${rest.replace(/0$/, "")}`,
+  };
+}
+
 /** Only the connected columns, below the titles. After this, nothing else of the spreadsheet is needed. */
-export function pricedRows(table: Table, { header, plan, price, down, installment }: Columns) {
+export function pricedRows(table: Table, { header, plan, price, down, installment }: Columns, reading?: Reading) {
   const plans = planTexts(table, plan);
   const rows: PricedRow[] = [];
   const withoutValue: number[] = [];
@@ -63,9 +103,9 @@ export function pricedRows(table: Table, { header, plan, price, down, installmen
     const row = {
       number,
       plan: plans.get(number) ?? "",
-      price: amountOf(cells.get(price), true),
-      down: down === undefined ? {} : amountOf(cells.get(down)),
-      installment: installment === undefined ? {} : amountOf(cells.get(installment)),
+      price: amountOf(cells.get(price), reading, true),
+      down: down === undefined ? {} : amountOf(cells.get(down), reading),
+      installment: installment === undefined ? {} : amountOf(cells.get(installment), reading),
     };
     if (row.price.cents !== undefined && row.down.cents !== undefined && row.down.cents > row.price.cents) {
       row.down = { problem: "entrada maior que o preço" };
@@ -117,6 +157,8 @@ export function rowsText(numbers: number[]) {
 export type PricePick = "lowest" | "highest" | "typed";
 export type ImportedPrice = { values: PriceValues; notes: string[] };
 export type ImportedPrices = Record<string, ImportedPrice>;
+// Without an example, both ways are the same.
+export type Imported = { byWay: Record<Way, ImportedPrices>; way: Way; example?: AmountExample };
 
 const optionalAmounts = [
   { field: "down", name: "entrada" },

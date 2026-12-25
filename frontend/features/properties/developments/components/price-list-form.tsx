@@ -34,8 +34,8 @@ import {
   toPriceListTerms,
   type PriceListValues,
 } from "../schemas/price-list";
-import type { ImportedPrices } from "../spreadsheet/prices";
-import { ImportSteps, StepTitle } from "./import-steps";
+import type { Imported, Way } from "../spreadsheet/prices";
+import { AmountWay, howAmountsAre, ImportSteps, StepTitle } from "./import-steps";
 
 export const correctButtonId = "corrigir-tabela";
 export const nextListButtonId = "ver-proxima-tabela";
@@ -122,12 +122,12 @@ export function PriceListSheet({
 
 type FormProps = RecordFormProps<Development> & {
   listId: string | undefined;
-  imported?: ImportedPrices;
+  imported?: Imported;
   onListSaved: () => void;
 };
 
 function PriceListToImport(props: FormProps) {
-  const [imported, setImported] = useState<ImportedPrices>();
+  const [imported, setImported] = useState<Imported>();
   if (!imported) return <ImportSteps plans={props.record.floor_plans} onDone={setImported} />;
   return <PriceListToEdit {...props} imported={imported} />;
 }
@@ -188,15 +188,34 @@ function PriceListForm({
   const needsPrice = removed.length === 0;
   const resolver = useMemo(() => zodResolver(priceListSchema(planIds, needsPrice)), [needsPrice, planIds]);
   const form = useForm<PriceListValues>({ resolver, defaultValues: before });
+  const { isSubmitted } = form.formState;
   const isFilled = useRef(false);
+  const [way, setWay] = useState<Way>(imported?.way ?? "thousands");
+  const importedPrices = imported?.byWay[way];
 
   // Over the values of the last list, so that they count as typed. Once: a page shown again runs this again.
   useEffect(() => {
     if (!imported || isFilled.current) return;
     isFilled.current = true;
-    const values = Object.fromEntries(Object.entries(imported).map(([planId, price]) => [planId, price.values]));
+    const values = Object.fromEntries(Object.entries(imported.byWay[imported.way]).map(([planId, price]) => [planId, price.values]));
     form.reset({ ...before, prices: onlyPlans(plans, values) }, { keepDefaultValues: true });
   }, [before, form, imported, plans]);
+
+  // Only what is still as the spreadsheet brought it.
+  function readAs(next: Way) {
+    if (!imported) return;
+    setWay(next);
+    for (const { id: planId } of plans) {
+      const old = imported.byWay[way][planId]?.values;
+      const now = imported.byWay[next][planId]?.values;
+      if (!old || !now) continue;
+      for (const field of ["price", "down", "installment"] as const) {
+        const path = `prices.${planId}.${field}` as const;
+        if (form.getValues(path) !== old[field]) continue;
+        form.setValue(path, now[field], { shouldDirty: true, shouldValidate: isSubmitted });
+      }
+    }
+  }
 
   async function readAgain() {
     const development = await reload(id);
@@ -268,6 +287,15 @@ function PriceListForm({
           source &&
           `Os valores vieram da tabela ${source.state === "waiting" ? "que começa em" : "de"} ${formatDay(source.starts_on)}. Mude o que mudou.`}
       </p>
+      {imported?.example && (
+        <AmountWay
+          example={imported.example}
+          legend={howAmountsAre}
+          help="Trocar a resposta refaz os valores que você ainda não mudou."
+          value={way}
+          onValueChange={(next) => readAs(next as Way)}
+        />
+      )}
       <div className="grid items-start gap-6 sm:grid-cols-2">
         <DayField name="starts_on" label="Vale a partir de" />
         <DayField name="ends_on" label="Vale até (opcional)" help="O último dia ainda vale." />
@@ -277,7 +305,7 @@ function PriceListForm({
           key={plan.id}
           plan={plan}
           before={before.prices[plan.id] ?? noPrice}
-          notes={imported?.[plan.id]?.notes}
+          notes={importedPrices?.[plan.id]?.notes}
         />
       ))}
       {removed.map(({ floor_plan_id, floor_plan_name, price_cents }) => (
