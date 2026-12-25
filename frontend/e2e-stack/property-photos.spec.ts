@@ -54,6 +54,7 @@ test("photos sent on the screen are prepared, open by a signed address, change p
 
   const [first, second] = await idsOf(page);
   await test.step("the order changes and stays after a reload", async () => {
+    await section.getByRole("button", { name: "Mudar foto 1" }).click();
     await section.getByRole("button", { name: "Depois foto 1" }).click();
     await expect(section.getByText("Foto movida para a posição 2 de 2.")).toBeAttached();
     expect(await idsOf(page)).toEqual([second, first]);
@@ -65,6 +66,7 @@ test("photos sent on the screen are prepared, open by a signed address, change p
   });
 
   await test.step("a removed photo leaves the property and the storage, and the other one stays", async () => {
+    await section.getByRole("button", { name: "Mudar foto 1" }).click();
     await section.getByRole("button", { name: "Remover foto 1" }).click();
     const question = page.getByRole("alertdialog", { name: "Remover esta foto?" });
     await question.getByRole("button", { name: "Remover foto" }).click();

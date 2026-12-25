@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -119,7 +119,7 @@ export function AlbumPhotos({
           ) : (
             // By the room of the section, and not of the screen: at 1024px the column beside it takes half.
             <div className="@container">
-              <ul className="grid gap-4 @sm:grid-cols-2 @min-[44rem]:grid-cols-3">
+              <ul className="grid gap-3 @min-[17rem]:grid-cols-2 @min-[44rem]:grid-cols-3">
                 {photos.map((photo, index) => (
                   <PhotoCard
                     key={photo.id}
@@ -161,6 +161,9 @@ function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
   return <p className="text-sm">{texts[reason]}</p>;
 }
 
+// Two photos in a line leave little room: the words go to a second line, and do not push the button out.
+const action = "h-auto min-h-11 px-3 whitespace-normal aria-disabled:opacity-50 md:min-h-9";
+
 function PhotoCard({
   photo,
   position,
@@ -192,6 +195,8 @@ function PhotoCard({
   const { prepareAgain, reload, remove } = usePhotoWrites(album);
   const name = `${album.one} ${position}`;
   const [busy, setBusy] = useState(false);
+  const [isOpen, setOpen] = useState(false);
+  const actionsId = useId();
 
   async function act(action: () => Promise<unknown>, done?: string) {
     setBusy(true);
@@ -216,7 +221,7 @@ function PhotoCard({
     return (
       <Button
         variant="outline"
-        className="h-11 aria-disabled:opacity-50 md:h-9"
+        className={action}
         aria-label={`${label} ${name}`}
         aria-disabled={off}
         data-move={label}
@@ -235,39 +240,52 @@ function PhotoCard({
       ref={rowRef}
       tabIndex={-1}
       aria-label={`${capitalized(name)} de ${count}`}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-sm"
+      className="flex min-w-0 flex-col gap-2 self-start rounded-lg border p-2 text-sm"
     >
-      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
+      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-2 text-center">
         <PhotoImage photo={photo} position={position} album={album} />
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>
       {caption && <p className="wrap-anywhere">{caption}</p>}
       {canWrite && status === "failed" && <p>Se tentar de novo não resolver, remova e envie um print dela.</p>}
+      {canWrite && status === "failed" && (
+        <Button
+          variant="outline"
+          className={action}
+          aria-label={`Tentar novamente ${name}`}
+          aria-disabled={busy}
+          onClick={() => {
+            if (!busy) void act(() => prepareAgain(id));
+          }}
+        >
+          Tentar novamente
+        </Button>
+      )}
       {canWrite && (
-        <div className="mt-auto flex flex-wrap gap-2">
-          {status === "failed" && (
-            <Button
-              variant="outline"
-              className="h-11 aria-disabled:opacity-50 md:h-9"
-              aria-label={`Tentar novamente ${name}`}
-              aria-disabled={busy}
-              onClick={() => {
-                if (!busy) void act(() => prepareAgain(id));
-              }}
-            >
-              Tentar novamente
-            </Button>
-          )}
+        <Button
+          variant="outline"
+          className={action}
+          aria-label={`Mudar ${name}`}
+          aria-expanded={isOpen}
+          aria-controls={actionsId}
+          onClick={() => setOpen(!isOpen)}
+        >
+          Mudar
+        </Button>
+      )}
+      {/* Only hidden: the focus comes back to the button that opened the caption or the question. */}
+      {canWrite && (
+        <div id={actionsId} hidden={!isOpen} className="grid gap-2">
+          {position > 1 && !is_cover && mover(status === "ready" ? "Tornar capa" : "Para o início", 0)}
           {count > 1 && (
             <>
               {mover("Antes", position - 2)}
               {mover("Depois", position)}
-              {position > 2 && mover("Para o início", 0)}
             </>
           )}
           <Button
             variant="outline"
-            className="h-11 md:h-9"
+            className={action}
             aria-label={`Legenda da ${name}`}
             onClick={(event) => {
               onCaption(id);
@@ -280,7 +298,7 @@ function PhotoCard({
             trigger={
               <Button
                 variant="outline"
-                className="h-11 aria-disabled:opacity-50 md:h-9"
+                className={action}
                 aria-label={`Remover ${name}`}
                 aria-disabled={busy}
               >
@@ -317,7 +335,7 @@ function PhotoImage({ photo, position, album }: { photo: Photo; position: number
     <img
       src={versions[0]?.url}
       srcSet={versions.map(({ url, width }) => `${url} ${width}w`).join(", ")}
-      sizes="(min-width: 640px) 24rem, 90vw"
+      sizes="(min-width: 640px) 24rem, 50vw"
       alt={caption || album.altOf(position)}
       loading="lazy"
       className="absolute inset-0 size-full object-contain"

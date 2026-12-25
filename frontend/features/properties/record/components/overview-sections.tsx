@@ -2,11 +2,11 @@
 
 import { nothingYet } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
-import { Value, Values } from "@/components/shared/values";
 import type { PropertyOverview } from "../../shared/api/use-properties";
 import { hasField } from "../../shared/fields";
 import { formatPlace, mainFeatures } from "../../shared/format";
 import { FeatureValues } from "./features-section";
+import { FilledValues } from "./filled-values";
 import { LongText } from "./long-text";
 import { priceSummary, PriceValuesOf } from "./prices-section";
 
@@ -30,15 +30,13 @@ export function OverviewSections({
         <FeatureValues property={overview} />
       </RecordSection>
       <RecordSection {...headings.location} summary={formatPlace(overview)}>
-        <Values>
-          <Value label="Bairro">{overview.district}</Value>
-          <Value label="Cidade">
-            {overview.city}, {overview.state}
-          </Value>
-          {hasField(overview.category, "condominium_name") && (
-            <Value label="Condomínio">{overview.condominium_name}</Value>
-          )}
-        </Values>
+        <FilledValues
+          rows={[
+            { label: "Bairro", value: overview.district },
+            { label: "Cidade", value: `${overview.city}, ${overview.state}` },
+            hasField(overview.category, "condominium_name") && { label: "Condomínio", value: overview.condominium_name },
+          ]}
+        />
         {!sees_everything && (
           <p className="text-sm text-muted-foreground wrap-anywhere">
             {captor

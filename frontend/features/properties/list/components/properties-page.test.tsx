@@ -74,6 +74,22 @@ describe("list", () => {
     expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
   });
 
+  it("leaves the usual situation out of the cards of a phone, and keeps the others", async () => {
+    server.use(
+      http.get("*/api/properties", () =>
+        HttpResponse.json({ data: [summary(), summary({ id: "outro", status: "reserved" })], meta: { page: 1, per_page: 20, total: 2 } }),
+      ),
+    );
+    open();
+    const [usual, reserved] = await waitFor(() => {
+      const cards = screen.getAllByRole("listitem").filter((item) => item.textContent.includes("IM-0042"));
+      expect(cards).toHaveLength(2);
+      return cards;
+    });
+    expect(within(usual).getByText("Disponível")).toHaveClass("sr-only");
+    expect(within(reserved).getByText("Reservado")).not.toHaveClass("sr-only");
+  });
+
   it("says at the end of the first list what it leaves out, and shows it", async () => {
     server.use(
       http.get("*/api/properties", ({ request }) => {

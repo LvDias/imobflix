@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
@@ -303,6 +303,18 @@ function AuthorizationItem({
   const { opening, open } = useFileTab(() => authorizationFileAddress(propertyId, id), readAgain);
   const about = `da autorização para ${purposeTexts[purpose].toLowerCase()} de ${formatDay(starts_on)}`;
   const button = "h-11 aria-disabled:opacity-50 md:h-9";
+  const [showsMore, setShowsMore] = useState(false);
+  const moreId = useId();
+  const canChange = canWrite && is_changeable;
+  const canEnd = canChange && standing !== "scheduled";
+  // "Alterações" alone does not need a button to show it.
+  const hasMore = canEnd || (canChange && canCorrect) || (canWrite && Boolean(file));
+  const send = (
+    <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
+      {file ? "Trocar arquivo" : "Enviar arquivo"}
+      <span className="sr-only"> {about}</span>
+    </Button>
+  );
 
   useRowNote(is_changeable && !file && "Falta o arquivo assinado", true);
   return (
@@ -336,39 +348,53 @@ function AuthorizationItem({
       </Values>
       {file && <p className="text-sm text-muted-foreground">Cada abertura fica registrada na auditoria.</p>}
       <div className="flex flex-wrap gap-2">
-        {file && (
+        {/* One place for both: who has just sent the file keeps the focus in it. */}
+        {file ? (
           <Button variant="outline" className={button} aria-disabled={opening} onClick={open}>
             {opening ? "Abrindo…" : "Abrir arquivo"}
             <span className="sr-only"> {about} (nova aba)</span>
           </Button>
+        ) : (
+          canWrite && send
         )}
-        {canWrite && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
-            {file ? "Trocar arquivo" : "Enviar arquivo"}
-            <span className="sr-only"> {about}</span>
+        {hasMore && (
+          <Button
+            variant="outline"
+            className={button}
+            aria-expanded={showsMore}
+            aria-controls={moreId}
+            onClick={() => setShowsMore(!showsMore)}
+          >
+            Mais ações<span className="sr-only"> {about}</span>
           </Button>
         )}
-        {canWrite && is_changeable && canCorrect && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
-            Corrigir<span className="sr-only"> dados {about}</span>
-          </Button>
-        )}
-        {canWrite && is_changeable && standing !== "scheduled" && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
-            {ended_on ? "Mudar último dia" : "Encerrar"}
-            <span className="sr-only"> {about}</span>
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          className={button}
-          aria-expanded={showsChanges}
-          onClick={() => setShowsChanges(!showsChanges)}
-        >
-          Alterações<span className="sr-only"> {about}</span>
-        </Button>
       </div>
-      {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}
+      {/* Only hidden: the focus comes back to the button that opened a sheet. */}
+      <div id={moreId} hidden={hasMore && !showsMore} className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {canWrite && file && send}
+          {canChange && canCorrect && (
+            <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
+              Corrigir<span className="sr-only"> dados {about}</span>
+            </Button>
+          )}
+          {canEnd && (
+            <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
+              {ended_on ? "Mudar último dia" : "Encerrar"}
+              <span className="sr-only"> {about}</span>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            className={button}
+            aria-expanded={showsChanges}
+            onClick={() => setShowsChanges(!showsChanges)}
+          >
+            Alterações<span className="sr-only"> {about}</span>
+          </Button>
+        </div>
+        {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}
+      </div>
     </li>
   );
 }

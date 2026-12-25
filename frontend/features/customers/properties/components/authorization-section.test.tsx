@@ -85,7 +85,13 @@ const open = (permissions = everything, purpose: Purpose = "sale") =>
     "individual",
     true,
   );
-const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const press = async (name: string | RegExp) => {
+  if (/Corrigir|Encerrar|Trocar|Alterações/.test(String(name))) {
+    await screen.findAllByRole("button", { name: /^Mais ações/ });
+    for (const more of screen.getAllByRole("button", { name: /^Mais ações/, expanded: false })) await userEvent.click(more);
+  }
+  await userEvent.click(await screen.findByRole("button", { name }));
+};
 const day = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const dialog = async (name: string) => within(await screen.findByRole("dialog", { name }));
 
@@ -120,7 +126,8 @@ describe("the authorization of a property", () => {
     expect(screen.getByText("Sim, até 30/06/2026")).toBeInTheDocument();
     expect(screen.getByText("2,6%")).toBeInTheDocument();
     expect(screen.getByText("Falta o arquivo assinado.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Corrigir|Encerrar|Enviar|Registrar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Corrigir|Encerrar|Enviar|Registrar|Mais ações/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
   });
 
   it("asks for an owner first", async () => {
@@ -378,6 +385,23 @@ describe("the authorization of a property", () => {
     expect(sent).toEqual([{ address: "/atual/ending", body: { version: 4, last_day: "2026-03-10" } }]);
   });
 
+  it("keeps on sight only the file, and leaves the focus in its button after it is sent", async () => {
+    answerTo("post", "/atual/file", () => {
+      all = [{ ...current, version: 5, file }];
+      return saved();
+    });
+    open();
+    const send = await screen.findByRole("button", { name: /^Enviar arquivo/ });
+    expect(screen.queryByRole("button", { name: /^(Corrigir|Encerrar|Alterações)/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Falta o arquivo assinado.")).toBeInTheDocument();
+    await userEvent.click(send);
+    const sheet = await dialog("Arquivo assinado");
+    await userEvent.upload(sheet.getByLabelText("Arquivo", { selector: "input" }), signed());
+    await userEvent.click(sheet.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Abrir arquivo/ })).toHaveFocus());
+    expect(screen.queryByRole("button", { name: /^Trocar arquivo/ })).not.toBeInTheDocument();
+  });
+
   it("only replaces the signed file after a confirmation", async () => {
     all = [{ ...current, file }];
     answerTo("post", "/atual/file", saved);
@@ -412,6 +436,9 @@ describe("the authorization of a property", () => {
     await press("Autorizações anteriores (1)");
     expect(await screen.findByText("Substituída")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Enviar arquivo.*01\/01\/2025$/ })).toBeInTheDocument();
+    // The earlier one has nothing else to do, and shows its changes without one more touch.
+    expect(screen.getByRole("button", { name: /^Alterações.*01\/01\/2025$/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Mais ações/ }));
     expect(screen.getAllByRole("button", { name: /^(Corrigir|Encerrar)/ })).toHaveLength(2);
   });
 
@@ -472,7 +499,7 @@ describe("back to the page after the reading left the cache", () => {
     // As the cache does by itself after 5 minutes.
     client.removeQueries({ queryKey: ["customers", "property-authorizations"], type: "inactive" });
     rerender(page("visible"));
-    expect(await screen.findByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Mais ações/ })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   }
 
