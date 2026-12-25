@@ -74,12 +74,15 @@ const ownsIndividual = "Você já é titular de uma conta individual. Cada pesso
 type User = components["schemas"]["CurrentUserDto"];
 type Created = { id: string; name: string };
 
+// With "suspended", the open account is one that Imobflix suspended, and "workspace" comes empty.
+type Person = User & Pick<NonNullable<ReturnType<typeof useCurrentUser>["data"]>, "suspended">;
+
 const hasAccount = ({ workspace, workspaces }: User) => Boolean(workspace || workspaces?.length);
 
 // "another" is a further account, for who has one open; "leave" has nothing to do here.
-function entryOf(user: User, kind: AccountKind | undefined) {
+function entryOf(user: Person, kind: AccountKind | undefined) {
   if (!hasAccount(user)) return "first";
-  return kind && user.workspace && newAccountsFor(user).includes(kind) ? "another" : "leave";
+  return kind && (user.workspace || user.suspended) && newAccountsFor(user).includes(kind) ? "another" : "leave";
 }
 
 export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; waiting?: React.ReactNode }) {

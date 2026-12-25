@@ -100,6 +100,8 @@ describe("switcher", () => {
     [[a], false, []],
     [[b], false, ["individual"]],
     [[{ ...a, role: "assistant" as const }, b], true, ["agency", "individual"]],
+    [[{ ...b, is_suspended: true }], false, ["individual"]],
+    [[{ ...b, role: "owner" as const, is_suspended: true }], true, []],
   ])("knows what each person may create (%#)", (workspaces, agency_creation_enabled, kinds) => {
     const person = {
       id: "ana",
@@ -331,6 +333,17 @@ describe("a suspended account", () => {
     await press(rowA);
     await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
     expect(switched).toEqual([{ workspace_id: a.id }]);
+  });
+
+  it.each([
+    ["who only takes part in it", suspendedB, true],
+    ["its owner", { ...suspendedB, role: "owner" as const }, false],
+  ])("offers an individual account or not to %s", async (_, account, offers) => {
+    openGuard(account.id, [account]);
+    await screen.findByRole("heading", { level: 1, name: "Conta suspensa" });
+    const link = screen.queryByRole("link", { name: "Criar conta individual" });
+    if (offers) expect(link).toHaveAttribute("href", "/criar-conta?tipo=individual");
+    else expect(link).not.toBeInTheDocument();
   });
 
   it("leaves Segurança open", async () => {
