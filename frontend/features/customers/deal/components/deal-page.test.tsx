@@ -1606,7 +1606,10 @@ describe("a record the API does not give any more", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not leave the name of the participant in the notice", async () => {
+  it.each([
+    { then: "nothing else is chosen", chosen: "Outro comprador", more: "" },
+    { then: "another role is chosen", chosen: "Vendedor", more: " O que você digitou depois não foi salvo." },
+  ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
     server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
     const { client } = open();
     await press(`Alterar papel de ${bia.name}`);
@@ -1614,9 +1617,10 @@ describe("a record the API does not give any more", () => {
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
     await save(dialog);
     await within(dialog).findByRole("alert");
+    await userEvent.click(within(dialog).getByRole("radio", { name: chosen }));
     server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
     await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
-    const said = "O envio de “Papel do participante” pode ter sido salvo. Confira antes de repetir.";
+    const said = `O envio de “Papel do participante” pode ter sido salvo. Confira antes de repetir.${more}`;
     expect(await screen.findByText(said)).toBeInTheDocument();
     expect(document.documentElement).not.toHaveTextContent(bia.name);
   });

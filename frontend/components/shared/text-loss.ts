@@ -4,6 +4,8 @@ import { lastingNotice } from "./lasting-notice";
 import { isShown, shownTitle } from "./shown-element";
 
 const refusedEvent = "sheet-refused";
+// The one already marked does not change with a click.
+const choice = "[role=radio][aria-checked=false], [role=checkbox]";
 
 // The form took a failure and shows it. Until React draws that, its sheet still looks like it is sending, and a page that
 // closes it right then would leave the notice to the form, which is gone. So the sheet says it at once. A form outside a
@@ -13,10 +15,17 @@ export function sheetWasRefused(sent: Element | null | undefined, unconfirmed?: 
   sent?.removeAttribute("data-pending");
   sent?.removeAttribute("data-sending");
   if (sent && unconfirmed) {
+    if (!sent.hasAttribute("data-unconfirmed")) {
+      const typedAfter = () => sent.setAttribute("data-typed-after", "");
+      const place = sent.closest("[role=dialog]") ?? sent;
+      place.addEventListener("input", typedAfter);
+      // The choices are buttons, which have no event of their own when they change.
+      place.addEventListener("click", ({ target }) => {
+        if (target instanceof Element && target.closest(choice)) typedAfter();
+      });
+    }
     sent.setAttribute("data-unconfirmed", unconfirmed);
     sent.removeAttribute("data-typed-after");
-    const typedAfter = () => sent.setAttribute("data-typed-after", "");
-    (sent.closest("[role=dialog]") ?? sent).addEventListener("input", typedAfter, { once: true });
   }
   document.dispatchEvent(new Event(refusedEvent));
 }
