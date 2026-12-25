@@ -9,7 +9,7 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 35
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
@@ -43,6 +43,7 @@ jobs:
             api.context=backend
             api.cache-from=type=gha,scope=e2e-api
       - name: Measure
+        timeout-minutes: 16
         run: sudo python3 -u .github/workflows/measure_everything.py "$RUNNER_TEMP/worst.jpg" "$GITHUB_STEP_SUMMARY"
       - name: Say what failed
         if: failure()

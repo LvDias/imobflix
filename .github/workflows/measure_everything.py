@@ -1,6 +1,7 @@
 """Measures the memory of the API of deploy/compose.prod.yml: measure_everything.py <photo> <summary>, as root.
 
-Each part starts the API again, so its peak is only its own. All the data is invented.
+Only everything at the same time: each part alone was measured in the run 51735696020. All the data is invented.
+Any error ends the run at once, with the table of what was measured until then.
 Not measured: the chat, the package of a broker who left (both off) and the small requests, which enter as a sum.
 """
 import http.client
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -26,6 +28,9 @@ GOAL_MB = int(LIMIT_MB / 1.25)
 # bodies.rs: 400 requests of 256 KB and 2,000 of 16 KB arriving at the same time.
 SMALL_REQUESTS_MB = (400 * 256 + 2_000 * 16) // 1024
 PEOPLE, UPLOADERS, READERS = 8, 5, 16
+# The peak is the one when it stops growing: the worst moment of a photo has to meet the worst one of the rest.
+STEADY_TURNS, STEADY_MB, LEAST_PHOTOS = 12, 25, 8
+MOST_TURNS, MOST_SECONDS, DEADLINE = 80, 9 * 60, 14 * 60
 UPLOADS = UPLOADERS * 2
 FILE = b"%PDF-1.7 " + random.randbytes(20 * MB - 9)
 with open(sys.argv[1], "rb") as photo_file:
@@ -33,7 +38,10 @@ with open(sys.argv[1], "rb") as photo_file:
 
 
 def shell(*command):
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    done = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    if done.returncode:
+        raise RuntimeError(f"{command[:3]}: {done.returncode} {done.stderr.strip()[-600:]}")
+    return done.stdout.strip()
 
 
 def container(service):
@@ -92,7 +100,10 @@ class Person:
         self.ok("POST", "/sign-ups/current/phone/confirm", {"code": code_sent(f"55{phone}@whatsapp.localhost")})
         self.ok("POST", "/workspaces", {"name": f"Conta {mark}", "document_type": "cpf", "document": new_cpf()})
         self.sign_in()
-        self.customer = self.ok("POST", "/contacts", {"name": "Lia Inventada", "whatsapp": f"629{mark}"})["id"]
+        # A customer takes 50 files.
+        self.customers = itertools.cycle([
+            self.ok("POST", "/contacts", {"name": f"Lia Inventada {place}", "whatsapp": f"629{mark + place}"})["id"]
+            for place in range(5)])
         house = self.ok("POST", "/properties", {"action_id": key(), "purpose": "sale", "category": "house",
                                                 "state": "GO", "city": "Goiânia", "district": "Setor Bueno"})
         self.photos = f"/properties/{house['id']}/photos"
@@ -145,7 +156,7 @@ class Person:
     def counted(self, kind, *args, **options):
         try:
             status, content = self.call(*args, **options)
-        except (OSError, http.client.HTTPException) as error:
+        except Exception as error:
             return counts.add(kind, type(error).__name__)
         return counts.add(kind, None if status < 300 else f"{status} {content[:160].decode(errors='replace')}")
 
@@ -165,7 +176,7 @@ class Person:
             path = f"/finance/books/{self.book}/statement-imports?account={self.account}"
         else:
             raw, headers = FILE, {"X-File-Name": "contrato.pdf"}
-            path = f"/contact-documents?kind=identity&contact_id={self.customer}"
+            path = f"/contact-documents?kind=identity&contact_id={next(self.customers)}"
         self.counted(kind, "POST", path, raw=raw, before_the_end=wait, headers=headers)
 
     def download_copy(self, opened, release):
@@ -180,7 +191,7 @@ class Person:
             content = response.read()
             is_whole = response.status == 200 and len(content) > 20 * MB
             counts.add("copy", None if is_whole else f"{response.status} {len(content)} bytes {content[:160]}")
-        except (OSError, http.client.HTTPException) as error:
+        except Exception as error:
             counts.add("copy", type(error).__name__)
         finally:
             connection.close()
@@ -244,7 +255,8 @@ def send_together(kinds):
 
 def open_copies(release):
     """The most copies of the own data that the API keeps open."""
-    psql("DELETE FROM auth.rate_limits")
+    # Not the rows of who is entering meanwhile: each one locks three, and this would lock them in another order.
+    psql("DELETE FROM auth.rate_limits WHERE scope NOT LIKE 'failed_sign_ins%'")
     opened = threading.Barrier(PEOPLE + 1)
     pool = ThreadPoolExecutor(PEOPLE)
     for person in people:
@@ -278,7 +290,7 @@ def keep_doing(stop, act, times):
     def repeat():
         while not stop.is_set():
             act()
-    threads = [threading.Thread(target=repeat) for _ in range(times)]
+    threads = [threading.Thread(target=repeat, daemon=True) for _ in range(times)]
     for thread in threads:
         thread.start()
     return threads
@@ -298,55 +310,18 @@ def check_password():
     other.counted("password", "POST", "/sign-in", {"email": person.email, "password": person.password})
 
 
-def for_a_while(act, times):
-    stop = threading.Event()
-    threads = keep_doing(stop, act, times)
-    time.sleep(30)
-    stop.set()
-    for thread in threads:
-        thread.join()
-
-
-def wait_for_photos():
-    for _ in range(600):
-        sent, ready = photos_now()
-        if sent == ready:
-            return
-        time.sleep(1)
-    sys.exit("the photos were not prepared in 10 minutes")
-
-
-def files():
-    for _ in range(4):
-        send_together(["file"] * UPLOADS)
-
-
-def statements():
-    for _ in range(4):
-        send_together(["statement"] * UPLOADS)
-
-
-def copies():
-    for _ in range(3):
-        release = threading.Event()
-        pool, opened = open_copies(release)
-        wait_for(opened)
-        time.sleep(3)
-        release.set()
-        pool.shutdown()
-
-
 def everything():
-    stop = threading.Event()
+    """Until the peak is steady: files, statements, photos, copies, passwords and pages, all at once."""
+    stop, started, pid = threading.Event(), time.monotonic(), process()
     threads = keep_doing(stop, read_something, READERS) + keep_doing(stop, check_password, 4)
-    before = photos_now()[1]
     with_photos = ["file", "file", "photo", "file", "file"] * 2
     kinds = [with_photos, ["file"] * UPLOADS, ["statement"] * UPLOADS, ["file", "statement"] * UPLOADERS]
-    for turn in range(8):
+    while True:
+        turn = len(turns)
         queue_photos()
         release = threading.Event()
         pool, opened = open_copies(release)
-        if turn < 4:
+        if turn % 8 < 4:
             # The copies are ready and held, and the uploads fill the memory meanwhile.
             wait_for(opened)
             send_together(kinds[turn % 4])
@@ -354,19 +329,40 @@ def everything():
         else:
             # The copies are made while the uploads arrive and are kept.
             release.set()
-            uploads = threading.Thread(target=send_together, args=(kinds[turn % 4],))
+            uploads = threading.Thread(target=send_together, args=(kinds[turn % 4],), daemon=True)
             uploads.start()
             wait_for(opened)
             uploads.join()
         pool.shutdown()
+        if process() != pid:
+            raise RuntimeError("the API stopped and started again")
         sent, ready = photos_now()
-        print(f"turn {turn + 1}: {ready - before} photos prepared, {sent - ready} waiting, {peaks()} MB", flush=True)
-        if sent == ready:
-            counts.add("together", "no photo was being prepared at the end of a turn")
+        turns.append((*peaks(), ready))
+        seconds = time.monotonic() - started
+        print(f"turn {turn + 1}, {seconds:.0f} s: {ready} photos prepared, {sent - ready} waiting, {turns[-1][:2]} MB, "
+              f"{counts.failed or 'nothing failed'}", flush=True)
+        before = [max(of[:2]) for of in turns[:-STEADY_TURNS]]
+        if before and max(turns[-1][:2]) - before[-1] <= STEADY_MB and ready >= LEAST_PHOTOS:
+            break
+        if turn + 1 >= MOST_TURNS or seconds > MOST_SECONDS:
+            counts.add("together", "the peak was still growing, or few photos were prepared")
+            break
+    notes.append(f"{ready} photos prepared in {seconds:.0f} s with everything: one every {seconds / max(ready, 1):.0f} s.")
     stop.set()
     for thread in threads:
         thread.join()
-    wait_for_photos()
+    photos_alone()
+
+
+def photos_alone():
+    """With nothing else going on, whether the queue goes on by itself, and how fast."""
+    sent, first = photos_now()
+    more, started = min(4, sent - first), time.monotonic()
+    while (ready := photos_now()[1]) < first + more:
+        if time.monotonic() - started > 180:
+            raise RuntimeError(f"the queue of photos is stuck: {ready - first} of {more} in 3 minutes, with nothing else")
+        time.sleep(1)
+    notes.append(f"{more} photos prepared in {time.monotonic() - started:.0f} s with nothing else going on.")
 
 
 def process():
@@ -394,58 +390,54 @@ def start_again():
     sys.exit("the API did not start again")
 
 
-def measure(name, what, act, prepare=None):
-    global counts
-    psql("DELETE FROM auth.rate_limits")
-    for person in people:
-        person.sign_in()
+def finish(problem=None):
+    """Says what was measured and ends, whatever the threads are still doing."""
+    if not finishing.acquire(blocking=False):
+        return threading.Event().wait()
+    peak = max((max(of[:2]) for of in turns), default=0)
+    fits = 0 < peak + SMALL_REQUESTS_MB <= GOAL_MB
+    failed = dict(counts.failed)
+    verdict = "NOT CONCLUDED" if problem or failed else "It fits" if fits else "IT DOES NOT FIT"
+    lines = ["| part | process, MB | container, MB | answered | refused or failed |", "|---|---|---|---|---|",
+             *(f"| {name}, alone (run 51735696020) | {of_the_process} | {of_the_container} | - | - |"
+               for name, of_the_process, of_the_container in ALONE)]
+    if turns:
+        lines.append(f"| Everything, {len(turns)} turns | {turns[-1][0]} | {turns[-1][1]} | {dict(counts.done)} | {failed or '-'} |")
+        lines += ["", f"- Peak at the end of each turn, MB: {', '.join(str(max(of[:2])) for of in turns)}.",
+                  f"- Everything together: {peak} MB, plus {SMALL_REQUESTS_MB} MB of the small requests that the limits allow: {peak + SMALL_REQUESTS_MB} MB.",
+                  f"- The most that {LIMIT_MB} MB allows with 25% to spare: {GOAL_MB} MB. **{verdict}.**"]
+    lines += [f"- {note}" for note in notes]
+    if problem or failed:
+        lines.append(f"- **THE PEAK MAY BE TOO LOW**: {problem or 'something was refused or failed'}")
+    table = "\n".join(lines)
+    print(table, flush=True)
+    with open(sys.argv[2], "a", encoding="utf-8") as file:
+        file.write(table + "\n")
+    # Not sys.exit, which waits for every thread.
+    os._exit(0 if fits and not problem and not failed else 1)
+
+
+# Process and container, in MB.
+ALONE = [("At rest", 37, 10), ("Photo", 657, 623), ("Files", 509, 514), ("Statements", 162, 131),
+         ("Baixar meus dados", 327, 323), ("Passwords", 171, 140), ("Reading", 98, 71)]
+finishing, turns, notes = threading.Lock(), [], []
+deadline = threading.Timer(DEADLINE, finish, [f"it did not end in {DEADLINE // 60} minutes"])
+deadline.daemon = True
+deadline.start()
+try:
+    start_the_stack()
+    limits = shell("docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}",
+                   container("imobflix-api"))
+    print("limits of the API:", limits, flush=True)
+    assert limits == f"{LIMIT_MB * MB} {LIMIT_MB * MB} 2000000000", limits
+    people = [Person(number) for number in range(PEOPLE)]
+    owners_of_photos = itertools.cycle(people[UPLOADERS:])
     previews()
-    counts = Counts()
-    if prepare:
-        prepare()
+    # The photos enter only after this: one that a restart stops waits 5 minutes to be tried again.
     start_again()
-    started, pid = time.monotonic(), process()
-    act()
-    if process() != pid:
-        counts.add("api", "it stopped and started again")
-    result = (name, what, *peaks(), counts.done, counts.failed)
-    print(f"{result} {time.monotonic() - started:.0f} s", flush=True)
-    return result
-
-
-start_the_stack()
-api = container("imobflix-api")
-limits = shell("docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.HostConfig.NanoCpus}}", api)
-print("limits of the API:", limits)
-assert limits == f"{LIMIT_MB * MB} {LIMIT_MB * MB} 2000000000", limits
-people = [Person(number) for number in range(PEOPLE)]
-owners_of_photos = itertools.cycle(people[UPLOADERS:])
-
-results = [
-    measure("At rest", "the routines of the start", lambda: time.sleep(20)),
-    measure("Photo", "the worst one, one after the other", wait_for_photos, queue_photos),
-    measure("Files", f"{UPLOADS} of 20 MB at once", files),
-    measure("Statements", f"{UPLOADS} of 5 MB and 5,000 lines at once", statements),
-    measure("Baixar meus dados", f"{PEOPLE} of 20 MB open at once", copies),
-    measure("Passwords", "4 people entering without a pause", lambda: for_a_while(check_password, 4)),
-    measure("Reading", f"{READERS} people, half of the pages with 5,000 lines", lambda: for_a_while(read_something, READERS)),
-    measure("Everything", "all of the above at the same time", everything, queue_photos),
-]
-
-lines = ["| part | what | process, MB | container, MB | answered | refused or failed |", "|---|---|---|---|---|---|"]
-for name, what, of_the_process, of_the_container, done, failed in results:
-    lines.append(f"| {name} | {what} | {of_the_process} | {of_the_container} | {done or '-'} | {failed or '-'} |")
-rest, *parts, together = [result[2] for result in results]
-total = rest + sum(part - rest for part in parts)
-peak = max(results[-1][2:4])
-fits = peak + SMALL_REQUESTS_MB <= GOAL_MB
-lines += ["", f"- Sum of the parts, from the process: {total} MB. Files and statements share the same {UPLOADS} places, so it counts too much.",
-          f"- Everything together: {peak} MB, plus {SMALL_REQUESTS_MB} MB of the small requests that the limits allow: {peak + SMALL_REQUESTS_MB} MB.",
-          f"- The most that 3 GB allows with 25% to spare: {GOAL_MB} MB. **{'It fits' if fits else 'IT DOES NOT FIT'}.**"]
-table = "\n".join(lines)
-print(table)
-with open(sys.argv[2], "a", encoding="utf-8") as file:
-    file.write(table + "\n")
-if any(result[5] for result in results):
-    sys.exit("something was refused or failed: the peak may be too low")
-sys.exit(None if fits else "3 GB is not enough")
+    counts = Counts()
+    everything()
+except BaseException as error:
+    traceback.print_exc()
+    finish(f"{type(error).__name__}: {error}")
+finish()
