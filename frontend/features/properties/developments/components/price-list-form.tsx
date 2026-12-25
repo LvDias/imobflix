@@ -128,6 +128,8 @@ type FormProps = RecordFormProps<Development> & {
   imported?: Imported;
   // To the steps of the spreadsheet, with the last answer about its amounts.
   onBack?: (way: Way) => void;
+  // The page was left meanwhile, and the spreadsheet with its choices is gone.
+  isFileClosed?: boolean;
   onListSaved: () => void;
 };
 
@@ -150,7 +152,7 @@ function PriceListToImport(props: FormProps) {
         isDone={imported !== undefined}
         onDone={setImported}
       />
-      {imported && <PriceListToEdit {...props} imported={imported} onBack={back} />}
+      {imported && <PriceListToEdit {...props} imported={imported} onBack={back} isFileClosed={step.name === "file"} />}
     </>
   );
 }
@@ -191,6 +193,7 @@ function PriceListForm({
   listId,
   imported,
   onBack,
+  isFileClosed = false,
   onListSaved,
   source: firstSource,
   ...props
@@ -349,12 +352,30 @@ function PriceListForm({
           {floor_plan_name} (planta removida): R$ {formatMoney(price_cents)}
         </p>
       ))}
-      {onBack && <BackToSteps isAsImported={isAsImported} onBack={() => onBack(way)} />}
+      {onBack && <BackToSteps isAsImported={isAsImported} isFileClosed={isFileClosed} onBack={() => onBack(way)} />}
     </RecordForm>
   );
 }
 
-function BackToSteps({ isAsImported, onBack }: { isAsImported: () => boolean; onBack: () => void }) {
+const changedHere = {
+  title: "Descartar o que você mudou aqui?",
+  description: "As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam.",
+};
+const fileClosed = {
+  title: "Descartar estes preços?",
+  description:
+    "A planilha foi fechada quando você saiu da página. Para voltar, será preciso escolher o arquivo de novo.",
+};
+
+function BackToSteps({
+  isAsImported,
+  isFileClosed,
+  onBack,
+}: {
+  isAsImported: () => boolean;
+  isFileClosed: boolean;
+  onBack: () => void;
+}) {
   const { isSubmitting } = useFormContext().formState;
   const [asking, setAsking] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -368,7 +389,7 @@ function BackToSteps({ isAsImported, onBack }: { isAsImported: () => boolean; on
         aria-disabled={isSubmitting}
         onClick={() => {
           if (isSubmitting) return;
-          if (isAsImported()) onBack();
+          if (!isFileClosed && isAsImported()) onBack();
           else setAsking(true);
         }}
       >
@@ -379,8 +400,7 @@ function BackToSteps({ isAsImported, onBack }: { isAsImported: () => boolean; on
         onStay={() => setAsking(false)}
         onLeave={onBack}
         fallbackFocus={buttonRef}
-        title="Descartar o que você mudou aqui?"
-        description="As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam."
+        {...(isFileClosed ? fileClosed : changedHere)}
         leaveLabel="Descartar"
       />
     </>
