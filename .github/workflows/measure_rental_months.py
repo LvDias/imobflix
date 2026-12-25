@@ -5,7 +5,7 @@ from datetime import date
 HERE = pathlib.Path(__file__).parent
 DATABASE = ["docker", "exec", "-i", "imobflix-postgres", "psql", "-U", "imobflix", "-d", "imobflix", "-v", "ON_ERROR_STOP=1"]
 GOAL_MS, ROUNDS = 150, 100
-jar = {}
+jar, account = {}, {}
 
 
 def connect():
@@ -16,7 +16,7 @@ api, mail = connect(), http.client.HTTPConnection("127.0.0.1", 8025, timeout=60)
 
 
 def call(method, path, body=None, connection=None):
-    headers = {"Origin": "http://localhost:3000", "Content-Type": "application/json"}
+    headers = {"Origin": "http://localhost:3000", "Content-Type": "application/json", **account}
     if jar:
         headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in jar.items())
     connection = connection or api
@@ -56,6 +56,7 @@ def sign_up():
     for size in (9, 10):
         cpf.append(sum(digit * (size + 1 - i) for i, digit in enumerate(cpf[:size])) * 10 % 11 % 10)
     call("POST", "/workspaces", {"name": f"Imoveis {n}", "document_type": "cpf", "document": "".join(map(str, cpf))})
+    account["X-Workspace-Id"] = call("GET", "/me")["data"]["workspace"]["id"]
 
 
 def month_back(count):
