@@ -9,7 +9,8 @@ pub const INVITATION_LIFETIME: Duration = Duration::days(7);
 pub struct InvitationData {
     pub workspace_id: Uuid,
     pub email: Email,
-    pub role: Role,
+    /// None: only opens the sign-up, for an account of the person's own. Nobody joins with it.
+    pub role: Option<Role>,
     pub token_hash: String,
     pub invited_by: Uuid,
     pub created_at: OffsetDateTime,
@@ -46,7 +47,7 @@ impl Invitation {
         &self.data.email
     }
 
-    pub fn role(&self) -> Role {
+    pub fn role(&self) -> Option<Role> {
         self.data.role
     }
 

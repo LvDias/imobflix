@@ -4,7 +4,7 @@
 
 Agencies stay off (`AGENCY_CREATION_ENABLED`) until T6 is delivered, the legal review is read and Luan gives the GO. The deploy is his.
 
-**`SIGN_UP_OPEN`** closes the sign-up; without it, it is open [Maestro, Luan may revisit]. An empty or wrong value stops the API from starting, so that a typing mistake never leaves it open. Closed, nobody starts a new sign-up, and the server refuses it, not only the screen. The refusal is the same for an e-mail free or already used. What goes on: a sign-up already started, accepting an invitation, signing in, recovering the password and creating another account from inside one (criterion 78).
+**`SIGN_UP_OPEN`** closes the sign-up; without it, it is open [Maestro, Luan may revisit]. An empty or wrong value stops the API from starting, so that a typing mistake never leaves it open. Closed, nobody starts a new sign-up, and the server refuses it, not only the screen. The refusal is the same for an e-mail free or already used. What goes on: a sign-up already started, one started from an invitation, also from one only to create an account of their own (`auth-base.md`), accepting an invitation to a team, signing in, recovering the password and creating another account from inside one (criterion 78).
 
 Goal: a person opens an account as an individual broker or as an agency; the agency invites brokers; each broker works only on their own customers and deals; and when a broker leaves, each customer goes to whoever brought them, by a rule the broker accepted before joining.
 

@@ -141,11 +141,34 @@ pub fn router(context: &AuthContext) -> Router {
         .with_state(state)
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(
+    description = "member: to join this account, with a role. own_account: only to create an account of their own"
+)]
+enum InvitationKindDto {
+    #[default]
+    Member,
+    OwnAccount,
+}
+
+impl From<&Invitation> for InvitationKindDto {
+    fn from(invitation: &Invitation) -> Self {
+        match invitation.role() {
+            Some(_) => InvitationKindDto::Member,
+            None => InvitationKindDto::OwnAccount,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
+#[schema(description = "role comes only with the kind member")]
 struct InvitationDto {
     id: Uuid,
     email: String,
-    role: RoleDto,
+    kind: InvitationKindDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<RoleDto>,
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
     is_expired: bool,
@@ -156,7 +179,8 @@ impl From<Invitation> for InvitationDto {
         Self {
             id: invitation.id(),
             email: invitation.email().address().to_string(),
-            role: invitation.role().into(),
+            kind: (&invitation).into(),
+            role: invitation.role().map(Into::into),
             expires_at: invitation.expires_at(),
             is_expired: invitation.is_expired(clock::now()),
         }
@@ -184,13 +208,17 @@ enum InvitationViewerDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "rule comes only in an agency that has a deadline: what the caller has to accept before joining"
+    description = "With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining"
 )]
 struct OpenedInvitationDto {
     id: Uuid,
-    workspace_name: String,
-    workspace_kind: WorkspaceKindDto,
-    role: RoleDto,
+    kind: InvitationKindDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workspace_kind: Option<WorkspaceKindDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<RoleDto>,
     viewer: InvitationViewerDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<RuleTermsDto>,
@@ -198,12 +226,17 @@ struct OpenedInvitationDto {
 
 impl From<OpenedInvitation> for OpenedInvitationDto {
     fn from(opened: OpenedInvitation) -> Self {
+        let role = opened.invitation.role();
+        let workspace = role.map(|_| opened.workspace);
         Self {
             id: opened.invitation.id(),
-            workspace_name: opened.workspace.name().to_string(),
-            workspace_kind: opened.workspace.kind().into(),
-            role: opened.invitation.role().into(),
-            rule: opened.workspace.hold_days().map(Into::into),
+            kind: (&opened.invitation).into(),
+            workspace_name: workspace.as_ref().map(|account| account.name().to_string()),
+            workspace_kind: workspace.as_ref().map(|account| account.kind().into()),
+            role: role.map(Into::into),
+            rule: workspace
+                .and_then(|account| account.hold_days())
+                .map(Into::into),
             viewer: match opened.viewer {
                 InvitationViewer::SignedOut => InvitationViewerDto::SignedOut,
                 InvitationViewer::Recipient => InvitationViewerDto::Recipient,
@@ -241,6 +274,8 @@ struct ListInvitationsQuery {
 struct CreateInvitationBody {
     #[serde(default)]
     email: String,
+    #[serde(default)]
+    kind: InvitationKindDto,
     #[serde(default)]
     #[schema(value_type = RoleDto)]
     role: String,
@@ -331,12 +366,12 @@ async fn list_invitations(
     path = "/invitations",
     tag = "invitation",
     operation_id = "createInvitation",
-    request_body = CreateInvitationBody,
+    request_body(content = CreateInvitationBody, description = "Without kind, it is member, which needs role. With own_account, role is ignored"),
     responses(
         (status = 201, description = "Invitation sent; the same whether or not the e-mail has an account", body = InvitationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or the finance role given by someone other than the owner", body = ErrorBody),
-        (status = 422, description = "Invalid email or role, already a member or already invited", body = ErrorBody),
+        (status = 422, description = "Invalid email or role, already a member or already invited, or an agency that invites to create an account (kind)", body = ErrorBody),
         (status = 429, description = "Too many invitation e-mails today", body = ErrorBody),
         (status = 502, description = "The e-mail was refused and no invitation was kept", body = ErrorBody),
     )
@@ -353,7 +388,7 @@ async fn create_invitation(
             &actor,
             RegisterInvitationRequest {
                 email: body.email,
-                role: body.role,
+                role: (body.kind == InvitationKindDto::Member).then_some(body.role),
             },
         )
         .await?;
@@ -513,7 +548,7 @@ async fn dismiss_opened_invitation() -> Result<(StatusCode, SetCookie), UseCaseE
         (status = 200, description = "The caller is now a member", body = JoinedWorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "The invitation is for another e-mail", body = ErrorBody),
-        (status = 404, description = "None opened, or it can no longer be used", body = ErrorBody),
+        (status = 404, description = "None opened, it can no longer be used, or it is only to create an account", body = ErrorBody),
         (status = 409, description = "invitation_changed: another invitation was opened in this browser since the page was read; nobody joined, read it again. conflict: the caller already belongs to this account. refused: the agency has no deadline yet", body = ErrorBody),
         (status = 422, description = "page_outdated: an agency without invitation_id. Rule of the agency not accepted (accepted), or changed since it was shown (text_version, hold_days): nobody joined, read the invitation again", body = ErrorBody),
     )
