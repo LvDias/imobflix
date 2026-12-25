@@ -153,6 +153,8 @@ it.each<[string, Partial<ErasureRequest>, RegExp]>([
   ["another deal already keeps the data", { ...over, kept_anyway_until: "2031-12-30", closings: [closing("a"), closing("b", { is_confirmed: true })] }, /continuam guardados até 30\/12\/2031, por causa do negócio já confirmado: Casa b\./],
   ["a deal closed before the request keeps the data", { ...over, kept_anyway_until: "2030-05-10" }, /continuam guardados até 10\/05\/2030, por causa de um negócio que foi fechado antes do pedido\./],
   ["the earlier deal keeps the data longer than the confirmed one", { ...over, kept_anyway_until: "2032-01-15", closings: [closing("a"), closing("b", { is_confirmed: true })] }, /continuam guardados até 15\/01\/2032, por causa de um negócio que foi fechado antes do pedido\./],
+  ["a rental lasts", { ...over, kept_by: "rental_in_force" }, /Uma locação em vigor guarda estes dados\. Nada é apagado enquanto ela durar\./],
+  ["a rental that ended keeps the data", { ...over, kept_by: "ended_rental", kept_anyway_until: "2031-12-30" }, /continuam guardados até 30\/12\/2031, por causa de uma locação encerrada\./],
   ["it was contested", { ...over, contested_at: "2026-12-30T15:00:00Z", attach_until: "2027-01-09" }, /Caio Teste contestou\. Sem o pedido escrito da pessoa até 09\/01\/2027/],
 ])("says what a no does when %s, without calling it an erasure", async (_, change, text) => {
   rows = [{ ...waiting, ...change }];

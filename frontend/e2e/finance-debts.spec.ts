@@ -249,3 +249,30 @@ test("an installment is recorded by keyboard and the focus goes back", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(pay).toBeFocused();
 });
+
+test("the last installment undone with the page left behind: another page stays, and the sheet closes on the way back", async ({ page }) => {
+  await open(page, debtsPath, 1280);
+  const answer = Promise.withResolvers<void>();
+  const undone: string[] = [];
+  await page.route("**/api/finance/books/empresa/loans/carro/payments/*", async (route) => {
+    undone.push(route.request().method());
+    await answer.promise;
+    return route.fulfill({ json: { data: loan("carro", "Carro") } });
+  });
+  await button(page, "Carro").click();
+  await button(page, "Desfazer última parcela").click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer parcela" }).click();
+  await expect.poll(() => undone).toEqual(["DELETE"]);
+  await page.evaluate(() =>
+    (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/configuracoes/perfil"),
+  );
+  await expect(page).toHaveURL(/perfil$/);
+  answer.resolve();
+  await expect(page.getByText("Parcela desfeita.")).toHaveCount(1);
+  await expect(page).toHaveURL(/perfil$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/dividas/);
+  await expect(button(page, "Registrar parcela paga de Carro")).toBeVisible();
+  await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+  expect(undone).toHaveLength(1);
+});

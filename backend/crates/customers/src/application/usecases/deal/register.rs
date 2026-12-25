@@ -3,11 +3,14 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::property_link::property_to_link;
+use super::property_link::{
+    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
+    require_developments,
+};
 use crate::application::audit::{contact_event, deal_event, lead_event};
 use crate::application::ports::PropertyDirectory;
 use crate::application::repositories::traits::{
-    DealRepository, NewCard, PropertyCopied, StageRepository,
+    DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied, StageRepository,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -32,6 +35,8 @@ pub struct RegisterDealRequest {
     pub intent: LeadIntent,
     pub source: Option<LeadSource>,
     pub property_id: Option<Uuid>,
+    pub development_id: Option<Uuid>,
+    pub floor_plan_id: Option<Uuid>,
     pub property_title: Option<String>,
     pub value_cents: Option<i64>,
 }
@@ -68,6 +73,11 @@ impl RegisterDealUseCase {
 
         let workspace_id = actor.workspace_id();
         let now = clock::now();
+        let link = [
+            request.property_id,
+            request.development_id,
+            request.floor_plan_id,
+        ];
         let source = LeadSource::chosen_by_person(request.source)?;
         let (contact_id, contact, origin) = match request.customer {
             CardCustomer::Registered(id) => (id, None, None),
@@ -93,10 +103,7 @@ impl RegisterDealUseCase {
                 None => stage.kind() == StageKind::New,
             })
             .ok_or_else(|| UseCaseError::validation("stage_id", "Escolha uma etapa aberta."))?;
-        let linked = match request.property_id {
-            Some(id) => Some(property_to_link(self.properties.as_ref(), actor, id).await?),
-            None => None,
-        };
+        let (copied, price_cents, linked) = self.linked(actor, link).await?;
         let role = match request.intent {
             LeadIntent::Buy => PartyRole::Buyer,
             LeadIntent::Sell => PartyRole::Seller,
@@ -106,21 +113,10 @@ impl RegisterDealUseCase {
             DealData {
                 stage_id: stage.id(),
                 position: 0,
-                value_cents: request.value_cents.or(linked
-                    .as_ref()
-                    .and_then(|property| property.sale_price_cents)),
-                property: match linked.clone() {
-                    Some(property) => Property {
-                        id: Some(property.id),
-                        title: request.property_title.or(Some(property.title)),
-                        property_use: property.property_use,
-                        property_type: Some(property.property_type),
-                        ..Property::default()
-                    },
-                    None => Property {
-                        title: request.property_title,
-                        ..Property::default()
-                    },
+                value_cents: request.value_cents.or(price_cents),
+                property: Property {
+                    title: request.property_title.or(copied.title),
+                    ..copied
                 },
                 fee: None,
                 contract_url: None,
@@ -160,7 +156,7 @@ impl RegisterDealUseCase {
             origin,
             deal,
             lead,
-            property: linked.as_ref().map(PropertyCopied::from),
+            linked,
         };
         self.deal_repository
             .insert(actor.into(), &card, actor.user_id(), &events)
@@ -168,12 +164,51 @@ impl RegisterDealUseCase {
 
         Ok(RegisterDealResponse { data: card.deal })
     }
+
+    /// What the deal copies, with the price, and what has to stay the same until it is stored.
+    async fn linked(
+        &self,
+        actor: &Actor,
+        [property_id, development_id, floor_plan_id]: [Option<Uuid>; 3],
+    ) -> Result<(Property, Option<i64>, Option<LinkCopied>), UseCaseError> {
+        let properties = self.properties.as_ref();
+        let refuse = |field, message| Err(UseCaseError::validation(field, message));
+        match (property_id, development_id, floor_plan_id) {
+            (None, None, None) => Ok((Property::default(), None, None)),
+            (Some(id), None, None) => {
+                let property = property_to_link(properties, actor, id).await?;
+                let linked = LinkCopied::Property(PropertyCopied::from(&property));
+                let copied = Property {
+                    id: Some(property.id),
+                    title: Some(property.title),
+                    property_use: property.property_use,
+                    property_type: Some(property.property_type),
+                    ..Property::default()
+                };
+                Ok((copied, property.sale_price_cents, Some(linked)))
+            }
+            (property_id, Some(id), floor_plan_id) => {
+                require_developments(properties, actor, "development_id")?;
+                if property_id.is_some() {
+                    return refuse("development_id", ONE_LINK);
+                }
+                let found = development_to_link(properties, actor, id, floor_plan_id).await?;
+                let linked = LinkCopied::Development(DevelopmentCopied::from(&found));
+                Ok((copy_of(&found, None), price_of(&found), Some(linked)))
+            }
+            (_, None, Some(_)) => {
+                require_developments(properties, actor, "floor_plan_id")?;
+                refuse("floor_plan_id", PLAN_WITHOUT_DEVELOPMENT)
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::application::ports::fakes::InMemoryPropertyDirectory;
+    use crate::application::ports::{ListedPrice, RegisteredDevelopment, RegisteredFloorPlan};
     use crate::application::repositories::fakes::{
         InMemoryDealRepository, InMemoryStageRepository,
     };
@@ -212,6 +247,8 @@ mod tests {
             intent: LeadIntent::Buy,
             source: None,
             property_id: None,
+            development_id: None,
+            floor_plan_id: None,
             property_title: None,
             value_cents: None,
         }
@@ -255,6 +292,8 @@ mod tests {
             intent: LeadIntent::Sell,
             source: Some(LeadSource::Ad),
             property_id: None,
+            development_id: None,
+            floor_plan_id: None,
             property_title: Some(" Casa Inventada ".into()),
             value_cents: Some(35_000_000),
         };
@@ -326,5 +365,82 @@ mod tests {
         let refused = setup.use_case.handle(&reader, quick()).await;
         assert!(matches!(refused, Err(UseCaseError::Forbidden)));
         assert!(setup.deals.deals().is_empty() && setup.deals.events().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_development_is_copied_and_never_with_a_property() {
+        let workspace_id = Uuid::now_v7();
+        let plan = RegisteredFloorPlan {
+            id: Uuid::now_v7(),
+            version: 1,
+            is_removed: false,
+            name: "2 quartos".into(),
+            property_use: None,
+            property_type: "Lote".into(),
+            price: Some(ListedPrice {
+                price_cents: 59_600_000,
+                is_in_force: true,
+                ends_on: None,
+            }),
+        };
+        let tower = RegisteredDevelopment {
+            id: Uuid::now_v7(),
+            version: 1,
+            catalog_version: 1,
+            is_removed: false,
+            name: "Torre Inventada".into(),
+            developer_name: "Construtora Exemplo".into(),
+            property_use: None,
+            property_type: "Apartamento".into(),
+            floor_plan: None,
+        };
+        let directory = InMemoryPropertyDirectory::default().with_development(
+            workspace_id,
+            tower.clone(),
+            vec![plan.clone()],
+        );
+        let deals = Arc::new(InMemoryDealRepository::default());
+        let use_case = RegisterDealUseCase::new(
+            Arc::new(InMemoryStageRepository::default()),
+            deals.clone(),
+            Arc::new(directory),
+        );
+        let writer = actor(workspace_id, &["customer:write", "property:read"]);
+        let with = |property_id, development_id, floor_plan_id| RegisterDealRequest {
+            property_id,
+            development_id,
+            floor_plan_id,
+            ..quick()
+        };
+
+        for (request, field) in [
+            (
+                with(Some(Uuid::now_v7()), Some(tower.id), None),
+                "development_id",
+            ),
+            (with(None, None, Some(plan.id)), "floor_plan_id"),
+            (
+                with(None, Some(tower.id), Some(Uuid::now_v7())),
+                "floor_plan_id",
+            ),
+        ] {
+            let error = use_case.handle(&writer, request).await.err().unwrap();
+            assert_eq!(error.body().error.field.as_deref(), Some(field));
+        }
+        let blind = actor(workspace_id, &["customer:write"]);
+        let refused = use_case.handle(&blind, with(None, Some(tower.id), None));
+        assert!(matches!(refused.await, Err(UseCaseError::Forbidden)));
+        assert!(deals.deals().is_empty());
+
+        let request = RegisterDealRequest {
+            property_title: Some("Título escrito".into()),
+            ..with(None, Some(tower.id), Some(plan.id))
+        };
+        let deal = use_case.handle(&writer, request).await.unwrap().data;
+        let property = &deal.data().property;
+        assert_eq!(property.title.as_deref(), Some("Título escrito"));
+        assert_eq!(property.floor_plan.as_deref(), Some("2 quartos"));
+        assert_eq!(property.property_type.as_deref(), Some("Lote"));
+        assert_eq!(deal.data().value_cents, Some(59_600_000));
     }
 }

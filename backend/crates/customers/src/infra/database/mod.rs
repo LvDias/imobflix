@@ -53,7 +53,7 @@ mod scope;
 pub mod stages;
 mod targets;
 
-pub use contact_names::{NamedContact, contact_names, hold_contacts};
+pub use contact_names::{NamedContact, contact_names, hold_contacts, hold_for_rental};
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
 pub use owned_properties::OwnedProperties;

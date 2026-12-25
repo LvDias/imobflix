@@ -4,13 +4,14 @@
 - Data through TanStack Query over the typed `openapi-fetch` client. No `fetch` in `useEffect`. Filters and page live in the URL with nuqs.
 - Forms with React Hook Form and Zod, mirroring backend validation. A 422 maps to the field.
 - Leaving a field never moves the page: the button under the mouse would slip away and the click would be lost. Reserve the line of a text that appears on blur; test with `clickLeavingTheField` of `e2e/click-leaving-the-field.ts`.
+- A page that Next hides takes the focus from its field, and `register` would then save it as empty. `useQuietHiddenFields`, in `Providers`, keeps that blur from every form: a form needs nothing of its own, and nothing may count on a blur to save what was typed.
 - Every screen has loading, empty and error states. WCAG 2.2 AA. Works at 360 px.
 - The API is same-origin under `/api`; never store tokens in `localStorage`.
 - The brand name lives in one place (`lib/brand.ts`).
 
 ## Focus
 
-`components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. Never `requestAnimationFrame`.
+`components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. To ask whether the person is still there, use `isFocusAround`, not `document.body`: a click in Safari leaves the focus on the page around the button. Never `requestAnimationFrame`.
 
 ## Money, dates and phones
 

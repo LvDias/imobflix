@@ -18,6 +18,29 @@ describe("audit format", () => {
     expect(actionLabel("merged")).toBe("merged");
   });
 
+  it("labels the records of properties", () => {
+    expect(["property", "property_photo", "property_document", "property_authorization"].map(entityLabel)).toEqual([
+      "Imóvel",
+      "Foto de imóvel",
+      "Arquivo de imóvel",
+      "Autorização para anunciar",
+    ]);
+    expect(["property_rental", "property_rental_file"].map(entityLabel)).toEqual([
+      "Locação de imóvel",
+      "Arquivo de locação",
+    ]);
+  });
+
+  it("labels the records of developments", () => {
+    expect(["development", "developer", "floor_plan", "price_list", "development_photo"].map(entityLabel)).toEqual([
+      "Empreendimento",
+      "Construtora",
+      "Planta",
+      "Tabela de preços",
+      "Imagem de empreendimento",
+    ]);
+  });
+
   it("labels the finance records and keeps the name of the others", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");

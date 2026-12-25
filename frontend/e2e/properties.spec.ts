@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { isUncovered } from "./uncovered";
 
 type Schemas = components["schemas"];
 type Summary = Schemas["PropertySummaryDto"];
@@ -407,7 +408,10 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  // Until the photos load, there is no telling how many fit, and the button is off.
+  await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "false");
   await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
@@ -423,6 +427,43 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(last.getByRole("img", { name: "Sala" })).toBeVisible();
 });
 
+for (const width of [360, 1280]) {
+  for (const isAround of [false, true]) {
+    const where = isAround ? ", with the focus on the content around the button" : "";
+    test(`photos that fail are summed up in view once, at the end, at ${width}px${where}`, async ({ page }) => {
+      await serve(page);
+      await page.route(new RegExp(`/api/properties/${id(1)}/photos`), (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 500, json: { error: { code: "internal", field: null, message: "Erro" } } })
+          : route.fulfill({ json: { data: [photo(2, "ready", "Sala")], meta: { version: 3 } } }),
+      );
+      await page.addInitScript(() => {
+        const real = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (options) {
+          if (this.matches("[role=status]")) document.body.dataset.moves = `${document.body.dataset.moves ?? ""}|${this.textContent}`;
+          real.call(this, options);
+        };
+      });
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(`/imoveis/${id(1)}`);
+      const button = page.getByRole("button", { name: "Adicionar fotos" });
+      await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
+      await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const chooser = page.waitForEvent("filechooser");
+      await button.click();
+      if (isAround) await page.locator("#conteudo").evaluate((element) => element.focus({ preventScroll: true }));
+      const focused = await page.evaluateHandle(() => document.activeElement);
+      const files = ["1.jpg", "2.jpg", "3.jpg"].map((name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") }));
+      await (await chooser).setFiles(files);
+      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. 3 fotos não foram enviadas." });
+      await expect(summary).toBeVisible();
+      await expect.poll(() => isUncovered(summary)).toBe(true);
+      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. 3 fotos não foram enviadas.");
+      expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
+    });
+  }
+}
+
 test("40 photos fit in 320 px", async ({ page }) => {
   await serve(page);
   const many = Array.from({ length: 40 }, (_, index) => photo(index + 1, "ready", index === 0 ? "a".repeat(120) : null));
@@ -435,6 +476,40 @@ test("40 photos fit in 320 px", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
   await expectAccessible(page, 320);
 });
+
+for (const place of ["in sight", "left behind"]) {
+  test(`a property refused with its page ${place}, and a sheet with text: everything goes, said once, at 320px`, async ({ page }) => {
+    await serve(page);
+    let status = 200;
+    await page.route(new RegExp(`/api/properties/${id(1)}$`), (route) => {
+      if (status === 200) return route.fallback();
+      const code = status === 403 ? "forbidden" : "internal";
+      return route.fulfill({ status, json: { error: { code, field: null, message: "Erro" } } });
+    });
+    const push = (url: string) =>
+      page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), url);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const shown = page.getByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await page.getByRole("button", { name: "Editar Descrição" }).click();
+    await page.getByRole("dialog").getByLabel("Descrição").fill("Texto digitado");
+    status = 403;
+    if (place === "in sight") await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    else {
+      await push("/configuracoes/perfil");
+      await expect(page).toHaveURL(/perfil$/);
+      await page.goBack();
+    }
+    await expect(shown).toBeFocused();
+    await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(main(page)).not.toContainText(record.title);
+    await expectAccessible(page, 320);
+    status = 500;
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(500);
+    await expect(main(page)).not.toContainText(record.title);
+  });
+}
 
 test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
   await serve(page);

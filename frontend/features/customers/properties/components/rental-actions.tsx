@@ -1,10 +1,13 @@
 "use client";
 
+import { focusNext } from "@/components/shared/focus-next";
 import { formatMoney } from "@/components/shared/money";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
+import { useHasRentalMonths, useMonthControl } from "../api/use-rental-months";
 import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
-import { ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
+import { ConfirmedRemoval, ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
+import { FilesThatLeave } from "./rental-files";
 import { endedRentalId, rentalSection } from "./rental-places";
 
 type Heading = React.RefObject<HTMLElement | null>;
@@ -35,18 +38,19 @@ export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
   const canRemove = permissions?.includes("property:manage") && permissions.includes("customer:document");
   if (!canRemove || !rental.can_remove) return null;
   return (
-    <ConfirmedWrite
+    <ConfirmedRemoval
       label="Excluir registro"
       about={about}
       pendingLabel="Excluindo…"
       title="Excluir o registro desta locação?"
       description={`Use só se ela foi registrada por engano. Se a locação acabou, use Encerrar. O contrato, o histórico e os arquivos dela são apagados de vez.${rental.state === "ended" ? "" : " O imóvel vai para Fora do mercado, a não ser que já esteja Vendido."} Não dá para desfazer.`}
-      confirmLabel="Excluir registro"
       write={() => remove(rental)}
       notice="Registro da locação excluído."
       landing={rentalSection}
       headingRef={headingRef}
-    />
+    >
+      <FilesThatLeave propertyId={propertyId} rentalId={rental.id} />
+    </ConfirmedRemoval>
   );
 }
 
@@ -79,6 +83,7 @@ export function EndedRental({ property, rental, headingRef }: { property: Rental
   const { putOnMarket, undoEnding } = useRentalWrites(property.id);
   const { isPending, run } = useReportedWrite();
   const isOffMarket = property.status === "off_market";
+  const hasMonths = useHasRentalMonths();
   return (
     <div id={endedRentalId} tabIndex={-1} className="space-y-3 rounded-lg border p-4 text-sm">
       <p>
@@ -87,14 +92,16 @@ export function EndedRental({ property, rental, headingRef }: { property: Rental
         </strong>
         {isOffMarket && " O imóvel está Fora do mercado."}
       </p>
+      {hasMonths && rental.ending && (
+        <LastMonths propertyId={property.id} rentalId={rental.id} endedOn={rental.ending.ended_on} />
+      )}
       <div className="flex flex-wrap gap-2">
         {isOffMarket && (
           <WriteButton
             isPending={isPending}
             onClick={async ({ currentTarget }) => {
               const wasSaved = await run(() => putOnMarket(property.version), "Situação alterada para Disponível.");
-              const { activeElement } = document;
-              if (wasSaved && (activeElement === document.body || activeElement === currentTarget)) rentalSection()?.focus();
+              if (wasSaved) focusNext(currentTarget, rentalSection());
             }}
           >
             {isPending ? "Salvando…" : "Marcar como Disponível"}
@@ -119,4 +126,11 @@ export function EndedRental({ property, rental, headingRef }: { property: Rental
       </div>
     </div>
   );
+}
+
+// The rental left the ones in force, and its last months may still miss something.
+function LastMonths({ propertyId, rentalId, endedOn }: { propertyId: string; rentalId: string; endedOn: string }) {
+  const control = useMonthControl(propertyId, rentalId).data;
+  if (!control?.is_on || control.has_removed_party) return null;
+  return <p>Os meses até {formatDay(endedOn)} continuam em Locações anteriores para você completar.</p>;
 }

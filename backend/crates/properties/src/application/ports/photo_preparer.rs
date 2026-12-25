@@ -1,4 +1,4 @@
-use crate::enterprise::value_objects::PhotoVersion;
+use crate::enterprise::value_objects::{PhotoKind, PhotoVersion};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedVersion {
@@ -10,5 +10,9 @@ pub struct PreparedVersion {
 pub struct UnreadablePhoto;
 
 pub trait PhotoPreparer: Send + Sync {
-    fn prepare(&self, original: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto>;
+    fn prepare(
+        &self,
+        original: Vec<u8>,
+        kind: PhotoKind,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto>;
 }

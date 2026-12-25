@@ -7,22 +7,25 @@ import { useCallback, useState } from "react";
 import { BackLink } from "@/components/shared/back-link";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ErrorState } from "@/components/shared/error-state";
+import { SheetPage } from "@/components/shared/form-sheet";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
+import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { propertyKey, useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
 import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
@@ -64,6 +67,8 @@ export type ExtraSection = {
   permission?: string;
   // Neither shown nor listed in a property only for sale.
   onlyForRent?: boolean;
+  // Without the permission it draws nothing, but stays mounted, to say what was lost with it.
+  hidesItself?: boolean;
   // It stays when the data of the property was erased.
   staysErased?: boolean;
   // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
@@ -97,9 +102,15 @@ export function PropertyPage({
 }) {
   const query = useProperty(id);
   const { canWrite } = usePropertyPermissions();
-  const editorOf = useEditors();
-  const gone = query.error instanceof ApiError && query.error.status === 404;
-  const property = gone ? undefined : query.data;
+  const refusal = useRefusal(id, query);
+  const property = refusal ? undefined : query.data;
+  const editorOf = useEditors(Boolean(property));
+  useErasedRecord(propertyKey(id), Boolean(property), refusal);
+  useForgetRefused(propertyKey(id), refusal);
+  const refused = refusal && {
+    title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
+    description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",
+  };
 
   function retry() {
     shownTitle()?.focus();
@@ -107,52 +118,54 @@ export function PropertyPage({
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={gone ? "Não encontramos este imóvel" : (property?.title ?? "Imóvel")}
-        description={gone ? "Ele pode ter sido removido." : undefined}
-        before={<BackLink href="/imoveis">Imóveis</BackLink>}
-        details={property && <PropertyDetails property={property} />}
-        actions={
-          property &&
-          !property.anonymized_at && (
-            <>
-              {deals && <deals.Create property={property} />}
-              {canWrite && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
-            </>
-          )
-        }
-      />
-      {gone && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href="/imoveis">Ver imóveis</Link>
-        </Button>
-      )}
-      {!property && !gone && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este imóvel."
-          retrying={query.isFetching}
-          onRetry={retry}
+    <SheetPage value={id}>
+      <div className="space-y-6">
+        <PageHeader
+          title={refused ? refused.title : (property?.title ?? "Imóvel")}
+          description={refused?.description}
+          before={<BackLink href="/imoveis">Imóveis</BackLink>}
+          details={property && <PropertyDetails property={property} />}
+          actions={
+            property &&
+            !property.anonymized_at && (
+              <>
+                {deals && <deals.Create property={property} />}
+                {canWrite && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
+              </>
+            )
+          }
         />
-      )}
-      {property && query.isRefetchError && (
-        <LoadFailure retrying={query.isFetching} onRetry={retry}>
-          Não foi possível atualizar.
-        </LoadFailure>
-      )}
-      {!property && query.isPending && <LoadingRows rows={8} />}
-      {property?.anonymized_at && (
-        <Alert role="note">
-          <Info aria-hidden />
-          <AlertDescription className="text-foreground">
-            Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.
-          </AlertDescription>
-        </Alert>
-      )}
-      {property && !property.anonymized_at && Notice && <Notice property={property} />}
-      {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
-      {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
-    </div>
+        {refused && (
+          <Button asChild className="h-11 md:h-9">
+            <Link href="/imoveis">Ver imóveis</Link>
+          </Button>
+        )}
+        {!property && !refused && query.isError && (
+          <ErrorState
+            description="Não foi possível carregar este imóvel."
+            retrying={query.isFetching}
+            onRetry={retry}
+          />
+        )}
+        {property && query.isRefetchError && (
+          <LoadFailure retrying={query.isFetching} onRetry={retry}>
+            Não foi possível atualizar.
+          </LoadFailure>
+        )}
+        {!property && !refused && query.isPending && <LoadingRows rows={8} />}
+        {property?.anonymized_at && (
+          <Alert role="note">
+            <Info aria-hidden />
+            <AlertDescription className="text-foreground">
+              Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.
+            </AlertDescription>
+          </Alert>
+        )}
+        {property && !property.anonymized_at && Notice && <Notice property={property} />}
+        {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
+        {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
+      </div>
+    </SheetPage>
   );
 }
 
@@ -211,12 +224,11 @@ function Sections({
     setSolutions((before) => ({ ...before, [section]: solve }));
   }, []);
 
-  const allowed = extra.filter(
-    ({ onlyForRent, permission, staysErased }) =>
-      (!anonymized_at || staysErased) &&
-      (!permission || permissions.includes(permission)) &&
-      (!onlyForRent || hasRent(property.purpose)),
+  const isAllowed = ({ permission }: ExtraSection) => !permission || permissions.includes(permission);
+  const kept = extra.filter(
+    ({ onlyForRent, staysErased }) => (!anonymized_at || staysErased) && (!onlyForRent || hasRent(property.purpose)),
   );
+  const allowed = kept.filter(isAllowed);
   const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {
     const { section, field } = placeOf(missingField, property);
@@ -239,7 +251,7 @@ function Sections({
     .map(([name, content]) => ({
       name,
       content,
-      following: allowed.filter(({ place }) => place !== "side" && place.after === name),
+      following: kept.filter((section) => section.hidesItself || isAllowed(section)).filter(({ place }) => place !== "side" && place.after === name),
     }));
   const missing = missingOrder.flatMap((name): MissingItem[] => [
     ...allowed.flatMap(({ id, missing }) => {
@@ -254,7 +266,7 @@ function Sections({
   const jumps = [
     ...(hasMissing ? [sections.missing] : []),
     ...side,
-    ...rows.flatMap(({ name, following }) => [sections[name], ...following]),
+    ...rows.flatMap(({ name, following }) => [sections[name], ...following.filter(isAllowed)]),
   ];
   const draw = ({ Content, id, title }: ExtraSection) => (
     <Content key={id} id={id} title={title} property={property} onMissing={onMissing} />

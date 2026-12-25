@@ -11,7 +11,7 @@ import { Value, Values } from "@/components/shared/values";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { findMatches, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
+import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
 import {
@@ -68,7 +68,7 @@ function LocationForm(props: PropertyFormProps) {
   const form = useForm<LocationValues>({ resolver: zodResolver(locationSchema), defaultValues: toLocation(property) });
   const { control, formState, register } = form;
   const [state, city] = useWatch({ control, name: ["state", "city"] });
-  const { suggestions, lists } = usePlaceSuggestions(state, city);
+  const { suggestions, lists } = usePlaceSuggestions(usePlaces().data, state, city);
   const [zip_code, number, complement, block, unit] = useWatch({
     control,
     name: ["zip_code", "number", "complement", "block", "unit"],

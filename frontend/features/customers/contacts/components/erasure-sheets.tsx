@@ -19,7 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, erasureHeadingId, isRented, whileRented } from "@/features/customers/shared/components/erasure-status";
 import { FileField } from "@/features/customers/shared/components/file-field";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
@@ -105,12 +105,15 @@ function useFinish(onDone: FormProps["onDone"]) {
 
 const contestSchema = z.object({ reason: text(500).refine((reason) => reason !== "", "Diga por que você contesta.") });
 
+const contestUnconfirmed =
+  "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.";
+const attachUnconfirmed =
+  "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.";
+
 function ContestForm({ request, onDone }: FormProps) {
   const { contest, readAgain } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure(
-    "Não deu para confirmar se a contestação foi enviada. Confira no pedido antes de tentar de novo.",
-  );
+  const saidLate = useLateFailure(contestUnconfirmed);
   const afterRedraw = useAfterRedraw();
   const [checking, setChecking] = useState(true);
   const [refusedAsAttached, setRefusedAsAttached] = useState(false);
@@ -142,7 +145,7 @@ function ContestForm({ request, onDone }: FormProps) {
 
   return (
     <form id={formId} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={contestUnconfirmed} />}
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">
           Pedido: apagar {erasedItem(request)}
@@ -172,6 +175,7 @@ function ContestForm({ request, onDone }: FormProps) {
               apagado.
             </p>
           )}
+          {isRented(request) && <p className="mt-2">{whileRented}</p>}
         </div>
       </div>
       <FormField
@@ -184,6 +188,7 @@ function ContestForm({ request, onDone }: FormProps) {
       <FormSheetFooter
         dirty={isDirty}
         pending={isSubmitting || checking}
+        isChecking={checking}
         pendingLabel={checking ? "Conferindo…" : "Enviando…"}
         describedBy={effectId}
       >
@@ -196,9 +201,7 @@ function ContestForm({ request, onDone }: FormProps) {
 function AttachForm({ request, onDone }: FormProps) {
   const { attach } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
-  const saidLate = useLateFailure(
-    "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.",
-  );
+  const saidLate = useLateFailure(attachUnconfirmed);
   const afterRedraw = useAfterRedraw();
   const [passwordAsked, setPasswordAsked] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -231,13 +234,15 @@ function AttachForm({ request, onDone }: FormProps) {
 
   return (
     <form id={formId} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={attachUnconfirmed} />}
       <div className="space-y-4 text-sm">
         <p className="wrap-anywhere">
           Anexe o documento em que {request.contact_name ?? "a pessoa"} pede para apagar os dados.
         </p>
         <p id={`${formId}-effect`} role="status">
-          {erasesNow ? (
+          {isRented(request) ? (
+            whileRented
+          ) : erasesNow ? (
             <strong className="font-semibold">
               Ao anexar, os dados são apagados em seguida. Não dá para desfazer.
             </strong>

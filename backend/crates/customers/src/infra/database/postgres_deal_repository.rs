@@ -7,7 +7,8 @@ use uuid::Uuid;
 
 use super::membership;
 use crate::application::repositories::traits::{
-    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
+    RequestsToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
@@ -27,6 +28,14 @@ pub trait PropertyLock: Send + Sync {
         workspace_id: Uuid,
         id: Uuid,
         version: i64,
+    ) -> Result<(), UseCaseError>;
+
+    /// The same for a development, with its floor plans and prices.
+    async fn hold_development(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        copied: DevelopmentCopied,
     ) -> Result<(), UseCaseError>;
 
     /// Who owns it now, to hold them before the deal.
@@ -61,18 +70,19 @@ impl PostgresDealRepository {
         }
     }
 
-    async fn hold_property(
+    async fn hold_linked(
         &self,
         conn: &mut PgConnection,
         scope: Scope,
-        property: Option<PropertyCopied>,
+        linked: Option<LinkCopied>,
     ) -> Result<(), UseCaseError> {
-        match property {
-            Some(PropertyCopied { id, version }) => {
-                let workspace_id = scope.workspace_id();
-                self.property_lock
-                    .hold(conn, workspace_id, id, version)
-                    .await
+        let (lock, workspace_id) = (&self.property_lock, scope.workspace_id());
+        match linked {
+            Some(LinkCopied::Property(PropertyCopied { id, version })) => {
+                lock.hold(conn, workspace_id, id, version).await
+            }
+            Some(LinkCopied::Development(copied)) => {
+                lock.hold_development(conn, workspace_id, copied).await
             }
             None => Ok(()),
         }
@@ -130,7 +140,7 @@ impl DealRepository for PostgresDealRepository {
             origin,
             deal,
             lead,
-            property,
+            linked,
         } = card;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         if let Some(contact) = contact {
@@ -150,7 +160,7 @@ impl DealRepository for PostgresDealRepository {
             clock::now(),
         )
         .await?;
-        self.hold_property(&mut tx, scope, *property).await?;
+        self.hold_linked(&mut tx, scope, *linked).await?;
         leads::insert(&mut tx, lead).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
@@ -169,7 +179,7 @@ impl DealRepository for PostgresDealRepository {
             receivers,
             before,
             after,
-            property,
+            linked,
             event,
         } = edit;
         let change = DealUpdate {
@@ -183,7 +193,7 @@ impl DealRepository for PostgresDealRepository {
         deals::update(&mut tx, change, Some(author_id), clock::now())
             .await
             .map_err(contact_gone("parties"))?;
-        self.hold_property(&mut tx, scope, property).await?;
+        self.hold_linked(&mut tx, scope, linked).await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

@@ -5,7 +5,7 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { RadioField } from "@/components/shared/radio-field";
@@ -17,7 +17,7 @@ import { SheetClose } from "@/components/ui/sheet";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { useMemberName } from "@/features/customers/shared/api/use-ownership";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
-import { erasedItem } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, isRented, whileRented } from "@/features/customers/shared/components/erasure-status";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MemberName } from "@/features/customers/shared/components/member-name";
 import { ApiError } from "@/lib/api/client";
@@ -93,7 +93,7 @@ export function AnswerClosingForm({
       return (
         <Finished close="Fechar">
           {isForbidden ? (
-            <div ref={focusOnMount} tabIndex={-1}>
+            <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
               <FormAlert>Você não pode mais responder a este pedido.</FormAlert>
             </div>
           ) : (
@@ -117,7 +117,7 @@ export function AnswerClosingForm({
     return (
       <>
         {hasChanged && (
-          <div key={`alert ${ids.join()}`} ref={focusOnMount} tabIndex={-1}>
+          <div key={`alert ${ids.join()}`} ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
             <FormAlert>
               <p>
                 <strong className="font-semibold">Os negócios deste pedido mudaram.</strong> Nada foi respondido. Confira
@@ -202,17 +202,19 @@ function Answer({
   const isContested = Boolean(request.contested_at) && !request.attached_at;
   // The term to contest is over, and nothing else stops the erasure. A copy left by who went with the broker has no term.
   const erasesNow =
-    !keptUntil && (request.is_only_agency_copy || (!isContested && request.attach_needs_password));
+    !keptUntil &&
+    !isRented(request) && (request.is_only_agency_copy || (!isContested && request.attach_needs_password));
   const erasure = `${request.is_only_agency_copy ? "A cópia que ficou na imobiliária é apagada" : "Os dados são apagados"} em seguida. Não dá para desfazer.`;
   const many = asked.length > 1;
   const yesHelp = "O pedido espera até essa data. Depois do Sim, só reabrir o negócio volta atrás.";
 
   function effectOfNo() {
+    if (isRented(request)) return whileRented;
     if (keptUntil) {
       const rest = confirmed.length > 1 ? ` e de mais ${confirmed.length - 1}` : "";
       const cause = holder
         ? `do negócio já confirmado: ${holder.property_title ?? noTitle}${rest}`
-        : `de ${earlierDeal}`;
+        : `de ${request.kept_by === "ended_rental" ? "uma locação encerrada" : earlierDeal}`;
       return `Mesmo com o Não, os dados continuam guardados até ${formatDay(keptUntil)}, por causa ${cause}.`;
     }
     if (erasesNow) return erasure;
@@ -255,14 +257,7 @@ function Answer({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure &&
-        (isUnconfirmed(failure) ? (
-          <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{unconfirmed}</FormAlert>
-          </div>
-        ) : (
-          <SaveFailure error={failure} />
-        ))}
+      {failure && <SaveFailure error={failure} unconfirmed={unconfirmed} />}
       <div className="space-y-4 text-sm wrap-anywhere">
         <p>
           Pedido para apagar {erasedItem(request)}

@@ -1,7 +1,10 @@
 pub mod authorization;
+pub mod development;
 pub mod document;
+pub mod floor_plan;
 pub mod owner;
 pub mod photo;
+pub mod price_list;
 pub mod property;
 pub mod registry_number;
 pub mod rental;

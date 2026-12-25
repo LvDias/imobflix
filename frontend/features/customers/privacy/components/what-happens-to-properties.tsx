@@ -21,6 +21,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
       <Properties id={id} preview={preview} />
       <Authorizations id={`${id}-authorizations`} preview={preview} />
       <RentalFiles id={`${id}-rentals`} preview={preview} />
+      <RentalMoney id={`${id}-money`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
       {canRead && (
         <p id={`${id}-former`}>
@@ -171,6 +172,39 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
           ))}
         </ul>
       </div>
+    </section>
+  );
+}
+
+const nothingMore = "Depois de anonimizar, nada mais pode ser registrado nela.";
+
+// It refuses nothing. Two rentals of one property may come, and none says of whom the money is.
+function RentalMoney({ id, preview: { rentals_with_money: rentals } }: { id: string; preview: Preview }) {
+  if (!rentals?.length) return null;
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-2">
+      <h3 id={`${id}-title`} className="text-base font-semibold">
+        Dinheiro de locações
+      </h3>
+      <ul id={id} aria-labelledby={`${id}-title`} className="list-disc space-y-2 pl-5">
+        {rentals.map((rental, index) => (
+          <li key={index} className="space-y-1 wrap-anywhere">
+            <p>
+              {rental.is_party ? "Locação" : "Locação anterior"} do imóvel{" "}
+              {rental.is_property_removed ? (
+                `${rental.code} (removido)`
+              ) : (
+                <NewTab id={rental.property_id}>{rental.code}</NewTab>
+              )}
+              :
+            </p>
+            {rental.has_money_to_transfer && <p>Ainda há dinheiro a repassar nesta locação. {nothingMore}</p>}
+            {rental.has_excess_to_return && (
+              <p>Ainda há dinheiro a devolver ao inquilino nesta locação. {nothingMore}</p>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -109,7 +109,6 @@ describe("leaving", () => {
     expect(await region("Vão com você")).toHaveTextContent(/fechado em 05\/11\/2026 fica na imobiliária/);
     expect(await region("Ficam na imobiliária")).toHaveTextContent("2 negócios que você vê");
     expect(document.body).not.toHaveTextContent(/Pode haver outros|Mostrando/);
-    expect(screen.queryByRole("button", { name: /^Sair/ })).not.toBeInTheDocument();
     expect(asked).toContain("");
   });
 

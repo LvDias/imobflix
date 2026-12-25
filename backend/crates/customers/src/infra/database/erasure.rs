@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -137,6 +137,31 @@ pub async fn last_closing(
         .await?)
 }
 
+/// What the rentals of a person do to their data.
+pub struct Rented {
+    /// What to do first, while one is in force.
+    pub refusal: Option<String>,
+    /// The end of the last one that ended.
+    pub ended_on: Option<Date>,
+}
+
+/// Only to show, unless the caller holds the properties: before that a rental may start or change.
+pub async fn rented(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Rented, UseCaseError> {
+    let today = clock::business_date(now);
+    let rentals = properties.list_rentals(conn, workspace_id, contact_id);
+    let rentals = rentals.await?;
+    Ok(Rented {
+        refusal: rentals.iter().find_map(|one| one.refusal(today)),
+        ended_on: rentals.iter().filter_map(|one| one.ended_on).max(),
+    })
+}
+
 /// What waits for a broker who left is stored apart from the copy of the agency (criterion 72).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
@@ -199,8 +224,9 @@ pub async fn erase(
         Cause::Term => {
             let people = people_of("d.id");
             format!(
-                "NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id IN ({people}) \
-                 AND c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
+                "NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+                 ON c.workspace_id = $1 AND c.id = person.contact_id \
+                 WHERE c.id <> $2 AND c.merged_into_id IS DISTINCT FROM $2 AND c.anonymized_at IS NULL)"
             )
         }
     };

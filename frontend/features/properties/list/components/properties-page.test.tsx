@@ -428,10 +428,35 @@ describe("registering", () => {
     const dialog = await sheet();
     await fillRequired(dialog);
     await save(dialog);
-    await within(dialog).findByRole("alert");
+    const check = "Confira em Imóveis antes de salvar de novo.";
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(check);
     await save(dialog);
     expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(check)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
+  });
+
+  it("registers another one when something changed after a lost answer", async () => {
+    server.use(
+      http.post("*/api/properties", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return sent.length < 3 ? refuse(500) : HttpResponse.json({ data: flat }, { status: 201 });
+      }),
+    );
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await within(dialog).findByRole("alert");
+    await userEvent.type(within(dialog).getByLabelText("Bairro"), " 2");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(3));
+    const ids = sent.map(({ action_id }) => action_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it("offers the cities and the neighborhoods already used", async () => {

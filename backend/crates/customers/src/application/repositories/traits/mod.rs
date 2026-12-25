@@ -42,7 +42,8 @@ pub use contact_repository::{
     LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
 };
 pub use deal_repository::{
-    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
+    RequestsToErase,
 };
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{
@@ -63,8 +64,9 @@ pub use departure_request_repository::{
 };
 pub use erasure_request_repository::{
     ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
-    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
-    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, KeptBy,
+    KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,

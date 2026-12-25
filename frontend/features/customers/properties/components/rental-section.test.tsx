@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { bia, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
@@ -18,6 +19,7 @@ const path = "*/api/properties/imovel/rentals";
 const caio: PropertyOwner = { contact_id: "caio", name: "Caio Exemplo", whatsapp: "+5562999990001", is_removed: false };
 const property: RentalProperty = {
   id: "imovel",
+  code: "IM-0042",
   version: 1,
   purpose: "rent",
   status: "rented",
@@ -120,10 +122,10 @@ beforeEach(() => {
 
 const open = (permissions = everything) =>
   renderSignedIn(
-    <>
+    <main tabIndex={-1}>
       <RentalSection id="locacao" title="Locação" property={property} />
       <Toaster />
-    </>,
+    </main>,
     permissions,
     "individual",
     true,
@@ -151,6 +153,44 @@ async function fillRequired(sheet: Sheet) {
   await pickBia(sheet);
   await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "5");
 }
+
+describe("without the documents any more", () => {
+  const lose = (client: ReturnType<typeof open>["client"]) =>
+    act(async () => {
+      client.setQueryData(currentUserKey, (user: { workspace: object } | undefined) =>
+        user && { ...user, workspace: { ...user.workspace, permissions: everything.filter((one) => one !== "customer:document") } },
+      );
+    });
+  const noAccess = "Você não tem mais acesso aos documentos.";
+
+  it("closes the sheet of a rental and says that the text is gone", async () => {
+    rentals = [rental];
+    const { client } = open();
+    await press(/^Encerrar/);
+    await userEvent.type(screen.getByLabelText(/^Motivo/), "Texto digitado");
+    await lose(client);
+    expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma locação em vigor.")).toBeInTheDocument();
+  });
+
+  it("closes an untouched registration without speaking of a text", async () => {
+    const { client } = open();
+    await openSheet();
+    await lose(client);
+    expect(await screen.findByText(noAccess)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says nothing with no sheet open", async () => {
+    rentals = [rental];
+    const { client } = open();
+    await screen.findByRole("button", { name: /^Encerrar/ });
+    await lose(client);
+    expect(await screen.findByText("Nenhuma locação em vigor.")).toBeInTheDocument();
+    expect(screen.queryByText(noAccess)).not.toBeInTheDocument();
+  });
+});
 
 describe("a file on its way when its place leaves the screen", () => {
   const notSent = "Um arquivo da locação não foi enviado.";
@@ -718,6 +758,29 @@ describe("the adjustment of a rental", () => {
     expect(await sheet.findByText("Aluguel antes do reajuste: R$ 2.600,00 por mês.")).toBeInTheDocument();
   });
 
+  // A click in Safari leaves the focus on what is around the button.
+  it("goes to the row also when the focus was left around the button", async () => {
+    const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2027-01-01" };
+    rentals = [{ ...rental, last_adjustment: last, can_undo_adjustment: true }];
+    changes = [{ kind: "adjusted", fields: [], changed_by: null, adjustment: last, changed_at: "2026-12-20T15:00:00Z" }];
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.delete("*/api/properties/imovel/rentals/locacao/adjustments/ultimo", async () => {
+        await held;
+        rentals = [rental];
+        return HttpResponse.json({ data: rental });
+      }),
+    );
+    open();
+    await press(/^Alterações/);
+    await press("Desfazer reajuste");
+    await press("Desfazer");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    screen.getByRole("main").focus();
+    release();
+    await waitFor(() => expect(screen.getByText(/^Aluguel reajustado: /).closest("li")).toHaveFocus());
+  });
+
   it("undoes only the last one, and leaves the focus on its row", async () => {
     const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2027-01-01" };
     const row = { kind: "adjusted" as const, fields: [], changed_by: null };
@@ -739,7 +802,7 @@ describe("the adjustment of a rental", () => {
     expect(await screen.findByText("Reajuste desfeito. O aluguel voltou para R$ 2.500,00.")).toBeInTheDocument();
     expect(written).toEqual([{ method: "DELETE", path: "locacao/adjustments/ultimo?version=3", body: null }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
-    expect(screen.getAllByText(/^Aluguel reajustado: /)[0]?.closest("li")).toHaveFocus();
+    await waitFor(() => expect(screen.getAllByText(/^Aluguel reajustado: /)[0]?.closest("li")).toHaveFocus());
   });
 });
 
@@ -880,6 +943,36 @@ describe("a rental registered by mistake", () => {
     expect(written).toEqual([{ method: "DELETE", path: "locacao?version=3", body: null }]);
     expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+  });
+
+  it("shows the files that go too, read when the question opens, or that they could not be read", async () => {
+    rentals = [rental];
+    const contract = {
+      id: "contrato",
+      kind: "contract",
+      file_name: "contrato-inventado.pdf",
+      content_type: "application/pdf",
+      size_bytes: 1000,
+      created_at: "2026-12-20T12:00:00Z",
+      sent_by: null,
+    };
+    let answer = (): Response => HttpResponse.json({ data: [], can_send: true, can_remove: true });
+    server.use(http.get(`${path}/locacao/files`, () => answer()));
+    open([...everything, "property:manage"]);
+    expect(await screen.findByText("Falta o contrato assinado.")).toBeInTheDocument();
+    // Sent in another tab.
+    answer = () => HttpResponse.json({ data: [contract], can_send: true, can_remove: true });
+    await press(/^Excluir registro/);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    expect(await dialog.findByText("Contrato: contrato-inventado.pdf")).toBeInTheDocument();
+    expect(dialog.getByRole("status")).toHaveTextContent(/^Arquivos que serão apagados \(1\):$/);
+    await userEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
+    answer = () => new HttpResponse(null, { status: 400 });
+    await press(/^Excluir registro/);
+    const again = within(await screen.findByRole("alertdialog"));
+    expect(await again.findByText(/^Não foi possível conferir os arquivos\./)).toBeInTheDocument();
+    expect(again.queryByText("Contrato: contrato-inventado.pdf")).not.toBeInTheDocument();
+    expect(written).toEqual([]);
   });
 
   it("is not offered without the permission to manage", async () => {

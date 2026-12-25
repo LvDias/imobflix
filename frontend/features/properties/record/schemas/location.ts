@@ -23,7 +23,10 @@ const limits = {
 
 export type LocationValues = Record<keyof typeof limits | "zip_code" | "state", string>;
 
-export function toLocation(property: Property): LocationValues {
+type Place = Pick<Property, "city" | "district" | "state" | "reference_points"> &
+  Partial<Pick<Property, "zip_code" | "street" | "number" | "complement" | "block" | "unit" | "condominium_name">>;
+
+export function toLocation(property: Place): LocationValues {
   const [point_1 = "", point_2 = "", point_3 = ""] = property.reference_points;
   const { city, district, state } = property;
   return {
@@ -55,7 +58,7 @@ export const locationSchema = z.custom<LocationValues>().superRefine((values, co
   for (const field of Object.keys(limits) as (keyof typeof limits)[]) report(field, tooLong(values[field], limits[field]));
 });
 
-const typed = (text: string) => text.trim() || null;
+export const typed = (text: string) => text.trim() || null;
 
 type AddressValues = Pick<LocationValues, "zip_code" | "number" | "complement" | "block" | "unit">;
 
@@ -67,6 +70,8 @@ export const toAddress = ({ zip_code, number, complement, block, unit }: Address
   unit: typed(unit),
 });
 
+export const toPoints = (values: LocationValues) => pointFields.map((field) => values[field].trim()).filter(Boolean);
+
 export function toLocationChange(values: LocationValues, category: Category): PropertyChange {
   const { city, condominium_name, district, state, street } = values;
   return {
@@ -75,7 +80,7 @@ export function toLocationChange(values: LocationValues, category: Category): Pr
     district: district.trim(),
     city: city.trim(),
     state,
-    reference_points: pointFields.map((field) => values[field].trim()).filter(Boolean),
+    reference_points: toPoints(values),
     ...(hasField(category, "condominium_name") && { condominium_name: typed(condominium_name) }),
   };
 }

@@ -505,7 +505,7 @@ async fn who_brought_the_customer_erases_at_once_and_the_open_request_ends(pool:
 }
 
 /// Properties are closed to agencies until P3, so what is stored here comes by SQL.
-async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
+pub(super) async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
@@ -531,6 +531,140 @@ async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid
             .unwrap();
     }
     id
+}
+
+/// Of a property nobody owns here, still in force.
+pub(super) async fn rental_of(pool: &PgPool, workspace_id: Uuid, tenant: Uuid) {
+    let id = property_of(pool, workspace_id, &[]).await;
+    rent(pool, workspace_id, id, tenant).await;
+}
+
+async fn rent(conn: impl sqlx::PgExecutor<'_>, workspace_id: Uuid, id: Uuid, tenant: Uuid) {
+    sqlx::query(
+        "WITH rental AS (INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, \
+         kind, starts_on, term_started_on, rent_cents, due_day, registered_by_member_id, created_at) \
+         VALUES ($1, $2, $1, $1, 'residential', '2015-01-01', '2015-01-01', 100, 5, $1, now())) \
+         INSERT INTO properties.rental_parties VALUES ($2, $1, $3, 'tenant')",
+    )
+    .bind(id)
+    .bind(workspace_id)
+    .bind(tenant)
+    .execute(conn)
+    .await
+    .unwrap();
+}
+
+/// None: it is in force again.
+pub(super) async fn rental_ended(conn: impl sqlx::PgExecutor<'_>, years_ago: Option<i32>) {
+    let changed = sqlx::query(
+        "UPDATE properties.rentals SET ended_on = \
+         ((now() AT TIME ZONE 'America/Sao_Paulo')::date - make_interval(years => $1))::date",
+    )
+    .bind(years_ago)
+    .execute(conn);
+    assert_eq!(changed.await.unwrap().rows_affected(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    rental_of(&pool, workspace_id, contact).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let (status, refused) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 409, "{refused}");
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.ends_with("Encerre a locação antes."), "{message}");
+    for (years, expected) in [(4, 200), (5, 201)] {
+        rental_ended(&pool, Some(years)).await;
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!(status, expected, "{answer}");
+        assert_eq!(answer["data"]["allowed_on"].is_string(), years == 4);
+        assert_eq!(answer["data"]["of_rental"], json!(years == 4));
+    }
+
+    // The rental changes after the request, and the routine follows it.
+    let is_erased = async || -> bool {
+        sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
+            .bind(contact)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    for (years, has_date) in [
+        (None, false),
+        (Some(4), true),
+        (None, false),
+        (Some(4), true),
+    ] {
+        rental_ended(&pool, years).await;
+        days_later(&app, 6).await;
+        assert!(!is_erased().await, "{years:?}");
+        let seen = closing_questions::read(&router, &of_ana).await;
+        assert_eq!(seen["retained_until"].is_string(), has_date, "{seen}");
+        let kept_by = ["rental_in_force", "ended_rental"][usize::from(has_date)];
+        assert_eq!(seen["kept_by"], kept_by);
+    }
+    sqlx::query("DELETE FROM properties.rentals")
+        .execute(&pool)
+        .await
+        .unwrap();
+    days_later(&app, 6).await;
+    assert!(is_erased().await, "registered by mistake, and removed");
+    app.close().await;
+}
+
+/// One item of a tenant, and everything about the only owner, who is not in the contract.
+#[sqlx::test(migrations = false)]
+async fn a_rental_keeps_one_item_and_who_only_owns_the_property(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let tenant = register(&router, &of_bia, "Inquilina Inventada", Some("me")).await;
+    let whole = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let one_item = [whole[0], whole[1], ("block", b"address".as_slice())];
+    for (number, is_owner, fields) in [
+        ("52998224725", false, &one_item[..]),
+        ("15350946056", true, &whole[..]),
+    ] {
+        let contact = closing_questions::complete(&router, &of_bia, number).await;
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, fields).await;
+        assert_eq!(status, 201, "{answer}");
+        if is_owner {
+            let property = property_of(&pool, workspace_id, &[contact]).await;
+            rent(&pool, workspace_id, property, tenant).await;
+        } else {
+            rental_of(&pool, workspace_id, contact).await;
+        }
+        let has_address = async || -> bool {
+            sqlx::query_scalar("SELECT street IS NOT NULL FROM customers.contacts WHERE id = $1")
+                .bind(contact)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        days_later(&app, 6).await;
+        assert!(has_address().await, "{number}");
+        let seen = closing_questions::read(&router, &of_ana).await;
+        assert_eq!(seen["kept_by"], "rental_in_force", "{number}");
+        assert_eq!(seen["retained_until"], Value::Null, "{number}");
+        sqlx::query("DELETE FROM properties.rentals")
+            .execute(&pool)
+            .await
+            .unwrap();
+        days_later(&app, 6).await;
+        assert!(!has_address().await, "{number}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -830,4 +964,140 @@ async fn removing_the_customer_of_a_broker_never_skips_the_request_to_erase(pool
     assert!(!is_erased().await, "the days to contest are running");
     days_later(&app, 6).await;
     assert!(is_erased().await);
+}
+
+/// An agency has no page of rentals yet: this is what every registration asks, in its transaction.
+#[sqlx::test(migrations = false)]
+async fn only_who_manages_and_did_not_bring_the_customer_rents_to_who_asked_to_be_erased(
+    pool: PgPool,
+) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE user_id = $1")
+        .bind(caio.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let of_the_broker = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let of_the_admin = closing_questions::complete(&router, &of_caio, "52998224725").await;
+    let holds = async |person: &Person, contact: Uuid| {
+        let actor = renting(&pool, workspace_id, person).await;
+        let mut tx = app.begin().await.unwrap();
+        customers::hold_for_rental(&mut tx, &actor, &[contact]).await
+    };
+    for (person, contact) in [(&bia, of_the_broker), (&caio, of_the_admin)] {
+        assert!(holds(person, contact).await.is_ok(), "nobody asked");
+    }
+
+    let whole = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let one_item = [whole[0], whole[1], ("block", b"address".as_slice())];
+    let mut requests = Vec::new();
+    for (contact, fields) in [(of_the_broker, &whole[..]), (of_the_admin, &one_item[..])] {
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, fields).await;
+        assert_eq!(status, 201, "{answer}");
+        requests.push(id_of(&answer));
+    }
+    for (person, contact, is_refused) in [
+        (&bia, of_the_broker, true),
+        (&caio, of_the_admin, true),
+        (&caio, of_the_broker, false),
+        (&ana, of_the_broker, false),
+        (&ana, of_the_admin, false),
+    ] {
+        let held = holds(person, contact).await;
+        match is_refused {
+            true => assert!(
+                matches!(&held, Err(UseCaseError::Refused(message)) if message.starts_with("Há um pedido aberto")),
+                "{held:?}"
+            ),
+            false => assert!(held.is_ok(), "{held:?}"),
+        }
+    }
+    let uri = format!("/api/erasure-requests/{}/cancel", requests[0]);
+    let (status, answer) = call(&router, &of_ana, "POST", &uri, Value::Null).await;
+    assert_eq!(status, 204, "{answer}");
+    assert!(
+        holds(&bia, of_the_broker).await.is_ok(),
+        "not open any more"
+    );
+}
+
+async fn renting(pool: &PgPool, workspace_id: Uuid, person: &Person) -> Actor {
+    let (member_id, role): (Uuid, String) =
+        sqlx::query_as("SELECT id, role FROM auth.members WHERE user_id = $1")
+            .bind(person.user_id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let mut permissions = vec!["customer:read".to_owned()];
+    if role != "broker" {
+        permissions.push("customer:read_all".to_owned());
+    }
+    Actor::new(person.user_id, workspace_id, permissions, Channel::Web).in_agency(member_id)
+}
+
+/// The first one to hold the customer is saved, and the other one is refused.
+#[sqlx::test(migrations = false)]
+async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let actor = renting(&pool, workspace_id, &bia).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    for is_rental_first in [true, false] {
+        let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+        let property = property_of(&pool, workspace_id, &[]).await;
+        let mut rental = pool.begin().await.unwrap();
+        if is_rental_first {
+            let held = customers::hold_for_rental(&mut rental, &actor, &[contact]).await;
+            assert!(held.is_ok(), "{held:?}");
+            rent(&mut *rental, workspace_id, property, contact).await;
+            let saves = async {
+                wait_for_locks(&pool, 1).await;
+                rental.commit().await.unwrap();
+            };
+            let asks = ask_to_erase(&router, &of_ana, contact, &fields);
+            let ((status, answer), ()) = tokio::join!(asks, saves);
+            assert_eq!(status, 409, "{answer}");
+            let message = answer["error"]["message"].as_str().unwrap();
+            assert!(message.ends_with("Encerre a locação antes."), "{message}");
+            continue;
+        }
+        // The request holds the customer, and stops at the property they own.
+        let owned = property_of(&pool, workspace_id, &[contact]).await;
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE")
+            .bind(owned)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let rents = async {
+            wait_for_locks(&pool, 1).await;
+            customers::hold_for_rental(&mut rental, &actor, &[contact]).await
+        };
+        let goes_on = async {
+            wait_for_locks(&pool, 2).await;
+            held.commit().await.unwrap();
+        };
+        let asks = ask_to_erase(&router, &of_ana, contact, &fields);
+        let ((status, answer), rented, ()) = tokio::join!(asks, rents, goes_on);
+        assert_eq!(status, 201, "{answer}");
+        assert!(
+            matches!(rented, Err(UseCaseError::Refused(_))),
+            "{rented:?}"
+        );
+    }
 }

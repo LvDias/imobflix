@@ -4,5 +4,6 @@ export function usePropertyAccess() {
   const { data: user } = useCurrentUser();
   const can = (permission: string) =>
     Boolean(user?.properties_enabled && user.workspace?.permissions.includes(permission));
-  return { canRead: can("property:read"), canWrite: can("property:write") };
+  const canRead = can("property:read");
+  return { canRead, canReadDevelopments: canRead && Boolean(user?.developments_enabled), canWrite: can("property:write") };
 }

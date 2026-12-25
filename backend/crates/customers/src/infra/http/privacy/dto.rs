@@ -605,6 +605,8 @@ struct ExportedDealDto {
     stage: String,
     property_title: Option<String>,
     development: Option<String>,
+    /// Of the registered development, as it is now. Null when the deal is not linked to one.
+    developer: Option<String>,
     floor_plan: Option<String>,
     property_use: Option<PropertyUseDto>,
     property_type: Option<String>,
@@ -638,6 +640,7 @@ impl ExportedDealDto {
             stage: exported.stage,
             property_title: deal.property.title,
             development: deal.property.development,
+            developer: exported.developer,
             floor_plan: deal.property.floor_plan,
             property_use: deal.property.property_use.map(Into::into),
             property_type: deal.property.property_type,

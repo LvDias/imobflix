@@ -2,18 +2,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use auth::{RateLimit, RateLimiter};
 use axum::extract::{MatchedPath, Request, State};
+use axum::http::header::CONTENT_LENGTH;
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::{RequestExt, Router};
+use properties::Disk;
 use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
 const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
+const DEVELOPMENT_PHOTOS: &str = "/api/developments/{id}/photos";
+const FLOOR_PLAN_PHOTOS: &str = "/api/developments/{id}/floor-plans/{floor_plan_id}/photos";
 const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
 pub const STATEMENT_CONFIRMATION: &str =
     "/api/finance/books/{book_id}/statement-imports/{id}/confirmation";
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 12] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 14] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -46,10 +50,20 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 12] = [
         Some("customer:document"),
     ),
     ("POST", PROPERTY_PHOTOS, Some("property:write")),
+    ("POST", DEVELOPMENT_PHOTOS, Some("property:write")),
+    ("POST", FLOOR_PLAN_PHOTOS, Some("property:write")),
     ("POST", STATEMENTS, Some("finance:access")),
     ("POST", STATEMENT_CONFIRMATION, Some("finance:access")),
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
+];
+/// What the forms with an optional file take without it, so a request to erase somebody without a
+/// file is registered with the disk full.
+const FORM_BYTES: u64 = 16 * 1024;
+/// Who asks to be erased has a deadline in the law, so its file still enters with less space.
+const ERASURE_FILES: [&str; 2] = [
+    "/api/contacts/{id}/erasure-requests",
+    "/api/erasure-requests/{id}/attachment",
 ];
 const RETRY_WHEN_BUSY: Duration = Duration::seconds(30);
 
@@ -81,6 +95,7 @@ impl Default for UploadLimits {
 struct Uploads {
     limits: UploadLimits,
     limiter: Arc<RateLimiter>,
+    disk: Arc<dyn Disk>,
     in_progress: Mutex<Vec<Sender>>,
 }
 
@@ -135,10 +150,16 @@ impl Drop for Slot {
     }
 }
 
-pub fn limit(api: Router, limits: UploadLimits, limiter: Arc<RateLimiter>) -> Router {
+pub fn limit(
+    api: Router,
+    limits: UploadLimits,
+    limiter: Arc<RateLimiter>,
+    disk: Arc<dyn Disk>,
+) -> Router {
     let uploads = Arc::new(Uploads {
         limits,
         limiter,
+        disk,
         in_progress: Mutex::default(),
     });
     api.layer(middleware::from_fn_with_state(uploads, before_the_body))
@@ -160,6 +181,16 @@ async fn before_the_body(
         user_id: actor.user_id(),
         workspace_id: actor.workspace_id(),
     };
+    // A photo has a check of its own, which counts its versions and answers a repeated send. The
+    // confirmation of a statement brings no file, and finishes what was already read.
+    if !matches!(path, PROPERTY_PHOTOS | STATEMENT_CONFIRMATION) {
+        let kept_percent = if ERASURE_FILES.contains(&path) {
+            10
+        } else {
+            20
+        };
+        check_disk(uploads.disk.as_ref(), kept_percent, &request)?;
+    }
     let _slot = Slot::take(&uploads, sender)?;
     let [person, account] = [actor.user_id(), actor.workspace_id()].map(|id| id.to_string());
     let of_photos = RateLimit::rolling(
@@ -176,7 +207,9 @@ async fn before_the_body(
         uploads.limits.per_account_per_day,
     );
     let limits = match path {
-        PROPERTY_PHOTOS => vec![(of_photos, person.as_str())],
+        PROPERTY_PHOTOS | DEVELOPMENT_PHOTOS | FLOOR_PLAN_PHOTOS => {
+            vec![(of_photos, person.as_str())]
+        }
         STATEMENTS | STATEMENT_CONFIRMATION => Vec::new(),
         _ => vec![
             (per_person, person.as_str()),
@@ -195,6 +228,24 @@ async fn before_the_body(
                 "O envio demorou demais. Tente de novo com uma internet melhor ou um arquivo menor.",
             )
         })
+}
+
+fn check_disk(disk: &dyn Disk, kept_percent: u64, request: &Request) -> Result<(), UseCaseError> {
+    let length = request.headers().get(CONTENT_LENGTH);
+    let length: Option<u64> = length.and_then(|value| value.to_str().ok()?.parse().ok());
+    if length.is_some_and(|bytes| bytes <= FORM_BYTES)
+        || disk.space()?.keeps_free(kept_percent, length.unwrap_or(0))
+    {
+        return Ok(());
+    }
+    tracing::error!("a file was refused: the disk of the server is almost full");
+    Err(UseCaseError::LimitReached {
+        code: "server_full",
+        message: "O envio de arquivos está parado por falta de espaço no Imobflix. \
+                  Nenhum arquivo foi apagado. Tente de novo mais tarde."
+            .into(),
+        retry_after: None,
+    })
 }
 
 pub fn is_file(request: &Request) -> bool {

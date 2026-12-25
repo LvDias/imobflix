@@ -61,6 +61,12 @@ pub(super) fn operations() -> Vec<(String, String)> {
     found
 }
 
+pub(super) fn of_properties(path: &str) -> bool {
+    ["/api/properties", "/api/developments", "/api/developers"]
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+}
+
 pub(super) fn with_ids(path: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let part = |part: &str| match part {
@@ -383,6 +389,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             json!({ "accepted": true, "hold_days": 90, "text_version": 1 }),
         ),
         ("agency-rule", json!({ "hold_days": 90 })),
+        (
+            "start",
+            json!({ "version": "1", "current_password": "Senha" }),
+        ),
         ("labels", json!({ "color": "red", "name": "Vip" })),
         ("owners", json!({ "contact_ids": [id], "version": 1 })),
         ("ending", json!({ "last_day": "2026-01-10", "version": 1 })),
@@ -434,7 +444,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         let (chat, expected) = match ONLY_THE_ROUTE_LOCK.contains(&route.as_str()) {
             true => (&without_a_session, 401),
             // An agency has no properties, whatever the channel.
-            false if is_agency && path.starts_with("/api/properties") => (&with_a_session, 404),
+            false if is_agency && of_properties(&path) => (&with_a_session, 404),
             false => (&with_a_session, 403),
         };
         let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;

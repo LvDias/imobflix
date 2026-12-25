@@ -127,6 +127,26 @@ it("takes the focus to the title of the page when trying again finds none", asyn
   expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
 });
 
+it("leaves the focus where the person was when the last property goes away", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  await userEvent.click(within(await block()).getByText("IM-0001"));
+  await userEvent.click(document.body);
+  serve([]);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "contact-properties", bia.id] }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument());
+  expect(document.body).toHaveFocus();
+});
+
+it("takes the focus to the title of the page when the last property goes away with the focus on it", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  within(await block()).getByRole("link", { name: "Apartamento Exemplo 1" }).focus();
+  serve([]);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "contact-properties", bia.id] }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+});
+
 it.each([
   ["without the permission", ["customer:read", "customer:write"], "individual", true],
   ["in an agency", broker, "agency", false],

@@ -59,6 +59,9 @@ With an open request for the same item, the button is not there: the notice of s
 6. "Senha atual" (`PasswordField`).
 
 - Button "Enviar pedido" / "Enviando…". The name is not typed: the password confirms.
+- Leaving the page and coming back keeps only the reason: the file and the password are emptied, with no error on them. The term and what is erased are read again, and until then the button says "Verificando…". If they changed, "Mudou o prazo ou o que será apagado. Confira antes de enviar." (†, new text) takes the focus; for a single item, only the term counts. If they cannot be read, "Não foi possível conferir o prazo deste pedido." (†, new text) with "Tentar novamente", and nothing is sent. Without network there is no button to try again: "Sem conexão. Dá para enviar quando a internet voltar." (†, new text).
+- When the preview is refused, on the way back or with the page in sight, the form goes away: "Não encontramos este cliente", or "Acesso não permitido" with "Você não tem permissão para fazer este pedido." (†, new text) and nothing to try again. If something was typed: "O que você digitou não foi salvo."
+- **Limit in "Clientes removidos":** the limit of 1 hour of the pages left behind does not count for this sheet. The name and the reason stay in the hidden page until the reading answers.
 - **When an earlier request of this customer ended without the document,** the file is required from the start: no "(opcional)", and the help begins "O pedido anterior terminou sem apagar, então este precisa do documento." Known from the list with `contact_id`: a request that was contested and is `fallen` or `cancelled`, for any item.
 - Success: closes, the requests are read again, focus on the heading of the new notice, toast "Pedido enviado. Nada foi apagado ainda."
 
@@ -67,7 +70,7 @@ With an open request for the same item, the button is not there: the notice of s
 | 422 `reason`, `current_password`, `file` | on the field, with focus. The password is emptied, the rest stays |
 | 422 `target` | form alert |
 | 429 | form alert, shared text; what was typed stays |
-| 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi" |
+| 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi". With `of_rental`: "Esta pessoa estava em uma locação encerrada em {closed_on}." † in place of the first sentence |
 | 409 `refused`, needs the document | API message on the file, which becomes required, with focus. The reason stays |
 | 409 `refused`, others | API message; requests and record are read again behind the sheet |
 | 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.", in a notice if the sheet was discarded meanwhile. Contesting and attaching say the same of theirs, in that notice |
@@ -89,6 +92,8 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
 | **E.** Kept by a closed deal (`retained_until`) | "Um negócio fechado guarda estes dados. Eles só podem ser apagados a partir de {retained_until}." | the same |
 | **F.** Open, with the term over and nothing left to do | "O prazo terminou. Os dados serão apagados em breve." | the same |
 
+- **Kept by a rental** (`kept_by`): `ended_rental` is E with "Uma locação encerrada guarda estes dados." †; `rental_in_force` comes also before the term is over, with no date: "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar." † before the situation, which then keeps who may do what and until when, and leaves out every sentence that says that the data is erased. The same sentence takes the place of what an attachment or a "Não" does, and goes after what a contest does.
+- **To who does not see the customer any more** (`contact_name` null), who is not told what keeps the data: E is "Estes dados precisam ficar guardados. Eles só podem ser apagados a partir de {retained_until}." †, and F is "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los." †.
 - E comes before the others. F: open, no `can_contest`, and `contest_until` before today, with either no contest or the document attached. If `attach_until` is over without the document: "O prazo para anexar terminou. O pedido vai ser encerrado, e nada será apagado."
 - "Motivo da contestação: {texto}" after "Motivo".
 - To the broker, in A: "Se você concorda, não precisa fazer nada. Você continua atendendo o cliente normalmente."

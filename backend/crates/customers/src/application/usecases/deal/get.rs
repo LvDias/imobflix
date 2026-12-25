@@ -5,8 +5,10 @@ use time::Duration;
 use uuid::Uuid;
 
 use super::CardView;
-use super::property_link::linked_property;
-use crate::application::ports::{MemberDirectory, PropertyDirectory, RegisteredProperty};
+use super::property_link::{linked_development, linked_property};
+use crate::application::ports::{
+    MemberDirectory, PropertyDirectory, RegisteredDevelopment, RegisteredProperty,
+};
 use crate::application::queries::{DealDetail, DealQuery, MissingToClose};
 use crate::application::usecases::departure::HoldShown;
 use crate::enterprise::value_objects::MissingDealField;
@@ -20,6 +22,7 @@ pub struct DealView {
     pub card: CardView,
     pub missing: Option<MissingToClose>,
     pub linked_property: Option<RegisteredProperty>,
+    pub linked_development: Option<RegisteredDevelopment>,
     pub shows_fee: bool,
     pub shows_contract: bool,
     pub is_in_agency: bool,
@@ -70,6 +73,7 @@ impl GetDealUseCase {
             &members,
             clock::now(),
             self.stopped_after,
+            &[],
         );
 
         let shows_fee = actor.require("deal:close").is_ok();
@@ -81,8 +85,9 @@ impl GetDealUseCase {
             missing
         });
 
-        let property_id = detail.deal.data().property.id;
-        let linked_property = linked_property(self.properties.as_ref(), actor, property_id).await?;
+        let (properties, link) = (self.properties.as_ref(), &detail.deal.data().property);
+        let linked_property = linked_property(properties, actor, link.id).await?;
+        let linked_development = linked_development(properties, actor, link).await?;
 
         Ok(GetDealResponse {
             data: DealView {
@@ -94,6 +99,7 @@ impl GetDealUseCase {
                 card,
                 missing,
                 linked_property,
+                linked_development,
                 shows_fee,
                 is_in_agency: actor.agency_member_id().is_some(),
                 shows_contract: actor.require("customer:document").is_ok(),

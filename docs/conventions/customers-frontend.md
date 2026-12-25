@@ -102,7 +102,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 
 Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is drawn, nor asked for, when `usePropertyAccess` says no.
 
-- **Properties gives two pieces to the open card:** `app/` passes `property` (`PropertySlots`, in `shared/components/property-slots.ts`) to `DealPage`: the search and the title of today with its link. `deal/components/property-link.tsx` links, changes and takes away.
+- **Properties gives two pieces to the open card:** `app/` passes `property` (`PropertySlots`, in `shared/components/property-slots.ts`) to `DealPage`: the search and the title of today with its link. `deal/components/property-link.tsx` links, changes and takes away. A development comes the same way, in `development` (`DevelopmentSlots`): the search and the choice of the floor plan, used by `development-link.tsx`. A deal has one or the other, so only one of the two blocks shows. `what-changes.tsx` is the preview of both.
 - **The link and the owners who were ticked go in one `PATCH`** (`property_id` and `parties`): either both are saved or none, so there is no notice of half a save.
 - **Owners:** `OwnerChoice` (`shared/components`) for the sheets and for the closing. They never enter ticked.
 - **The closing** warns with `OwnerNotice`, which never stops it.
@@ -122,3 +122,4 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 ## To confirm when the routes exist
 
 The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`; `kind`, `occurred_at`, `amount_cents`, `text`.
+- **The month of a rental (P4c1)** is in `properties/`: `schemas/month.ts` has the only types of its screens, with names of the screen and not of the API. The components (`month-details`, `month-forms`, `month-rentals`) take ready data and functions that save; whoever connects them writes one function from the answer of the API into those types. Nothing here adds up an amount.

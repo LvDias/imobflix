@@ -4,11 +4,12 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ErasureEmail, Limit, Limits, LossEmail, Member, MemberDirectory, OwnerNoticeEmail,
-    OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredProperty, RequestEmail,
-    SiteFormLimits, WaitingEmail, WaitingMailer,
+    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, Member, MemberDirectory,
+    OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredDevelopment,
+    RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits, WaitingEmail,
+    WaitingMailer,
 };
-pub use application::repositories::traits::LostReason;
+pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
     ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
@@ -28,8 +29,8 @@ pub use enterprise::value_objects::PropertyUse;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
     AccountManagers, LastAnonymized, NamedContact, NamedDeal, OwnedProperties, PropertyLock,
-    RecordIds, RecordLock, contact_names, deal_names, hold_contacts, lock_records, needs_answer_of,
-    records_seen,
+    RecordIds, RecordLock, contact_names, deal_names, hold_contacts, hold_for_rental, lock_records,
+    needs_answer_of, records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

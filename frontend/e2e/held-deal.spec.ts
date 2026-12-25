@@ -51,7 +51,13 @@ const members: Schemas["MemberDto"][] = [
 
 async function serve(page: Page, broker_name: string | null = broker) {
   await asAgency(page);
-  const card: Schemas["DealCardDto"] = { ...deal, customer, checklist: { done: 0, total: 0 }, held_until: until };
+  const card: Schemas["DealCardDto"] = {
+    ...deal,
+    customer,
+    checklist: { done: 0, total: 0 },
+    has_removed_floor_plan: false,
+    held_until: until,
+  };
   const free = { ...card, id: "0193e0a0-0000-7000-8000-0000000000d2", customer: { ...customer, name: "Davi Teste" }, held_until: null };
   const hold = { until, broker_name, customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [customer.contact_id] };
   await page.route("**/api/**", (route) => {
@@ -197,7 +203,7 @@ const otherDeal: Schemas["DealDto"] = {
 };
 const done = { lose: "Negócio marcado como perdido.", close: "Negócio fechado.", release: "Negócio liberado." };
 
-async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay = 0 } = {}) {
+async function serveLeaving(context: BrowserContext, { dealLeaves = true, answered = Promise.resolve() } = {}) {
   let action: string | undefined;
   await context.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -206,7 +212,7 @@ async function serveLeaving(context: BrowserContext, { dealLeaves = true, delay 
     const notFound = () => route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
     if (path.startsWith("finance") || path === "assistant") return route.fallback();
     if (path.startsWith(`deals/${deal.id}/`) && route.request().method() === "POST") {
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await answered;
       action = path.split("/").at(-1);
       return action === "release" ? route.fulfill({ status: 204 }) : answer({ ...deal, version: 2 });
     }
@@ -343,7 +349,8 @@ for (const width of [360, 1280]) {
     for (const left of ["the sheet", "the page"]) {
       if (action === "release" && left === "the sheet") continue;
       test(`${action} answered after leaving ${left} still says it and forgets the customer at ${width}px`, async ({ page, context }) => {
-        await serveLeaving(context, { delay: 2_500 });
+        const { promise: answered, resolve: release } = Promise.withResolvers<void>();
+        await serveLeaving(context, { answered });
         const { questions, before } = await visit(page, "/negocios", width);
         await page.getByRole("link", { name: customer.name }).filter({ visible: true }).click();
         await end(page, action);
@@ -356,11 +363,49 @@ for (const width of [360, 1280]) {
           await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Início" }).click();
           await expect(page).toHaveURL("/");
         }
+        release();
         await expect(page.getByText(done[action])).toBeVisible();
         await expectForgotten(page, before);
         expect(questions).toEqual([]);
       });
     }
+
+    if (action !== "release") {
+      for (const answer of ["done", "not found"]) {
+        test(`${action} answered "${answer}" with the page left behind leaves no sheet on the way back at ${width}px`, async ({ page, context }) => {
+          await serveLeaving(context);
+          const answered = Promise.withResolvers<void>();
+          await context.route(`**/api/deals/${deal.id}/${action}`, async (route) => {
+            await answered.promise;
+            if (answer === "done") return route.fallback();
+            return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+          });
+          const { before } = await visit(page, dealPath, width);
+          await end(page, action);
+          await page.evaluate(() => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil"));
+          await expect(page).toHaveURL(/perfil$/);
+          answered.resolve();
+          await expectForgotten(page, before);
+          await expect(page.getByText(/não foi salvo|pode não ter sido salvo/)).toHaveCount(0);
+          await page.goBack();
+          await expect(page).toHaveURL(dealPath);
+          await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
+          await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+        });
+      }
+    }
+
+    test(`${action} says that a new customer typed on a page left behind was lost, at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      const { questions, before } = await visit(page, "/clientes?novo=1", width);
+      await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Leo Inventado");
+      await page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), dealPath);
+      await expect(page).toHaveURL(dealPath);
+      await end(page, action);
+      await expect(page.getByText(new RegExp(`^${done[action]}.*O que você digitou não foi salvo\\.$`))).toBeVisible();
+      await expectForgotten(page, before);
+      expect(questions).toEqual([]);
+    });
 
     test(`${action} asks about a description being written, and the browser does not, at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);
@@ -392,10 +437,12 @@ for (const width of [360, 1280]) {
   }
 
   test(`a description typed while the deal is released does not hold the page at ${width}px`, async ({ page, context }) => {
-    await serveLeaving(context, { delay: 2_500 });
+    const { promise: answered, resolve: release } = Promise.withResolvers<void>();
+    await serveLeaving(context, { answered });
     const { questions, before } = await visit(page, dealPath, width);
     await end(page, "release");
     await describe(page);
+    release();
     await expect.soft(page.getByText(/^Negócio liberado\..*Confira antes de repetir\.$/)).toBeVisible();
     expect.soft(questions).toEqual([]);
     await expectForgotten(page, before);

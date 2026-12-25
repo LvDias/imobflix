@@ -399,3 +399,110 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const status of [500, 201]) {
+  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the failure is there"} on the way back`, async ({ page }) => {
+    await mockPeople(page);
+    const answer = Promise.withResolvers<void>();
+    let sent = 0;
+    await page.route("**/api/invitations", async (route) => {
+      sent += 1;
+      await answer.promise;
+      if (status === 500) return refuse(route, 500);
+      return route.fulfill({ status, json: { data: { id: "i3" } } });
+    });
+    await view(page, 1280);
+    await page.goto("/configuracoes/membros");
+    await page.getByRole("button", { name: "Convidar pessoa" }).click();
+    await page.getByLabel("E-mail").fill("bia@exemplo.com");
+    await page.getByRole("radio", { name: /^Assistente/ }).click();
+    await page.getByRole("button", { name: "Enviar convite" }).click();
+    await expect.poll(() => sent).toBe(1);
+    await page.evaluate(() => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
+    });
+    await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+    answer.resolve();
+    await expect(
+      page.getByText(status === 500 ? "O envio de “Convidar pessoa” falhou depois que você saiu da página." : "Convite enviado para bia@exemplo.com."),
+    ).toHaveCount(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/membros$/);
+    const sheet = page.getByRole("dialog").filter({ visible: true });
+    if (status === 201) await expect(sheet).toHaveCount(0);
+    else {
+      await expect(sheet.getByLabel("E-mail")).toHaveValue("bia@exemplo.com");
+      await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+    }
+    expect(sent).toBe(1);
+  });
+}
+
+const focusedNotice = (page: Page) => page.locator(":focus").filter({ has: page.getByRole("alert") });
+
+async function watchFocus(page: Page) {
+  const texts = await page.evaluateHandle(() => {
+    const texts: string[] = [];
+    document.addEventListener("focusin", ({ target }) => texts.push((target as HTMLElement).textContent ?? ""));
+    return texts;
+  });
+  return { clear: () => texts.evaluate((texts) => void (texts.length = 0)), read: () => texts.jsonValue() };
+}
+
+test("a refusal to create the account comes into view with the focus, in one step, at 360px", async ({ page }) => {
+  await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
+  await page.route("**/api/workspaces", (route) => refuse(route, 500));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/criar-conta");
+  await page.getByLabel("CPF", { exact: true }).fill("52998224725");
+  const focus = await watchFocus(page);
+  const submit = page.getByRole("button", { name: "Criar conta" });
+  for (const turn of [1, 2]) {
+    await submit.focus();
+    await focus.clear();
+    await page.keyboard.press("Enter");
+    const notice = focusedNotice(page);
+    await expect(notice, `refusal ${turn}`).toContainText("Não foi possível concluir.");
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    expect(await focus.read()).toEqual([await notice.textContent()]);
+  }
+});
+
+test("a refusal to change or remove a person comes into view with the focus at 360px", async ({ page }) => {
+  await mockPeople(page);
+  await page.route("**/api/members/*", (route) => refuse(route, 500));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/configuracoes/membros");
+  await visibleButton(page, "Gerenciar Pessoa Exemplo 1").click();
+  const sheet = page.getByRole("dialog", { name: "Pessoa Exemplo 1" });
+  await sheet.getByRole("radio", { name: /^Assistente/ }).click();
+  const focus = await watchFocus(page);
+  await sheet.getByRole("button", { name: "Salvar" }).focus();
+  await focus.clear();
+  await page.keyboard.press("Enter");
+  const notice = focusedNotice(page);
+  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  expect(await focus.read()).toEqual([await notice.textContent()]);
+
+  await sheet.getByRole("button", { name: "Remover da conta" }).click();
+  await page.getByRole("button", { name: "Remover membro" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+});
+
+test("a refusal to invite a person comes into view with the focus at 360px", async ({ page }) => {
+  await mockPeople(page);
+  await page.route("**/api/invitations", (route) => refuse(route, 500));
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/configuracoes/membros");
+  await page.getByRole("button", { name: "Convidar pessoa" }).click();
+  const sheet = page.getByRole("dialog", { name: "Convidar pessoa" });
+  await sheet.getByLabel("E-mail").fill("caio@exemplo.com");
+  await sheet.getByRole("radio", { name: /^Assistente/ }).click();
+  await sheet.getByRole("button", { name: "Enviar convite" }).click();
+  const notice = focusedNotice(page);
+  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toBeInViewport({ ratio: 1 });
+});

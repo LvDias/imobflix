@@ -38,6 +38,7 @@ const deal = (index: number, stage: number, more: Partial<Deal> = {}): Deal => (
   next_action: null,
   due_on: null,
   is_late: false,
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   stopped_days: null,
   updated_at: "2026-12-20T15:00:00Z",

@@ -5,16 +5,23 @@ use time::Date;
 use uuid::Uuid;
 
 use super::assigned_users;
-use super::property_link::property_to_link;
+use super::property_link::{
+    ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
+    require_developments, sees_developments, typed_floor_plan,
+};
 use crate::application::audit::deal_event;
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
-use crate::application::repositories::traits::{DealEdit, DealRepository, PropertyCopied};
+use crate::application::repositories::traits::{
+    DealEdit, DealRepository, DevelopmentCopied, LinkCopied, PropertyCopied,
+};
 use crate::enterprise::entities::{Deal, DealData, DealParty, Property};
 use crate::enterprise::value_objects::{Fee, PropertyUse};
 
 #[derive(Default)]
 pub struct DealChanges {
     pub property_id: Option<Option<Uuid>>,
+    pub development_id: Option<Option<Uuid>>,
+    pub floor_plan_id: Option<Option<Uuid>>,
     pub property_title: Option<Option<String>>,
     pub development: Option<Option<String>>,
     pub floor_plan: Option<Option<String>>,
@@ -72,6 +79,14 @@ impl UpdateDealUseCase {
         if changes.contract_url.is_some() {
             actor.require("customer:document")?;
         }
+        for (field, is_sent) in [
+            ("development_id", changes.development_id.is_some()),
+            ("floor_plan_id", changes.floor_plan_id.is_some()),
+        ] {
+            if is_sent {
+                require_developments(self.properties.as_ref(), actor, field)?;
+            }
+        }
 
         let before = self
             .deal_repository
@@ -91,13 +106,18 @@ impl UpdateDealUseCase {
         };
         let mut old = before.data().clone();
         let mut linked = None;
+        let had = old.property.clone();
         match changes.property_id {
-            Some(Some(id)) if old.property.id != Some(id) => {
+            Some(Some(id)) if had.id != Some(id) => {
                 let property = property_to_link(self.properties.as_ref(), actor, id).await?;
-                linked = Some(PropertyCopied::from(&property));
+                linked = Some(LinkCopied::Property(PropertyCopied::from(&property)));
+                // What was copied from a development does not describe the property that takes its place.
+                let typed = |text: Option<String>| text.filter(|_| had.development_id.is_none());
                 old.property = Property {
                     id: Some(id),
                     title: Some(property.title),
+                    development: typed(old.property.development),
+                    floor_plan: typed(old.property.floor_plan),
                     property_use: property.property_use,
                     property_type: Some(property.property_type),
                     ..old.property
@@ -107,9 +127,47 @@ impl UpdateDealUseCase {
             Some(None) => old.property.id = None,
             _ => {}
         }
+        let development_id = changes.development_id.unwrap_or(had.development_id);
+        let floor_plan_id = match changes.floor_plan_id {
+            Some(sent) => sent,
+            None => had
+                .floor_plan_id
+                .filter(|_| development_id == had.development_id),
+        };
+        if floor_plan_id.is_some() && development_id.is_none() {
+            let message = PLAN_WITHOUT_DEVELOPMENT;
+            return Err(UseCaseError::validation("floor_plan_id", message));
+        }
+        if old.property.id.is_some() && development_id.is_some() {
+            return Err(match (had.id, sees_developments(self.properties.as_ref(), actor)) {
+                (Some(_), _) => UseCaseError::validation("development_id", ONE_LINK),
+                (None, true) => UseCaseError::validation("property_id", ONE_LINK),
+                (None, false) => UseCaseError::Refused(
+                    "Este negócio já está ligado a um cadastro que não aparece agora, e por isso não pode ser ligado a um imóvel."
+                        .into(),
+                ),
+            });
+        }
+        let is_moved = development_id != had.development_id;
+        match development_id {
+            Some(id) if is_moved || floor_plan_id != had.floor_plan_id => {
+                let properties = self.properties.as_ref();
+                let found = development_to_link(properties, actor, id, floor_plan_id).await?;
+                linked = Some(LinkCopied::Development(DevelopmentCopied::from(&found)));
+                let typed = typed_floor_plan(properties, actor, &had).await?;
+                old.property = copy_of(&found, typed);
+                old.value_cents = old.value_cents.or(price_of(&found));
+            }
+            _ => {
+                old.property.development_id = development_id;
+                old.property.floor_plan_id = floor_plan_id;
+            }
+        }
         let after = before.updated(DealData {
             property: Property {
                 id: old.property.id,
+                development_id: old.property.development_id,
+                floor_plan_id: old.property.floor_plan_id,
                 title: changes.property_title.unwrap_or(old.property.title),
                 development: changes.development.unwrap_or(old.property.development),
                 floor_plan: changes.floor_plan.unwrap_or(old.property.floor_plan),
@@ -147,7 +205,7 @@ impl UpdateDealUseCase {
                     receivers: &receivers,
                     before: &before,
                     after: &after,
-                    property: linked,
+                    linked,
                     event: &event,
                 },
                 actor.user_id(),

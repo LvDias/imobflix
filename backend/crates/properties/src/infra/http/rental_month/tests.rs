@@ -867,7 +867,8 @@ async fn the_page_the_sums_and_the_notices_show_the_whole_account(pool: PgPool) 
 }
 
 /// 500 rentals, a fifth of them with the most months that a control may have, and 4 records in each of the
-/// 60 before the current one. Only an alarm: the goal of 150 ms is measured with the production build.
+/// 60 before the current one. The scene also has a property for sale, which is not copied. Only an alarm: the
+/// goal of 150 ms is measured with the production build.
 #[sqlx::test(migrations = false)]
 async fn the_page_of_a_large_account_never_becomes_drastically_slow(pool: PgPool) {
     let start = json!({ "starts_on": month_in(-119).first_day().to_string() });
@@ -880,10 +881,12 @@ async fn the_page_of_a_large_account_never_becomes_drastically_slow(pool: PgPool
          AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'action_id', 'code_number'); \
          EXECUTE format('INSERT INTO properties.properties (id, action_id, code_number, %1$s) \
          SELECT gen_random_uuid(), gen_random_uuid(), code_number + n, %1$s \
-         FROM properties.properties, generate_series(1, 499) n', names); END $$",
+         FROM properties.properties, generate_series(1, 499) n WHERE status = ''rented''', names); \
+         END $$",
         "INSERT INTO properties.rentals SELECT (jsonb_populate_record(r, jsonb_build_object(\
          'id', gen_random_uuid(), 'action_id', gen_random_uuid(), 'property_id', p.id))).* \
-         FROM properties.rentals r, properties.properties p WHERE p.id <> r.property_id",
+         FROM properties.rentals r, properties.properties p \
+         WHERE p.status = 'rented' AND p.id <> r.property_id",
         "INSERT INTO properties.rental_parties SELECT (jsonb_populate_record(party, \
          jsonb_build_object('rental_id', r.id))).* \
          FROM properties.rental_parties party, properties.rentals r WHERE r.id <> party.rental_id",

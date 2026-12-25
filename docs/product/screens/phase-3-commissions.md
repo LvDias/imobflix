@@ -65,5 +65,6 @@ Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its ent
 - **Nothing to review:** icon `BadgeDollarSign`, "Nenhuma comissão para revisar", "Quando um negócio com honorários for fechado, a comissão aparece aqui em alguns segundos."
 - **No issue:** "Nenhuma pendência." **None confirmed:** "Nenhuma comissão confirmada."
 - **Already reviewed by someone else (409):** "Esta comissão já foi revisada." and the list reloads.
+- **Confirmed again by the same person with another amount or book (200):** a warning, "Esta comissão já estava confirmada, com R$ 8.000,00 no livro Empresa. Vale o que já estava gravado." **Known limit:** when only the installments, the dates or the category differ, the screen says only "Comissão confirmada.", because the answer does not bring them. The first confirmation stays and nothing is saved twice.
 - **The deal was reopened meanwhile (409):** "O negócio foi reaberto, e esta comissão não pode mais ser revisada." and the list reloads.
 - **Error:** "Não foi possível carregar as comissões."

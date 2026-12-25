@@ -7,13 +7,13 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
-import { serverFailed, staleVersion } from "@/components/shared/messages";
+import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { nothingRemoved, nothingSaved, recordGone } from "../messages";
+import { changeNotRemoved, nothingRemoved, nothingSaved, recordGone } from "../messages";
 import type { HeadingRef } from "./record-sheet";
 
 export type Removal<Removed = unknown> = {
@@ -73,23 +73,31 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const save = useMutation({ mutationFn: onSave, onSuccess: reload });
-  const remove = useMutation({ mutationFn: async (chosen: Removal<Removed>) => chosen.run(), onSuccess: reload });
+  const afterSuccess = useAfterSuccess();
+  const remove = useMutation({ mutationFn: ({ run }: Removal<Removed>) => run(), onSuccess: reload });
   const saving = save.isPending || save.isSuccess;
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
 
-  const isClosed = () => !element.current || element.current.closest("[data-state=closed]") !== null;
+  const placeOf = useSheetPlace();
+  const describe = useLateDescription();
 
-  const settleFailure = async (failure: unknown, conflictText: string) => {
+  const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
-    const closed = isClosed();
-    if (gone) toast.error(recordGone);
-    else if (closed && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure));
-    if (!closed && (!(failure instanceof ApiError) || isStale(failure))) return;
+    const place = placeOf();
+    const late = place === "shown" ? undefined : { description: describe(place) };
+    const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
+    if (gone) toast.error(recordGone, late);
+    else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
+    if ((place === "shown" || place === "hidden") && (!(failure instanceof ApiError) || isStale(failure))) return;
     await reload();
-    if (gone && !isClosed()) onClose();
-    if (!gone && !closed && isClosed() && failure instanceof Error) toast.error(failureMessage(failure));
+    if (gone) afterSuccess(onClose, onClose);
+    // What was read again may have taken the form away.
+    const placeNow = placeOf();
+    if (!gone && !late && placeNow !== "shown" && failure instanceof Error) {
+      toast.error(failureMessage(failure), { description: describe(placeNow) });
+    }
   };
 
   const send = async (values: Output) => {
@@ -101,14 +109,14 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       saved = await save.mutateAsync(values);
     } catch (failure) {
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
-      return settleFailure(failure, nothingSaved);
+      return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved });
     }
     const action = doneAction?.(saved);
     toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
       action,
       ...(action && { duration: 10_000 }),
     });
-    if (!isClosed()) onSaved(saved);
+    afterSuccess(() => onSaved(saved), onClose);
   };
 
   const confirmRemoval = async () => {
@@ -119,10 +127,10 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     try {
       removed = await remove.mutateAsync(removal);
     } catch (failure) {
-      return settleFailure(failure, nothingRemoved);
+      return settleFailure(failure, { inList: nothingRemoved, elsewhere: changeNotRemoved });
     }
     toast.success(typeof removal.done === "string" ? removal.done : removal.done(removed));
-    if (!isClosed()) onClose();
+    afterSuccess(onClose, onClose);
   };
 
   const waitForLists = (errors: FieldErrors<Input>) => {
@@ -171,7 +179,7 @@ export function WriteFailure({ error, onReload }: { error: Error; onReload: () =
   if (error instanceof ApiError && error.status === 404) return null;
   if (!isConflict(error)) return <SaveFailure error={error} />;
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         <p>{failureMessage(error)}</p>
         {isStale(error) && (

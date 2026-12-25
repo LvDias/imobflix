@@ -7,11 +7,14 @@ pub mod text;
 
 pub use field::Field;
 pub use options::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, BuildingUse, Category, ChargePayer,
-    ChargedMonth, DeductionReason, DocumentKind, Guarantee, HistoryKind, MonthFeeKind,
-    MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase,
-    RentalField, RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, Status,
-    TaxPeriod,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BuildingUse, Category,
+    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
+    DocumentKind, Guarantee, HistoryKind, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
+    Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
+    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
 };
-pub use photo::{CAPTION, MAX_PHOTO_BYTES, MAX_PHOTOS, PhotoFile, PhotoType, PhotoVersion};
+pub use photo::{
+    CAPTION, MAX_PHOTO_BYTES, MAX_VERSIONS_BYTES, PhotoFile, PhotoKind, PhotoOwner, PhotoType,
+    PhotoVersion,
+};
 pub use registry_number::RegistryNumber;

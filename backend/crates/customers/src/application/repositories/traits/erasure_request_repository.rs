@@ -25,10 +25,26 @@ pub struct NewErasureRequest<'a> {
     pub people: &'a AccountPeople,
 }
 
+/// The day the 5 years are counted from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeptFrom {
+    pub closed_on: Date,
+    /// The end of a rental, and not of a deal.
+    pub of_rental: bool,
+}
+
+/// What keeps the data that an open request would erase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptBy {
+    Deal,
+    RentalInForce,
+    EndedRental,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenErasure {
     Opened(Uuid),
-    Retained { closed_on: Date },
+    Retained(KeptFrom),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +128,8 @@ pub struct ListedErasure {
     pub attached_at: Option<OffsetDateTime>,
     pub attached_by: Option<Uuid>,
     pub retained_until: Option<Date>,
+    /// None when the reader does not see the customer now.
+    pub kept_by: Option<KeptBy>,
     pub question_since: Option<OffsetDateTime>,
     /// While it waits for an answer: what another closed deal does even if the answer is no.
     pub kept_anyway_until: Option<Date>,
@@ -141,7 +159,7 @@ pub trait ErasureRequestRepository: Send + Sync {
         contact_id: Uuid,
         target: ErasureTarget,
         now: OffsetDateTime,
-    ) -> Result<Option<Date>, UseCaseError>;
+    ) -> Result<Option<KeptFrom>, UseCaseError>;
 
     /// Answers as attaching now would, before the file is stored.
     async fn check_attachment(

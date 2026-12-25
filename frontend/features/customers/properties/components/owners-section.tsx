@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
@@ -91,13 +91,18 @@ function OwnerList({
   const { setOwners } = usePropertyWrites(property);
 
   useEffect(() => {
-    if (!landingRef.current || document.activeElement !== document.body) return;
-    (landingRef.current.isConnected ? landingRef.current : headingRef.current)?.focus();
+    const landing = landingRef.current;
     landingRef.current = null;
+    if (landing) focusNext(null, landing.isConnected ? landing : headingRef.current);
   }, [headingRef, owners]);
 
   async function remove(owner: PropertyOwner, row: HTMLElement) {
-    landingRef.current = rowAfter(row) ?? headingRef.current;
+    const landing = rowAfter(row) ?? headingRef.current;
+    landingRef.current = landing;
+    const forgetUnlessGone = (current?: PropertyOwners) => {
+      const isGone = current && !current.owners.some(({ contact_id }) => contact_id === owner.contact_id);
+      if (!isGone && landingRef.current === landing) landingRef.current = null;
+    };
     setRemoving(owner.contact_id);
     try {
       await setOwners(
@@ -106,11 +111,11 @@ function OwnerList({
       );
     } catch (error) {
       // After a refusal the list is read again, and the row may be gone from it.
-      if (!(error instanceof ApiError)) landingRef.current = null;
+      if (!(error instanceof ApiError)) forgetUnlessGone();
       if (!(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
       toast.error(isStale ? changeNotSaved : failureText(error));
-      if (error instanceof ApiError) void reload().catch(() => {});
+      if (error instanceof ApiError) void reload().catch(() => undefined).then(forgetUnlessGone);
       return;
     } finally {
       setRemoving(undefined);
@@ -181,6 +186,8 @@ function OwnerRow({
   landingRef: React.RefObject<HTMLElement | null>;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
+  // Of the row: the dialog may still be closing when the list has already used its own.
+  const afterRef = useRef<HTMLElement>(null);
   return (
     <li ref={rowRef} id={rowId(contact_id)} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
       <div className="space-y-1">
@@ -214,9 +221,11 @@ function OwnerRow({
           description="O cadastro do cliente continua. As autorizações que ele já deu não mudam."
           confirmLabel="Tirar"
           onConfirm={() => {
-            if (rowRef.current) onRemove(rowRef.current);
+            if (!rowRef.current) return;
+            onRemove(rowRef.current);
+            afterRef.current = landingRef.current;
           }}
-          headingRef={landingRef}
+          headingRef={afterRef}
         />
       )}
     </li>

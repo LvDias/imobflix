@@ -1,4 +1,4 @@
-const isShown = (element: HTMLElement) => element.checkVisibility?.() ?? true;
+export const isShown = (element: HTMLElement) => element.checkVisibility?.() ?? true;
 
 // Next keeps the pages left behind in the document, hidden, with the same ids and their own h1.
 export function shownElement(selector: string) {

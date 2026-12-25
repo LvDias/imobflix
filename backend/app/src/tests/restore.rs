@@ -272,12 +272,43 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap();
     assert_eq!(last_code, 5);
     let photos: Vec<(bool, i16, Option<String>)> = sqlx::query_as(
-        "SELECT property_id = id('i', 2), position, caption FROM properties.photos ORDER BY position",
+        "SELECT property_id = id('i', 2), position, caption FROM properties.photos \
+         WHERE property_id IS NOT NULL ORDER BY position",
     )
     .fetch_all(&restored)
     .await
     .unwrap();
     assert_eq!(photos, [(true, 1, Some("new".into())), (true, 2, None)]);
+    // The developments are as they are now: no old price in force, nothing removed and no erased image is back.
+    let developments: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', v.name, d.name, d.photos_version, \
+         (SELECT string_agg(l.starts_on::text || '=' || coalesce(r.price_cents::text, '-'), ',' ORDER BY l.starts_on) \
+          FROM properties.price_lists l LEFT JOIN properties.price_list_prices r ON r.price_list_id = l.id \
+          WHERE l.development_id = d.id), \
+         (SELECT count(*) FROM properties.price_list_changes c WHERE c.development_id = d.id), \
+         (SELECT count(*) FROM properties.floor_plans f WHERE f.development_id = d.id AND f.deleted_at IS NULL), \
+         (SELECT count(*) FROM properties.development_history h WHERE h.development_id = d.id)) \
+         FROM properties.developments d JOIN properties.developers v ON v.id = d.developer_id ORDER BY d.name DESC",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(
+        developments,
+        [
+            "new new 4 2026-01-01=150,2026-02-01=200 1 1 1",
+            "new after 2 0 0 0",
+        ]
+    );
+    let images: Vec<bool> = sqlx::query_scalar(
+        "SELECT CASE batch_place WHEN 2 THEN development_id = id('dv', 1) \
+         WHEN 3 THEN floor_plan_id = id('fp', 1) WHEN 5 THEN development_id = id('dv', 2) ELSE false END \
+         FROM properties.photos WHERE property_id IS NULL",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(images, [true; 3]);
     let documents: Vec<String> =
         sqlx::query_scalar("SELECT storage_key FROM properties.documents ORDER BY storage_key")
             .fetch_all(&restored)
@@ -330,6 +361,42 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(version, 5);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    run(
+        &restored,
+        "DELETE FROM properties.photos WHERE property_id IS NULL; \
+         ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
+         DROP TABLE properties.development_history, properties.price_list_changes, properties.price_list_prices, \
+         properties.price_lists, properties.floor_plans, properties.developments, properties.developers",
+    )
+    .await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lost = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "development that was lost")
+    });
+    assert_eq!(lost.count(), 1);
+    let photos: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.photos")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(photos, 2);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

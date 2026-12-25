@@ -95,7 +95,7 @@ export const servePlaces = () => server.use(http.get("*/api/properties/places", 
 
 export const broker = ["property:read", "property:write"];
 
-export function renderSignedIn(ui: React.ReactNode, permissions = broker, properties_enabled = true) {
+export function renderSignedIn(ui: React.ReactNode, permissions = broker, properties_enabled = true, developments_enabled = false) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   client.setQueryData(currentUserKey, {
@@ -104,6 +104,8 @@ export function renderSignedIn(ui: React.ReactNode, permissions = broker, proper
     email: "ana@exemplo.com",
     phone: "+5511912345678",
     properties_enabled,
+    developments_enabled,
+    rental_months_enabled: false,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind: "individual" }],
   });

@@ -1,3 +1,4 @@
+import { focusNext } from "@/components/shared/focus-next";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,7 +31,7 @@ export function DifferenceDialog({
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            if (document.activeElement === document.body) partsRef.current?.focus();
+            focusNext(null, partsRef.current);
           }}
         >
           <AlertDialogHeader>

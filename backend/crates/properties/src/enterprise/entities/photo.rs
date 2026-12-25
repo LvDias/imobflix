@@ -2,13 +2,15 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{CAPTION, PhotoStatus, PhotoType, PhotoVersion, text};
+use crate::enterprise::value_objects::{
+    CAPTION, PhotoOwner, PhotoStatus, PhotoType, PhotoVersion, text,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoRecord {
     pub id: Uuid,
     pub workspace_id: Uuid,
-    pub property_id: Uuid,
+    pub owner: PhotoOwner,
     pub file_id: Uuid,
     pub action_id: Uuid,
     pub sent_by_member_id: Uuid,
@@ -31,10 +33,9 @@ impl Photo {
 
     pub fn new(record: PhotoRecord) -> Result<Self, UseCaseError> {
         if !(1..=100).contains(&record.batch_place) {
-            return Err(UseCaseError::validation(
-                "place",
-                "Informe o lugar da foto no envio, de 1 a 100.",
-            ));
+            let word = record.owner.kind().word();
+            let message = format!("Informe o lugar da {word} no envio, de 1 a 100.");
+            return Err(UseCaseError::validation("place", &message));
         }
         Ok(Self(record))
     }

@@ -43,3 +43,31 @@ pub async fn hold_contacts(
 ) -> Result<(), UseCaseError> {
     contacts::hold(conn, Scope::from(actor), ids).await
 }
+
+const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode registrar esta locação.";
+
+/// As `hold_contacts`, for who enters a rental. It keeps their data, so while a request to erase is open
+/// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
+/// these same customers.
+pub async fn hold_for_rental(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    hold_contacts(conn, actor, ids).await?;
+    let member = Scope::from(actor).agency_member();
+    let manager_id = member.filter(|who| who.is_manager).map(|who| who.id);
+    let is_refused: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.erasure_requests WHERE workspace_id = $1 \
+         AND contact_id = ANY ($2) AND status = 'open' AND ($3::uuid IS NULL OR broker_member_id = $3))",
+    )
+    .bind(actor.workspace_id())
+    .bind(ids)
+    .bind(manager_id)
+    .fetch_one(conn)
+    .await?;
+    if is_refused {
+        return Err(UseCaseError::Refused(ASKED_TO_BE_ERASED.into()));
+    }
+    Ok(())
+}

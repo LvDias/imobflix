@@ -55,6 +55,13 @@ impl Config {
             env::var("DEPARTURE_WAIT_TERM_ENABLED").ok().as_deref(),
             env::var("DEPARTURE_ORIGINALS_TERM_ENABLED").ok().as_deref(),
         )?;
+        let agency_creation_enabled =
+            agency_creation_enabled(env::var("AGENCY_CREATION_ENABLED").ok().as_deref())?;
+        let departures_enabled = departures_enabled(
+            development,
+            agency_creation_enabled,
+            env::var("DEPARTURES_ENABLED").ok().as_deref(),
+        )?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -89,11 +96,11 @@ impl Config {
                     development,
                 )?,
                 web_url: web_url.clone(),
-                agency_creation_enabled: agency_creation_enabled(
-                    env::var("AGENCY_CREATION_ENABLED").ok().as_deref(),
-                )?,
+                agency_creation_enabled,
+                departures_enabled,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
                 properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
+                developments_enabled: is_on(env::var("DEVELOPMENTS_ENABLED").ok().as_deref()),
                 rental_months_enabled: is_on(env::var("RENTAL_MONTHS_ENABLED").ok().as_deref()),
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -269,6 +276,23 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
         Some("true") => Ok(true),
         Some(_) => Err("AGENCY_CREATION_ENABLED must be true or false".to_string()),
     }
+}
+
+/// Without it, an agency would have people that nobody can remove.
+fn departures_enabled(
+    development: bool,
+    agency_creation: bool,
+    value: Option<&str>,
+) -> Result<bool, String> {
+    let enabled = match value {
+        None | Some("" | "false") => false,
+        Some("true") => true,
+        Some(_) => return Err("DEPARTURES_ENABLED must be true or false".to_string()),
+    };
+    if agency_creation && !enabled && !development {
+        return Err("AGENCY_CREATION_ENABLED needs DEPARTURES_ENABLED".to_string());
+    }
+    Ok(enabled)
 }
 
 /// The two terms erase for good. The documents that wait never go before the original: the CPF would leave
@@ -588,6 +612,20 @@ mod tests {
         for value in ["1", "TRUE", "on", " true"] {
             assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
         }
+    }
+
+    #[test]
+    fn no_agency_is_created_while_nobody_can_leave_it() {
+        for off in [None, Some(""), Some("false")] {
+            assert_eq!(departures_enabled(false, false, off), Ok(false));
+            assert_eq!(departures_enabled(true, true, off), Ok(false));
+            assert!(departures_enabled(false, true, off).is_err(), "{off:?}");
+        }
+        for agency_creation in [true, false] {
+            let on = departures_enabled(false, agency_creation, Some("true"));
+            assert_eq!(on, Ok(true), "turned on, it needs nothing else");
+        }
+        assert!(departures_enabled(true, false, Some("1")).is_err());
     }
 
     #[test]

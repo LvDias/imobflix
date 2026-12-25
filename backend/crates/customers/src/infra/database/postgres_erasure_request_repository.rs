@@ -15,6 +15,7 @@ use super::departure_requests::{
 };
 use super::erasure::{
     Cause, Closings, Reach, deals_of, erase, erase_block, erase_file, last_closing, lock_deals,
+    rented,
 };
 use super::erasure_closings::{self, last_confirmed};
 use super::membership;
@@ -27,7 +28,8 @@ use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
     CustomerRequestAnswer, Departed, DueErasure, Erased, ErasureAnswer, ErasureChange,
     ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, ExportedErasureRequest,
-    ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit, SettledErasure,
+    KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
+    SettledErasure,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -298,6 +300,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             attached_at: shown.attached_at,
             attached_by: shown.attached_by_member_id,
             retained_until: shown.retained_until,
+            kept_by: None,
             question_since: shown.question_since,
             kept_anyway_until: None,
             refused_at: shown.closing_refused_at,
@@ -458,9 +461,7 @@ enum MayOpen {
         broker: Uuid,
         held_by: Option<Uuid>,
     },
-    Retained {
-        closed_on: Date,
-    },
+    Retained(KeptFrom),
 }
 
 fn columns_of(target: ErasureTarget) -> (Option<&'static str>, Option<Uuid>) {
@@ -471,41 +472,67 @@ fn columns_of(target: ErasureTarget) -> (Option<&'static str>, Option<Uuid>) {
     }
 }
 
-/// Until what day a closed deal keeps the data from this request, without what it still asks about.
+enum Kept {
+    No,
+    /// A rental in force has no day yet.
+    WhileRented,
+    Until(Date),
+}
+
+/// Whether a closed deal or a rental keeps the data from this request, without what it still asks about.
 async fn kept_until(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     contact_id: Uuid,
     deal_ids: &[Uuid],
     (request_id, asked_at): (Uuid, OffsetDateTime),
     now: OffsetDateTime,
-) -> Result<Option<Date>, UseCaseError> {
+) -> Result<Kept, UseCaseError> {
+    let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+    if rented.refusal.is_some() {
+        return Ok(Kept::WhileRented);
+    }
     let which = Closings::Before {
         request_id,
         asked_at,
     };
     let before = last_closing(conn, workspace_id, contact_id, deal_ids, which).await?;
-    let closed_on = before.max(last_confirmed(conn, request_id).await?);
-    Ok(closed_on
-        .map(retention::may_erase_from)
-        .filter(|from| clock::business_date(now) < *from))
+    let closed_on = before
+        .max(last_confirmed(conn, request_id).await?)
+        .max(rented.ended_on);
+    let from = closed_on.map(retention::may_erase_from);
+    Ok(from
+        .filter(|from| clock::business_date(now) < *from)
+        .map_or(Kept::No, Kept::Until))
 }
 
-/// Whether a closed deal keeps the data of a request that is due. Then it is written down, and who
-/// follows the request is told of each new date.
+/// Whether a closed deal or a rental keeps the data of a request that is due. Then the date is written
+/// down, and who follows the request is told of each new one.
 pub(super) async fn retain(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
+    properties: &dyn OwnedProperties,
+    (workspace_id, id): (Uuid, Uuid),
     row: &RequestRow,
     deal_ids: &[Uuid],
     people: &AccountPeople,
     now: OffsetDateTime,
 ) -> Result<bool, UseCaseError> {
     let (contact_id, request) = (row.contact_id, (id, row.created_at));
-    let kept = kept_until(conn, workspace_id, contact_id, deal_ids, request, now).await?;
-    let Some(from) = kept else {
-        return Ok(false);
+    properties.lock(conn, workspace_id, contact_id).await?;
+    let kept = kept_until(
+        conn,
+        properties,
+        workspace_id,
+        contact_id,
+        deal_ids,
+        request,
+        now,
+    );
+    let from = match kept.await? {
+        Kept::No => return Ok(false),
+        Kept::WhileRented => None,
+        Kept::Until(from) => Some(from),
     };
     let changed = sqlx::query(
         "UPDATE customers.erasure_requests SET retained_until = $3 \
@@ -516,7 +543,7 @@ pub(super) async fn retain(
     .bind(from)
     .execute(&mut *conn)
     .await?;
-    if changed.rows_affected() == 0 {
+    if changed.rows_affected() == 0 || from.is_none() {
         return Ok(true);
     }
     let about = (OwnerNoticeKind::ErasureRetained, None);
@@ -529,6 +556,7 @@ pub(super) async fn retain(
 /// Holds the contact, so two requests for the same thing wait for each other here.
 async fn may_open(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     who: AgencyMember,
     asked: Asked,
@@ -594,7 +622,12 @@ async fn may_open(
         });
     }
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
-    let closed_on = last_closing(
+    properties.lock(conn, workspace_id, contact_id).await?;
+    let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+    if let Some(refusal) = rented.refusal {
+        return Err(UseCaseError::Refused(refusal));
+    }
+    let of_deals = last_closing(
         conn,
         workspace_id,
         contact_id,
@@ -602,10 +635,13 @@ async fn may_open(
         Closings::BeforeANewRequest,
     )
     .await?;
-    if let Some(closed_on) = closed_on
+    if let Some(closed_on) = of_deals.max(rented.ended_on)
         && clock::business_date(now) < retention::may_erase_from(closed_on)
     {
-        return Ok(MayOpen::Retained { closed_on });
+        return Ok(MayOpen::Retained(KeptFrom {
+            closed_on,
+            of_rental: of_deals != Some(closed_on),
+        }));
     }
     let was_contested: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.erasure_requests \
@@ -672,9 +708,18 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             target,
             has_file: attachment.is_some(),
         };
-        let (broker, held_by) = match may_open(&mut tx, workspace_id, who, asked, now).await? {
+        let (broker, held_by) = match may_open(
+            &mut tx,
+            self.properties.as_ref(),
+            workspace_id,
+            who,
+            asked,
+            now,
+        )
+        .await?
+        {
             MayOpen::Yes { broker, held_by } => (broker, held_by),
-            MayOpen::Retained { closed_on } => return Ok(OpenErasure::Retained { closed_on }),
+            MayOpen::Retained(from) => return Ok(OpenErasure::Retained(from)),
         };
         let id = Uuid::now_v7();
         let mut terms = ErasureTerms::starting(now, attachment.is_some());
@@ -741,7 +786,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         contact_id: Uuid,
         target: ErasureTarget,
         now: OffsetDateTime,
-    ) -> Result<Option<Date>, UseCaseError> {
+    ) -> Result<Option<KeptFrom>, UseCaseError> {
         let who = manager_of(scope)?;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let asked = Asked {
@@ -749,10 +794,11 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             target,
             has_file: true,
         };
-        let may = may_open(&mut tx, scope.workspace_id(), who, asked, now).await?;
+        let properties = self.properties.as_ref();
+        let may = may_open(&mut tx, properties, scope.workspace_id(), who, asked, now).await?;
         Ok(match may {
             MayOpen::Yes { .. } => None,
-            MayOpen::Retained { closed_on } => Some(closed_on),
+            MayOpen::Retained(from) => Some(from),
         })
     }
 
@@ -949,8 +995,33 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
             let deal_ids = deals_of(&mut conn, workspace_id, contact_id).await?;
             let request = (erasure.id, erasure.created_at);
-            erasure.kept_anyway_until =
-                kept_until(&mut conn, workspace_id, contact_id, &deal_ids, request, now).await?;
+            let kept = kept_until(
+                &mut conn,
+                self.properties.as_ref(),
+                workspace_id,
+                contact_id,
+                &deal_ids,
+                request,
+                now,
+            );
+            erasure.kept_anyway_until = match kept.await? {
+                Kept::Until(from) => Some(from),
+                Kept::No | Kept::WhileRented => None,
+            };
+        }
+        let seen = |erasure: &&mut ListedErasure| {
+            erasure.status == ErasureStatus::Open && erasure.contact_name.is_some()
+        };
+        for erasure in listed.iter_mut().filter(seen) {
+            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
+            let properties = self.properties.as_ref();
+            let rented = rented(&mut conn, properties, workspace_id, contact_id, now).await?;
+            let of_rental = rented.ended_on.map(retention::may_erase_from);
+            erasure.kept_by = match erasure.retained_until.or(erasure.kept_anyway_until) {
+                _ if rented.refusal.is_some() => Some(KeptBy::RentalInForce),
+                Some(until) if of_rental == Some(until) => Some(KeptBy::EndedRental),
+                until => until.map(|_| KeptBy::Deal),
+            };
         }
         Ok((listed, total as u64))
     }
@@ -1050,13 +1121,13 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         Ok(())
     }
 
+    /// Also what is kept until a day, because the day changes with a rental that is corrected or removed.
     /// Whole customers first: erasing one ends its other requests, which would fall in the same run.
     async fn list_due(&self, now: OffsetDateTime) -> Result<Vec<DueErasure>, UseCaseError> {
         let due: Vec<(Uuid, Uuid)> = sqlx::query_as(
             "SELECT id, workspace_id FROM customers.erasure_requests WHERE status = 'open' AND ( \
-             ((contest_until < $1 OR departed_at IS NOT NULL OR agreed_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
-             WHERE r.erasure_request_id = erasure_requests.id AND r.answer = 'done')) \
-             AND (retained_until IS NULL OR retained_until <= $1)) \
+             contest_until < $1 OR departed_at IS NOT NULL OR agreed_at IS NOT NULL OR EXISTS (SELECT FROM customers.departure_requests r \
+             WHERE r.erasure_request_id = erasure_requests.id AND r.answer = 'done') \
              OR (attach_until IS NOT NULL AND attached_at IS NULL AND term_told_at IS NULL) \
              OR question_told_on <= $2) \
              ORDER BY target <> 'contact', contest_until, id",
@@ -1160,7 +1231,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
             deal_ids = lock_deals(&mut tx, workspace_id, contact_id).await?;
-            if retain(&mut tx, workspace_id, id, &row, &deal_ids, people, now).await? {
+            let (properties, request) = (self.properties.as_ref(), (workspace_id, id));
+            if retain(&mut tx, properties, request, &row, &deal_ids, people, now).await? {
                 tx.commit().await?;
                 return Ok(None);
             }

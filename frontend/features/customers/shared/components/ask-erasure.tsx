@@ -7,8 +7,9 @@ import { useIsInAgency } from "../api/use-ownership";
 import { AskErasureSheet } from "./ask-erasure-sheet";
 import type { documentKindLabels } from "./document-upload";
 import { erasedItem } from "./erasure-status";
-import { useCanManagePrivacy } from "./identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "./identity-fields";
 import type { Person } from "./privacy-slots";
+import { useLostDocuments } from "./use-lost-documents";
 import { useSheet } from "./use-sheet";
 
 export type ErasableItem = {
@@ -39,6 +40,11 @@ export function AskErasureProvider({
   const [item, setItem] = useState<ErasableItem>();
   const canManage = useCanManagePrivacy();
   const inAgency = useIsInAgency();
+  // The request for a file goes away with the files.
+  const isOfFile = item !== undefined && "document_id" in item.target;
+  const canSeeDocuments = useCanSeeDocuments();
+  const { open, onOpenChange } = control.sheet;
+  const onTyped = useLostDocuments({ open: open && isOfFile, onOpenChange });
   function ask(next: ErasableItem, opener: HTMLElement | null) {
     setItem(next);
     control.show(opener ?? document.body);
@@ -47,12 +53,13 @@ export function AskErasureProvider({
   return (
     <AskErasureContext value={canManage && inAgency ? ask : undefined}>
       {children}
-      {item && (
+      {item && (!isOfFile || canSeeDocuments) && (
         <AskErasureSheet
           contact={item.contact}
           brokerId={brokerId}
           item={{ target: item.target, name: nameOf(item) }}
           control={control}
+          onTyped={onTyped}
         />
       )}
     </AskErasureContext>

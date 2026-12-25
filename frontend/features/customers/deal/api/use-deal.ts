@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving } from "@/features/customers/shared/components/hold";
+import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -13,10 +15,11 @@ export type Lead = Schemas["LeadDto"];
 export type DealChange = Omit<Schemas["UpdateDealBody"], "version">;
 export type LeadChange = Omit<Schemas["UpdateLeadBody"], "version">;
 
-const dealKey = (id: string) => ["customers", "deal", id];
+export const dealKey = (id: string) => ["customers", "deal", id];
 
 export function useDeal(id: string) {
   return useQuery({
+    ...keptForReturn,
     queryKey: dealKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal })),
   });
@@ -44,7 +47,12 @@ export function useDealWrites(id: string) {
 
   return {
     update: (version: number, change: DealChange) =>
-      saved(answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } }))),
+      saved(
+        answer(api.PATCH("/api/deals/{id}", { params: { path: { id } }, body: { ...change, version } })).then((deal) => {
+          if (change.parties) rememberOwnParticipants(id);
+          return deal;
+        }),
+      ),
     updateLead: ({ id: leadId, version }: Lead, change: LeadChange) =>
       saved(answer(api.PATCH("/api/leads/{id}", { params: { path: { id: leadId } }, body: { ...change, version } }))),
     changeLabels: (change: { add: string[]; remove: string[] }) =>

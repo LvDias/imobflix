@@ -41,11 +41,13 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
+| `DEPARTURES_ENABLED` | leave out until the departure of a broker is ready, with Luan's GO. `true` lets a person leave an agency or be removed from it. Outside development the API does not start with `AGENCY_CREATION_ENABLED=true` and without this one, or people would be in an agency that nobody can remove them from. **The first time, turn it on together with `DEPARTURE_PACKAGES_ENABLED`.** After that it stays on, after a restore too, when `DEPARTURE_PACKAGES_ENABLED` waits: access can always be ended, and the customers wait hidden. A value that is not `true` or `false` stops the API at startup |
 | `DEPARTURE_PACKAGES_ENABLED` | leave out until the departure of a broker is on, with Luan's GO. `true` turns on, once an hour, the copy of the customers who left an agency, their arrival in the individual account and the end of a hold after its term. With any value that is not `true` or `false` the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
 | `DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` | leave out: nothing of a departure is erased by a term. They erase for good, so this version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. The second erases the copy of the agency 30 days after a customer left, and needs `DEPARTURE_PACKAGES_ENABLED`; the first erases, after 90 days, the documents that wait for who has no individual account, and needs the second. Before a version that accepts them: the legal list of what a closed deal requires, what "Before the copies of the agencies are erased by a term", in `customers-ownership.md`, asks for, and Luan's GO |
 | `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
 | `TERMS_VERSIONS` | leave out: nobody is asked to accept anything. To ask everybody to accept a new version of the terms and of the privacy policy: `1.0@2027-01-15`, the number and the day it starts, in the time of São Paulo. From the deploy until that day it is only announced; from that day, whoever did not accept opens nothing of the account until accepting. Only after the texts of that version and the screens of the acceptance are published, the legal review is read and Luan gives the GO. **The site must show the version in force, on the day it starts:** `sign-up-page.tsx` reads it from `GET /api/terms` and lets nobody sign up while it is not `legalVersion` of `frontend/lib/legal.ts`, `:notice` included, so publishing the new text before that day, or after it, closes the sign-up in between. For another version, add it at the end, `1.0@2027-01-15,1.1@2027-06-01`, and never remove one that already started. For a correction that changes no right or use, `1.2@2027-08-01:notice` only shows a notice from that day. Each version that asks for acceptance sends one e-mail to every person, starting at the deploy: before it, check that the plan of Resend covers all of them on top of the daily codes, because at the limit the codes stop too. A wrong value stops the API at startup. The consent to receive news has a version of its own, outside this variable: `marketingConsentVersion` of `frontend/lib/legal.ts` and `MARKETING_CONSENT_VERSION` of the backend change together, and only when the text of that consent changes |
-| `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. Set it to `true` only with Luan's GO, after the owners of a property (P1b) are deployed |
+| `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. `true` turns on Imóveis **and Locação**, the rental contract inside each property, in individual accounts: there is no variable for only one of them, and agencies have neither. Set it to `true` only with Luan's GO, after "Before turning on the photos of properties", below. Empreendimentos has a variable of its own, on the next line. To turn them off: section 7 |
+| `DEVELOPMENTS_ENABLED` | leave out: Empreendimentos stays off, and its routes answer 404. Any value other than `true` is off, and it only counts with `PROPERTIES_ENABLED` on. Set it to `true` only with Luan's GO. Turned off again, what was registered stays, a deal keeps its link without showing it, and the export of a customer still names the developer. Going back to a version without it: section 7 |
 | `RENTAL_MONTHS_ENABLED` | leave out: the months of the rentals stay off, and their routes answer 404. Any value other than `true` is off, and it only counts with `PROPERTIES_ENABLED`. Set it to `true` only with Luan's GO. Turned off after being used, nothing is erased and every customer in it is still held, but nobody records nor removes a payment: a property with money to transfer or to return is not removed, and a rental with payments is not taken out as a mistake, until it is on again |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
 | `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`, `ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`, `ASSISTANT_MODEL`, `ASSISTANT_WORKSPACES` | leave out: the chat with Claude does not exist and its routes answer 404. With the key, the other four are required; one missing or wrong keeps the chat off, the rest starts, and the log names the variable. Budgets in whole dollars for each calendar month: everybody together, and each account (also the most of one person across accounts). Before the key, set a monthly spend limit in the workspace of the Anthropic Console, never above the first one, and leave that workspace in the global geography: another one costs more than the server counts. `ASSISTANT_MODEL` is `claude-opus-5-6`; `ASSISTANT_WORKSPACES` lists the account ids. `*` (every account) only after the legal reading |
@@ -54,7 +56,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 150 seconds of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, sending stops when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, and with Imóveis off too, no file of any kind can be sent when the disk has less than 20% free, and nothing is erased |
 | `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
@@ -181,6 +183,39 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
+A version from before the e-mails of a departure must never send the notices of this database: it does not know their three kinds, and they would stay in the queue. Before its API runs on it, delete them: `DELETE FROM auth.notices WHERE departure_id IS NOT NULL;`. After a restore of a backup from before those e-mails there is nothing to delete.
+
+### Turn Imóveis and Locação off
+
+**If the problem is only in Empreendimentos,** take only `DEVELOPMENTS_ENABLED` out and press **Deploy**, on the same version: Imóveis and Locação stay on, and nothing is erased.
+
+For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Empreendimentos goes off too, even with `DEVELOPMENTS_ENABLED=true`. Turning it off erases nothing: properties, photos, files, rentals and developments come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
+
+**While it is off,** two things still reach the properties, without anybody being able to open them:
+
+- anonymizing the only owner of a property that no rental holds **empties that property for good,** and turning it on again does not bring the data back;
+- the owner of a property cannot be removed until it is on again.
+
+### Go back to a version without Locação or Empreendimentos
+
+These migrations are applied by the deploy, also with Imóveis, Empreendimentos and the departure of a broker off:
+
+| What came | Migrations | Files, in `backend/crates/` |
+|---|---|---|
+| E-mails of the departure of a broker | `20261226101700` | `auth/migrations/20261226101700_departure_notices.sql` |
+| Locação | `20261228100000` | `properties/migrations/20261228100000_properties_rentals.sql` |
+| Empreendimentos | `20261228110000`, `20261228110100`, `20261228110200` | `properties/migrations/20261228110000_properties_developments.sql`, `properties/migrations/20261228110100_properties_development_photos.sql`, `customers/migrations/20261228110200_customers_deal_development.sql` |
+
+**Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
+
+| Go back to | How | What is lost |
+|---|---|---|
+| a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it |
+| a commit before `343ee25b` | never | |
+
+In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
+
 ## 8. Backup
 
 Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
@@ -226,11 +261,11 @@ The API also has a limit of processor cores, `API_CPUS`, and leaving it out give
 
 ## Before turning on the photos of properties
 
-Required before `PROPERTIES_ENABLED`, in this order:
+Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this order:
 
-1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it.
+1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it. With only test data, the sum of step 2 is enough. The new measure is required before the first real customer.
 2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
-3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 551 MB in the worst case found, and one is prepared at a time.
 4. See that the limit is in use. It must answer `3221225472 3221225472`:
 
    ```

@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusField } from "@/components/shared/focus-field";
+import { scrollToProblem } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -19,7 +20,7 @@ function fileProblem(file: File) {
 }
 
 function uploadFailure(error: Error) {
-  const known = error instanceof ApiError && [403, 422, 429].includes(error.status);
+  const known = error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 
@@ -40,6 +41,12 @@ export function PhotoField({
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const pressedRef = useRef<HTMLButtonElement>(null);
+  const showProblem = useCallback((problem: HTMLElement | null) => {
+    if (!problem) return;
+    scrollToProblem(pressedRef.current, problem);
+    pressedRef.current = null;
+  }, []);
   const [progress, setProgress] = useState(0);
   const [refused, setRefused] = useState<string>();
   const upload = useUploadFile(kind);
@@ -83,8 +90,10 @@ export function PhotoField({
           aria-describedby={`${id}-help`}
           aria-disabled={busy}
           className="h-11 aria-disabled:opacity-50 md:h-9"
-          onClick={() => {
-            if (!busy) inputRef.current?.click();
+          onClick={(event) => {
+            if (busy) return;
+            pressedRef.current = event.currentTarget;
+            inputRef.current?.click();
           }}
         >
           {saved ? "Trocar foto" : "Escolher foto"}
@@ -97,6 +106,7 @@ export function PhotoField({
             className="h-11 aria-disabled:opacity-50 md:h-9"
             onClick={(event) => {
               if (busy) return;
+              pressedRef.current = event.currentTarget;
               const { form } = event.currentTarget;
               setRefused(undefined);
               upload.reset();
@@ -121,7 +131,11 @@ export function PhotoField({
         {upload.isSuccess && saved && "Foto salva."}
         {removal.isSuccess && "Foto removida."}
       </p>
-      {problem && <FieldProblem>{problem}</FieldProblem>}
+      {problem && (
+        <div ref={showProblem}>
+          <FieldProblem>{problem}</FieldProblem>
+        </div>
+      )}
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         {help} JPG, PNG ou WebP, até 10 MB.
       </p>

@@ -10,6 +10,15 @@ pub struct ClaimedNotice {
     pub attempts: i32,
     /// `false` for an address that is no longer the e-mail of the person.
     pub signs_in: bool,
+    /// Of now, when the notice is about a departure.
+    pub names: Option<DepartureNames>,
+}
+
+#[derive(Clone)]
+pub struct DepartureNames {
+    pub agency: String,
+    pub who_left: String,
+    pub who_ended_it: String,
 }
 
 #[async_trait]

@@ -12,6 +12,7 @@ export function MemberList({
   canManage,
   kind,
   isOwner,
+  canRemoveFromAgency,
   headingRef,
 }: {
   members: Member[];
@@ -19,13 +20,20 @@ export function MemberList({
   canManage: boolean;
   kind: AccountKind;
   isOwner: boolean;
+  canRemoveFromAgency: boolean;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const manage = (member: Member) =>
     canManage &&
     !member.is_current_user &&
     member.role !== "owner" && (
-      <ManageMemberSheet member={member} kind={kind} isOwner={isOwner} listHeadingRef={headingRef} />
+      <ManageMemberSheet
+        member={member}
+        kind={kind}
+        isOwner={isOwner}
+        canRemoveFromAgency={canRemoveFromAgency}
+        listHeadingRef={headingRef}
+      />
     );
 
   return (

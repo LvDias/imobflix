@@ -405,6 +405,8 @@ pub struct SamePerson {
 
 pub struct ExportedDeal {
     pub deal: Deal,
+    /// Of the development the deal is linked to.
+    pub developer: Option<String>,
     pub stage: String,
     pub is_only_person: bool,
     pub checklist: Vec<Exported<(String, bool)>>,

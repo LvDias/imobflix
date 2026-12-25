@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
@@ -14,7 +15,9 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
+import { useHasRentalMonths } from "../api/use-rental-months";
 import {
   useRentalChanges,
   useRentals,
@@ -23,21 +26,33 @@ import {
   type RentalProperty,
 } from "../api/use-rentals";
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
+import { AddressNotice, useIsMissing } from "./address-notice";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
-import { useRentalSheets, type RentalSheet } from "./rental-sheets";
+import { RentalMonths, useMonthSheetControls } from "./rental-months";
+import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
 type Section = { id: string; title: string; property: RentalProperty };
 type Heading = React.RefObject<HTMLHeadingElement | null>;
+type MonthControlsOf = ReturnType<typeof useMonthSheetControls>;
 
 export function RentalSection({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const seesAll = useCanSeeDocuments();
+  const controls = useRentalSheetControls(headingRef);
+  const registering = useDocumentSheet(headingRef);
+  const monthControlsOf = useMonthSheetControls(headingRef);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       {seesAll ? (
-        <Rentals property={property} headingRef={headingRef} />
+        <Rentals
+          property={property}
+          headingRef={headingRef}
+          controls={controls}
+          monthControlsOf={monthControlsOf}
+          registering={registering}
+        />
       ) : (
         <Situation property={property} headingRef={headingRef} />
       )}
@@ -54,28 +69,55 @@ function Situation({ property, headingRef }: { property: RentalProperty; heading
   );
 }
 
-function Rentals({ property, headingRef }: { property: RentalProperty; headingRef: Heading }) {
+function Rentals({
+  property,
+  headingRef,
+  controls,
+  monthControlsOf,
+  registering,
+}: {
+  property: RentalProperty;
+  headingRef: Heading;
+  controls: ReturnType<typeof useRentalSheetControls>;
+  monthControlsOf: MonthControlsOf;
+  registering: DocumentSheet;
+}) {
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
   const canChange = useCanChangeRentals();
-  const { open, sheets } = useRentalSheets(property, headingRef);
+  const { open, sheets } = useRentalSheets(property, controls);
   const listRef = useRef<HTMLUListElement>(null);
-  const [showsEarlier, setShowsEarlier] = useState(false);
+  const [choice, setChoice] = useState<boolean>();
+  // From "Aluguéis do mês" and from Início. Null out of the router.
+  const address = useSearchParams() as URLSearchParams | null;
+  const wantedRental = address?.get("locacao");
+  const isLoaded = query.data?.rows.some(({ id }) => id === wantedRental);
+  const isMissing = useIsMissing(query.data && wantedRental, isLoaded);
 
   return (
     <>
+      {isMissing && (
+        <AddressNotice>
+          {query.hasNextPage
+            ? "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais."
+            : "A locação deste link não está mais neste imóvel."}
+        </AddressNotice>
+      )}
       <RecordBlock query={query} headingRef={headingRef} what="as locações">
         {({ rows, total }) => {
           const current = rows.filter(({ state }) => state !== "ended");
           const earlier = rows.filter(({ state }) => state === "ended");
+          const showsEarlier = choice ?? (isMissing || earlier.some(({ id }) => id === wantedRental));
           const undoable = canChange && earlier.find(({ can_undo_ending }) => can_undo_ending);
           const draw = (rental: Rental) => (
             <RentalItem
               key={rental.id}
               rental={rental}
-              propertyId={property.id}
+              property={property}
+              wantedMonth={rental.id === wantedRental ? (address?.get("mes") ?? undefined) : undefined}
               canChange={canChange}
               canCorrect={Boolean(owners.data)}
+              monthControlsOf={monthControlsOf}
               headingRef={headingRef}
               onOpen={(sheet, opener) => open(sheet, rental, opener)}
             />
@@ -94,6 +136,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
               <RegisterRental
                 property={property}
                 variant="outline"
+                control={registering}
                 otherwise={current.length === 0 && <NoOwner property={property} />}
               />
               {earlier.length > 0 && (
@@ -102,7 +145,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
                     variant="outline"
                     className="h-11 w-fit md:h-9"
                     aria-expanded={showsEarlier}
-                    onClick={() => setShowsEarlier(!showsEarlier)}
+                    onClick={() => setChoice(!showsEarlier)}
                   >
                     Locações anteriores ({total - current.length})
                   </Button>
@@ -165,17 +208,22 @@ function People({ people }: { people: Rental["tenants"] }) {
 
 function RentalItem({
   rental,
-  propertyId,
+  property,
+  wantedMonth,
   canChange,
   canCorrect,
+  monthControlsOf,
   headingRef,
   onOpen,
 }: {
   rental: Rental;
-  propertyId: string;
+  property: RentalProperty;
+  // The one of the address, to be opened.
+  wantedMonth: string | undefined;
   canChange: boolean;
   // The sheet needs the owners.
   canCorrect: boolean;
+  monthControlsOf: MonthControlsOf;
   headingRef: Heading;
   onOpen: (sheet: RentalSheet, opener: HTMLElement) => void;
 }) {
@@ -184,6 +232,8 @@ function RentalItem({
   const [showsFiles, setShowsFiles] = useState(rental.state !== "ended");
   // Once open it stays, only hidden: closing it does not lose a file on its way.
   const [hasFiles, setHasFiles] = useState(showsFiles);
+  const propertyId = property.id;
+  const hasMonths = useHasRentalMonths();
   const about = `da locação de ${formatDay(starts_on)}`;
   const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
   // Empty when everybody in it had the data erased.
@@ -324,6 +374,15 @@ function RentalItem({
         </Button>
         <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
+      {hasMonths && (
+        <RentalMonths
+          property={property}
+          rental={rental}
+          canChange={canChange}
+          controlsOf={monthControlsOf}
+          wanted={wantedMonth}
+        />
+      )}
       {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />

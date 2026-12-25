@@ -52,6 +52,7 @@ struct CardRow {
     contact_id: Uuid,
     customer_name: String,
     property_title: Option<String>,
+    floor_plan_id: Option<Uuid>,
     value_cents: Option<i64>,
     closing_id: Option<Uuid>,
     closed_on: Option<Date>,
@@ -92,6 +93,7 @@ impl TryFrom<CardRow> for DealCard {
             contact_id: row.contact_id,
             customer_name: row.customer_name,
             property_title: row.property_title,
+            floor_plan_id: row.floor_plan_id,
             value_cents: row.value_cents,
             ending: deals::ending(row.closing_id, row.closed_on, row.loss_reason.as_deref())?,
             due_on: row.due_on,
@@ -260,6 +262,11 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Deal
     if let Some(property_id) = filter.property_id {
         query.push(" AND d.property_id = ").push_bind(property_id);
     }
+    if let Some(development_id) = filter.development_id {
+        query
+            .push(" AND d.development_id = ")
+            .push_bind(development_id);
+    }
     if let Some(stage_id) = filter.stage_id {
         query.push(" AND d.stage_id = ").push_bind(stage_id);
     }
@@ -284,7 +291,7 @@ async fn cards(
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
         "SELECT d.id, d.version, d.stage_id, s.kind AS stage_kind, main.contact_id, \
-         main.name AS customer_name, d.property_title, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
+         main.name AS customer_name, d.property_title, d.floor_plan_id, d.value_cents, d.closing_id, d.closed_on, d.loss_reason, d.due_on, \
          (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) \
           ORDER BY l.name_key, l.id), '[]') FROM customers.deal_labels dl \
           JOIN customers.labels l ON l.workspace_id = dl.workspace_id AND l.id = dl.label_id \

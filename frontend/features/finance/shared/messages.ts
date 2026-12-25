@@ -1,7 +1,9 @@
+import { changeNotSaved } from "@/components/shared/messages";
+
 export { recordGone } from "@/components/shared/messages";
-export const nothingSaved =
-  "Sua alteração não foi salva, porque estes dados mudaram em outro lugar. A lista já mostra a versão atual.";
-export const nothingRemoved =
-  "Nada foi excluído, porque estes dados mudaram em outro lugar. A lista já mostra a versão atual.";
+const listIsCurrent = "A lista já mostra a versão atual.";
+export const changeNotRemoved = "Nada foi excluído, porque estes dados mudaram em outro lugar.";
+export const nothingSaved = `${changeNotSaved} ${listIsCurrent}`;
+export const nothingRemoved = `${changeNotRemoved} ${listIsCurrent}`;
 export const totalsHelp =
   "O total soma o que já foi efetivado e o que está aguardando. Cancelados ficam de fora.";

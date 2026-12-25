@@ -329,6 +329,30 @@ describe("owners", () => {
     ]);
   });
 
+  it("leaves the focus where the person went while the owner was being taken out", async () => {
+    owners = [bia, caio];
+    const removal = hold("put", "*/api/properties/imovel/owners", () => {
+      owners = [caio];
+      version = 4;
+      return HttpResponse.json({ data: { property_version: version, owners } });
+    });
+    const { client } = open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    await removal.asked();
+    const other = screen.getByRole("button", { name: "Adicionar proprietário" });
+    other.focus();
+    await removal.release();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
+    expect(other).toHaveFocus();
+    await userEvent.click(document.body);
+    owners = [bia, caio];
+    version = 5;
+    await act(() => client.invalidateQueries());
+    expect(await screen.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
+  });
+
   it.each([
     ["the next one", [caio], () => document.getElementById("proprietario-caio")],
     ["the title when the next one is gone too", [], () => screen.getByRole("heading", { name: "Proprietários" })],
@@ -342,6 +366,25 @@ describe("owners", () => {
     expect(await screen.findByText(/^Sua alteração não foi salva/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
     await waitFor(() => expect(target()).toHaveFocus());
+  });
+
+  it.each([
+    ["was refused", () => refuse(500)],
+    ["had no answer", () => HttpResponse.error()],
+  ])("forgets the removal that %s when the owner is still there", async (_, answer) => {
+    owners = [bia, caio];
+    server.use(http.put("*/api/properties/imovel/owners", answer));
+    const { client } = open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeInTheDocument());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await userEvent.click(document.body);
+    owners = [caio];
+    version = 5;
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bia Inventada" })).not.toBeInTheDocument());
+    expect(document.body).toHaveFocus();
   });
 
   it("changes nothing when the property changed before the removal, and shows it as it is", async () => {

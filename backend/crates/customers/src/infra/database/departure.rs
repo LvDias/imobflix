@@ -5,8 +5,8 @@ use sqlx::PgConnection;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::owner_notices::Notice;
-use super::ownership_requests::add_history;
+use super::owned_properties::OwnedProperties;
+use super::ownership_requests::history;
 use super::postgres_departure_repository::{MINE, deals_of_the_departure, files_of, read_snapshot};
 use super::{
     activities, contacts, data_facts, departure_requests, membership, owner_notices, stored,
@@ -33,6 +33,7 @@ pub struct Leaving<'a> {
     pub hold_days: Option<i64>,
     /// Of the preview the actor confirmed.
     pub version: &'a str,
+    pub properties: &'a dyn OwnedProperties,
 }
 
 struct Field {
@@ -63,19 +64,21 @@ pub async fn depart(
     conn: &mut PgConnection,
     encryption: &Encryption,
     leaving: Leaving<'_>,
-) -> Result<(), UseCaseError> {
+) -> Result<Uuid, UseCaseError> {
     let Leaving {
         actor,
         member,
         hold_days,
         version,
+        properties,
     } = leaving;
     let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     let workspace_id = actor.workspace_id();
     let leaver = Leaver::from(member);
     let now = clock::now();
     let today = clock::business_date(now);
-    let confirmed = read_snapshot(conn, actor.into(), leaver, None).await?;
+    let reader = Scope::from(actor);
+    let confirmed = read_snapshot(conn, reader, leaver, None).await?;
     if version_of(&confirmed, hold_days, today) != version {
         return Err(UseCaseError::Conflict("departure".into()));
     }
@@ -85,7 +88,12 @@ pub async fn depart(
     })?;
     // Who removes someone may see more than they do: what goes is what they could open.
     let own = Scope::of_member(workspace_id, member);
-    let plan = Plan::new(read_snapshot(conn, own, leaver, None).await?, today);
+    let seen = if own == reader {
+        confirmed
+    } else {
+        read_snapshot(conn, own, leaver, None).await?
+    };
+    let plan = Plan::new(seen, today);
     let mine: Vec<Uuid> = plan.mine().map(|contact| contact.id).collect();
     let (held, going): (Vec<Uuid>, Vec<Uuid>) = mine.iter().partition(|id| plan.held.contains(*id));
     let fields = fields_of(conn, encryption, workspace_id, leaver, &mine, &held, today).await?;
@@ -119,26 +127,27 @@ pub async fn depart(
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
     insert_settlements(conn, departure, &plan, today).await?;
 
-    for (sql, ids) in [
-        (
-            "UPDATE customers.contacts SET transferred_at = $3, version = version + 1, updated_at = $3 \
-             WHERE workspace_id = $1 AND id = ANY ($2)",
-            &going,
-        ),
-        (
-            "UPDATE customers.deals SET transferred_at = $3, version = version + 1, updated_at = $3 \
-             WHERE workspace_id = $1 AND id = ANY ($2)",
-            &left_deals,
-        ),
-    ] {
-        sqlx::query(sql)
-            .bind(workspace_id)
-            .bind(ids)
-            .bind(now)
-            .execute(&mut *conn)
-            .await?;
-    }
-    let mut events = end_assignments(conn, actor, leaver, &left_deals, &mine, now).await?;
+    // `end_assignments` would write the same rows again to take the person out of them.
+    sqlx::query(
+        "UPDATE customers.contacts SET transferred_at = $3, version = version + 1, updated_at = $3, \
+         assignee_member_id = nullif(assignee_member_id, $4) WHERE workspace_id = $1 AND id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(&going)
+    .bind(now)
+    .bind(leaver.member_id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE customers.deals SET transferred_at = $3, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(&left_deals)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    let mut events = end_assignments(conn, actor, leaver, &mine, now).await?;
     let cancelled = cancel_ownership_requests(conn, workspace_id, leaver.member_id, now).await?;
     end_notices(conn, workspace_id, leaver.member_id).await?;
     let requests = departure_requests::Leaving {
@@ -147,6 +156,7 @@ pub async fn depart(
         member_id: leaver.member_id,
         held: &held,
         going: &going,
+        properties,
     };
     departure_requests::pass_on(conn, encryption, requests, now).await?;
 
@@ -191,11 +201,13 @@ pub async fn depart(
             event
         });
     }
-    outbox::publish_all(conn, &events).await
+    outbox::publish_all(conn, &events).await?;
+    Ok(departure_id)
 }
 
-/// The order of every other write: the customers, the stages and then the deals, each by id. Who
-/// moves a card holds the stage before its deals, so the two never wait for each other.
+/// The order of every other write: the customers and then the deals, each by id. The stages, which come
+/// between them, are skipped: the kind of a stage never changes, and nobody waits for one while holding a
+/// deal (ADR 0003). So the cards of the others move during a departure.
 async fn lock_records(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -212,9 +224,6 @@ async fn lock_records(
              AND r.status = 'open' AND r.broker_member_id = $2)) \
              ORDER BY c.id FOR NO KEY UPDATE"
         ),
-        "SELECT FROM customers.stages WHERE workspace_id = $1 AND $2::uuid IS NOT NULL \
-         AND $3::uuid IS NOT NULL ORDER BY id FOR SHARE"
-            .into(),
         format!("SELECT FROM customers.deals d WHERE {deals} ORDER BY d.id FOR NO KEY UPDATE"),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql))
@@ -265,11 +274,10 @@ async fn fields_of(
     .bind(mine)
     .fetch_all(&mut *conn)
     .await?;
-    let mut current = HashMap::new();
-    for id in held {
-        let everything = Scope::everything_in(workspace_id);
-        let contact = contacts::find(conn, encryption, everything, *id).await?;
-        current.insert(*id, contact.ok_or(UseCaseError::NotFound("contact"))?);
+    let everything = Scope::everything_in(workspace_id);
+    let current = contacts::find_all(conn, encryption, everything, held).await?;
+    if !held.iter().all(|id| current.contains_key(id)) {
+        return Err(UseCaseError::NotFound("contact"));
     }
     let mut fields = Vec::new();
     for (contact_id, block, has_value, has_fact, replaced_at, kept_value) in rows {
@@ -398,7 +406,9 @@ async fn insert_deals(
     held_until: Date,
 ) -> Result<Vec<Uuid>, UseCaseError> {
     let none: &[HoldFact] = &[];
-    let mut left = Vec::new();
+    let (mut ids, mut left, mut statuses) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut were_seen, mut follow_the_broker) = (Vec::new(), Vec::new());
+    let (mut by_proposal, mut by_documentation) = (Vec::new(), Vec::new());
     for (deal, fate) in &plan.deals {
         let (status, facts) = match fate {
             DealFate::Goes => {
@@ -412,23 +422,31 @@ async fn insert_deals(
             DealFate::StaysClosed | DealFate::StaysOfTheAgency | DealFate::Removed => continue,
         };
         let is_held_by = |reason| facts.iter().any(|fact| fact.reason == reason);
-        sqlx::query(
-            "INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, \
-             was_seen, held_by_proposal, held_by_documentation, held_until, follows_the_broker) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-        )
-        .bind(workspace_id)
-        .bind(departure_id)
-        .bind(deal.id)
-        .bind(status)
-        .bind(deal.is_seen)
-        .bind(is_held_by(HoldReason::Proposal))
-        .bind(is_held_by(HoldReason::Documentation))
-        .bind((status == "held").then_some(held_until))
-        .bind(deal.at_departure.is_main_customer_of_the_broker)
-        .execute(&mut *conn)
-        .await?;
+        ids.push(deal.id);
+        statuses.push(status);
+        were_seen.push(deal.is_seen);
+        by_proposal.push(is_held_by(HoldReason::Proposal));
+        by_documentation.push(is_held_by(HoldReason::Documentation));
+        follow_the_broker.push(deal.at_departure.is_main_customer_of_the_broker);
     }
+    sqlx::query(
+        "INSERT INTO customers.departure_deals (workspace_id, departure_id, deal_id, status, \
+         was_seen, held_by_proposal, held_by_documentation, follows_the_broker, held_until) \
+         SELECT $1, $2, *, CASE WHEN status = 'held' THEN $9::date END \
+         FROM unnest($3::uuid[], $4::text[], $5::bool[], $6::bool[], $7::bool[], $8::bool[]) \
+         AS deal (id, status, was_seen, by_proposal, by_documentation, follows)",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(ids)
+    .bind(statuses)
+    .bind(were_seen)
+    .bind(by_proposal)
+    .bind(by_documentation)
+    .bind(follow_the_broker)
+    .bind(held_until)
+    .execute(conn)
+    .await?;
     Ok(left)
 }
 
@@ -439,6 +457,8 @@ async fn insert_settlements(
     plan: &Plan,
     today: Date,
 ) -> Result<(), UseCaseError> {
+    let (mut ids, mut titles, mut were_seen) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut take_commission, mut reasons, mut days) = (Vec::new(), Vec::new(), Vec::new());
     for (deal, fate) in &plan.deals {
         let is_held = matches!(fate, DealFate::Held(_));
         let at_departure = &deal.at_departure;
@@ -450,22 +470,29 @@ async fn insert_settlements(
         if !takes_commission && contest.is_none() {
             continue;
         }
-        sqlx::query(
-            "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, \
-             property_title, was_seen, takes_commission, contestable_as, contestable_on) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        )
-        .bind(workspace_id)
-        .bind(departure_id)
-        .bind(deal.id)
-        .bind(&deal.property_title)
-        .bind(deal.is_seen)
-        .bind(takes_commission)
-        .bind(contest.as_ref().map(|contest| contest.reason.as_str()))
-        .bind(contest.as_ref().map(|contest| contest.happened_on))
-        .execute(&mut *conn)
-        .await?;
+        ids.push(deal.id);
+        titles.push(deal.property_title.as_deref());
+        were_seen.push(deal.is_seen);
+        take_commission.push(takes_commission);
+        reasons.push(contest.as_ref().map(|contest| contest.reason.as_str()));
+        days.push(contest.as_ref().map(|contest| contest.happened_on));
     }
+    sqlx::query(
+        "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, \
+         property_title, was_seen, takes_commission, contestable_as, contestable_on) \
+         SELECT $1, $2, * \
+         FROM unnest($3::uuid[], $4::text[], $5::bool[], $6::bool[], $7::text[], $8::date[])",
+    )
+    .bind(workspace_id)
+    .bind(departure_id)
+    .bind(ids)
+    .bind(titles)
+    .bind(were_seen)
+    .bind(take_commission)
+    .bind(reasons)
+    .bind(days)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -474,7 +501,6 @@ async fn end_assignments(
     conn: &mut PgConnection,
     actor: &Actor,
     leaver: Leaver,
-    left_deals: &[Uuid],
     mine: &[Uuid],
     now: OffsetDateTime,
 ) -> Result<Vec<OutboxEvent>, UseCaseError> {
@@ -490,13 +516,24 @@ async fn end_assignments(
     .fetch_all(&mut *conn)
     .await?;
     let mine: HashSet<&Uuid> = mine.iter().collect();
-    for id in contact_ids.iter().filter(|id| !mine.contains(id)) {
-        let (kind, notice) = (OwnerNoticeKind::ContactAssigned, Notice::default());
-        if owner_notices::tell_owner(conn, actor.into(), *id, kind, notice, now).await? {
-            let change = HistoryChange::ContactAssigned { contact_id: *id };
-            add_history(conn, workspace_id, Some(actor.user_id()), change).await?;
+    let of_others: Vec<Uuid> = contact_ids
+        .into_iter()
+        .filter(|id| !mine.contains(id))
+        .collect();
+    let kind = OwnerNoticeKind::ContactAssigned;
+    let told = owner_notices::tell_owners(conn, actor.into(), &of_others, kind, now).await?;
+    let mut entries = Vec::new();
+    for contact_id in of_others {
+        if told.contains(&contact_id) {
+            let change = HistoryChange::ContactAssigned { contact_id };
+            entries.push(history(workspace_id, Some(actor.user_id()), change, now)?);
         }
-        events.push(contact_assigned(actor, *id, Some(leaver.member_id), None)?);
+        events.push(contact_assigned(
+            actor,
+            contact_id,
+            Some(leaver.member_id),
+            None,
+        )?);
     }
 
     let deal_ids: Vec<Uuid> = sqlx::query_scalar(
@@ -506,19 +543,15 @@ async fn end_assignments(
     .bind(leaver.user_id)
     .fetch_all(&mut *conn)
     .await?;
-    let left: HashSet<&Uuid> = left_deals.iter().collect();
-    let staying: Vec<Uuid> = deal_ids
-        .into_iter()
-        .filter(|id| !left.contains(id))
-        .collect();
-    sqlx::query(
+    // One that left, now or with somebody else before, is nobody's to edit here, and was not locked.
+    let staying: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE customers.deals SET version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND id = ANY ($2)",
+         WHERE workspace_id = $1 AND id = ANY ($2) AND transferred_at IS NULL RETURNING id",
     )
     .bind(workspace_id)
-    .bind(&staying)
+    .bind(deal_ids)
     .bind(now)
-    .execute(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
     for deal_id in staying {
         let data = ActivityData {
@@ -531,9 +564,10 @@ async fn end_assignments(
                 },
             },
         };
-        activities::insert(conn, &Activity::new(workspace_id, data, now)?).await?;
+        entries.push(Activity::new(workspace_id, data, now)?);
         events.push(deal_left_by(actor, deal_id, leaver.user_id)?);
     }
+    activities::insert_all(conn, &entries).await?;
 
     // A completed one keeps who did it: it opens nothing.
     sqlx::query(
@@ -565,6 +599,7 @@ async fn cancel_ownership_requests(
     .bind(now)
     .fetch_all(&mut *conn)
     .await?;
+    let mut entries = Vec::new();
     for (contact_id, is_to_broker) in &cancelled {
         let to = if *is_to_broker {
             Ownership::Broker
@@ -576,8 +611,9 @@ async fn cancel_ownership_requests(
             to,
             status: RequestStatus::Cancelled,
         };
-        add_history(conn, workspace_id, None, change).await?;
+        entries.push(history(workspace_id, None, change, now)?);
     }
+    activities::insert_all(conn, &entries).await?;
     Ok(cancelled
         .into_iter()
         .map(|(contact_id, _)| contact_id)

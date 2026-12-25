@@ -177,7 +177,7 @@ export async function joinAccount(
 
 export const newPhone = () => `119${randomInt(10_000_000, 100_000_000)}`;
 
-export const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+export const region = (page: Page, name: string | RegExp) => page.getByRole("region", { name, exact: true });
 
 export const address = {
   zip_code: "74000000",

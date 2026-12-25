@@ -102,6 +102,9 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### Registering
 
 4. Only this is required: purpose, category, state (UF), city and neighborhood. The rest shows as "Falta preencher" and never blocks saving. [R]
+
+    **Known limit:** on an iPhone, while the text of "Bairro" matches a suggestion, Enter on the keyboard may not save. "Salvar" works and nothing is lost. This comes from reading the code of WebKit and was not tested on a device: check it on a real iPhone.
+
 5. **Purpose:** Venda, Locação or Venda e locação [L: both]. Sale has a price. Rent has monthly rent, accepted guarantees and the date it becomes available. Both have condominium fee and IPTU (monthly or yearly); in a sale they show apart, never added to the price [R]. Only the fields of the chosen purpose show. Money is in cents.
 6. **Category:** the 17 of the brief (apartamento, studio, flat, loft, cobertura, casa, sobrado, casa em condomínio, sala, loja, laje, ponto comercial, lote, terreno, chácara, sítio, fazenda) [B]. It decides the fields, as in "Fields by category". The API refuses with 422 a field that the category does not have; changing the category asks before dropping what no longer fits. When the unit of the total area changes (m² to hectares, or back), the recorded number leaves with it and is typed again: nothing is converted, and "500 m²" never becomes "500 hectares".
 7. Every category has address (street, number, complement, block, unit, postal code), three reference points (120 characters each), description (5,000) and private notes (2,000). All optional. The title has up to 200 characters. Accepted guarantees: caução, fiador, seguro-fiança, cessão fiduciária de quotas de fundo de investimento, and título de capitalização, which the law of tenancy does not list by name **[confirmar]**. [B, R] A new one enters later without breaking anything.
@@ -171,7 +174,7 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 
 ### Photos (P2a)
 
-36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B].
+36. **Preparing.** JPG, PNG and WebP. HEIC is refused with a clear message, until Luan decides on the patent question (ADR 0002). A job makes the WebP versions of 320, 640, 1024 and 1920 px, never enlarging, fixes the rotation, converts the color and removes metadata, location included [B]. A photo much taller than wide gets narrower versions, and what is transparent becomes white (`docs/delivery/decisions.md`).
     - The original stays private and **no route serves it** in P2, because it keeps the location. No later delivery serves or publishes the original either: the JPG for portals is made without metadata, in the publishing phase.
     - A photo that cannot be prepared keeps the original, shows the error and can be tried again. Preparing twice does not duplicate files.
     - A decoder that breaks fails one photo, never the API. Width, height and memory have limits, and few photos are prepared at a time.
@@ -226,6 +229,7 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 
 - `PUT /api/properties/{id}/owners` (`usecases/owner/set.rs`) replaces the whole list. It has to refuse, or keep, an owner that the person does not see, so that nobody takes one out without knowing.
 - Closing a deal while there is a request to erase asks somebody else to confirm it only about the parties of the deal. The question has to reach the owners of the linked property too, because closing keeps their data for 5 years (`docs/delivery/decisions.md`, P1c).
+- **A rental with somebody who asked to be erased** (built): while a request to erase the customer, or one item of them, is open, only the titular or an admin who did not bring the customer registers a rental with them, or adds them in "Corrigir". The others get 409, and nothing is saved: "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode registrar esta locação." † It is read with the customer held, in the same transaction, so a rental and a request at the same time are never both saved by who may not decide it. Limit: correcting the dates, or undoing the ending, of a rental where the person already was keeps their data without this check, and stays in the history.
 - `save` in `postgres_owner_repository.rs` has to take the lock of the membership (ADR 0003), in the order of ADR 0004.
 
 ### Who sees it

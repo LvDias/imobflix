@@ -5,8 +5,9 @@ import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import type { z } from "zod";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -26,15 +27,18 @@ const types = [
 
 export function NewContactForm({
   onCreated,
+  onClose,
   onUse,
 }: {
-  onCreated: (id: string, labelsSaved: boolean) => void;
+  onCreated: (id: string) => void;
+  onClose: () => void;
   onUse: (id: string) => void;
 }) {
   const id = useId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const afterSuccess = useAfterSuccess();
   const { create, changeLabels } = useContactWrites();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof newContactSchema>>({
@@ -72,7 +76,9 @@ export function NewContactForm({
             () => true,
             () => false,
           ));
-        onCreated(contact.id, labelsSaved);
+        if (labelsSaved) toast.success("Cliente cadastrado.");
+        else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
+        afterSuccess(() => onCreated(contact.id), onClose);
       } catch (error) {
         if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }

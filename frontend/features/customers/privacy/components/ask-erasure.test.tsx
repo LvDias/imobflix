@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { AskErasureSheet } from "@/features/customers/shared/components/ask-erasure-sheet";
+import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import type { Origin } from "@/features/customers/shared/api/use-ownership";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -23,7 +25,7 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
-let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
 let answer: () => Response;
 let contestUntil: string | null;
 
@@ -53,14 +55,14 @@ beforeEach(async () => {
   earlier = [];
   sent = [];
   contestUntil = "2027-01-03";
-  kept = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
+  kept = { rentals: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
   serveMembers([{ ...member("ana", "Ana Exemplo", true), role: "owner" }, member("caio", "Caio Teste")]);
   server.use(
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, rentals: [], erased_rental_files: [], deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
+        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
@@ -72,8 +74,8 @@ beforeEach(async () => {
 
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
+    ...kept,
     erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
-    kept_property_authorizations: [],
     kept_property_files: [
       { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
     ],
@@ -85,6 +87,22 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   expect(list).toHaveTextContent("Autorização assinada: assinada.pdf12 fotos");
   expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
     /Apaga de vez.*só esta pessoa deu é apagada.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
+  );
+});
+
+it("says that the files of rentals are erased, also as the only thing of a property", async () => {
+  kept = {
+    ...kept,
+    erased_rental_files: [
+      { id: "f1", property_id: "imovel", code: "IM-0002", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+    ],
+  };
+  open();
+  await press("Pedir para apagar");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
+      /Estes arquivos são apagados, também para as outras pessoas da locação\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
+    ),
   );
 });
 
@@ -207,14 +225,17 @@ it("asks for the document when the API says that it is missing, and keeps the re
   expect(screen.getByLabelText("Senha atual")).toHaveValue("");
 });
 
-it("says until when a closed deal keeps the data, and that nothing was asked", async () => {
-  answer = () => HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22" } });
+it.each([
+  ["a closed deal", false, /negócio fechado em 22\/12\/2026.*até 22\/12\/2031/],
+  ["a rental that ended", true, /locação encerrada em 22\/12\/2026.*até 22\/12\/2031/],
+])("says until when %s keeps the data, and that nothing was asked", async (_, of_rental, text) => {
+  answer = () => HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22", of_rental } });
   open();
   await press("Pedir para apagar");
   await fill();
   await press("Enviar pedido");
   expect(await screen.findByRole("heading", { name: "Nada foi pedido" })).toHaveFocus();
-  expect(screen.getByText(/negócio fechado em 22\/12\/2026.*até 22\/12\/2031/)).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
 });
 
 it("puts a wrong password on its field, and does not promise what it cannot confirm", async () => {
@@ -244,4 +265,62 @@ it("clears only the password when the terms changed, and says so on its field", 
   expect(screen.getByLabelText("Senha atual")).toHaveValue("");
   expect(screen.getByText("Digite a senha de novo.")).toBeInTheDocument();
   expect(screen.getByLabelText("Motivo")).toHaveValue(reason);
+});
+
+it.each([
+  [403, "forbidden", "Acesso não permitido"],
+  [404, "not_found", "Não encontramos este cliente"],
+])("takes the form away when the preview is refused with the page in sight, %i", async (status, code, title) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(status, "x", null, code)));
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
+  expect(screen.queryByRole("textbox", { name: "Motivo" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+});
+
+it.each([
+  ["what is erased of the customer", null, 0],
+  ["the term", "2027-01-09", 1],
+])("of a single item, says only that the term changed: %s", async (_, term, notices) => {
+  const control = { sheet: { open: true, onOpenChange: vi.fn() }, landOn: vi.fn() } as unknown as SheetControl;
+  const item = { target: { kind: "document" } as never, name: "CPF" };
+  renderSignedIn(<AskErasureSheet contact={{ id: "bia", name: "Bia Inventada" }} item={item} control={control} />, owner, "agency");
+  await screen.findByRole("textbox", { name: "Motivo" });
+  let reads = 0;
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => {
+      reads += 1;
+      return HttpResponse.json({ data: { contest_until: term ?? contestUntil, deals_with_other_people: [], properties: [], ...kept, arrived_from: [] } });
+    }),
+  );
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(reads).toBe(1));
+  await screen.findByText(term ? /09\/01\/2027/ : /03\/01\/2027/);
+  await act(async () => {});
+  expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
+});
+
+it.each([
+  ["other records of the same person", { same_person: [{ id: "outra", name: "Bia I." }], arrived_from: [{ departure_id: "saida", contact_id: "la" }] }, 0],
+  ["a deal with other people", { deals_with_other_people: [] }, 1],
+])("of the whole customer, says that something changed only when the sheet shows it: %s", async (_, change, notices) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  let reads = 0;
+  const before = { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] };
+  server.use(
+    http.get("*/api/contacts/:id/anonymize", () => {
+      reads += 1;
+      return HttpResponse.json({ data: { ...before, ...change } });
+    }),
+  );
+  act(() => void window.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(reads).toBe(1));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
 });

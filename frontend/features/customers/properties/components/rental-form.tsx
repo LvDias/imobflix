@@ -14,6 +14,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useHasRentalMonths, useMonthControl } from "../api/use-rental-months";
 import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
 import type { PropertyOwners } from "../api/use-property";
 import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
@@ -34,6 +35,7 @@ export function RentalForm({
 }: PropertyFormProps<RentalStart> & { property: RentalProperty }) {
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
+  const hasMonths = useHasRentalMonths();
   const saved = rental?.landlords ?? [];
   // Who is already in the rental may stay after leaving the property.
   const landlords = [
@@ -267,12 +269,28 @@ export function RentalForm({
           )}
           <Money name="brokerage_cents" label="Comissão da locação (opcional)" />
         </Group>
+        {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
         <p className="text-sm text-muted-foreground">
           Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel.
         </p>
       </PropertyForm>
     </FormProvider>
+  );
+}
+
+const monthNames = ["due_day", "manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day"] as const;
+
+// What is corrected here changes only the months without a record.
+function MonthsThatStay({ propertyId, rentalId, saved }: { propertyId: string; rentalId: string; saved: RentalValues }) {
+  const isOn = useMonthControl(propertyId, rentalId).data?.is_on;
+  const { control } = useFormContext<RentalValues>();
+  const values = useWatch({ control, name: monthNames });
+  const hasChanged = monthNames.some((name, index) => String(values[index] ?? "") !== String(saved[name] ?? ""));
+  return (
+    <p role="status" className="text-sm empty:sr-only">
+      {isOn && hasChanged && "Os meses que já têm registro não mudam."}
+    </p>
   );
 }
 

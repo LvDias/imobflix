@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { useAfterSuccess } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { moveEntry, useEntryInvoice, type Entry, type InvoicePeriod } from "../api/entry-invoice";
@@ -36,12 +37,13 @@ export function InvoiceOfEntry({
   const client = useQueryClient();
   const query = useEntryInvoice(bookId, entry.id);
   const element = useRef<HTMLElement>(null);
+  const afterSuccess = useAfterSuccess();
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const move = useMutation({
     mutationFn: ({ closing_on }: InvoicePeriod) => moveEntry(bookId, entry.id, closing_on),
     onSuccess: async (_, target) => {
       toast.success(`Movido para a ${invoiceName(target)}.`);
-      onMoved();
+      afterSuccess(onMoved, onMoved);
       await reload();
       focusHeadingIfLost(headingRef);
     },

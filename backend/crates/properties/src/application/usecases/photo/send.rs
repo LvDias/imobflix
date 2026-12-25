@@ -7,10 +7,10 @@ use crate::application::audit::photo_event;
 use crate::application::repositories::traits::Registered;
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::{Photo, PhotoRecord};
-use crate::enterprise::value_objects::{PhotoFile, PhotoStatus};
+use crate::enterprise::value_objects::{PhotoFile, PhotoOwner, PhotoStatus};
 
 pub struct SendPhotoRequest {
-    pub property_id: Uuid,
+    pub owner: PhotoOwner,
     pub action_id: Uuid,
     pub batch_id: Uuid,
     pub batch_place: i16,
@@ -37,13 +37,14 @@ impl SendPhotoUseCase {
     ) -> Result<SendPhotoResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let file = PhotoFile::parse(request.bytes)?;
+        let kind = request.owner.kind();
+        let file = PhotoFile::parse(request.bytes, kind)?;
         let mut sha256 = [0; 32];
         sha256.copy_from_slice(digest(&SHA256, file.bytes()).as_ref());
         let photo = Photo::new(PhotoRecord {
             id: Uuid::now_v7(),
             workspace_id: actor.workspace_id(),
-            property_id: request.property_id,
+            owner: request.owner,
             file_id: Uuid::now_v7(),
             action_id: request.action_id,
             sent_by_member_id: self.desk.property_desk.member_id(actor).await?,
@@ -53,7 +54,8 @@ impl SendPhotoUseCase {
             caption: None,
             photo_type: file.photo_type(),
             sha256,
-            size_bytes: i64::try_from(file.bytes().len()).map_err(|_| PhotoFile::too_large())?,
+            size_bytes: i64::try_from(file.bytes().len())
+                .map_err(|_| PhotoFile::too_large(kind))?,
             versions: Vec::new(),
             created_at: clock::now(),
         })?;
@@ -63,7 +65,7 @@ impl SendPhotoUseCase {
             Registered::Repeated(id) => id,
             Registered::New => self.store(&photo, file, audit).await?,
         };
-        let data = self.desk.photo(actor, request.property_id, id).await?;
+        let data = self.desk.photo(actor, request.owner, id).await?;
         Ok(SendPhotoResponse { data })
     }
 

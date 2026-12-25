@@ -8,8 +8,7 @@ mod charge_mailer;
 mod config;
 mod deal_properties;
 mod deals;
-// The route that calls it comes with the page of the departure.
-#[cfg(test)]
+mod departure_route;
 mod departures;
 mod dispatcher;
 mod finance_members;
@@ -164,6 +163,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        has_developments: auth.developments_enabled(),
     });
     let customers = CustomersContext {
         property_directory: properties.clone(),
@@ -210,16 +210,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     tokio::spawn(properties::clean_up_photos(properties.clone()));
     tokio::spawn(properties::clean_up_documents(properties.clone()));
+    let space_alert = EmailSpaceAlert {
+        to: alert_email,
+        email_gateway,
+        rate_limiter: auth.rate_limiter(),
+    };
+    tokio::spawn(properties::watch_photo_space(
+        properties.clone(),
+        Arc::new(space_alert),
+    ));
     if auth.properties_enabled() {
-        let space_alert = EmailSpaceAlert {
-            to: alert_email,
-            email_gateway,
-            rate_limiter: auth.rate_limiter(),
-        };
-        tokio::spawn(properties::watch_photo_space(
-            properties.clone(),
-            Arc::new(space_alert),
-        ));
         tokio::spawn(properties::prepare_photos(properties));
     }
     let router = http::router(

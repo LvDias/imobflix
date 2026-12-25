@@ -32,11 +32,11 @@ beforeEach(() => {
 
 const open = () =>
   renderSignedIn(
-    <>
+    <main tabIndex={-1}>
       <RentalFiles propertyId="imovel" rentalId="locacao" />
       <input aria-label="Outro campo" />
       <Toaster />
-    </>,
+    </main>,
     ["customer:document", "property:read", "property:write"],
     "individual",
     true,
@@ -99,7 +99,11 @@ describe("the files of a rental", () => {
     expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
   });
 
-  it("leaves the focus with who went on to another field before the refusal", async () => {
+  // A click in Safari leaves the focus on what is around the button.
+  it.each([
+    ["leaves the focus with who went on to another field before the refusal", () => screen.getByLabelText("Outro campo"), false],
+    ["brings the reason to who is still around the files", () => screen.getByRole("main"), true],
+  ])("%s", async (_, place, isBrought) => {
     let refuse = () => {};
     const waiting = new Promise<void>((resolve) => (refuse = resolve));
     server.use(
@@ -114,10 +118,11 @@ describe("the files of a rental", () => {
     );
     open();
     await send("Vistoria", "vistoria.pdf");
-    await userEvent.click(screen.getByLabelText("Outro campo"));
+    place().focus();
     refuse();
-    expect(await screen.findByText("Esta locação não recebe mais arquivos.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Outro campo")).toHaveFocus();
+    const reason = await screen.findByText("Esta locação não recebe mais arquivos.");
+    if (isBrought) await waitFor(() => expect(reason.closest("[tabindex]")).toHaveFocus());
+    else expect(place()).toHaveFocus();
   });
 
   it("removes one after a question, and lands on the title when it was the last", async () => {

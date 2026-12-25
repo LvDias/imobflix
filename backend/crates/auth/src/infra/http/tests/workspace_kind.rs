@@ -316,16 +316,21 @@ async fn properties_show_only_when_turned_on_and_never_in_an_agency(pool: PgPool
     let agency = insert_agency(&pool, CNPJ).await;
     insert_member(&pool, own, ana, Role::Owner).await;
     insert_member(&pool, agency, bia, Role::Owner).await;
-    for (is_on, months) in [(true, true), (true, false), (false, true), (false, false)] {
+    for (is_on, part) in [(true, true), (true, false), (false, true), (false, false)] {
+        // One without the other: neither turns the other on.
+        let (developments, months) = (part, !part);
         let mut context = context(pool.clone());
         context.config.properties_enabled = is_on;
+        context.config.developments_enabled = developments;
         context.config.rental_months_enabled = months;
         let api = Api::with(context).await;
         for (person, expected) in [(ana, is_on), (bia, false), (nova, false)] {
             let me = api.get("/me", person).await.body;
             assert_eq!(me["data"]["properties_enabled"], expected, "{is_on}");
+            let shown = &me["data"]["developments_enabled"];
+            assert_eq!(shown, expected && developments, "{is_on} {part}");
             let shown = &me["data"]["rental_months_enabled"];
-            assert_eq!(shown, expected && months, "{is_on} {months}");
+            assert_eq!(shown, expected && months, "{is_on} {part}");
         }
     }
 }

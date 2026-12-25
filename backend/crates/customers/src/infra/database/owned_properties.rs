@@ -37,6 +37,14 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError>;
 
+    /// Of each development, also of a removed one: a deal of the person names the development.
+    async fn developer_names(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        development_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, UseCaseError>;
+
     /// The ones made to the person, also in a rental that they left.
     async fn export_rental_transfers(
         &self,
@@ -97,8 +105,8 @@ pub trait OwnedProperties: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
-    /// The ones that were emptied, because nobody else owns them. The caller already saw that no rental
-    /// keeps the data: only an individual account has rentals, and only `anonymize` erases there.
+    /// The ones that were emptied, because nobody else owns them. The caller already saw, with
+    /// the properties held, that no rental keeps the data.
     async fn erase_owner(
         &self,
         conn: &mut PgConnection,

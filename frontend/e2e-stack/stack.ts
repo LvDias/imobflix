@@ -94,6 +94,14 @@ export async function withErasuresApplied(work: () => Promise<void>) {
   }
 }
 
+/** The last day of a hold was yesterday: the routine of the next API to start ends it. */
+export const endHoldTerm = (departureId: string, dealId: string) =>
+  docker(
+    "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departure_deals SET held_until = (now() AT TIME ZONE 'America/Sao_Paulo')::date - 1
+     WHERE departure_id = '${departureId}' AND deal_id = '${dealId}'`,
+  );
+
 export const databaseDump = () =>
   docker("exec", `${project}-postgres-1`, "pg_dump", "-U", "imobflix", "--data-only", "--inserts", "imobflix");
 
@@ -101,6 +109,11 @@ export const databaseDump = () =>
 export const expirePreview = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
+
+/** As if the availability of the floor plan had been checked 30 days ago. */
+export const checkedLongAgo = (floorPlanId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.floor_plans SET checked_on = checked_on - 30 WHERE id = '${floorPlanId}'`);
 
 /** The 7 days of an invitation are over. */
 export const expireInvitation = (id: string) =>

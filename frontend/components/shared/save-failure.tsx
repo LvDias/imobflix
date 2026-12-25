@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
-import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isStale, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { TermsRefusal } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
@@ -24,33 +25,55 @@ export function showFieldFailure<Values extends FieldValues>(
 export function SaveFailure({
   error,
   staleText = staleVersion,
+  unconfirmed,
   onReload,
+  keepsTyped = false,
   children,
 }: {
   error: Error;
   staleText?: string;
+  // Takes the place of a failure that may have been done, as in `useLateFailure`.
+  unconfirmed?: string;
+  // The form puts what was typed back over what it reads again.
+  keepsTyped?: boolean;
   onReload?: () => Promise<unknown>;
   children?: React.ReactNode;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Also when Next shows the page again, after it says where the focus goes.
+  useEffect(() => focusOnMount(ref.current), []);
   if (isTermsOutdated(error)) return <TermsRefusal />;
-  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={ref} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
-        {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
+        {isStale(error) && onReload ? (
+          <StaleVersion text={staleText} onReload={onReload} keepsTyped={keepsTyped} />
+        ) : unconfirmed && isUnconfirmed(error) ? (
+          unconfirmed
+        ) : (
+          failureText(error)
+        )}
         {children}
       </FormAlert>
     </div>
   );
 }
 
-function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<unknown> }) {
+function StaleVersion({
+  text,
+  onReload,
+  keepsTyped,
+}: {
+  text: string;
+  onReload: () => Promise<unknown>;
+  keepsTyped: boolean;
+}) {
   const id = useId();
   const { isError, isPending, mutate } = useMutation({ networkMode: "always", mutationFn: onReload });
   return (
     <>
       <p>{text}</p>
-      <p id={id}>O que você digitou será perdido.</p>
+      <p id={id}>{keepsTyped ? "O que você digitou continua aqui." : "O que você digitou será perdido."}</p>
       <Button
         variant="outline"
         type="button"

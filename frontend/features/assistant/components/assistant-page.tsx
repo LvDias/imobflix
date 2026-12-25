@@ -10,7 +10,7 @@ import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
-import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { isFocusAround, useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -66,9 +66,9 @@ function Content({ assistant }: { assistant: Assistant }) {
   const textRef = useRef<HTMLHeadingElement>(null);
   const turnedOnRef = useRef(false);
   const landing = useCallback((heading: HTMLElement | null) => {
-    if (!heading || !turnedOnRef.current || document.activeElement !== document.body) return;
+    if (!turnedOnRef.current || !isFocusAround(heading)) return;
     turnedOnRef.current = false;
-    heading.focus();
+    heading?.focus();
   }, []);
   const isOn = assistant.status === "on";
   const outdated = assistant.text_version !== assistantTextVersion;

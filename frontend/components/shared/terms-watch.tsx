@@ -2,14 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, useIsMutating } from "@tanstack/react-query";
 import { Info } from "lucide-react";
+import { focusNext } from "@/components/shared/focus-next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { replaceDocument, termsPath, useCurrentUser } from "@/lib/session";
+import { startDepartureKey, termsPath, useCurrentUser } from "@/lib/session";
 import { focusOnMount } from "./failure-text";
 import { FormAlert } from "./form-alert";
-import { opensBeforeTerms } from "./use-new-terms-first";
+import { opensBeforeTerms, openTerms } from "./use-new-terms-first";
 import { useUnsavedText } from "./use-unsaved-text";
 
 type Terms = { outdated: boolean; isSaid: boolean; say: () => () => void };
@@ -34,9 +35,13 @@ export function TermsWatch({ children }: { children: React.ReactNode }) {
   }, []);
   // Segurança goes on saving.
   const outdated = Boolean(user?.workspace && user.pending_terms?.outdated) && !opensBeforeTerms(pathname);
+  // The answer of a departure says what cannot be undone: the page where it came stays until the person goes to another.
+  const isDeparting = useIsMutating({ mutationKey: startDepartureKey }) > 0;
+  const [departureOn, setDepartureOn] = useState<string>();
+  if (departureOn !== pathname && (isDeparting || departureOn)) setDepartureOn(isDeparting ? pathname : undefined);
   const leaveUntouched = useEffectEvent(() => {
-    if (document.querySelector("[data-dirty]") || hasUnsavedText()) return;
-    replaceDocument(termsPath(window.location.pathname + window.location.search));
+    if (departureOn || document.querySelector("[data-dirty]") || hasUnsavedText()) return;
+    openTerms();
   });
   useEffect(() => {
     if (outdated) leaveUntouched();
@@ -75,10 +80,10 @@ export function TermsRefusal({ isQuestion = false }: { isQuestion?: boolean }) {
   useEffect(() => focusOnMount(ref.current), []);
   useLayoutEffect(() => {
     // The link that opened the other tab had the focus, and is gone.
-    if (accepted && document.activeElement === document.body) ref.current?.focus();
+    if (accepted) focusNext(null, ref.current);
   }, [accepted]);
   return (
-    <div ref={ref} tabIndex={-1} data-terms-refusal>
+    <div ref={ref} tabIndex={-1} data-terms-refusal data-slot={accepted ? undefined : "save-failure"}>
       {!accepted && (
         <FormAlert>
           <p>

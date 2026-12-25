@@ -731,7 +731,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property */
+        /** @description assignee is a member id, me, or nobody for deals with nobody in charge; source is the one of any lead, or none when it was not informed; property looks in title, development, floor plan and type; customer looks in the name of anyone in the deal; stopped=true keeps only the stopped deals; property_id is the one of a registered property, and development_id of a development, refused without property:read or while developments are turned off */
         get: operations["listDeals"];
         put?: never;
         post: operations["createDeal"];
@@ -1104,6 +1104,374 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["answerCustomerRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["renameDeveloper"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopments"];
+        put?: never;
+        post: operations["registerDevelopment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopmentPlaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/price-list-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPriceListNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRemovedDevelopments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDevelopment"];
+        put?: never;
+        post?: never;
+        delete: operations["removeDevelopment"];
+        options?: never;
+        head?: never;
+        patch: operations["updateDevelopment"];
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addFloorPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFloorPlan"];
+        post?: never;
+        delete: operations["removeFloorPlan"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setFloorPlanAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFloorPlanPhotos"];
+        put?: never;
+        post: operations["sendFloorPlanPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["orderFloorPlanPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeFloorPlanPhoto"];
+        options?: never;
+        head?: never;
+        patch: operations["updateFloorPlanPhoto"];
+        trace?: never;
+    };
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/photos/{photo_id}/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepareFloorPlanPhotoAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopmentHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDevelopmentPhotos"];
+        put?: never;
+        post: operations["sendDevelopmentPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/photos/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["orderDevelopmentPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeDevelopmentPhoto"];
+        options?: never;
+        head?: never;
+        patch: operations["updateDevelopmentPhoto"];
+        trace?: never;
+    };
+    "/api/developments/{id}/photos/{photo_id}/preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["prepareDevelopmentPhotoAgain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/price-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPriceLists"];
+        put?: never;
+        post: operations["savePriceList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/price-lists/{price_list_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPriceList"];
+        put: operations["correctPriceList"];
+        post?: never;
+        delete: operations["removePriceList"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/price-lists/{price_list_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPriceListChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreDevelopment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2503,6 +2871,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/member-departures/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startDeparture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/member-departures/{id}": {
         parameters: {
             query?: never;
@@ -3047,6 +3431,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/rental-month-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonthNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/rental-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountRentalMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/rental-months/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccountRentalMonthSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/rental-notices": {
         parameters: {
             query?: never;
@@ -3575,6 +4007,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/rentals/{rental_id}/month-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRentalMonthControl"];
+        put: operations["setPropertyRentalMonthControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRentalMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/amounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePropertyRentalMonthAmounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonthChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/contract-amounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["usePropertyRentalContractAmounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/dismissal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissPropertyRentalMonth"];
+        delete: operations["undoPropertyRentalMonthDismissal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordPropertyRentalMonth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePropertyRentalMonthRecord"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/rentals/{rental_id}/penalty-previews": {
         parameters: {
             query?: never;
@@ -4017,6 +4593,50 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        AccountRentalMonthCountsDto: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            late: number;
+            /** Format: int64 */
+            to_transfer: number;
+        };
+        /** @description Never the name of a person */
+        AccountRentalMonthDto: {
+            /** @example IM-0042 */
+            code: string;
+            month: components["schemas"]["PropertyRentalMonthDto"];
+            /** Format: uuid */
+            property_id: string;
+            /** Format: uuid */
+            rental_id: string;
+            title: string;
+        };
+        AccountRentalMonthListResponse: {
+            data: components["schemas"]["AccountRentalMonthDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months */
+        AccountRentalMonthSummaryDto: {
+            /** Format: int64 */
+            advanced_cents: number;
+            counts: components["schemas"]["AccountRentalMonthCountsDto"];
+            /** @example 2027-02 */
+            due_month: string;
+            /** Format: int64 */
+            excess_cents: number;
+            /** @example 2027-03 */
+            last_due_month: string;
+            /** Format: int64 */
+            late_cents: number;
+            /** Format: int64 */
+            to_receive_cents: number;
+            /** Format: int64 */
+            to_transfer_cents: number | null;
+        };
+        AccountRentalMonthSummaryResponse: {
+            data: components["schemas"]["AccountRentalMonthSummaryDto"];
+        };
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
@@ -4041,6 +4661,12 @@ export interface components {
         };
         ActivityResponse: {
             data: components["schemas"]["ActivityDto"];
+        };
+        /** @description action_id is made once per form: a repetition by the same person answers the first floor plan */
+        AddFloorPlanBody: {
+            /** Format: uuid */
+            action_id: string;
+            floor_plan: components["schemas"]["FloorPlanTerms"];
         };
         /** @description One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice */
         AdjustPropertyRentalBody: {
@@ -4080,7 +4706,7 @@ export interface components {
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
             /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
             erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
-            /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them. */
+            /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer. */
             erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
@@ -4090,8 +4716,10 @@ export interface components {
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
-            /** @description The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago. */
+            /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
             rentals: components["schemas"]["HoldingRentalDto"][];
+            /** @description The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money. */
+            rentals_with_money?: components["schemas"]["PendingRentalDto"][] | null;
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
             same_person: components["schemas"]["SamePersonDto"][];
         };
@@ -4621,6 +5249,27 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description Only of this month, and never the contract. rent_cents above zero, and fee_cents up to it. condominium_fee_cents and property_tax_cents only when the month has them. confirms_excess: required when the total goes below what was already paid */
+        ChangePropertyRentalMonthAmountsBody: {
+            /**
+             * Format: uuid
+             * @description Repeating it gives the month as it is and changes nothing.
+             */
+            action_id: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            confirms_excess?: boolean;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: int64 */
+            rental_version: number;
+        };
         ChangedDataDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
@@ -5062,6 +5711,8 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            /** @description Every transfer of a rent made to the person, also of a rental that they left. */
+            rental_transfers?: components["schemas"]["ExportedDto_ExportedRentalTransferDto"][];
             rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
         };
         ContactExportResponse: {
@@ -5249,6 +5900,16 @@ export interface components {
         };
         /** @enum {string} */
         ConversationStatusDto: "open" | "read_only" | "unavailable";
+        /** @description The whole list, as in savePriceList. The prices of removed floor plans stay as they are, and are not sent. When one of them stays, the list needs no other price */
+        CorrectPriceListBody: {
+            /** Format: int64 */
+            catalog_version: number;
+            /** Format: date */
+            ends_on?: string | null;
+            prices: components["schemas"]["PriceListPriceBody"][];
+            /** Format: date */
+            starts_on: string;
+        };
         CorrectPropertyAuthorizationBody: {
             terms: components["schemas"]["PropertyAuthorizationTerms"];
             /** Format: int64 */
@@ -5263,10 +5924,14 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy */
+        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force */
         CreateDealBody: {
             /** Format: uuid */
             contact_id?: string | null;
+            /** Format: uuid */
+            development_id?: string | null;
+            /** Format: uuid */
+            floor_plan_id?: string | null;
             intent?: components["schemas"]["LeadIntentDto"] | null;
             name?: string | null;
             ownership?: components["schemas"]["ChosenOwnershipDto"] | null;
@@ -5347,6 +6012,8 @@ export interface components {
         };
         CurrentUserDto: {
             agency_creation_enabled: boolean;
+            departures_enabled: boolean;
+            developments_enabled: boolean;
             email: string;
             /** Format: uuid */
             id: string;
@@ -5354,6 +6021,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -5436,6 +6104,8 @@ export interface components {
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
+            /** @description The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason. */
+            has_removed_floor_plan: boolean;
             /**
              * Format: date
              * @description Only while the deal stays because of a broker who left the agency: the last day.
@@ -5445,6 +6115,11 @@ export interface components {
             id: string;
             is_late: boolean;
             labels: components["schemas"]["CardLabelDto"][];
+            /**
+             * Format: uuid
+             * @description Only on the web, for who has property:read. Absent without a floor plan, when it or its development was removed, in an agency, and while developments are turned off.
+             */
+            linked_floor_plan_id?: string | null;
             loss_reason?: components["schemas"]["LossReasonDto"] | null;
             next_action?: components["schemas"]["NextActionDto"] | null;
             possible_duplicate: boolean;
@@ -5463,7 +6138,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it */
+        /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is */
         DealDto: {
             assignees: components["schemas"]["AssigneeDto"][];
             /** Format: date */
@@ -5491,6 +6166,7 @@ export interface components {
             is_late: boolean;
             labels: components["schemas"]["CardLabelDto"][];
             leads: components["schemas"]["LeadDto"][];
+            linked_development?: components["schemas"]["LinkedDevelopmentDto"] | null;
             linked_property?: components["schemas"]["LinkedPropertyDto"] | null;
             loss_reason?: components["schemas"]["LossReasonDto"] | null;
             missing?: components["schemas"]["MissingToCloseDto"] | null;
@@ -5654,11 +6330,170 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        DeveloperDto: {
+            /**
+             * Format: int64
+             * @description Without the removed ones.
+             */
+            developments_count: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            version: number;
+        };
+        DeveloperListResponse: {
+            data: components["schemas"]["DeveloperDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        DeveloperResponse: {
+            data: components["schemas"]["DeveloperDto"];
+        };
+        /** @description Of every floor plan, the unavailable ones too: the private area of each one or, without it, the total. Decimal text with a dot. Equal ends mean one size only */
+        DevelopmentAreaRangeDto: {
+            /** @example 65 */
+            from: string;
+            /** @example 116 */
+            to: string;
+            unit: components["schemas"]["PropertyAreaUnitDto"];
+        };
+        DevelopmentBedroomsRangeDto: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
+        };
+        /** @description version changes with what is edited here; catalog_version with a floor plan or a price list, and is the one that the price list sends. price_list is the last one that started, in force or expired, null when none did. next_price_list is the next to start. lowest_price_cents goes on after the list expired, and leaves out the unavailable floor plans; has_only_unavailable_plans says that there are prices and none counts. area_range is null when the floor plans are measured in square meters and in hectares. private_notes comes only to who may change the development. can_manage says whether the person may remove it and its floor plans */
+        DevelopmentDto: {
+            area_range?: components["schemas"]["DevelopmentAreaRangeDto"] | null;
+            bedrooms_range?: components["schemas"]["DevelopmentBedroomsRangeDto"] | null;
+            can_manage: boolean;
+            /** Format: int64 */
+            catalog_version: number;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            complement?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * @description Year and month.
+             * @example 2028-12
+             */
+            delivery_month?: string | null;
+            description?: string | null;
+            developer: components["schemas"]["DeveloperDto"];
+            differentials: string[];
+            district: string;
+            /** @description All of them, by bedrooms and then by area: at most 100. */
+            floor_plans: components["schemas"]["FloorPlanDto"][];
+            has_only_unavailable_plans: boolean;
+            /** Format: uuid */
+            id: string;
+            /** @description The month went by and the works are not `ready`. */
+            is_delivery_overdue: boolean;
+            /** Format: int64 */
+            lowest_price_cents?: number | null;
+            missing: components["schemas"]["DevelopmentMissingDto"][];
+            name: string;
+            next_price_list?: components["schemas"]["PriceListDto"] | null;
+            number?: string | null;
+            price_list?: components["schemas"]["PriceListDto"] | null;
+            /** Format: int64 */
+            price_lists_count: number;
+            private_notes?: string | null;
+            reference_points: string[];
+            registration_number?: string | null;
+            state: string;
+            street?: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            version: number;
+            works?: components["schemas"]["DevelopmentWorksDto"] | null;
+            zip_code?: string | null;
+        };
+        /** @description development comes only with the code same_name: the one of this account with the same name in the same city. Every other 409 has the usual shape */
+        DevelopmentErrorBody: {
+            error: components["schemas"]["DevelopmentErrorDetail"];
+        };
+        DevelopmentErrorDetail: {
+            /** @example same_name */
+            code: string;
+            development?: components["schemas"]["SameNameDevelopmentDto"] | null;
+            field?: string | null;
+            message: string;
+        };
+        /** @description sections comes only with updated, floor_plan_name with the floor plan kinds and price_list_starts_on with the price list kinds, null once the list was removed. changed_by is null when the person left the account */
+        DevelopmentHistoryDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** @description The name of today, also of a removed one. */
+            floor_plan_name?: string | null;
+            kind: components["schemas"]["DevelopmentHistoryKindDto"];
+            /** Format: date */
+            price_list_starts_on?: string | null;
+            sections?: components["schemas"]["DevelopmentSectionDto"][] | null;
+        };
+        /** @enum {string} */
+        DevelopmentHistoryKindDto: "registered" | "updated" | "removed" | "restored" | "floor_plan_added" | "floor_plan_changed" | "floor_plan_removed" | "price_list_added" | "price_list_corrected" | "price_list_removed";
+        DevelopmentHistoryListResponse: {
+            data: components["schemas"]["DevelopmentHistoryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        DevelopmentListResponse: {
+            data: components["schemas"]["DevelopmentSummaryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /**
+         * @description `address`: the zip code or the number.
+         * @enum {string}
+         */
+        DevelopmentMissingDto: "floor_plans" | "price_list" | "registration" | "works" | "delivery" | "address" | "photos" | "description";
+        DevelopmentResponse: {
+            data: components["schemas"]["DevelopmentDto"];
+        };
+        /** @enum {string} */
+        DevelopmentSectionDto: "data" | "location" | "description" | "private_notes";
+        /** @description Prices and ranges follow the rules of the record. price_list_state is null without a list that already started */
+        DevelopmentSummaryDto: {
+            area_range?: components["schemas"]["DevelopmentAreaRangeDto"] | null;
+            bedrooms_range?: components["schemas"]["DevelopmentBedroomsRangeDto"] | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            cover?: components["schemas"]["PropertyPhotoDto"] | null;
+            /** @example 2028-12 */
+            delivery_month?: string | null;
+            developer_name: string;
+            district: string;
+            has_only_unavailable_plans: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            lowest_price_cents?: number | null;
+            name: string;
+            price_list_state?: components["schemas"]["PriceListStateDto"] | null;
+            state: string;
+            /** Format: date-time */
+            updated_at: string;
+            works?: components["schemas"]["DevelopmentWorksDto"] | null;
+        };
+        /**
+         * @description `planned`: Na planta. `under_construction`: Em obras. `ready`: Pronto.
+         * @enum {string}
+         */
+        DevelopmentWorksDto: "planned" | "under_construction" | "ready";
         /** @enum {string} */
         DirectionDto: "in" | "out";
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
+        };
+        DismissPropertyRentalMonthBody: {
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            rental_version: number;
         };
         DismissTermsNoticeBody: {
             version?: string;
@@ -5816,7 +6651,7 @@ export interface components {
             /** Format: date-time */
             sent_at: string;
         };
-        /** @description id when it was asked; the two dates when a closed deal keeps the data */
+        /** @description id when it was asked; the two dates when a closed deal or a rental that ended keeps the data */
         ErasureAttemptDto: {
             /** Format: date */
             allowed_on?: string | null;
@@ -5824,6 +6659,8 @@ export interface components {
             closed_on?: string | null;
             /** Format: uuid */
             id?: string | null;
+            /** @description What keeps the data is a rental that ended, and closed_on is its end. */
+            of_rental: boolean;
         };
         /** @description A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed */
         ErasureClosingDto: {
@@ -5851,7 +6688,7 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -5900,6 +6737,7 @@ export interface components {
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
              */
             kept_anyway_until?: string | null;
+            kept_by?: components["schemas"]["KeptByDto"] | null;
             /** @description Nobody of the account can answer: another admin has to be invited. */
             nobody_can_answer: boolean;
             reason?: string | null;
@@ -6031,6 +6869,8 @@ export interface components {
             closed_on?: string | null;
             contract_url?: string | null;
             description?: string | null;
+            /** @description Of the registered development, as it is now. Null when the deal is not linked to one. */
+            developer?: string | null;
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
@@ -6103,7 +6943,6 @@ export interface components {
             is_removed: boolean;
         };
         ExportedDto_ExportedRentalDto: {
-            adjustment_index?: string | null;
             adjustments: components["schemas"]["ExportedRentAdjustmentDto"][];
             /** Format: int64 */
             agreed_penalty_cents?: number | null;
@@ -6118,9 +6957,14 @@ export interface components {
             guarantee?: string | null;
             /** Format: date */
             guarantee_ends_on?: string | null;
+            has_adjustment_index: boolean;
             has_ending_reason: boolean;
             kind: string;
             landlord?: components["schemas"]["ExportedLandlordTermsDto"] | null;
+            /** @description Empty while the control of the months is off, and for who is only a guarantor. */
+            months: components["schemas"]["ExportedRentalMonthDto"][];
+            /** @description What the values of the months are, for who reads the file. Null without months. */
+            months_note?: string | null;
             /** Format: date */
             next_adjustment_on?: string | null;
             /** Format: int64 */
@@ -6134,6 +6978,18 @@ export interface components {
             roles: string[];
             /** Format: date */
             starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_ExportedRentalTransferDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @example 2027-02 */
+            month: string;
+            /** @example IM-0042 */
+            property_code: string;
+            /** Format: date */
+            transferred_on: string;
         } & {
             is_removed: boolean;
         };
@@ -6184,6 +7040,17 @@ export interface components {
             reason?: string | null;
             status: components["schemas"]["ErasureStatusDto"];
             target: string;
+        };
+        /** @description received_cents is without what was returned to the tenant. */
+        ExportedLandlordMonthDto: {
+            /** Format: int64 */
+            deducted_cents: number;
+            /** Format: int64 */
+            earned_fee_cents: number;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: int64 */
+            received_cents: number;
         };
         /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
         ExportedLandlordTermsDto: {
@@ -6241,6 +7108,35 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        /** @description tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other. */
+        ExportedRentalMonthDto: {
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: date */
+            due_on: string;
+            is_dismissed: boolean;
+            landlord?: components["schemas"]["ExportedLandlordMonthDto"] | null;
+            /** @example 2027-02 */
+            month: string;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            tenant?: components["schemas"]["ExportedTenantMonthDto"] | null;
+        };
+        ExportedTenantMonthDto: {
+            receipts: components["schemas"]["ExportedTenantReceiptDto"][];
+            /** Format: int64 */
+            returned_cents: number;
+        };
+        ExportedTenantReceiptDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: date */
+            received_on: string;
+        };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
             /** Format: int64 */
@@ -6263,6 +7159,81 @@ export interface components {
         };
         FinanceMemberListResponse: {
             data: components["schemas"]["FinanceMemberDto"][];
+        };
+        /** @enum {string} */
+        FloorPlanAvailabilityDto: "available" | "few_units" | "unavailable";
+        /** @description price is the one of price_list of the development, also when it expired, and null when that list has none for this floor plan: never the one of an earlier list. Areas are decimal text with a dot; total_area is in total_area_unit */
+        FloorPlanDto: {
+            availability: components["schemas"]["FloorPlanAvailabilityDto"];
+            /** Format: int32 */
+            bathrooms?: number | null;
+            /** Format: int32 */
+            bedrooms?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            /**
+             * Format: date
+             * @description The day of the last check.
+             */
+            checked_on: string;
+            cover?: components["schemas"]["PropertyPhotoDto"] | null;
+            /** Format: int32 */
+            floors?: number | null;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            /** Format: int64 */
+            photos_count: number;
+            price?: components["schemas"]["FloorPlanPriceDto"] | null;
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** Format: int32 */
+            suites?: number | null;
+            total_area?: string | null;
+            total_area_unit: components["schemas"]["PropertyAreaUnitDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description What the developer informed, never a simulation */
+        FloorPlanPriceDto: {
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            /**
+             * Format: int64
+             * @description By month.
+             */
+            installment_cents?: number | null;
+            /** Format: int64 */
+            price_cents: number;
+        };
+        FloorPlanResponse: {
+            data: components["schemas"]["FloorPlanDto"];
+        };
+        /** @description The whole floor plan: a field left out is saved empty. One that the category does not have is refused. name is the kind (2 quartos com suíte), never the number of a unit. There is no price here: it belongs to the price list */
+        FloorPlanTerms: {
+            availability: components["schemas"]["FloorPlanAvailabilityDto"];
+            /** Format: int64 */
+            bathrooms?: number | null;
+            /** Format: int64 */
+            bedrooms?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            /** Format: int64 */
+            floors?: number | null;
+            name: string;
+            /** Format: int64 */
+            parking_spaces?: number | null;
+            /** @example 82.5 */
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            /** Format: int64 */
+            rooms?: number | null;
+            /** Format: int64 */
+            suites?: number | null;
+            /** @example 82.5 */
+            total_area?: string | null;
         };
         /** @description The whole follow-up: an omitted due_time or deal_id is erased. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
@@ -6473,6 +7444,8 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
+        /** @enum {string} */
+        KeptByDto: "deal" | "rental_in_force" | "ended_rental";
         /** @description kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored */
         KeptPropertyFileDto: {
             /** @example IM-0042 */
@@ -6611,6 +7584,34 @@ export interface components {
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
         LineSituationDto: "new" | "already_imported" | "similar" | "error";
+        LinkedDevelopmentDto: {
+            current_price?: components["schemas"]["LinkedDevelopmentPriceDto"] | null;
+            developer_name: string;
+            floor_plan?: components["schemas"]["LinkedFloorPlanDto"] | null;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            name: string;
+        };
+        /** @description Of the last price list that started. This deal does not follow it. */
+        LinkedDevelopmentPriceDto: {
+            /**
+             * Format: date
+             * @description The last day of the list, which still counts.
+             */
+            ends_on?: string | null;
+            /** Format: int64 */
+            price_cents: number;
+            state: components["schemas"]["LinkedDevelopmentPriceStateDto"];
+        };
+        /** @enum {string} */
+        LinkedDevelopmentPriceStateDto: "in_force" | "expired";
+        LinkedFloorPlanDto: {
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            name: string;
+        };
         LinkedPropertyDto: {
             /** @example IM-0042 */
             code: string;
@@ -7168,6 +8169,17 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
+        PendingRentalDto: {
+            /** @example IM-0042 */
+            code: string;
+            has_excess_to_return: boolean;
+            has_money_to_transfer: boolean;
+            /** @description False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody. */
+            is_party: boolean;
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+        };
         /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false */
         PendingTermsDto: {
             /** Format: uuid */
@@ -7221,6 +8233,110 @@ export interface components {
             email?: string | null;
             name?: string | null;
             whatsapp?: string | null;
+        };
+        /** @description What a correction changed: the price of a floor plan, or the days of the list. With floor_plan_name, from is null when the price was informed and to when it was taken out. With from_days and to_days, the other three are null. changed_by is null when the person left the account */
+        PriceListChangeDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            floor_plan_name?: string | null;
+            from?: components["schemas"]["PriceListValuesDto"] | null;
+            from_days?: components["schemas"]["PriceListDaysDto"] | null;
+            to?: components["schemas"]["PriceListValuesDto"] | null;
+            to_days?: components["schemas"]["PriceListDaysDto"] | null;
+        };
+        PriceListChangeListResponse: {
+            data: components["schemas"]["PriceListChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PriceListDaysDto: {
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: date */
+            starts_on: string;
+        };
+        /** @description Only the floor plans that have a price in this list */
+        PriceListDetailDto: components["schemas"]["PriceListDto"] & {
+            /**
+             * Format: int64
+             * @description The one of the development, to send back.
+             */
+            catalog_version: number;
+            prices: components["schemas"]["PriceListPriceDto"][];
+        };
+        /** @description saved_by is null when the person left the account. can_remove: it never started, not even before a correction of its first day */
+        PriceListDto: {
+            can_remove: boolean;
+            /** Format: date */
+            ends_on?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            saved_at: string;
+            saved_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: date */
+            starts_on: string;
+            state: components["schemas"]["PriceListStateDto"];
+        };
+        PriceListListResponse: {
+            data: components["schemas"]["PriceListDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PriceListNoticeDto: {
+            /** Format: uuid */
+            development_id: string;
+            development_name: string;
+            /** Format: date */
+            ends_on: string;
+            state: components["schemas"]["PriceListStateDto"];
+        };
+        PriceListNoticeListResponse: {
+            data: components["schemas"]["PriceListNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description price_cents null leaves the floor plan without a price in this list, and then the other two are null too. The down payment is never above the price */
+        PriceListPriceBody: {
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            /**
+             * Format: int64
+             * @description By month.
+             */
+            installment_cents?: number | null;
+            /** Format: int64 */
+            price_cents?: number | null;
+        };
+        PriceListPriceDto: {
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            floor_plan_name: string;
+            /** Format: int64 */
+            installment_cents?: number | null;
+            /** @description Only in an earlier list: this price is shown and not changed. */
+            is_floor_plan_removed: boolean;
+            /** Format: int64 */
+            price_cents: number;
+        };
+        PriceListResponse: {
+            data: components["schemas"]["PriceListDetailDto"];
+        };
+        /**
+         * @description By calendar days in `America/Sao_Paulo`. `in_force` and `expired` are of the last one that started; the ones before it
+         *     are `earlier` and never come back.
+         * @enum {string}
+         */
+        PriceListStateDto: "waiting" | "in_force" | "expired" | "earlier";
+        PriceListValuesDto: {
+            /** Format: int64 */
+            down_payment_cents?: number | null;
+            /** Format: int64 */
+            installment_cents?: number | null;
+            /** Format: int64 */
+            price_cents: number;
         };
         PrivateProfileDto: {
             agency?: string | null;
@@ -7662,6 +8778,16 @@ export interface components {
             data: components["schemas"]["PropertyRentalChangeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /**
+         * @description `tenant`: paid directly, and out of the month. `with_rent`: part of what the tenant owes for the month.
+         * @enum {string}
+         */
+        PropertyRentalChargePayerDto: "tenant" | "with_rent";
+        /**
+         * @description Which month each due date charges: the one that ended, due in the next one, or the one that is running.
+         * @enum {string}
+         */
+        PropertyRentalChargedMonthDto: "previous" | "current";
         /** @description until only comes with renewal: the last day for the tenant to ask for it in court. is_past: date has already gone by */
         PropertyRentalDateDto: {
             /** Format: date */
@@ -7671,6 +8797,8 @@ export interface components {
             /** Format: date */
             until?: string | null;
         };
+        /** @enum {string} */
+        PropertyRentalDeductionReasonDto: "condominium_fee" | "property_tax" | "repair" | "brokerage" | "other";
         /** @description rent_cents is the one of today, and last_adjustment may only start later. removed_parties: how many people were anonymized. ends_on is null without an end, and term_started_on is the start, or the day after the previous end once renewed. notices are the ones that listPropertyRentalNotices gives for it. ending only comes with the state ended */
         PropertyRentalDto: {
             adjustment_index?: string | null;
@@ -7792,6 +8920,251 @@ export interface components {
             /** Format: int32 */
             transfer_day?: number | null;
         };
+        /**
+         * @description What this person may do in the month now.
+         * @enum {string}
+         */
+        PropertyRentalMonthActionDto: "receipt" | "return" | "deduction" | "transfer" | "fee" | "change_amounts" | "use_contract_amounts" | "dismiss" | "undo_dismissal" | "remove_record";
+        /** @enum {string} */
+        PropertyRentalMonthAmountDto: "rent" | "condominium_fee" | "property_tax" | "fee";
+        /** @description condominium_fee_cents and property_tax_cents are null when they do not come with the rent */
+        PropertyRentalMonthAmountsDto: {
+            /** Format: int64 */
+            condominium_fee_cents: number | null;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            property_tax_cents: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+        };
+        /** @description missing_cents is of the whole rental, and fits_cents what may be recorded in this month */
+        PropertyRentalMonthBrokerageDto: {
+            /** Format: int64 */
+            fits_cents: number;
+            /** Format: int64 */
+            missing_cents: number;
+        };
+        /** @description What the month would be by the contract of today. differing: the amounts that are not the ones of the month, never empty. With rent_cents at 0 the month would not exist */
+        PropertyRentalMonthByContractDto: {
+            amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            differing: components["schemas"]["PropertyRentalMonthAmountDto"][];
+            /** Format: int64 */
+            total_cents: number;
+        };
+        /** @description What a line of the history of the month says. */
+        PropertyRentalMonthChangeContentDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            fee_kind?: components["schemas"]["PropertyRentalMonthFeeKindDto"] | null;
+            is_removed: boolean;
+            kind: components["schemas"]["PropertyRentalMonthRecordKindDto"];
+            landlord_name?: string | null;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: date */
+            on: string;
+            reason?: components["schemas"]["PropertyRentalDeductionReasonDto"] | null;
+            /** @enum {string} */
+            type: "record";
+        } | {
+            after: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            before: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            /** @enum {string} */
+            type: "amounts_changed";
+        } | {
+            /** @enum {string} */
+            type: "dismissed";
+        } | {
+            /** @enum {string} */
+            type: "dismissal_undone";
+        };
+        /** @description changed_by is who recorded or changed it, null when the person left the account */
+        PropertyRentalMonthChangeDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by: components["schemas"]["PropertyAuthorDto"] | null;
+            content: components["schemas"]["PropertyRentalMonthChangeContentDto"];
+            /** Format: uuid */
+            id: string;
+        };
+        PropertyRentalMonthChangeListResponse: {
+            data: components["schemas"]["PropertyRentalMonthChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description is_on: false until somebody turns it on. first_month is the chosen one or, while it is off, the one to propose; earliest_month and latest_month are the first and the last that may be chosen. charged_month is null while it is off, and with is_charged_month_fixed, which is true while the rental has any record not removed, it cannot change. condominium_fee and property_tax say who pays each one, null while nobody chose; each one is required when its has_ is true. is_managed: false once the person no longer manages the rental, when there are no new months. has_removed_party: somebody of the rental was anonymized, and nothing more is recorded. brokerage_missing_cents is what is missing of the brokerage in the whole rental, null without one in the contract. can_change: whether this person may send it now */
+        PropertyRentalMonthControlDto: {
+            /** Format: int64 */
+            brokerage_missing_cents: number | null;
+            can_change: boolean;
+            charged_month: components["schemas"]["PropertyRentalChargedMonthDto"] | null;
+            condominium_fee: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** @example 2027-01 */
+            earliest_month: string;
+            /** @example 2027-01 */
+            first_month: string;
+            has_condominium_fee: boolean;
+            has_property_tax: boolean;
+            has_removed_party: boolean;
+            is_charged_month_fixed: boolean;
+            is_managed: boolean;
+            is_on: boolean;
+            /** @example 2027-01 */
+            latest_month: string;
+            property_tax: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            rent_receiver: components["schemas"]["PropertyRentReceiverDto"] | null;
+            /** Format: int64 */
+            rental_version: number;
+        };
+        PropertyRentalMonthControlResponse: {
+            data: components["schemas"]["PropertyRentalMonthControlDto"];
+        };
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
+        PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
+            actions: components["schemas"]["PropertyRentalMonthActionDto"][];
+            amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            brokerage: components["schemas"]["PropertyRentalMonthBrokerageDto"] | null;
+            by_contract: components["schemas"]["PropertyRentalMonthByContractDto"] | null;
+            /** Format: int64 */
+            contract_fee_cents: number;
+            /** Format: int64 */
+            deducted_cents: number;
+            /** Format: int64 */
+            earned_fee_cents: number;
+            landlords: components["schemas"]["PropertyRentalMonthLandlordDto"][];
+            /** Format: int64 */
+            late_charges_cents: number;
+            parts: components["schemas"]["PropertyRentalMonthPartDto"][];
+            /** Format: int64 */
+            received_cents: number;
+            /** Format: int64 */
+            received_fee_cents: number;
+            /** Format: int64 */
+            rental_version: number;
+            /** Format: int64 */
+            returned_cents: number;
+            /** Format: int64 */
+            transferred_cents: number;
+        };
+        /** @description month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet */
+        PropertyRentalMonthDto: {
+            /** Format: int64 */
+            advanced_cents: number;
+            /** Format: int64 */
+            days_late: number;
+            /** Format: date */
+            due_on: string;
+            /** Format: int64 */
+            excess_cents: number;
+            /** Format: int64 */
+            fee_to_receive_cents: number;
+            /** Format: int64 */
+            missing_cents: number;
+            /** @example 2027-01 */
+            month: string;
+            rent_receiver: components["schemas"]["PropertyRentReceiverDto"];
+            situation: components["schemas"]["PropertyRentalMonthSituationDto"];
+            /** Format: int64 */
+            to_transfer_cents: number;
+            /** Format: int64 */
+            total_cents: number;
+            /** Format: date */
+            transfer_on?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        PropertyRentalMonthErrorBody: {
+            error: components["schemas"]["PropertyRentalMonthErrorDetail"];
+        };
+        /** @description reason only says which of the refusals of a month it is; every other 409 has the usual shape, without it */
+        PropertyRentalMonthErrorDetail: {
+            /** @example refused */
+            code: string;
+            field?: string | null;
+            message: string;
+            reason?: components["schemas"]["PropertyRentalMonthRefusalDto"];
+        };
+        /** @enum {string} */
+        PropertyRentalMonthFeeKindDto: "administration" | "brokerage";
+        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them */
+        PropertyRentalMonthLandlordDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_landlord: boolean;
+            name: string;
+            /** Format: int64 */
+            transferred_cents: number;
+        };
+        PropertyRentalMonthListResponse: {
+            data: components["schemas"]["PropertyRentalMonthDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description rent_cents is the rent of a whole month in those days */
+        PropertyRentalMonthPartDto: {
+            /** Format: int64 */
+            days: number;
+            /** Format: int64 */
+            days_of_month: number;
+            /** Format: int64 */
+            rent_cents: number;
+        };
+        /** @description Every kind has the day, which is today or earlier, and an amount above zero. A field of another kind is refused. */
+        PropertyRentalMonthRecordBody: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            kind: "receipt";
+            /** Format: int64 */
+            late_charges_cents?: number;
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            kind: "return";
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            confirms_advance?: boolean;
+            /** @enum {string} */
+            kind: "deduction";
+            /** Format: date */
+            on: string;
+            reason: components["schemas"]["PropertyRentalDeductionReasonDto"];
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            confirms_advance?: boolean;
+            /** Format: uuid */
+            contact_id: string;
+            /** @enum {string} */
+            kind: "transfer";
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            fee_kind: components["schemas"]["PropertyRentalMonthFeeKindDto"];
+            /** @enum {string} */
+            kind: "fee";
+            /** Format: date */
+            on: string;
+        };
+        /** @enum {string} */
+        PropertyRentalMonthRecordKindDto: "receipt" | "return" | "deduction" | "transfer" | "fee";
+        /**
+         * @description `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized, and only removing a record still works. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
+         * @enum {string}
+         */
+        PropertyRentalMonthRefusalDto: "month_changed" | "person_erased" | "receipt_returned" | "has_records";
+        PropertyRentalMonthResponse: {
+            data: components["schemas"]["PropertyRentalMonthDetailDto"];
+        };
+        /** @enum {string} */
+        PropertyRentalMonthSituationDto: "due" | "late" | "paid" | "dismissed";
         PropertyRentalNoticeDto: {
             /** @example IM-0042 */
             code: string;
@@ -8006,6 +9379,16 @@ export interface components {
         };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
+        /** @description month_version is 0 while nothing was recorded in the month. The same action_id again, from the same person and in the same month and kind, gives the month as it is and records nothing */
+        RecordPropertyRentalMonthBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            month_version: number;
+            record: components["schemas"]["PropertyRentalMonthRecordBody"];
+            /** Format: int64 */
+            rental_version: number;
+        };
         RecordedCommissionDto: {
             answer?: components["schemas"]["CommissionAnswerDto"] | null;
             /** Format: date */
@@ -8149,6 +9532,20 @@ export interface components {
             street?: string | null;
             whatsapp: string;
             zip_code?: string | null;
+        };
+        /** @description action_id is made once per form: a repetition by the same person answers the first development. developer_name is only the name of the company, never of who works there: the same name, ignoring case and accents, is the same developer */
+        RegisterDevelopmentBody: {
+            /** @description Send true after the answer 409 with the code `same_name`, to register it anyway. */
+            accepts_same_name?: boolean;
+            /** Format: uuid */
+            action_id: string;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            developer_name: string;
+            district: string;
+            name: string;
+            /** @example GO */
+            state: string;
         };
         /** @description amount is in cents, and is the whole amount when there are installments. The group comes from the category */
         RegisterEntryBody: {
@@ -8357,6 +9754,22 @@ export interface components {
             meta: components["schemas"]["PageMeta"];
         };
         /** @description removed_by is null when the person left the account */
+        RemovedDevelopmentDto: {
+            city: string;
+            developer_name: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            removed_at: string;
+            removed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+        };
+        RemovedDevelopmentListResponse: {
+            data: components["schemas"]["RemovedDevelopmentDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description removed_by is null when the person left the account */
         RemovedPropertyDto: {
             city: string;
             code: string;
@@ -8371,6 +9784,11 @@ export interface components {
         RemovedPropertyListResponse: {
             data: components["schemas"]["RemovedPropertyDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        RenameDeveloperBody: {
+            name: string;
+            /** Format: int64 */
+            version: number;
         };
         /** @enum {string} */
         RentalFileKindDto: "contract" | "inspection";
@@ -8522,12 +9940,34 @@ export interface components {
             id: string;
             name: string;
         };
+        SameNameDevelopmentDto: {
+            developer_name: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         SamePersonDto: {
             /** Format: uuid */
             id: string;
             /** @description It has no page: it is in the list of the removed ones. */
             is_removed: boolean;
             name: string;
+        };
+        /** @description Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required */
+        SavePriceListBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            catalog_version: number;
+            /**
+             * Format: date
+             * @description The last day still counts. Null: without a day to end.
+             */
+            ends_on?: string | null;
+            prices: components["schemas"]["PriceListPriceBody"][];
+            /** Format: date */
+            starts_on: string;
         };
         SavedDealDto: {
             /** Format: uuid */
@@ -8609,6 +10049,12 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description Renews the day of the last check. Sending the availability that it already has only renews the day */
+        SetFloorPlanAvailabilityBody: {
+            availability: components["schemas"]["FloorPlanAvailabilityDto"];
+            /** Format: int64 */
+            version: number;
+        };
         SetOpeningBalanceBody: {
             /** Format: int64 */
             amount: number;
@@ -8620,6 +10066,16 @@ export interface components {
             contact_ids: string[];
             /** Format: int64 */
             version: number;
+        };
+        /** @description Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it */
+        SetPropertyRentalMonthControlBody: {
+            charged_month: components["schemas"]["PropertyRentalChargedMonthDto"];
+            condominium_fee?: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** @example 2027-01 */
+            first_month: string;
+            property_tax?: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** Format: int64 */
+            rental_version: number;
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
@@ -8764,6 +10220,22 @@ export interface components {
         StageResponse: {
             data: components["schemas"]["StageDto"];
         };
+        StartDepartureBody: {
+            /** @description The code of the app or a recovery code, when who confirms has two-factor on. Otherwise it is ignored. */
+            code?: string | null;
+            /** @description Of who confirms, never of who is removed. */
+            current_password: string;
+            /**
+             * Format: uuid
+             * @description Who leaves. Null, or the own id, is who asks.
+             */
+            member_id?: string | null;
+            /** @description From the preview that was read. */
+            version: string;
+        };
+        StartDepartureResponse: {
+            data: components["schemas"]["StartedDepartureDto"];
+        };
         StartEmailChangeBody: {
             current_password?: string;
             email?: string;
@@ -8774,6 +10246,10 @@ export interface components {
         };
         StartTwoFactorBody: {
             current_password?: string;
+        };
+        StartedDepartureDto: {
+            /** Format: uuid */
+            id: string;
         };
         StartingCategoryDto: {
             group: components["schemas"]["EntryGroupDto"];
@@ -9189,17 +10665,21 @@ export interface components {
             whatsapp?: string | null;
             zip_code?: string | null;
         };
-        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied */
+        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
             /** @example https://exemplo.com/contrato */
             contract_url?: string | null;
             description?: string | null;
             development?: string | null;
+            /** Format: uuid */
+            development_id?: string | null;
             /** Format: date */
             due_on?: string | null;
             fee?: components["schemas"]["FeeBody"] | null;
             floor_plan?: string | null;
+            /** Format: uuid */
+            floor_plan_id?: string | null;
             parties?: components["schemas"]["DealPartyBody"][] | null;
             /** Format: uuid */
             property_id?: string | null;
@@ -9210,6 +10690,36 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+        };
+        /** @description Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. Send developer_name only when the person changed it: it chooses another developer, or a new one, for this development only, and renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there */
+        UpdateDevelopmentBody: {
+            /** @description Send true after the answer 409 with the code `same_name`, to save it anyway. */
+            accepts_same_name?: boolean;
+            category?: components["schemas"]["PropertyCategoryDto"] | null;
+            city?: string | null;
+            complement?: string | null;
+            /**
+             * @description Year and month.
+             * @example 2028-12
+             */
+            delivery_month?: string | null;
+            description?: string | null;
+            developer_name?: string | null;
+            /** @description Up to 3, with 120 characters each. */
+            differentials?: string[] | null;
+            district?: string | null;
+            name?: string | null;
+            number?: string | null;
+            private_notes?: string | null;
+            reference_points?: string[] | null;
+            registration_number?: string | null;
+            /** @example GO */
+            state?: string | null;
+            street?: string | null;
+            /** Format: int64 */
+            version: number;
+            works?: components["schemas"]["DevelopmentWorksDto"] | null;
+            zip_code?: string | null;
         };
         /** @description The whole form: a field that is empty goes as null, and leaving it out is refused. version is the one the person was looking at */
         UpdateEntryBody: {
@@ -9231,6 +10741,11 @@ export interface components {
             /** Format: uuid */
             subcategory: string | null;
             /** Format: int32 */
+            version: number;
+        };
+        UpdateFloorPlanBody: {
+            floor_plan: components["schemas"]["FloorPlanTerms"];
+            /** Format: int64 */
             version: number;
         };
         UpdateLabelBody: {
@@ -9364,6 +10879,26 @@ export interface components {
             published_properties: number;
             /** Format: int64 */
             received_leads: number;
+        };
+        /** @description The four amounts of by_contract, as the page showed them. 409 when the contract gives others by now */
+        UsePropertyRentalContractAmountsBody: {
+            /**
+             * Format: uuid
+             * @description Repeating it gives the month as it is and changes nothing.
+             */
+            action_id: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: int64 */
+            rental_version: number;
         };
         WorkspaceDto: {
             /** Format: uuid */
@@ -10869,7 +12404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: everybody in the deal was anonymized */
+            /** @description refused: everybody in the deal was anonymized. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12025,7 +13560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file */
+            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12664,6 +14199,7 @@ export interface operations {
                 customer?: string;
                 contact_id?: string;
                 property_id?: string;
+                development_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
                 sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
@@ -12752,7 +14288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a contact that is not registered, a stage that is not open, or a property_id that is not registered, was removed or is only for rent */
+            /** @description Invalid field, a contact that is not registered, a stage that is not open, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -12974,7 +14510,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the deal, or the property being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked */
+            /** @description conflict: the deal, or the property or development being linked, was changed by someone else meanwhile; refused: property, value, fee and parties of a closed deal are locked, and a deal that still has a development takes no property while developments are turned off */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12983,7 +14519,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, a person in charge who is not a member, a contact that is not registered, or a property_id that is not registered, was removed or is only for rent */
+            /** @description Invalid field, a person in charge who is not a member, a contact that is not registered, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -14366,6 +15902,2166 @@ export interface operations {
             };
         };
     };
+    listDevelopers: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                text?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ones of some development that was not removed, in alphabetical order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeveloperListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renameDeveloper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameDeveloperBody"];
+            };
+        };
+        responses: {
+            /** @description Renamed in every development of it, the removed ones too, which developments_count leaves out. The deals keep the text they have */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeveloperResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. refused, with the message to show: another developer has this name, and nothing is joined */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDevelopments: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                /** @description Looks in the name and in the developer. */
+                text?: string;
+                state?: string;
+                city?: string;
+                district?: string;
+                works?: "planned" | "under_construction" | "ready";
+                bedrooms_from?: number;
+                price_from?: number;
+                price_to?: number;
+                sort?: "updated" | "price_asc" | "delivery_asc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By the last change unless sort says otherwise; without price or delivery, last. bedrooms_from, price_from and price_to have to match in the same floor plan, never an unavailable one. City needs state and district needs city */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerDevelopment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDevelopmentBody"];
+            };
+        };
+        responses: {
+            /** @description Registered. Its developer is the one of the account with this name, or a new one */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description same_name, never because of a removed one: ask, and send accepts_same_name to register it anyway */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDevelopmentPlaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description States, cities and districts of the developments, in alphabetical order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPlacesResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPriceListNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The price lists that end in up to 5 days or already ended, by the last day. None with a newer list, or when every floor plan is unavailable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listRemovedDevelopments: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The removed ones the person may restore, the latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedDevelopmentListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDevelopment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description With its floor plans, their prices and the calculated ranges */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDevelopment: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed with its floor plans, price lists and photos, which come back with it. The deals keep the text they have */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateDevelopment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDevelopmentBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. No deal changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first. same_name, never because of a removed one: ask, and send accepts_same_name to save it anyway */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    addFloorPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddFloorPlanBody"];
+            };
+        };
+        responses: {
+            /** @description Added, without a price */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: the development has 100 floor plans, or was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, out of range, not of this category, or a name that another floor plan of the development has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFloorPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFloorPlanBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. A new availability renews the day of the last check. No deal changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, out of range, not of this category, or a name that another floor plan of the development has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFloorPlan: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed for good, with its photos. It leaves the price list in force and the ones waiting; the earlier ones keep its name and price, and the deals the text they have. version is the one of the floor plan */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, development registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setFloorPlanAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFloorPlanAvailabilityBody"];
+            };
+        };
+        responses: {
+            /** @description Saved and checked today */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FloorPlanResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else saved it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listFloorPlanPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every photo in the order of the floor plan; not paginated, because it has at most 5. The cover is the first one that is ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendFloorPlanPhoto: {
+        parameters: {
+            query: {
+                /** @description Made by the page for each photo. Repeating it gives the photo already sent. */
+                action_id: string;
+                /** @description The same for the photos chosen together. */
+                batch_id: string;
+                /** @description The place of the photo among the ones chosen together. */
+                place: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved and waiting to be prepared: the list says when it is ready */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the same photo is already in this floor plan, or it was removed. photo_space_full: the account has no more space, properties and developments together. photo_server_full: the server has none */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 5 photos. Field place: out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos in this hour or at the same time, properties and developments together, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    orderFloorPlanPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPropertyPhotosBody"];
+            };
+        };
+        responses: {
+            /** @description The photos in the new order. The first one that is ready is the cover */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A photo came in, left or moved meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description photo_ids does not have every photo once */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeFloorPlanPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased with all its versions. There is no restore */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateFloorPlanPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePropertyPhotoBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field caption: longer than 120 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    prepareFloorPlanPhotoAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                floor_plan_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A photo that failed waits to be prepared again. Any other stays as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDevelopmentHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first. Never a text nor a price */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentHistoryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDevelopmentPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every photo in the order of the development; not paginated, because it has at most 40. The cover is the first one that is ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendDevelopmentPhoto: {
+        parameters: {
+            query: {
+                /** @description Made by the page for each photo. Repeating it gives the photo already sent. */
+                action_id: string;
+                /** @description The same for the photos chosen together. */
+                batch_id: string;
+                /** @description The place of the photo among the ones chosen together. */
+                place: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved and waiting to be prepared: the list says when it is ready */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the same photo is already in this development, or it was removed. photo_space_full: the account has no more space, properties and developments together. photo_server_full: the server has none */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field file: wrong type, too large or already 40 photos. Field place: out of range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many photos in this hour or at the same time, properties and developments together, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    orderDevelopmentPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPropertyPhotosBody"];
+            };
+        };
+        responses: {
+            /** @description The photos in the new order. The first one that is ready is the cover */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A photo came in, left or moved meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description photo_ids does not have every photo once */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDevelopmentPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased with all its versions. There is no restore */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateDevelopmentPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePropertyPhotoBody"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field caption: longer than 120 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    prepareDevelopmentPhotoAgain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A photo that failed waits to be prepared again. Any other stays as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyPhotoResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPriceLists: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By the first day, the latest first: the ones waiting, the one in force or expired, and the earlier ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePriceList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePriceListBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. state says whether it is already in force. The previous one is kept, and no deal changes */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: the development was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field. starts_on also when another list starts on that day; prices without any price, or with a floor plan that is not of this development; one price as prices[0].down_payment_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPriceList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                price_list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    correctPriceList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                price_list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPriceListBody"];
+            };
+        };
+        responses: {
+            /** @description Corrected, whichever list it is. The changes keep the old and the new values, and no deal changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: the development was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field. starts_on also when another list starts on that day; prices when the list would be left without any price, those of removed floor plans included, or with a floor plan that is not of this development; one price as prices[0].down_payment_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePriceList: {
+        parameters: {
+            query: {
+                catalog_version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                price_list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: it already started, also before a correction of its first day, or the development was removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without catalog_version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPriceListChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                price_list_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first. Empty when it was never corrected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceListChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreDevelopment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back in the list, as it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, developments are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listErasures: {
         parameters: {
             query?: {
@@ -14469,7 +18165,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: late, already attached, or no longer open */
+            /** @description refused, with the message to show: late, already attached, or no longer open. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18748,6 +22444,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice */
             422: {
                 headers: {
@@ -21382,7 +25087,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -21832,6 +25537,84 @@ export interface operations {
                 };
             };
             /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    startDeparture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartDepartureBody"];
+            };
+        };
+        responses: {
+            /** @description The membership ended and the customers who leave are hidden from the agency. It cannot be undone. The id opens /departures/{id} for who left and /member-departures/{id} for the agency */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartDepartureResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an agency, the owner leaving, or somebody this person may not remove */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an active member of this agency: also when they already left */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the preview changed, read it again. refused, with the message to show: departures are off, somebody else is changing these customers now, or nobody would be left to answer a request. Nothing changed and the code was not used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password or code. code also when it is missing and who confirms has two-factor on */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts, wrong passwords or wrong codes, or more removals in a day than an admin may make, with Retry-After */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -23198,6 +26981,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Wrong type or too large */
             422: {
                 headers: {
@@ -23368,6 +27160,15 @@ export interface operations {
             };
             /** @description No workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24123,6 +27924,188 @@ export interface operations {
             };
         };
     };
+    listPropertyRentalMonthNotices: {
+        parameters: {
+            query: {
+                /** @description `transfer` from the day of the transfer on, and never without one in the contract. */
+                kind: "late" | "transfer";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is late, or has to be transferred by now, the oldest first. Only of rentals that the person still manages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAccountRentalMonths: {
+        parameters: {
+            query?: {
+                /** @description The month in which they are due, as 2027-02. The current one without it. */
+                due_month?: string;
+                filter?: "all" | "late" | "to_transfer";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The late ones first, and then by the due date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description due_month, or an invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAccountRentalMonthSummary: {
+        parameters: {
+            query?: {
+                /** @description As 2027-02. The current one without it. */
+                due_month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sums of the account, and how many months each filter has */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthSummaryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description due_month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertyRentalNotices: {
         parameters: {
             query?: {
@@ -24339,7 +28322,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24533,7 +28516,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, lost the data of its owner, or already has 100 */
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24886,7 +28869,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed */
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25098,7 +29081,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, or lost the data of its owner */
+            /** @description refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26165,7 +30148,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read */
+            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26286,7 +30269,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner */
+            /** @description conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26354,7 +30337,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read */
+            /** @description conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27048,6 +31031,749 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRentalMonthControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned on or not, the choices, and what may still change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthControlResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyRentalMonthControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyRentalMonthControlBody"];
+            };
+        };
+        responses: {
+            /** @description Turned on, or adjusted. The months already stored keep their amounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthControlResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description has_records: charged_month does not change while the rental has a record. month_changed: the rental changed after the page was read. person_erased. Without a reason and with the message to show: the person does not manage the rental, or it is a vacation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalMonths: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first, from the first month of the control to the next one or to the one of the ending. Empty while the control is off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole month. One that the rental does not have is a 404 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changePropertyRentalMonthAmounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePropertyRentalMonthAmountsBody"];
+            };
+        };
+        responses: {
+            /** @description Changed only in this month. The history keeps the old and the new ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is rent_cents: zero, which is dismissing the month. condominium_fee_cents or property_tax_cents: invalid, or not in this month. fee_cents: above the rent. confirms_excess: below what was already paid; ask the person and send it again as true */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalMonthChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first. A removed record stays, without to whom it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    usePropertyRentalContractAmounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsePropertyRentalContractAmountsBody"];
+            };
+        };
+        responses: {
+            /** @description The month has the amounts of the contract. Who receives and the due date stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed, also when the contract gives other amounts by now, or person_erased. Without a reason and with the message to show: the month is dismissed, or the months of this rental were not turned on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissPropertyRentalMonthBody"];
+            };
+        };
+        responses: {
+            /** @description Nothing is owed in it. One already dismissed: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description has_records: it has a record of any kind not removed. month_changed or person_erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoPropertyRentalMonthDismissal: {
+        parameters: {
+            query: {
+                rental_version: number;
+                month_version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is owed again. One that is not dismissed: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPropertyRentalMonthBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, and the month after it. The first record of a month keeps its amounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is on: missing or after today. amount_cents: zero, or above what the month takes, and for the brokerage above fits_cents. late_charges_cents: below zero, or zero with amount_cents at zero, which is what a paid month refuses. contact_id: not a landlord of the rental now. reason or fee_kind: brokerage, and the contract has none. kind: a kind that the way of the money of this month does not have. confirms_advance: above what there is to transfer; ask the person and send it again as true */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyRentalMonthRecord: {
+        parameters: {
+            query: {
+                rental_version: number;
+                month_version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and the month after it. The history keeps the day, the amount and who recorded it, and not to whom it was. Again: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed. Never person_erased: a record leaves also after somebody was anonymized, or it would hold the rental forever */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

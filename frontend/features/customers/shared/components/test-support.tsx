@@ -45,6 +45,8 @@ export function renderSignedIn(
   permissions = ["customer:read", "customer:document"],
   kind: "individual" | "agency" = "individual",
   properties_enabled = false,
+  developments_enabled = false,
+  rental_months_enabled = false,
 ) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
@@ -54,6 +56,9 @@ export function renderSignedIn(
     email: "ana@exemplo.com",
     phone: "+5511912345678",
     properties_enabled,
+    departures_enabled: true,
+    developments_enabled,
+    rental_months_enabled,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],
   });

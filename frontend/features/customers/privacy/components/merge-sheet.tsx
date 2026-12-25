@@ -38,6 +38,7 @@ import { mergeContacts, useComparison, type Compared, type Contact, type DealLin
 import { DealTabLink } from "./deal-tab-link";
 import { mergeRows, type MergeRow } from "./merge-rows";
 import { useFinalWrite } from "./use-final-write";
+import { useFreshOnReturn } from "./use-fresh-on-return";
 
 const oppositeSides = "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -47,6 +48,7 @@ type Choice = { kept: Compared; discarded: Compared; keepsCurrent: boolean };
 
 export const MergeSheet: MergeSheetType = ({ contact, other, sheet }) => {
   const busyRef = useRef(false);
+  const opening = useFreshOnReturn(busyRef);
   return (
     <FormSheet
       title="Unir cadastros"
@@ -55,7 +57,7 @@ export const MergeSheet: MergeSheetType = ({ contact, other, sheet }) => {
         if (!busyRef.current) sheet.onOpenChange(open);
       }}
     >
-      <Steps contact={contact} other={other} busyRef={busyRef} />
+      <Steps key={opening} contact={contact} other={other} busyRef={busyRef} />
     </FormSheet>
   );
 };

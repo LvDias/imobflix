@@ -5,7 +5,6 @@ import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormSheet } from "@/components/shared/form-sheet";
@@ -23,9 +22,11 @@ import {
   type Property,
 } from "../../shared/api/use-properties";
 import { useRemovedProperties } from "../../shared/api/use-removed";
+import { PropertyAreas } from "../../shared/components/property-areas";
 import { searchRefusal } from "../../shared/text";
+import type { PriceRangeHandle } from "./filter-fields";
 import { NewPropertyForm } from "./new-property-form";
-import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
+import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-filters";
 import { PropertyList } from "./property-list";
 import { usePropertyAddress } from "./use-property-address";
 
@@ -66,8 +67,7 @@ export function PropertiesPage() {
     void address.setAdding(true);
   }
 
-  async function goToRecord({ code, id }: Property) {
-    toast.success(`Imóvel cadastrado: ${code}.`);
+  async function goToRecord({ id }: Property) {
     await address.setAdding(false);
     router.push(`/imoveis/${id}`);
   }
@@ -75,6 +75,7 @@ export function PropertiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
+      <PropertyAreas active="properties" />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
@@ -226,7 +227,7 @@ export function PropertiesPage() {
           opener?.focus();
         }}
       >
-        <NewPropertyForm onCreated={(property) => void goToRecord(property)} />
+        <NewPropertyForm onCreated={(property) => void goToRecord(property)} onClose={() => void address.setAdding(false)} />
       </FormSheet>
       <FormSheet
         title="Filtros"

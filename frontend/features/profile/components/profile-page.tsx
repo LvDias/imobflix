@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
+import { useAfterSuccess } from "@/components/shared/form-sheet";
 import { focusField } from "@/components/shared/focus-field";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { pageForbidden, tooManyAttempts } from "@/components/shared/messages";
@@ -84,6 +85,7 @@ function ProfileContent() {
       profile={profile}
       draftRef={draftRef}
       focusTargetRef={focusTargetRef}
+      onSavedAway={() => setVisit((current) => current + 1)}
       onReload={async () => {
         const { isError } = await refetch();
         if (isError) return;
@@ -99,11 +101,14 @@ function ProfileSteps({
   profile,
   draftRef,
   focusTargetRef,
+  onSavedAway,
   onReload,
 }: {
   profile: Profile;
   draftRef: React.RefObject<boolean>;
   focusTargetRef: React.RefObject<string | null>;
+  // Saved with this page left behind: the way back starts over, on the same step.
+  onSavedAway: () => void;
   onReload: () => Promise<void>;
 }) {
   const router = useRouter();
@@ -159,16 +164,15 @@ function ProfileSteps({
     setExit(undefined);
   }
 
+  const afterSuccess = useAfterSuccess();
   function saved() {
     changeDirty(false);
     const next = steps[steps.indexOf(shown) + 1];
-    if (next) {
-      toast.success("Etapa salva.");
-      void setSlug(next.slug);
-    } else {
-      toast.success("Perfil salvo.");
-      router.push("/configuracoes");
-    }
+    toast.success(next ? "Etapa salva." : "Perfil salvo.");
+    afterSuccess(() => {
+      if (next) void setSlug(next.slug);
+      else router.push("/configuracoes");
+    }, onSavedAway);
   }
 
   const StepFields = forms[shown.key];

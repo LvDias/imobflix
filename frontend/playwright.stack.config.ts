@@ -1,8 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 import { webUrl } from "./e2e-stack/stack";
 
+const departuresOff = "**/departures-off.spec.ts";
+
 export default defineConfig({
   testDir: "./e2e-stack",
+  ...(process.env.DEPARTURES_ENABLED === "false" ? { testMatch: departuresOff } : { testIgnore: departuresOff }),
   fullyParallel: true,
   workers: 3,
   timeout: 120_000,
