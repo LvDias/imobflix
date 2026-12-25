@@ -56,6 +56,7 @@ beforeEach(() => {
     http.get("*/api/developments/places", () => HttpResponse.json({ data: [] })),
     http.get("*/api/developers", () => list([])),
     http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
     http.get(`${at}/history`, () => list([])),
   );
 });

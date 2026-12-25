@@ -145,6 +145,8 @@ One `FormSheet`, wider from lg.
 - Button "Adicionar imagens"; help "Fotos e perspectivas do empreendimento. JPG, PNG ou WebP, até 20 MB cada. Até 40 imagens. A primeira é a capa." and "Diga na legenda quando for perspectiva ou imagem ilustrativa." **[confirmar]**
 - **"Imagens da planta {nome}",** `Sheet` opened from the plan, up to 5: "O desenho da planta e fotos dela. A primeira aparece na lista." The preparation keeps the drawing readable. Pressing an image opens it whole, in a new tab.
 - Alternative text: the caption; without it, "Imagem 2 de Residencial Inventado" or "Planta 2 quartos com suíte, imagem 1".
+- Closing the sheet of a plan while it sends asks "Parar o envio das imagens?" †, with the words of the property. "Imagens" in "Falta preencher" leads to "Adicionar imagens", with no sheet.
+- Caption: "Não escreva nome, telefone nem o número da unidade." †
 - "Já são 40 imagens neste empreendimento. Remova alguma antes de enviar outra." and "Já são 5 imagens nesta planta. Remova alguma antes de enviar outra."
 
 ### "Negócios", history, removing

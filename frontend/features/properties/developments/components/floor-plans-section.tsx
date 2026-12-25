@@ -22,6 +22,7 @@ import { useDevelopmentWrites, useFloorPlanWrites, type Development, type FloorP
 import { termsText } from "../format";
 import type { Availability } from "../schemas/floor-plan";
 import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
+import { FloorPlanImages } from "./floor-plan-images";
 import type { PriceListEditor } from "./price-list-form";
 import { PriceListSummary } from "./price-list-summary";
 
@@ -213,6 +214,7 @@ function PlanRow({
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
         </p>
+        {!onEdit && plan.photos_count > 0 && <FloorPlanImages developmentId={developmentId} plan={plan} />}
         {onEdit && (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -232,6 +234,7 @@ function PlanRow({
             >
               Editar{ofPlan}
             </Button>
+            <FloorPlanImages developmentId={developmentId} plan={plan} />
             {canRemove && (
               <ConfirmDialog
                 trigger={

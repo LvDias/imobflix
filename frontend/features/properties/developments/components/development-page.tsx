@@ -9,15 +9,17 @@ import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
-import { shownTitle } from "@/components/shared/shown-element";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { refusalOf, useForgetRefused } from "../../record/api/use-forget-refused";
 import { MissingSection } from "../../record/components/missing-section";
+import { AlbumSection } from "../../record/components/photos-section";
 import { useEditors } from "../../record/components/use-editors";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
 import { formatPlace } from "../../shared/format";
+import { developmentAlbum } from "../api/albums";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
 import { expiredText, lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
@@ -32,6 +34,7 @@ import { DescriptionSection, NotesSection } from "./text-sections";
 const sections = {
   missing: { id: "falta-preencher", title: "Falta preencher" },
   plans: { id: "plantas", title: "Plantas e preços" },
+  photos: { id: "imagens", title: "Imagens" },
   data: { id: "dados", title: "Dados do empreendimento" },
   location: { id: "localizacao", title: "Localização" },
   description: { id: "descricao", title: "Descrição" },
@@ -48,6 +51,7 @@ const missingFields: Partial<Record<MissingField, { label: string; section: Sect
   works: { label: "Obra", section: "data", field: "works" },
   delivery: { label: "Entrega", section: "data", field: "delivery" },
   address: { label: "CEP e número", section: "location", field: "zip_code" },
+  photos: { label: "Imagens", section: "photos", field: "" },
   description: { label: "Descrição", section: "description", field: "text" },
 };
 
@@ -129,6 +133,8 @@ function Sections({ development }: { development: Development }) {
   function fill(name: MissingField, opener: HTMLElement) {
     const place = missingFields[name];
     if (!place) return;
+    // These are not in a sheet: the button that chooses them takes the focus.
+    if (name === "photos") return shownElement("[data-add-photos]")?.focus();
     const field = name === "address" && zip_code ? "number" : place.field;
     editorOf(sections[place.section].id).show(opener, field);
   }
@@ -144,7 +150,7 @@ function Sections({ development }: { development: Development }) {
   }
   const hasMissing = canWrite && missing.length > 0;
   const editable = (name: SectionName) => ({ ...sections[name], development, editor: editorOf(sections[name].id) });
-  const shown = (["plans", "data", "location", "description", "notes", "history", "removal"] as const).filter(
+  const shown = (["plans", "photos", "data", "location", "description", "notes", "history", "removal"] as const).filter(
     (name) => (name !== "notes" || canWrite) && (name !== "removal" || can_manage),
   );
 
@@ -168,6 +174,7 @@ function Sections({ development }: { development: Development }) {
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
       <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} />
+      <AlbumSection {...sections.photos} album={developmentAlbum(development)} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />

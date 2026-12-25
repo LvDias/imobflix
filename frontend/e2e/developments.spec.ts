@@ -9,6 +9,16 @@ type Schemas = components["schemas"];
 const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
 const longName = "Residencial Inventado das Palmeiras Imperiais do Setor Bueno";
 const longPlan = "Planta com nome comprido ".repeat(5).slice(0, 120).trim();
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (n: number, status: Schemas["PropertyPhotoDto"]["status"], caption: string | null = null) => ({
+  id: `0193e0a0-0000-7000-8000-00000000f0${String(n).padStart(2, "0")}`,
+  status,
+  caption,
+  is_cover: n === 1,
+  created_at: "2026-12-20T15:00:00Z",
+  versions: status === "ready" ? [{ width: 640, height: 480, url: picture }] : [],
+});
+const album = (photos: unknown[]) => ({ data: photos, meta: { version: 1 } });
 const priceList: Schemas["PriceListDetailDto"] = {
   id: "0193e0a0-0000-7000-8000-0000000000b1",
   starts_on: "2026-11-01",
@@ -34,7 +44,7 @@ const record: Schemas["DevelopmentDto"] = {
   registration_number: null,
   is_delivery_overdue: true,
   floor_plans: [
-    { ...twoBedrooms, name: longPlan, price: priceList.prices[0] },
+    { ...twoBedrooms, name: longPlan, price: priceList.prices[0], photos_count: 5 },
     { ...twoBedrooms, id: "0193e0a0-0000-7000-8000-0000000000a2", name: "Loja", category: "store", availability: "few_units", price: null },
   ],
   price_list: priceList,
@@ -72,6 +82,14 @@ async function serve(page: Page, enabled = true) {
     [`/api/developments/${record.id}/price-lists`]: rows([priceList]),
     [`/api/developments/${record.id}/price-lists/${priceList.id}`]: { data: priceList },
     [`/api/developments/${record.id}/price-lists/${priceList.id}/changes`]: rows([]),
+    [`/api/developments/${record.id}/photos`]: album([
+      photo(1, "ready", "Perspectiva da fachada, imagem ilustrativa"),
+      photo(2, "failed"),
+      photo(3, "preparing"),
+    ]),
+    [`/api/developments/${record.id}/floor-plans/${twoBedrooms.id}/photos`]: album(
+      [1, 2, 3, 4, 5].map((n) => photo(n + 10, "ready", n === 2 ? "a".repeat(120) : null)),
+    ),
     [`/api/developments/${record.id}/history`]: rows([
       { kind: "registered", changed_at: record.created_at, changed_by: { name: "Ana Exemplo" } },
     ]),
@@ -140,6 +158,15 @@ for (const width of [320, 360, 1280]) {
       const all = page.getByRole("dialog", { name: "Todas as tabelas" });
       await all.getByRole("button", { name: "Preços da tabela de 01/11/2026" }).click();
       await expect(all.getByText("R$ 999.999.999,99")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.keyboard.press("Escape");
+      await expect(all).toBeHidden();
+
+      await plans.getByRole("button", { name: "Imagens (5)" }).click();
+      const images = page.getByRole("dialog", { name: `Imagens da planta ${longPlan}` });
+      await expect(images.getByRole("listitem", { name: "Imagem 5 de 5" })).toBeVisible();
+      await expect(images.getByText("Já são 5 imagens nesta planta.")).toBeVisible();
       await expectAccessible(page, width);
 
       await page.goto("/imoveis/empreendimentos/removidos");

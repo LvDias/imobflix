@@ -24,6 +24,23 @@ import { TermsChanged } from "./terms-watch";
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
 
+const discardQuestion = {
+  title: "Descartar o que você digitou?",
+  description: "O que você digitou será perdido.",
+  leaveLabel: "Descartar",
+};
+
+// The sheet around asks before closing.
+export function useAskBeforeClosing(asks: boolean) {
+  const dirtyRef = useContext(DirtyRef);
+  useLayoutEffect(() => {
+    dirtyRef.current = asks;
+    return () => {
+      dirtyRef.current = false;
+    };
+  }, [asks, dirtyRef]);
+}
+
 // Closed, or asking whether to discard.
 export function useLeavingSheet() {
   const { open, asking } = useContext(SheetState);
@@ -67,6 +84,7 @@ export function FormSheet({
   startsAtTitle = false,
   readOnly = false,
   roomy = false,
+  question = discardQuestion,
   onOpenChange,
   onCloseAutoFocus,
   titleRef: givenRef,
@@ -81,6 +99,7 @@ export function FormSheet({
   readOnly?: boolean;
   // Fields side by side, when the screen has room.
   roomy?: boolean;
+  question?: { title: string; description: string; leaveLabel: string; stayLabel?: string };
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   // For who takes the focus there.
@@ -139,9 +158,7 @@ export function FormSheet({
             onOpenChange(false);
           }}
           fallbackFocus={titleRef}
-          title="Descartar o que você digitou?"
-          description="O que você digitou será perdido."
-          leaveLabel="Descartar"
+          {...question}
         />
       </SheetContent>
     </Sheet>
@@ -167,13 +184,7 @@ export function FormSheetFooter({
   describedBy?: string;
   children?: React.ReactNode;
 }) {
-  const dirtyRef = useContext(DirtyRef);
-  useLayoutEffect(() => {
-    dirtyRef.current = dirty;
-    return () => {
-      dirtyRef.current = false;
-    };
-  }, [dirty, dirtyRef]);
+  useAskBeforeClosing(dirty);
   return (
     <>
       <TermsChanged dirty={dirty} />

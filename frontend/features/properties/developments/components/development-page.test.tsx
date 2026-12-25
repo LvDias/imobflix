@@ -42,6 +42,7 @@ beforeEach(() => {
     http.get("*/api/developments/places", () => HttpResponse.json({ data: places })),
     http.get("*/api/developers", () => list([inventado.developer])),
     http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
     http.get(`${at}/history`, () =>
       list([
         { kind: "updated", sections: ["data", "location"], changed_at: "2026-12-20T15:00:00Z", changed_by: null },
