@@ -11,9 +11,12 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
-const DEVELOPMENT_PHOTOS: &str = "/api/developments/{id}/photos";
-const FLOOR_PLAN_PHOTOS: &str = "/api/developments/{id}/floor-plans/{floor_plan_id}/photos";
+/// Of properties, developments and floor plans: one space and one limit for all of them.
+pub const PHOTOS: [&str; 3] = [
+    "/api/properties/{id}/photos",
+    "/api/developments/{id}/photos",
+    "/api/developments/{id}/floor-plans/{floor_plan_id}/photos",
+];
 const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
 pub const STATEMENT_CONFIRMATION: &str =
     "/api/finance/books/{book_id}/statement-imports/{id}/confirmation";
@@ -49,9 +52,9 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 14] = [
         "/api/properties/{id}/authorizations/{authorization_id}/file",
         Some("customer:document"),
     ),
-    ("POST", PROPERTY_PHOTOS, Some("property:write")),
-    ("POST", DEVELOPMENT_PHOTOS, Some("property:write")),
-    ("POST", FLOOR_PLAN_PHOTOS, Some("property:write")),
+    ("POST", PHOTOS[0], Some("property:write")),
+    ("POST", PHOTOS[1], Some("property:write")),
+    ("POST", PHOTOS[2], Some("property:write")),
     ("POST", STATEMENTS, Some("finance:access")),
     ("POST", STATEMENT_CONFIRMATION, Some("finance:access")),
     ("PUT", "/api/profile/photo", None),
@@ -183,7 +186,8 @@ async fn before_the_body(
     };
     // A photo has a check of its own, which counts its versions and answers a repeated send. The
     // confirmation of a statement brings no file, and finishes what was already read.
-    if !matches!(path, PROPERTY_PHOTOS | STATEMENT_CONFIRMATION) {
+    let is_photo = PHOTOS.contains(&path);
+    if !is_photo && path != STATEMENT_CONFIRMATION {
         let kept_percent = if ERASURE_FILES.contains(&path) {
             10
         } else {
@@ -207,9 +211,7 @@ async fn before_the_body(
         uploads.limits.per_account_per_day,
     );
     let limits = match path {
-        PROPERTY_PHOTOS | DEVELOPMENT_PHOTOS | FLOOR_PLAN_PHOTOS => {
-            vec![(of_photos, person.as_str())]
-        }
+        _ if is_photo => vec![(of_photos, person.as_str())],
         STATEMENTS | STATEMENT_CONFIRMATION => Vec::new(),
         _ => vec![
             (per_person, person.as_str()),

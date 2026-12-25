@@ -83,6 +83,7 @@ const open = (searchParams = "") =>
     documents,
     "individual",
     true,
+    false,
     true,
   );
 
@@ -136,7 +137,7 @@ describe("the rents of a month", () => {
 
 describe("on Início", () => {
   const show = (kind: "late" | "transfer", permissions = documents, isOn = true) =>
-    renderSignedIn(<MonthNoticesBlock kind={kind} />, permissions, "individual", true, isOn);
+    renderSignedIn(<MonthNoticesBlock kind={kind} />, permissions, "individual", true, false, isOn);
 
   it.each([
     ["late", "Aluguéis em atraso (7)", row, "Janeiro de 2027 · venceu em 10/02/2027, há 12 dias"],

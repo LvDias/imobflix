@@ -18,7 +18,7 @@ async fn the_operator_gets_one_email_a_day_about_the_photos_and_another_about_th
         email.clone(),
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
-    let alert = |to: Option<&str>| EmailSpaceAlert {
+    let alert = |to: Option<&str>| OperatorAlert {
         to: to.and_then(|to| auth::Email::parse(to).ok()),
         email_gateway: email.clone(),
         rate_limiter: auth.rate_limiter(),

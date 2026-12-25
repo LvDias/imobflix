@@ -25,11 +25,12 @@ pub(super) struct Before {
     pub(super) rental: Option<Rental>,
 }
 
+/// When it is in force or ended, against the term of the request.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rental {
-    InForceBeforeTheTerm,
-    InForceAfterTheTerm,
-    EndedAfterTheTerm,
+    InForceBefore,
+    InForceAfter,
+    EndedAfter,
 }
 
 pub(super) fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -103,10 +104,10 @@ impl Left {
         }
         if let Some(rental) = before.rental {
             erasure_requests::rental_of(&pool, workspace_id, contact).await;
-            if rental == Rental::EndedAfterTheTerm {
+            if rental == Rental::EndedAfter {
                 erasure_requests::rental_ended(&pool, Some(4)).await;
             }
-            if rental != Rental::InForceBeforeTheTerm {
+            if rental != Rental::InForceBefore {
                 let late =
                     "UPDATE customers.erasure_requests SET contest_until = contest_until - 10";
                 sqlx::query(late).execute(&pool).await.unwrap();
@@ -323,7 +324,8 @@ async fn a_contest_about_a_held_customer_counts_in_the_agency(pool: PgPool) {
 }
 
 /// How many days the broker who left has from today in the request of the agency.
-async fn days_to_answer(pool: PgPool, rental: Rental, is_held: bool) -> i32 {
+/// Whether the page of who left asks them, and how many days the agency still gives.
+async fn asked_and_days(pool: PgPool, rental: Rental, is_held: bool) -> (Left, usize, i32) {
     let before = Before {
         is_held,
         rental: Some(rental),
@@ -332,36 +334,47 @@ async fn days_to_answer(pool: PgPool, rental: Rental, is_held: bool) -> i32 {
     let left = Left::begin(pool, before).await;
     let days = "SELECT contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date \
                 FROM customers.erasure_requests WHERE status = 'open'";
-    let (pool, asked) = (&left.asked.pool, &left.asked);
-    if is_held {
-        assert_eq!(
-            left.shown_to_the_agency().await["contest_until"],
-            asked.read(left.bia()).await["answer_until"]
-        );
-    }
-    sqlx::query_scalar(days).fetch_one(pool).await.unwrap()
+    let days = sqlx::query_scalar(days).fetch_one(&left.asked.pool);
+    let (days, pages) = (days.await.unwrap(), left.pages().await);
+    (left, pages, days)
+}
+
+/// Its term is over, so there is nothing to answer while the hold lasts, and they answer when it ends.
+async fn is_asked_only_when_the_hold_ends(pool: PgPool, rental: Rental) {
+    let (left, pages, days) = asked_and_days(pool, rental, true).await;
+    assert_eq!((pages, days < 0), (0, true), "{days}");
+    let (status, answer) = left.release().await;
+    assert_eq!(status, 204, "{answer}");
+    let read = left.asked.read(left.bia()).await;
+    assert_eq!(
+        [&read["is_held"], &read["answer"]],
+        [&json!(false), &Value::Null]
+    );
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_held(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, true).await < 0);
+    is_asked_only_when_the_hold_ends(pool, Rental::InForceAfter).await;
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_gone(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, false).await < 0);
+    let (_, pages, days) = asked_and_days(pool, Rental::InForceAfter, false).await;
+    assert_eq!((pages, days < 0), (1, true), "{days}");
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_that_an_ended_rental_keeps_gets_no_new_term(pool: PgPool) {
-    assert!(days_to_answer(pool, Rental::EndedAfterTheTerm, true).await < 0);
+    is_asked_only_when_the_hold_ends(pool, Rental::EndedAfter).await;
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_request_still_in_its_term_gets_the_new_one_also_with_a_rental(pool: PgPool) {
+    let (left, pages, days) = asked_and_days(pool, Rental::InForceBefore, true).await;
+    assert_eq!((pages, days), (1, 10));
     assert_eq!(
-        days_to_answer(pool, Rental::InForceBeforeTheTerm, true).await,
-        10
+        left.shown_to_the_agency().await["contest_until"],
+        left.asked.read(left.bia()).await["answer_until"]
     );
 }
 
