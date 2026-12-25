@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { FilledValues } from "@/components/shared/filled-values";
 import { AddressFields } from "@/components/shared/address-fields";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
@@ -24,7 +25,6 @@ import {
   type LocationValues,
 } from "../schemas/location";
 import { EditableSection, type SectionProps } from "./editable-section";
-import { FilledValues } from "./filled-values";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 export function LocationSection(props: SectionProps) {

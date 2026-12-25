@@ -1,12 +1,12 @@
 "use client";
 
+import { FilledValues } from "@/components/shared/filled-values";
 import { nothingYet } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import type { PropertyOverview } from "../../shared/api/use-properties";
 import { hasField } from "../../shared/fields";
 import { formatPlace, mainFeatures } from "../../shared/format";
 import { FeatureValues } from "./features-section";
-import { FilledValues } from "./filled-values";
 import { LongText } from "./long-text";
 import { priceSummary, PriceValuesOf } from "./prices-section";
 

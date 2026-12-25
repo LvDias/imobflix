@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
+import { FilledValues } from "@/components/shared/filled-values";
 import { FormField } from "@/components/shared/form-field";
 import { Money } from "@/components/shared/money-text";
 import { parseMoney } from "@/components/shared/money";
@@ -11,7 +12,6 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
-import { Value, Values } from "@/features/customers/shared/components/values";
 import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
 import { useCurrentUser } from "@/lib/session";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -85,27 +85,26 @@ export function PropertySection({
           )}
         </div>
       )}
-      <Values>
-        <Value label="Título do imóvel" wide>
-          {deal.property_title}
-        </Value>
-        <Value label="Empreendimento">{deal.development}</Value>
-        <Value label="Planta">{deal.floor_plan}</Value>
-        <Value label="Uso">{property_use && propertyUseLabels[property_use]}</Value>
-        <Value label="Tipo">{deal.property_type}</Value>
-        <Value label="Valor">{typeof value_cents === "number" && <Money cents={value_cents} />}</Value>
-        {canClose && <Value label="Honorários">{fee && <FeeText fee={fee} />}</Value>}
-        {closed_on && (
-          <Value label="Data de fechamento">
-            <time dateTime={closed_on}>{formatDay(closed_on)}</time>
-          </Value>
-        )}
-        {closed_on && typeof days_to_close === "number" && (
-          <Value label="Prazo total">
-            {days_to_close} {days_to_close === 1 ? "dia" : "dias"}
-          </Value>
-        )}
-      </Values>
+      <FilledValues
+        rows={[
+          { label: "Título do imóvel", value: deal.property_title, wide: true },
+          { label: "Empreendimento", value: deal.development },
+          { label: "Planta", value: deal.floor_plan },
+          { label: "Uso", value: property_use && propertyUseLabels[property_use] },
+          { label: "Tipo", value: deal.property_type },
+          { label: "Valor", value: typeof value_cents === "number" && <Money cents={value_cents} /> },
+          canClose && { label: "Honorários", value: fee && <FeeText fee={fee} /> },
+          Boolean(closed_on) && {
+            label: "Data de fechamento",
+            value: closed_on && <time dateTime={closed_on}>{formatDay(closed_on)}</time>,
+          },
+          Boolean(closed_on) &&
+            typeof days_to_close === "number" && {
+              label: "Prazo total",
+              value: `${days_to_close} ${days_to_close === 1 ? "dia" : "dias"}`,
+            },
+        ]}
+      />
       <DealSheet title={`Editar ${section.title}`} deal={deal} control={control}>
         {(props) => <PropertyForm {...props} first={first} canClose={canClose} />}
       </DealSheet>

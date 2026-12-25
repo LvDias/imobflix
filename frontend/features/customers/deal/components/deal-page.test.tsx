@@ -289,6 +289,22 @@ describe("the open card", () => {
     expect(seller).toHaveTextContent("Vendedor");
   });
 
+  it("names in one line what the property of the deal does not have yet", async () => {
+    deal = { ...deal, development: null, floor_plan: null, property_use: null, property_type: null, fee: null };
+    open();
+    const area = await section("Imóvel e valores");
+    expect(within(area).getAllByRole("term").map(({ textContent }) => textContent)).toEqual(["Título do imóvel", "Valor"]);
+    expect(area).toHaveTextContent("Não informado: empreendimento, planta, uso, tipo, honorários.");
+  });
+
+  it("does not name the fee to who cannot see it", async () => {
+    deal = { ...deal, property_title: null, development: null, floor_plan: null, property_use: null, property_type: null, value_cents: null, fee: null };
+    open(assistant);
+    const area = await section("Imóvel e valores");
+    expect(area).toHaveTextContent("Nada informado.");
+    expect(area).not.toHaveTextContent(/honorários/i);
+  });
+
   it("in an agency, asks to erase a file that only the sender may remove", async () => {
     const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
     server.use(

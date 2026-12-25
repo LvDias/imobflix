@@ -43,7 +43,7 @@ Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase
 
 ### Imóvel e valores
 
-"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all.
+"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all. Only what is filled is a row; the rest is one line at the end, "Não informado: planta, uso, honorários." †, and with nothing at all "Nada informado.".
 
 Help of the title, wherever it is typed (here, "Novo negócio" and "Fechar negócio"): "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro." † In a deal with a development, "Escreva o número da unidade na descrição, não no título." † takes the place of the example. The title is kept in the deal and in the description of the commission after a customer is erased. **Limit:** it only asks; nothing looks for a name in what was typed.
 
