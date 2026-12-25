@@ -1,6 +1,9 @@
 use super::customer_ownership::wait_for_locks;
 use super::deal_properties::{read, spawn};
-use super::property_owners::{contact, property, set_owners, shown_to_go, takes_the_role};
+use super::property_owners::{
+    AnonymizesMeanwhile, contact, property, set_owners, shown_to_go, takes_the_role,
+};
+use super::uploads::{JPG, upload};
 use super::*;
 
 /// A property of Rui, and the body that rents it to Lia.
@@ -288,17 +291,11 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
     let mut changes = long_ago();
     changes["brokerage_cents"] = json!(250_000);
     let (one, terms) = ended_rental(&router, &session, &ready, changes, "2020-06-01").await;
-    let file = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO properties.rental_files (id, workspace_id, rental_id, kind, file_name, \
-         storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
-         SELECT $1, workspace_id, id, 'contract', 'Contrato da Lia.pdf', 'rentals/a.pdf', \
-         'application/pdf', 1, registered_by_member_id, now() FROM properties.rentals",
-    )
-    .bind(file)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let files = format!("{one}/files");
+    let contract = format!("{files}?kind=contract");
+    let sent = upload(&router, &session, ("POST", &contract), JPG.to_vec()).await;
+    assert_eq!(sent.0, 201);
+    let file = read(&router, &session, &files).await["data"][0]["id"].clone();
 
     let export = async |id: &str| {
         let uri = format!("/api/contacts/{id}/exports");
@@ -311,7 +308,7 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
     assert_eq!(of_lia[0]["ended_on"], "2020-06-01");
     assert_eq!(of_lia[0]["has_ending_reason"], true);
     assert_eq!(of_lia[0]["has_adjustment_index"], true);
-    for hidden in ["landlord", "Rui", "cidade", "IGP-M", "Contrato", &ready.rui] {
+    for hidden in ["landlord", "Rui", "cidade", "IGP-M", "a.pdf", &ready.rui] {
         assert!(!of_lia.to_string().contains(hidden), "{hidden}: {of_lia}");
     }
     let of_rui = export(&ready.rui).await;
@@ -323,7 +320,7 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
     let preview = read(&router, &session, &uri).await["data"].clone();
     assert_eq!(preview["rentals"], json!([]));
     assert_eq!(preview["erased_rental_files"][0]["id"], json!(file));
-    assert!(!preview.to_string().contains("Contrato da Lia"));
+    assert!(!preview.to_string().contains("a.pdf"));
     let unseen = json!({ "name": "Lia Inventada" });
     let refused = call(&router, &session, "POST", &uri, unseen).await;
     assert_eq!(
@@ -374,6 +371,8 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
         .await
         .unwrap();
     assert_eq!(files, 0);
+    let refused = upload(&router, &session, ("POST", &contract), JPG.to_vec()).await;
+    assert_eq!(refused, (409, json!("refused"), false));
     let audit: Value = sqlx::query_scalar(
         "SELECT payload->'changes' FROM kernel.outbox WHERE payload->>'entity_id' = $1 \
          AND payload->'changes' ? 'anonymized'",
@@ -394,6 +393,55 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
         assert_eq!(exported.unwrap().len(), expected);
     }
     drop(conn);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let (auth, mut customers) = assistant_locks::contexts(&app);
+    let storage = customers.storage.clone();
+    let router_with = |customers| {
+        showing_the_active_account(http::router(
+            app.clone(),
+            auth.clone(),
+            customers,
+            assistant_on(),
+            roomy(),
+            UploadLimits::default(),
+            BodyLimits::default(),
+        ))
+    };
+    let router = router_with(customers.clone());
+    let session = ana.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    // Not the owner, so the property stays open.
+    let tenant = json!({ "name": "Rui Inventado", "whatsapp": "62900000005" });
+    let tenant = contact(&router, &session, tenant).await;
+    let mut changes = long_ago();
+    changes["tenant_ids"] = json!([tenant]);
+    let (one, _) = ended_rental(&router, &session, &ready, changes, "2020-06-01").await;
+    let uri = format!("{one}/files?kind=inspection");
+    let earlier = upload(&router, &session, ("POST", &uri), JPG.to_vec()).await;
+    assert_eq!(earlier.0, 201);
+
+    customers.storage = Arc::new(AnonymizesMeanwhile {
+        storage: storage.clone(),
+        router,
+        session: session.clone(),
+        contact_id: tenant,
+    });
+    let sending = router_with(customers);
+    let refused = upload(&sending, &session, ("POST", &uri), JPG.to_vec()).await;
+    assert_eq!(refused, (409, json!("refused"), false));
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.rental_files")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0);
+    let files = storage.list(ana.workspace_id, "property-rentals").await;
+    assert_eq!(files.unwrap(), Vec::<String>::new());
     app.close().await;
 }
 

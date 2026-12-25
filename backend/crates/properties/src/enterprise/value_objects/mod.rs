@@ -9,8 +9,8 @@ pub use field::Field;
 pub use options::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, BuildingUse, Category, DocumentKind,
     Guarantee, HistoryKind, PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind,
-    RentalFeeBase, RentalField, RentalGuarantee, RentalKind, RentalRole, Section, Status,
-    TaxPeriod,
+    RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section,
+    Status, TaxPeriod,
 };
 pub use photo::{CAPTION, MAX_PHOTO_BYTES, MAX_PHOTOS, PhotoFile, PhotoType, PhotoVersion};
 pub use registry_number::RegistryNumber;

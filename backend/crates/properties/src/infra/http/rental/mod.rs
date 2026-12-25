@@ -1,6 +1,6 @@
 mod dto;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::sync::Arc;
 

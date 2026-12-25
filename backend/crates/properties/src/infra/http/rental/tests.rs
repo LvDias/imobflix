@@ -8,21 +8,21 @@ use crate::infra::http::photo::tests::Api;
 
 const CUSTOMERS: &str = "customer:read";
 const DOCUMENTS: &str = "customer:document";
-const WHOLE: [&str; 5] = [READ, WRITE, MANAGE, DOCUMENTS, CUSTOMERS];
+pub const WHOLE: [&str; 5] = [READ, WRITE, MANAGE, DOCUMENTS, CUSTOMERS];
 /// What the role assistant has: it registers properties and does not read documents.
-const ASSISTANT: [&str; 3] = [READ, WRITE, CUSTOMERS];
+pub const ASSISTANT: [&str; 3] = [READ, WRITE, CUSTOMERS];
 
-fn in_days(days: i64) -> String {
+pub fn in_days(days: i64) -> String {
     (clock::business_date(clock::now()) + Duration::days(days)).to_string()
 }
 
-struct Scene {
-    api: Api,
-    owner: Actor,
+pub struct Scene {
+    pub api: Api,
+    pub owner: Actor,
     rui: Uuid,
     lia: Uuid,
     /// For rent, and owned by Rui.
-    flat: String,
+    pub flat: String,
 }
 
 fn answer_of(answer: &(u16, Value)) -> (u16, &str) {
@@ -32,7 +32,7 @@ fn answer_of(answer: &(u16, Value)) -> (u16, &str) {
 }
 
 impl Scene {
-    async fn new(pool: &PgPool) -> Self {
+    pub async fn new(pool: &PgPool) -> Self {
         let api = Api::new(pool).await;
         let account = api.ana.workspace_id();
         let owner = api.person(account, &WHOLE);
@@ -61,11 +61,11 @@ impl Scene {
         uri
     }
 
-    async fn call(&self, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    pub async fn call(&self, method: &str, uri: &str, body: Value) -> (u16, Value) {
         self.api.json(&self.owner, method, uri, body).await
     }
 
-    async fn read(&self, who: &Actor, uri: &str) -> Value {
+    pub async fn read(&self, who: &Actor, uri: &str) -> Value {
         let (status, body) = self.api.call(who, "GET", uri, vec![]).await;
         assert_eq!(status, 200, "{uri} {body}");
         body
@@ -108,7 +108,7 @@ impl Scene {
         self.send(&self.owner, uri, Uuid::now_v7(), terms).await
     }
 
-    async fn registered(&self, changes: Value) -> Value {
+    pub async fn registered(&self, changes: Value) -> Value {
         let (status, saved) = self.register(&self.flat, changes).await;
         assert_eq!(status, 201, "{saved}");
         saved["data"].clone()
