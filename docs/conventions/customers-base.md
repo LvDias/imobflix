@@ -131,6 +131,15 @@ These functions take a connection, so that an area composes them in its own tran
 - Dates of the API use `iso_date` and `sent_date` of `infra/http/options.rs`: without them `time` writes a list of numbers.
 - 409 has two codes: `conflict` (someone else changed it: reload) and `refused` (a rule: show the message).
 
+## Numbers of the dashboards
+
+`customer_numbers(pool)` gives the sums that a dashboard shows (`Measure`), over the same filter as the lists: `push_matching` for deals and `filtered` for contacts, never a copy. `customer:read` is asked before the scope.
+
+- The value is `value_cents` of the deal, never the fee. `without_value` says how many deals have none.
+- Months without anything and empty stages come with zero. A period has up to 24 months, and both days count.
+- **A deal lost before `lost_on` existed has no day.** With a period it is in none of the groups, and `undated` counts the ones that the person sees. Without a period it is in its reason.
+- A customer counts once, by the source of the record. The source filter of the list finds more, because it also looks at the later leads.
+
 ## Adding an area
 
 1. Folders of the area in `application/usecases/<area>`, `application/repositories/{traits,fakes}`, `infra/database/postgres_<area>_repository.rs`, `infra/http/<area>/mod.rs` with `router(&CustomersContext)` and `ApiDoc`.
