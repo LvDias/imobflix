@@ -24,6 +24,8 @@ mark that it leaves, because no production has that switch yet. No photo leaves 
 `account`: Ana, with an account of her own, asks to leave after the copy and is erased, and both ways back bring her data
 back and erase it again. Caio takes part in her account, where his photo stays, and she in the one of Caio. The 30 days
 are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
+In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
+NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, and how long a large account takes.
 """
 import glob
 import hashlib
@@ -995,6 +997,8 @@ class Closed(Account):
         self.of_ana, self.of_caio = self.ana.workspace, self.caio.workspace
         self.caio_id = self.caio.ok("GET", "/me")["id"]
         invite(self.ana, self.caio)
+        # Who takes part in two accounts chooses one after each sign-in.
+        self.enter(self.caio, self.of_caio)
         invite(self.caio, self.ana)
 
         # Ana in the account of Caio, and Caio in hers.
@@ -1019,7 +1023,16 @@ class Closed(Account):
         ana.ok("POST", f"/finance/books/{book}/entries", {
             "action_id": key(), "payment_method": "pix", "status": "settled", "frequency": "once", "amount": 1_000,
             "date": today(), "description": f"Pago a {name}", "category": category})
+        # The two have the same late bill, and while both accounts are open the system writes to each about it.
+        self.late_bill(self.ana, book)
+        its_book = self.caio.ok("POST", "/finance/books", {"action_id": key(), "name": "Livro", "kind": "personal"})["id"]
+        self.late_bill(self.caio, its_book)
         self.age_the_files(paper["id"], record["id"])
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        if self.bills_are_told("before the copy"):
+            for person in (self.ana, self.caio):
+                expect_that(self.told_of_the_bill(person), f"before the copy, {person.name} gets the e-mail about a late bill")
         self.files_sent = self.files()
         self.photo_of_caio = self.photo()
         expect_that(isinstance(self.photo_of_caio, str), "the photo of Caio opens, and is in the folder of Ana")
@@ -1036,6 +1049,15 @@ class Closed(Account):
     def enter(self, person, workspace):
         person.ok("PUT", "/active-workspace", {"workspace_id": workspace})
         person.workspace = workspace
+
+    def late_bill(self, person, book):
+        categories = person.ok("GET", f"/finance/books/{book}/catalog")["categories"]
+        [category] = [one["id"] for one in categories if one["name"] == "Essencial"]
+        [member] = [one["id"] for one in person.ok("GET", "/members?per_page=100") if one["name"] == person.name]
+        person.ok("POST", f"/finance/books/{book}/charges", {
+            "action_id": key(), "name": "Conta de luz", "payment_method": "pix", "amount": 1_000, "frequency": "monthly",
+            "due_day": 10, "notice_day": 5, "category": category, "responsible": member, "notify": True,
+            "paid_until": "2026-01-10"})
 
     def age_the_files(self, document, record):
         """Every file in the folder of Ana, also the photo of Caio: it stays for being in use, and not for being new."""
@@ -1117,12 +1139,15 @@ class Closed(Account):
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)
         self.asked_at = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
+        expect(self.ana.call("POST", "/sessions/refresh")[0], 204, "the session of Ana is renewed while the account is open")
         self.old_session = dict(self.ana.cookies)
         self.step("close", title=SEE)
         expect(self.ana.call("GET", "/me")[0], 200, "the preview closes nothing")
         self.forget_the_messages()
         [self.account, person] = re.findall(ID, self.step("close"))
         expect((self.account, person), (self.of_ana, self.person), "the last lines have what the list needs")
+        self.ana.cookies = dict(self.old_session)
+        expect(self.ana.call("POST", "/sessions/refresh")[0], 401, "after `close`, the old session is not renewed")
         self.expect_out("after `close`")
         self.wait_for_the_events()
         expect(self.count(), len(self.files_sent), "the guide counts every file of the account")
@@ -1132,8 +1157,18 @@ class Closed(Account):
         self.expect_nothing_left("after `erase`")
         expect(self.caio.call("DELETE", f"/contacts/{self.removed_later}")[0], 204, "Caio changes something after the copy")
 
+    def bills_are_told(self, when):
+        """The e-mail about bills only goes out from 8 h on, in Brasília."""
+        is_time = datetime.now(timezone(timedelta(hours=-3))).hour >= 8
+        if not is_time:
+            print(f"NOT PROVED: {when}, who gets the e-mail about a late bill, because it is not 8 h in Brasília yet", flush=True)
+        return is_time
+
+    def told_of_the_bill(self, person):
+        return mail_sent(person.email, "Lembrete do Imobflix", "Conta de luz")
+
     def forget_the_messages(self):
-        for to in (self.ana.email, f"55{self.ana.phone}@whatsapp.localhost"):
+        for to in (self.ana.email, f"55{self.ana.phone}@whatsapp.localhost", self.caio.email):
             query = urllib.parse.urlencode({"query": f'to:"{to}"'})
             expect(send(f"http://localhost:8025/api/v1/search?{query}", "DELETE")[0], 200, "the messages of before are forgotten")
 
@@ -1604,9 +1639,18 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
     expect_that("an event of the account was not delivered yet" in answer, "`erase` says what holds the data")
     expect_that([line for line in closed.dump().split("\n") if not line.startswith("\\")] == whole, "and nothing changed")
 
-    # The guide lets the site open, because the account is closed.
+    # The guide lets the site open, because the account is closed. As on another day, nobody was told of the bills yet.
     when = "after going back"
+    bills = f"SELECT count(*) FROM finance.recurring_charges WHERE workspace_id = '{closed.account}' AND notify AND is_active"
+    expect(psql(bills), "1", f"{when}, the late bill of Ana is back, active and with its notice")
+    psql("DELETE FROM finance.charge_emails")
+    closed.forget_the_messages()
     open_again(terminal, SimpleNamespace(ana=closed.caio))
+    if closed.bills_are_told(when):
+        expect_that(closed.told_of_the_bill(closed.caio), f"{when}, Caio gets the e-mail about the late bill")
+        # The accounts are read one after the other, in no order that matters here.
+        time.sleep(20)
+        expect(closed.messages(), [], f"{when}, with the data back and the site open, no e-mail went to Ana")
     closed.expect_out(when)
     closed.wait_for_the_events()
     expect(closed.left(), came_back, f"{when}, the data is still there until `erase`")
