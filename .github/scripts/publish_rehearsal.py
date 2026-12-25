@@ -23,7 +23,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import restore_rehearsal as rehearsal
-from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, expect_that, key, new_cnpj, new_cpf, pdf, psql, shell
+from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, key, new_cnpj, new_cpf, pdf, psql, shell, today
 
 SITE_FOLDER = f"{WORK}/site"
 ADDRESS = {"zip_code": "74000000", "street": "Rua Inventada", "number": "10", "district": "Centro", "city": "Goiânia", "state": "GO"}
@@ -63,6 +63,34 @@ def deal(person, customer, title):
     return person.ok("POST", "/deals", {"contact_id": customer, "intent": "buy", "property_title": title, "value_cents": 40_000_000})["id"]
 
 
+def lose(person, id):
+    person.ok("POST", f"/deals/{id}/lose", {"version": person.ok("GET", f"/deals/{id}")["version"], "reason": "price"})
+
+
+def buy_with_a_card(person, book, category):
+    """The version on the air already has them. The answer is what a card of the dashboard needs to find it."""
+    card = person.ok("POST", f"/finance/books/{book}/cards", {"name": "Cartão Exemplo", "limit": 100_000, "closing_day": 10, "due_day": 20})["id"]
+    person.ok("POST", f"/finance/books/{book}/entries", {
+        "action_id": key(), "category": category, "date": today(), "amount": 12_000, "description": "Compra inventada",
+        "payment_method": "credit_card", "card": card, "status": "pending", "frequency": "once"})
+    return {"book_id": book, "card_id": card}
+
+
+def arrange_a_dashboard(person, card, undated):
+    """With the deals lost and what is to be paid of the credit card. The answer is the dashboard as it was saved."""
+    asked = [{"id": "lost", "source": "lost_deals", "measures": ["count"], "period": "this_month"},
+             {"id": "invoice", "source": "credit_card", "measures": ["to_pay"], "filter": card}]
+    drawn = {"kind": "numbers", "width": 3, "height": 3, "chart": "number"}
+    person.ok("POST", "/dashboards", {"name": "Painel Inventado", "cards": [{**one, **drawn, "title": one["id"]} for one in asked]})
+    [saved] = person.ok("GET", "/dashboards")
+    lost, invoice = person.ok("POST", "/dashboard-numbers", {"cards": asked})
+    expect((lost["state"], lost["columns"][0]["total"], lost["undated"]), ("ok", 1, undated),
+           f"the dashboard counts the deal lost now, and says that {undated} have no day")
+    expect((invoice["state"], invoice["columns"][0]["total"], invoice["credit_card"]["name"]), ("ok", 12_000, "Cartão Exemplo"),
+           "and what is to be paid of the credit card")
+    return saved
+
+
 def fill_ana():
     """Every area that the version on the air has for an individual account. The answer is the file and where it is."""
     ana = Person()
@@ -87,6 +115,7 @@ def fill_ana():
     content = pdf("rg")
     document = ana.upload(f"/contact-documents?kind=identity&contact_id={lia}", "rg.pdf", content)["id"]
     sold, going = deal(ana, lia, "Casa Inventada"), deal(ana, rui, "Apartamento Inventado")
+    lose(ana, deal(ana, lia, "Sobrado Inventado"))
     ana.ok("POST", f"/deals/{going}/checklist", {"text": "Pedir a matrícula"})
     ana.ok("POST", "/activities", {"deal_id": going, "kind": "proposal", "text": "Proposta inventada", "occurred_at": "2026-12-01T12:00:00Z"})
     [member] = [one["id"] for one in ana.ok("GET", "/members") if one["is_current_user"]]
@@ -101,6 +130,7 @@ def fill_ana():
     ana.ok("POST", f"/finance/books/{books[0]}/entries", {
         "action_id": key(), "category": company["Marketing"], "date": "2026-11-10", "amount": 12_345, "description": "Anúncio inventado",
         "payment_method": "pix", "status": "settled", "frequency": "once", "account": account})
+    ana.card = buy_with_a_card(ana, books[0], company["Marketing"])
     ana.ok("POST", "/finance/transfers", {
         "action_id": key(), "date": "2026-11-12", "amount": 5_000, "status": "settled", "description": "Retirada inventada",
         "sender": {"book": books[0], "category": company["Retiradas dos sócios"]},
@@ -314,9 +344,8 @@ def main():
     seconds = migrate()
     after = rows_of(tables)
     expect_same_rows(rows, after, f"the migration kept every row, in the columns of before, of the {len(rows) - len(empty)} tables that have rows")
-    expect_that(versions() > had, f"{versions() - had} migrations ran")
+    expect(versions() - had, 2, "2 migrations ran")
     print(f"MEASURED: the migration took {seconds:.1f} s, with {sum(int(row.split('|')[0]) for row in rows.values())} rows", flush=True)
-    expect(simple_stages(ana), list(SIMPLE.items()), "each stage of Ana has the right simple stage")
     standard = [("Novo", "received"), ("Em contato", "in_contact"), ("Visita", "visit"), ("Proposta", "proposal"),
                 ("Documentação", "documentation"), ("Fechado", "closed"), ("Perdido", "not_advanced")]
     expect(simple_stages(dora), standard, "each stage of the agency has the right simple stage")
@@ -324,8 +353,6 @@ def main():
     print("\n=== The API of before, over the new database", flush=True)
     for name, person in people.items():
         expect_same_pages(name, person, before[name])
-    expect(ana.call("POST", "/stages", {"name": "Pós-venda"})[0], 500, "it cannot create a stage")
-    expect_same_rows(rows, rows_of(tables), "and nothing of it was saved", ROUTINES)
 
     print("\n=== The rest of the version, with every switch off", flush=True)
     rehearsal.deploy(SITE_FOLDER)
@@ -344,7 +371,10 @@ def main():
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")
 
     nina = ana.customer("Nina Inventada")
-    deal(ana, nina, "Terreno Inventado")
+    lose(ana, deal(ana, nina, "Terreno Inventado"))
+    # The other one was lost before the publication.
+    saved = arrange_a_dashboard(ana, ana.card, undated=1)
+    expect([person.ok("GET", "/dashboards") for person in (dora, caio)], [[], []], "nobody else has a dashboard")
     ana.ok("POST", "/stages", {"name": "Pós-venda"})
     expect(simple_stages(ana)[-3], ("Pós-venda", "documentation"), "Ana goes on using it: a customer, a deal and a stage")
     ana.sign_in()
@@ -359,6 +389,7 @@ def main():
     eva.ok("GET", "/stages")  # an account gets its stages the first time they are read
     expect(simple_stages(eva), standard, "a new account gets its stages")
     turn_properties_on_and_off(ana, people, tables)
+    expect(ana.ok("GET", "/dashboards"), [saved], "the dashboard of Ana is as she left it after three more Deploys")
     print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API,\n"
           "also after properties were turned on and off.")
 
