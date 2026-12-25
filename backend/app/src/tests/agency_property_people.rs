@@ -41,6 +41,24 @@ impl Team {
         }
     }
 
+    /// The same people and sessions on another copy of the database.
+    pub(super) async fn at(&self, pool: &PgPool) -> Self {
+        let config = AuthConfig {
+            agency_properties_enabled: true,
+            ..auth_config()
+        };
+        Self {
+            pool: pool.clone(),
+            router: configured(&app_role_pool(pool).await, config),
+            agency: self.agency,
+            of_ana: self.of_ana.clone(),
+            of_bia: self.of_bia.clone(),
+            of_caio: self.of_caio.clone(),
+            bia_id: self.bia_id,
+            caio_id: self.caio_id,
+        }
+    }
+
     pub(super) async fn customer(&self, session: &str, name: &str) -> Uuid {
         customer_ownership::register(&self.router, session, name, Some("me")).await
     }

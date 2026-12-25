@@ -145,7 +145,7 @@ It ends with a list of what needs a person:
 | `lost` | What to do |
 |---|---|
 | person signed up, account or form created after the backup | tell them to do it again; the site of a lost form stops sending leads |
-| membership to invite again | invite again |
+| membership to invite again | invite again. If this person looked after properties of the agency, the owner or an administrator chooses again who does |
 | rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
 | customer, deal or file of a broker who left, created after the backup | it is only in the copy of step 4: the broker does not get it until someone enters it again |
 | `customer who arrived in an individual account and has nowhere to come from` | the broker lost this customer: the record of their account is only in the copy of step 4. Check there whether somebody of the same deal asked to be erased, and give the broker the rest to enter again |
@@ -158,6 +158,7 @@ It ends with a list of what needs a person:
 | deal closed after the backup | it is open again, or with its closing of before: close it again with the date in the copy. Until then nothing holds the data of who took part in it, and in a version from before `customers.closing_owners`, nor of who owned the property: anonymize none of them |
 | customer kept as an owner because a merge was undone | nobody can tell which of the two merged customers owned the property of the closed deal, so neither can be anonymized for 5 years. Do the merge again if they are the same person. If only one was the owner, the copy of step 4 does not say which: ask the account, and ask for help to take the other one out of `customers.closing_owners` |
 | authorization left without who gave it | that customer was registered after the backup, and is lost. The authorization and its file stay, and no erasure of a customer will reach them: register the owner again and add them in "Corrigir". That is refused when another authorization took its place, or when the property lost the data of its owner: use the command below this table |
+| property of a broker whose membership was lost | only the owner and the administrators see it. Inviting the person again gives them another membership, which does not get the property back, and no screen hands it to them: tell the agency, change nothing by hand, and ask for help |
 | property to check who owns it, authorization to check who gave it | a merge was undone and the backup does not say which of the customers it was, so one or more of them are linked. **Before anonymizing any of them,** do the merge again between them, or correct the owners and who authorized: anonymizing one does not empty the property nor erase the signed file while another one still counts |
 | property left without an owner | its owner was registered after the backup, and is lost. The property may still have their address: register the owner again and add them to it, or empty the address and remove the property |
 | `rental that was lost` | the property was registered after the backup, or the version has no rentals: it is only in the copy of step 4. Register the property and the rental again, with the same dates, and its ending |
