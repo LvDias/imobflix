@@ -30,7 +30,7 @@ test("a property goes from the registration with only what is required to sold, 
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
     await form.getByLabel("Categoria").selectOption("Apartamento");
     await form.getByRole("button", { name: "Continuar" }).click();
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -132,7 +132,7 @@ test("a property goes from the registration with only what is required to sold, 
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
     await form.getByLabel("Categoria").selectOption("Casa");
     await form.getByRole("button", { name: "Continuar" }).click();
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
     await form.getByRole("button", { name: "Continuar" }).click();

@@ -17,6 +17,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `lib/api/send.ts` | how requests go out: refresh, session lock, the account of the page in `X-Workspace-Id` (set once, never read again), and the check that a write still belongs to the person who opened the page. Another person, a lost account or a session that ended drops the page; another active account stops it (`components/shared/person-watch.tsx`), so no screen handles `workspace_changed`. `sendWithProgress` is the same path for an upload that shows progress |
 | `lib/formula/panel.ts` | the formulas of a dashboard: `toSaved` and `toTyped` for the field, `calculate` for the results of the whole panel. Exact fractions, never floating point, with a ceiling of steps. Give it the state of the last reading of each card, never an older number |
 | `lib/formula/csv.ts` | the file of one card (`csvOf`, `csvName`, `downloadCsv`). A text that a spreadsheet would run is neutralized, and a column with `isPerson` never leaves. Any other CSV written in the browser reuses its rules |
+| `lib/cities.ts` | the municipalities of Brazil and their search. 28 KB compressed: only with `import()`, when the person enters the field. The states are in `lib/states.ts` |
 | `lib/session.ts` | `useCurrentUser`, `useAccountEntry` (where someone without a workspace goes), `switchAccount`, `signOut`, `signInPath` (notice and return page), `replaceDocument` (its second argument is a notice the next page shows as a toast) |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |

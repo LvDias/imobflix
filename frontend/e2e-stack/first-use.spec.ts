@@ -59,7 +59,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
     await form.getByLabel("Categoria").selectOption("Casa");
     await form.getByRole("button", { name: "Continuar" }).click();
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
     await form.getByRole("button", { name: "Salvar" }).click();

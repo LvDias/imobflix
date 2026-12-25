@@ -174,7 +174,7 @@ const cases: Case[] = [
       await form.getByRole("radio", { name: "Venda", exact: true }).click();
       await form.getByLabel("Categoria").selectOption("Casa");
       await press(form, "Continuar");
-      await form.getByLabel("Estado (UF)").selectOption("GO");
+      await form.getByLabel("Estado (UF)").fill("GO");
       await form.getByLabel("Cidade").fill("Goiânia");
       await form.getByLabel("Bairro").fill("Setor Inventado");
       await press(form, "Salvar");
@@ -344,7 +344,7 @@ const fillProperty = async (page: Page) => {
   await form.getByRole("radio", { name: "Venda", exact: true }).click();
   await form.getByLabel("Categoria").selectOption("Casa");
   await press(form, "Continuar");
-  await form.getByLabel("Estado (UF)").selectOption("GO");
+  await form.getByLabel("Estado (UF)").fill("GO");
   await form.getByLabel("Cidade").fill("Goiânia");
   await form.getByLabel("Bairro").fill("Setor Inventado");
   // To the last step, where the button of the form is the one that saves.

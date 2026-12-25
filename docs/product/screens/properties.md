@@ -111,7 +111,7 @@ The fields:
 
 1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
 2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
-3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
+3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." State and city are `StateField` and `CityField` (`phase-2-shared.md`), with the cities of the account first. The neighborhood is an input with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
 4. "Preço de venda" and, or, "Aluguel por mês", by the purpose.
 5. The areas, bedrooms, suites, bathrooms and parking spaces of that category.
 

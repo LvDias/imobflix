@@ -74,7 +74,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await form.getByRole("radio", { name: "Venda e locação" }).click();
     await form.getByLabel("Categoria").selectOption("Casa");
     await form.getByRole("button", { name: "Continuar" }).click();
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Inventado");
     await form.getByRole("button", { name: "Continuar" }).click();

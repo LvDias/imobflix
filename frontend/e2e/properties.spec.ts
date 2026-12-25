@@ -184,7 +184,7 @@ const main = (page: Page) => page.getByRole("main");
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
 const step = (form: Locator, name: string) => form.getByRole("heading", { level: 3, name, exact: true });
 async function fillPlace(form: Locator) {
-  await form.getByLabel("Estado (UF)").selectOption("GO");
+  await form.getByLabel("Estado (UF)").fill("GO");
   // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
   await form.getByLabel("Cidade").fill("Cidade Inventada");
   await form.getByLabel("Bairro").fill("Vila Inventada");
@@ -510,6 +510,39 @@ for (const width of [320, 1280]) {
     expect(sent[0]).toMatchObject({ belongs_to: "agency" });
   });
 }
+
+test("the state and the city are found and chosen with the finger, at 320px", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 320, height: 700 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await serve(page);
+  await page.route("**/api/properties/places", (route) => route.fulfill({ json: { data: [] } }));
+  const lists: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).host.includes("ibge")) lists.push(request.url());
+  });
+  await open(page, "/imoveis?novo=1", 320);
+  const form = sheet(page, "Cadastrar imóvel");
+  await form.getByRole("radio", { name: "Venda", exact: true }).tap();
+  await form.getByLabel("Categoria").selectOption("Casa");
+  await form.getByRole("button", { name: "Continuar" }).tap();
+  await expect(step(form, "Onde fica")).toBeFocused();
+  const [state, city] = [form.getByLabel("Estado (UF)"), form.getByLabel("Cidade")];
+  await city.tap();
+  await city.pressSequentially("bom jesus");
+  const option = form.getByRole("option", { name: "Bom Jesus, PI", exact: true });
+  await expect(option).toBeVisible();
+  await expectAccessible(page, 320);
+  await option.tap();
+  await expect(city).toHaveValue("Bom Jesus");
+  await expect(state).toHaveValue("PI");
+  await state.tap();
+  await form.getByRole("option", { name: "AC – Acre" }).tap();
+  await expect(state).toHaveValue("AC");
+  await expect(city).toHaveValue("Bom Jesus");
+  await expect(form.getByText("Bom Jesus não é uma cidade do estado escolhido (AC). Confira a cidade ou o estado.").first()).toBeVisible();
+  expect(lists).toEqual([]);
+  await context.close();
+});
 
 test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
   const { sent } = await serve(page);

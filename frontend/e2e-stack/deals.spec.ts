@@ -98,9 +98,7 @@ async function fillPerson(page: Page, person: Locator, fill: Way["fill"]) {
   await fill(page, person.getByLabel("Número"), address.number);
   await fill(page, person.getByLabel("Bairro"), address.district);
   await fill(page, person.getByLabel("Cidade"), address.city);
-  const state = person.getByLabel("Estado (UF)");
-  if (fill === byPointer.fill) await state.selectOption(address.state);
-  else await fill(page, state, address.state);
+  await fill(page, person.getByLabel("Estado (UF)"), address.state);
 }
 
 for (const [way, { width, fill, press, move }] of Object.entries(ways)) {
