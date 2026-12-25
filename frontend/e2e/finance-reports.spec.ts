@@ -3,6 +3,7 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, test } from "./test";
+import { openAll } from "./record-rows";
 
 type Schemas = components["schemas"];
 type Totals = Schemas["TotalsDto"];
@@ -86,6 +87,8 @@ for (const width of [360, 1280]) {
       await open(page, "/financeiro", width, colorScheme);
       await expect(page).toHaveTitle(`Resumo · Financeiro · ${brandName}`);
       await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
+      await expectAccessible(page, width);
+      await openAll(page);
       await expect(page.getByRole("img", { name: /^Receitas e gastos por mês em 2026/ })).toBeVisible();
       await page.getByText("Outras (2)").click();
       await expect(page.getByText("Brindes", { exact: true })).toBeVisible();
@@ -95,6 +98,8 @@ for (const width of [360, 1280]) {
     test(`an empty book has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await open(page, "/financeiro", width, colorScheme, false);
       await expect(page.getByText("Este livro ainda está vazio")).toBeVisible();
+      await expect(page.getByText("Nenhum gasto neste mês", { exact: true })).toBeVisible();
+      await openAll(page);
       await expect(page.getByText("Nenhum gasto neste mês.")).toBeVisible();
       await expectAccessible(page, width);
     });
@@ -116,6 +121,7 @@ for (const width of [360, 1280]) {
   test(`the amounts beside the charts are whole at ${width}px`, async ({ page }) => {
     for (const path of ["/financeiro", "/financeiro/fluxo-de-caixa"]) {
       await open(page, path, width);
+      if (path === "/financeiro") await page.getByRole("button", { name: /^Receitas e gastos por mês/ }).click();
       const chart = page.getByRole("img", { name: /em 2026/ });
       await expect(chart.getByText("R$ 0", { exact: true })).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => {}));
@@ -167,6 +173,7 @@ test("without the file of the chart the page opens with its numbers, and the cha
   await link.click();
   await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
   await expect(page.getByText("Recebido em dezembro de 2026", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Receitas e gastos por mês/ }).click();
   const failure = page.getByRole("alert").filter({ hasText: "Não foi possível abrir o gráfico." });
   await expect(failure).toBeVisible();
   await expectAccessible(page, 360);
@@ -175,11 +182,12 @@ test("without the file of the chart the page opens with its numbers, and the cha
   await failure.getByRole("button", { name: "Tentar novamente" }).click();
   await expect(page.getByRole("img", { name: /^Receitas e gastos por mês em 2026/ })).toBeVisible();
   await expect(failure).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Receitas e gastos por mês" })).toBeFocused();
+  await expect(page.getByText(/^O total soma/).filter({ visible: true })).toBeFocused();
 });
 
 test("both columns of the statements and the balances of the cash flow are in sight at 1024px", async ({ page }) => {
   await open(page, "/financeiro", 1024);
+  await openAll(page);
   const cutOff = (name: string) =>
     page.getByRole("table", { name }).evaluate((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0));
   await expect(page.getByRole("table", { name: "Dezembro de 2026" })).toBeVisible();
@@ -205,10 +213,35 @@ test("the keyboard goes from the cash flow to a month and from a number to its e
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/financeiro\?livro=empresa&ano=2026&mes=3$/);
   await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeFocused();
+  await page.getByRole("button", { name: /^Março de 2026/ }).focus();
+  await page.keyboard.press("Enter");
   const number = page.getByRole("table", { name: "Março de 2026" }).getByRole("link", { name: /^Gastos, total, menos R\$ 13\.100,00 ?, ver lançamentos$/ });
   await expect(number).toHaveAttribute("href", /lancamentos\?livro=empresa&ano=2026&mes=3&grupo=gasto&situacao=contados$/);
   expect((await number.boundingBox())?.height).toBeGreaterThanOrEqual(24);
 });
+
+for (const width of [360, 1280]) {
+  test(`who opens a row and follows a number finds the row open on the way back at ${width}px`, async ({ page }) => {
+    await open(page, "/financeiro", width);
+    await page.route(/\/api\/finance\/books\/[^/]+\/(entries|catalog)/, (route) =>
+      route.fulfill({
+        json: route.request().url().includes("catalog")
+          ? { data: { accounts: [], cards: [], categories: [], subcategories: [] } }
+          : { data: [], meta: { page: 1, per_page: 20, total: 0 }, totals: {} },
+      }),
+    );
+    const month = page.getByRole("button", { name: /^Dezembro de 2026/ });
+    const year = page.getByRole("button", { name: /^Ano de 2026/ });
+    await month.click();
+    await page.getByRole("link", { name: /^Gastos, total/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lançamentos" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeVisible();
+    await expect(month).toHaveAttribute("aria-expanded", "true");
+    await expect(year).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByRole("link", { name: /^Gastos, total/ })).toBeVisible();
+  });
+}
 
 test("the months open with the keyboard on the phone", async ({ page }) => {
   await open(page, "/financeiro/fluxo-de-caixa", 360);
@@ -226,6 +259,7 @@ test("on the phone the fixed button of the summary covers neither the focus nor 
   const fixed = await add.boundingBox();
   const covered = () =>
     page.evaluate((top) => (document.activeElement?.getBoundingClientRect().bottom ?? 0) > top, fixed?.y ?? 0);
+  await page.getByRole("button", { name: /^Gastos por categoria/ }).click();
   const others = page.locator("summary", { hasText: "Outras (2)" });
   await others.focus();
   await expect(others).toBeFocused();
@@ -235,7 +269,7 @@ test("on the phone the fixed button of the summary covers neither the focus nor 
   await expect(page.getByText("Brindes", { exact: true })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const last = await page.getByRole("main").evaluate((main) =>
-    Math.max(...[...main.querySelectorAll("a, summary, td, li")].filter((item) => !item.closest(".max-md\\:fixed")).map((item) => item.getBoundingClientRect().bottom)),
+    Math.max(...[...main.querySelectorAll("a, summary, td, li, section")].filter((item) => !item.closest(".max-md\\:fixed")).map((item) => item.getBoundingClientRect().bottom)),
   );
   expect(last).toBeLessThanOrEqual(fixed?.y ?? 0);
   await add.click();

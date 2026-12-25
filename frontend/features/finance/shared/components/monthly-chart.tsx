@@ -63,6 +63,7 @@ export function MonthlyChart<Name extends SeriesName>({
   part = "total",
   openMonth,
   emptyText = `Sem lançamentos em ${year}.`,
+  help,
 }: {
   form: "bars" | "line";
   title: string;
@@ -73,14 +74,17 @@ export function MonthlyChart<Name extends SeriesName>({
   part?: Part;
   openMonth?: number;
   emptyText?: string;
+  /** For a chart inside a row that already has the title: what stands in its place. */
+  help?: string;
 }) {
   const headingId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
   const [asTable, setAsTable] = useState(false);
   const { Drawing, failed, retrying, retry } = useDrawing();
   const wide = useMediaQuery("(min-width: 768px)");
   const values = rows.flatMap((row) => series.map((name) => row[name]));
   if (values.every(({ total, settled }) => total === 0 && settled === 0)) {
+    if (help) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
     return (
       <section aria-labelledby={headingId} className="space-y-4">
         <h2 id={headingId} className="text-base font-semibold">
@@ -91,12 +95,19 @@ export function MonthlyChart<Name extends SeriesName>({
     );
   }
 
+  const Box = help ? "div" : "section";
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
+    <Box aria-labelledby={help ? undefined : headingId} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 ref={headingRef} tabIndex={-1} id={headingId} className="text-base font-semibold">
-          {title}
-        </h2>
+        {help ? (
+          <p ref={headingRef} tabIndex={-1} className="text-sm text-muted-foreground">
+            {help}
+          </p>
+        ) : (
+          <h2 ref={headingRef} tabIndex={-1} id={headingId} className="text-base font-semibold">
+            {title}
+          </h2>
+        )}
         <Button variant="outline" className="h-11 md:h-9" onClick={() => setAsTable(!asTable)}>
           {asTable ? "Ver em gráfico" : "Ver em tabela"}
         </Button>
@@ -127,7 +138,7 @@ export function MonthlyChart<Name extends SeriesName>({
           )}
         </div>
       )}
-    </section>
+    </Box>
   );
 }
 

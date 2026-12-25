@@ -127,9 +127,60 @@ const line = (table: HTMLElement, name: RegExp) =>
     .getAllByRole("cell")
     .map((cell) => cell.textContent);
 
+const openRows = async () => userEvent.click(await screen.findByRole("button", { name: "Abrir tudo" }));
+const row = (name: RegExp) => screen.findByRole("button", { name });
+
 describe("OverviewPage", () => {
+  it("says the result of each block in its closed row, and why a balance is not the one above", async () => {
+    open(<OverviewPage />);
+    expect(await row(/^Dezembro de 2026 Saldo com o que está aguardando: −?R\$ [\d.,]+$/)).toHaveAttribute("aria-expanded", "false");
+    expect(await row(/^Ano de 2026 Saldo/)).toBeInTheDocument();
+    expect(await row(/^Gastos por categoria Maior: Categoria 1, R\$ 2\.400,00$/)).toBeInTheDocument();
+    expect(await row(/^Receitas e gastos por mês 2026$/)).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    summary.month.statement = { ...december, balance: both(130_000) };
+    await act(() => client.invalidateQueries());
+    expect(await row(/^Dezembro de 2026 Saldo: R\$ 1\.300,00$/)).toBeInTheDocument();
+  });
+
+  it("reads the year of the chart only for who opens it", async () => {
+    const reads = vi.fn();
+    server.use(
+      http.get("*/api/finance/books/:book/cash-flow", () => {
+        reads();
+        return HttpResponse.json({ data: cashFlow });
+      }),
+    );
+    open(<OverviewPage />);
+    const chart = await row(/^Receitas e gastos por mês/);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(reads).not.toHaveBeenCalled();
+    await userEvent.click(chart);
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("button", { name: "Ver em tabela" })).toBeInTheDocument();
+  });
+
+  it("keeps a row open when the month changes", async () => {
+    open(<OverviewPage />);
+    await userEvent.click(await row(/^Dezembro de 2026/));
+    await userEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    expect(await screen.findByRole("table", { name: "Novembro de 2026" })).toBeInTheDocument();
+    expect(await row(/^Novembro de 2026/)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("says in one line what had no movement", async () => {
+    summary.month.statement = { ...december, redemption: both(0), contribution: both(0) };
+    open(<OverviewPage />);
+    await openRows();
+    const month = await screen.findByRole("table", { name: "Dezembro de 2026" });
+    expect(within(month).queryByRole("rowheader", { name: /^(Resgates|Aportes)/ })).not.toBeInTheDocument();
+    expect(within(month).getByRole("rowheader", { name: /^Investimentos/ })).toBeInTheDocument();
+    expect(month.closest("section")).toHaveTextContent("Sem movimento: Resgates, Aportes.");
+  });
+
   it("adds up the month line by line, with the redemption outside the result", async () => {
     open(<OverviewPage />);
+    await openRows();
     const month = await screen.findByRole("table", { name: "Dezembro de 2026" });
     const labels = within(month).getAllByRole("rowheader").map((header) => header.getAttribute("abbr"));
     expect(labels).toEqual([
@@ -144,6 +195,7 @@ describe("OverviewPage", () => {
 
   it("leads each number to the entries that form it", async () => {
     open(<OverviewPage />);
+    await openRows();
     const month = await screen.findByRole("table", { name: "Dezembro de 2026" });
     const year = screen.getByRole("table", { name: "Ano de 2026" });
     const base = { pathname: "/financeiro/lancamentos", livro: "empresa", ano: "2026" };
@@ -167,6 +219,7 @@ describe("OverviewPage", () => {
   ] as const)("says that the opening balance is %s", async (source, text) => {
     summary.opening_balance.source = source;
     open(<OverviewPage />);
+    await openRows();
     const year = await screen.findByRole("table", { name: "Ano de 2026" });
     expect(line(year, /^Saldo inicial/)).toEqual(["R$ 2.000,00", "R$ 2.000,00"]);
     expect(within(year).getByText(text, { exact: false })).toBeInTheDocument();
@@ -178,6 +231,7 @@ describe("OverviewPage", () => {
   it("shows only expenses by category, with the share cut and the rest under Outras", async () => {
     summary.month.categories = [...Array.from({ length: 10 }, (_, index) => category(index + 1, 32_000)), category(11, 5, "income")];
     open(<OverviewPage />);
+    await openRows();
     const block = (await screen.findByRole("heading", { name: "Gastos por categoria" })).closest("section")!;
     expect(within(block).getByText("Outras (2)").closest("summary")).toHaveTextContent("R$ 640,00");
     expect(within(block).getByText("Outras (2)").closest("summary")).toHaveTextContent("20,0%");
@@ -199,6 +253,7 @@ describe("OverviewPage", () => {
   it("keeps the statement of a book without entries and offers how to start", async () => {
     summary = { ...summary, has_entries: false, month: { statement: zeros, categories: [] } };
     open(<OverviewPage />);
+    await openRows();
     expect(await screen.findByText("Este livro ainda está vazio")).toBeInTheDocument();
     expect(params(screen.getByRole("link", { name: "Importar extrato" })).pathname).toBe("/financeiro/importar");
     expect(screen.getByRole("table", { name: "Dezembro de 2026" })).toBeInTheDocument();
@@ -210,11 +265,13 @@ describe("OverviewPage", () => {
     server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
     open(<OverviewPage />);
     expect(await screen.findAllByText("Não foi possível carregar o resumo.")).toHaveLength(1);
-    expect(await screen.findByRole("heading", { name: "Receitas e gastos por mês" })).toBeInTheDocument();
+    await userEvent.click(await row(/^Receitas e gastos por mês/));
+    expect(await screen.findByRole("button", { name: "Ver em tabela" })).toBeInTheDocument();
   });
 
   it("fails once also when access is refused after the summary was on screen", async () => {
     open(<OverviewPage />);
+    await openRows();
     await screen.findByRole("table", { name: "Dezembro de 2026" });
     server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
     await act(() => client.refetchQueries({ queryKey: ["finance", "empresa", "summary"] }));
@@ -224,6 +281,7 @@ describe("OverviewPage", () => {
 
   it("never leaves the old month under a failure of the new one", async () => {
     open(<OverviewPage />);
+    await openRows();
     await screen.findByRole("table", { name: "Dezembro de 2026" });
     server.use(http.get("*/api/finance/books/empresa/summary", () => new HttpResponse(null, { status: 403 })));
     await userEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
@@ -234,6 +292,7 @@ describe("OverviewPage", () => {
 
   it("turns a lost book into one message, without numbers", async () => {
     open(<OverviewPage />);
+    await openRows();
     await screen.findByRole("table", { name: "Dezembro de 2026" });
     server.use(http.get("*/api/finance/books/empresa/*", () => new HttpResponse(null, { status: 404 })));
     await act(() => client.refetchQueries({ queryKey: ["finance", "empresa"] }));
@@ -245,12 +304,14 @@ describe("OverviewPage", () => {
     const statement = { ...zeros, contribution: both(20_000), balance: both(20_000) };
     cashFlow = { ...cashFlow, months: cashFlow.months.map(({ month }) => ({ month, statement })) };
     open(<OverviewPage />);
+    await openRows();
     expect(await screen.findByText("Sem receitas nem gastos em 2026.")).toBeInTheDocument();
   });
 
   it("reads total and settled together on the phone", async () => {
     wide = false;
     open(<OverviewPage />);
+    await openRows();
     const section = (await screen.findByRole("heading", { name: "Dezembro de 2026" })).closest("section")!;
     expect(within(section).queryByRole("table")).not.toBeInTheDocument();
     expect(within(section).getByText("Gastos").closest("div")).toHaveTextContent(/R\$ 3\.200,00.*Efetivado: .*R\$ 2\.900,00/);

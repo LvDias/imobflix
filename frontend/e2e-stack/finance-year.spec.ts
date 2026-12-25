@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addEntry, createBook, createEntry, dialog, expectStatement, october, place, readBook, type Book } from "./finance";
+import { addEntry, createBook, createEntry, dialog, expectStatement, october, place, readBook, statement, type Book } from "./finance";
 import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
 
 async function createBookOnScreen(page: Page, kind: string, name: string) {
@@ -256,7 +256,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await expect(button(page, "Placa de venda")).toHaveCount(0);
 
     await page.goto(place("", personal, october));
-    await expect.poll(async () => (await region(page, "Outubro de 2026").getByRole("link").allTextContents())[0]).toContain("2.500,00");
+    await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas?.[0]).toBe("2.500,00");
     await page.goto(place("", company, october));
     await expectStatement(page, "Outubro de 2026", {
       ...companyOctober,
