@@ -138,9 +138,15 @@ describe("OverviewPage", () => {
     expect(await row(/^Gastos por categoria Maior: Categoria 1, R\$ 2\.400,00$/)).toBeInTheDocument();
     expect(await row(/^Receitas e gastos por mês 2026$/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    summary.month.statement = { ...december, balance: both(130_000) };
+    const settled = Object.fromEntries(Object.keys(december).map((key) => [key, both(130_000)])) as typeof december;
+    summary.month.statement = settled;
     await act(() => client.invalidateQueries());
     expect(await row(/^Dezembro de 2026 Saldo: R\$ 1\.300,00$/)).toBeInTheDocument();
+    // As much waits to come in as to go out: the two balances are the same, and it is not all settled.
+    const waiting = { counted: 230_000, settled: 130_000 };
+    summary.month.statement = { ...settled, income: waiting, expense: waiting };
+    await act(() => client.invalidateQueries());
+    expect(await row(/^Dezembro de 2026 Saldo com o que está aguardando: R\$ 1\.300,00$/)).toBeInTheDocument();
   });
 
   it("reads the year of the chart only for who opens it", async () => {
@@ -223,9 +229,15 @@ describe("OverviewPage", () => {
     const year = await screen.findByRole("table", { name: "Ano de 2026" });
     expect(line(year, /^Saldo inicial/)).toEqual(["R$ 2.000,00", "R$ 2.000,00"]);
     expect(within(year).getByText(text, { exact: false })).toBeInTheDocument();
-    expect(params(screen.getByRole("link", { name: spoken("Alterar saldo inicial de 2026") }))).toMatchObject({
-      pathname: "/financeiro/ajustes", secao: "saldo-inicial", livro: "empresa",
-    });
+    const month = screen.getByRole("table", { name: "Dezembro de 2026" });
+    // Who opens only the month has to know that the accumulated balance started from nothing.
+    for (const table of source === "zero" ? [year, month] : [year]) {
+      expect(within(table).getByText(text, { exact: false })).toBeInTheDocument();
+      expect(params(within(table).getByRole("link", { name: spoken("Alterar saldo inicial de 2026") }))).toMatchObject({
+        pathname: "/financeiro/ajustes", secao: "saldo-inicial", livro: "empresa",
+      });
+    }
+    if (source !== "zero") expect(within(month).queryByRole("link", { name: /Alterar/ })).not.toBeInTheDocument();
   });
 
   it("shows only expenses by category, with the share cut and the rest under Outras", async () => {

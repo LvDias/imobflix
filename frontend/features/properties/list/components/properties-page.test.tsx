@@ -11,6 +11,7 @@ import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary, teamListing } from "../../shared/test-support";
+import { categoryLabels, keysOf } from "../../shared/options";
 import { PropertiesPage } from "./properties-page";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -529,7 +530,7 @@ describe("registering", () => {
   // Ends in the second step, which can save.
   async function fillRequired(dialog: HTMLElement, { purpose = "Venda", category = "Apartamento" } = {}) {
     await userEvent.click(within(dialog).getByRole("radio", { name: purpose }));
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), category);
+    await userEvent.click(within(dialog).getByRole("radio", { name: category }));
     await next(dialog, where);
     await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
     await userEvent.type(within(dialog).getByLabelText("Cidade"), "Goiânia");
@@ -626,11 +627,11 @@ describe("registering", () => {
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "3");
     for (let step = 0; step < 3; step += 1) await press(dialog, "Voltar");
     expect(within(dialog).getByRole("heading", { level: 3, name: "O imóvel" })).toHaveFocus();
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Fazenda");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Fazenda" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: "Locação" }));
     expect(within(dialog).queryByLabelText("Preço de venda")).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText("Área do terreno (hectares)")).toHaveValue("");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Lote");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Lote" }));
     expect(within(dialog).queryByLabelText("Quartos")).not.toBeInTheDocument();
     await next(dialog, where);
     expect(within(dialog).getByLabelText("Bairro")).toHaveValue("Setor Bueno");
@@ -649,8 +650,8 @@ describe("registering", () => {
     await next(dialog, sizes);
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "4");
     for (let step = 0; step < 3; step += 1) await press(dialog, "Voltar");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Terreno");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Terreno" }));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Casa" }));
     expect(within(dialog).getByLabelText("Quartos")).toHaveValue("4");
   });
 
@@ -671,6 +672,78 @@ describe("registering", () => {
     expect(within(dialog).getByLabelText("Área privativa (m²)")).toHaveFocus();
     expect(within(dialog).getByText("Etapa 4 de 4")).toBeInTheDocument();
     expect(sent).toEqual([]);
+  });
+
+  it("has every category in a block with its own icon, in the groups of the filter", async () => {
+    open("?novo=1");
+    const blocks = within(await sheet()).getByRole("radiogroup", { name: "Categoria" });
+    expect(within(blocks).getAllByRole("group").map((group) => within(group).getAllByRole("radio").length)).toEqual([8, 4, 2, 3]);
+    expect(within(blocks).getByRole("group", { name: "Rural" })).toBeInTheDocument();
+    const icons = [...blocks.querySelectorAll("svg")].map((icon) => icon.innerHTML);
+    expect(new Set(icons).size).toBe(17);
+    expect(within(blocks).queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    // What is sent is what the list used to send.
+    const values = within(blocks).getAllByRole<HTMLInputElement>("radio").map(({ value }) => value);
+    expect(values.toSorted()).toEqual(keysOf(categoryLabels).toSorted());
+  });
+
+  it("opens the step of a refused block, with the focus on the chosen one", async () => {
+    server.use(http.post("*/api/properties", () => refuse(422, "Escolha outra categoria.", "category", "validation_error")));
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog, { category: "Sobrado" });
+    await save(dialog);
+    expect(await within(dialog).findByText("Escolha outra categoria.")).toBeVisible();
+    expect(within(dialog).getByText("Etapa 1 de 4")).toBeInTheDocument();
+    expect(within(dialog).getByRole("radio", { name: "Sobrado" })).toHaveFocus();
+    expect(within(dialog).getByRole("radio", { name: "Sobrado" })).toBeChecked();
+  });
+
+  it("takes the focus to the group that was not answered", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
+    await press(dialog, "Continuar");
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Apartamento" })).toHaveFocus());
+    expect(within(dialog).getByRole("radiogroup", { name: "Categoria" })).toHaveAccessibleDescription("Escolha a categoria.");
+    expect(within(dialog).getByRole("radiogroup", { name: "Finalidade" })).toBeValid();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Sobrado" }));
+    await waitFor(() => expect(within(dialog).queryByText("Escolha a categoria.")).not.toBeInTheDocument());
+  });
+
+  it("counts with the buttons and with what is typed, and tells nothing from none", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await next(dialog, price);
+    await next(dialog, sizes);
+    const field = within(dialog).getByLabelText("Quartos");
+    const less = within(dialog).getByRole("button", { name: "Um quarto a menos" });
+    expect(less).toHaveAttribute("aria-disabled", "true");
+    await press(dialog, "Um quarto a mais");
+    await press(dialog, "Um quarto a mais");
+    expect(field).toHaveValue("2");
+    expect(within(dialog).getByText("Quartos: 2")).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, "4");
+    await press(dialog, "Um quarto a menos");
+    expect(field).toHaveValue("3");
+    await press(dialog, "Uma vaga a mais");
+    await press(dialog, "Uma vaga a menos");
+    expect(within(dialog).getByLabelText("Vagas")).toHaveValue("0");
+    await press(dialog, "Um banheiro a mais");
+    await press(dialog, "Um banheiro a menos");
+    await press(dialog, "Um banheiro a menos");
+    expect(within(dialog).getByLabelText("Banheiros")).toHaveValue("");
+    // What is not a number is not thrown away by a tap.
+    await userEvent.type(within(dialog).getByLabelText("Suítes"), "x");
+    await press(dialog, "Uma suíte a mais");
+    expect(within(dialog).getByLabelText("Suítes")).toHaveValue("x");
+    await userEvent.clear(within(dialog).getByLabelText("Suítes"));
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ bedrooms: 3, parking_spaces: 0 });
+    expect(sent[0]).not.toHaveProperty("bathrooms");
   });
 
   it("goes on with Enter, and saves with it only in the last step", async () => {
@@ -795,7 +868,7 @@ describe("registering", () => {
       return [...(document.getElementById(id)?.children ?? [])].map((option) => option.getAttribute("value"));
     };
     await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Casa" }));
     await next(dialog, where);
     await waitFor(() => expect(options("Cidade")).toEqual(["Goiânia", "São Paulo"]));
     await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");

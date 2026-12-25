@@ -28,7 +28,7 @@ test("a property goes from the registration with only what is required to sold, 
     await page.getByRole("button", { name: "Cadastrar imóvel" }).first().click();
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Apartamento");
+    await form.getByRole("radio", { name: "Apartamento", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Estado (UF)").selectOption("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
@@ -130,7 +130,7 @@ test("a property goes from the registration with only what is required to sold, 
     await page.goto("/imoveis?novo=1");
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Estado (UF)").selectOption("GO");
     await form.getByLabel("Cidade").fill("Goiânia");

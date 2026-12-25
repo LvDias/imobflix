@@ -57,7 +57,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await nextSteps.getByRole("link", { name: "Cadastrar imóvel" }).click();
     const form = dialog("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Estado (UF)").selectOption("GO");
     await form.getByLabel("Cidade").fill("Goiânia");

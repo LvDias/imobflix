@@ -60,6 +60,8 @@ export function useFormSteps<Values extends FieldValues, Output>(
       if (step < 0) return;
       flushSync(() => setCurrent(step));
       form.setFocus(fields[step].find(hasProblem)!);
+      // Of a group of radios that is the first one, and what was refused is the chosen one. After the timer of `setFocus`.
+      setTimeout(() => document.activeElement?.closest("[role=radiogroup]")?.querySelector<HTMLElement>("input:checked:not([aria-hidden])")?.focus());
     },
   };
 }

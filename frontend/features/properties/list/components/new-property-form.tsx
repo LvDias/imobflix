@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
+import { BlockField } from "@/components/shared/block-field";
 import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
@@ -16,14 +17,20 @@ import { mayBeSaved } from "@/components/shared/text-loss";
 import { useActionId } from "@/components/shared/use-action-id";
 import { useCurrentUser } from "@/lib/session";
 import { useInAgency, usePlaces, usePropertyPermissions, usePropertyWrites, type Property } from "../../shared/api/use-properties";
-import { CategorySelect } from "../../shared/components/category-select";
 import { DetailFields } from "../../shared/components/detail-fields";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { emptyDetails, totalAreaField } from "../../shared/details";
-import { hasRent, hasSale, keysOf, purposeLabels } from "../../shared/options";
+import { categoryIcons, purposeIcons } from "../../shared/icons";
+import { categoryGroups, categoryLabels, hasRent, hasSale, keysOf, purposeLabels } from "../../shared/options";
 import { emptyProperty, newPropertySchema, toNewProperty, type NewPropertyValues } from "../schemas/new-property";
 
-const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value] }));
+const purposes = [
+  { options: keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value], icon: purposeIcons[value] })) },
+];
+const categories = categoryGroups.map(({ label, categories }) => ({
+  label,
+  options: categories.map((value) => ({ value, label: categoryLabels[value], icon: categoryIcons[value] })),
+}));
 
 // In the order of the screen, for the focus to go to the first refused one.
 const fieldsOfSteps = [
@@ -147,23 +154,8 @@ export function NewPropertyForm({
                       )}
                     />
                   )}
-                  <Controller
-                    control={control}
-                    name="purpose"
-                    render={({ field: { onChange, ...field } }) => (
-                      <RadioField
-                        {...field}
-                        legend="Finalidade"
-                        options={purposes}
-                        error={errors.purpose?.message}
-                        onValueChange={onChange}
-                        className="gap-0"
-                      />
-                    )}
-                  />
-                  <FormField label="Categoria" error={errors.category?.message}>
-                    {(field) => <CategorySelect {...field} {...register("category")} empty="Escolha" />}
-                  </FormField>
+                  <BlockField {...register("purpose")} legend="Finalidade" groups={purposes} error={errors.purpose?.message} />
+                  <BlockField {...register("category")} legend="Categoria" groups={categories} error={errors.category?.message} />
                 </>
               ),
             },

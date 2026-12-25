@@ -23,8 +23,8 @@ import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
 import { capitalize, currentPeriod, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
-import { useCashFlow, useSummary, type CashFlow, type Summary, type Totals } from "../api/use-reports";
-import { totalAndSettled } from "../statement-lines";
+import { useCashFlow, useSummary, type CashFlow, type Statement, type Summary, type Totals } from "../api/use-reports";
+import { detailLines, totalAndSettled } from "../statement-lines";
 import { AmountLink } from "./amount-link";
 import { ExpenseCategories } from "./expense-categories";
 import { StatementLines } from "./statement-section";
@@ -133,8 +133,11 @@ function Overview({ book, period }: { book: Book; period: Period }) {
 const amountText = (cents: number) => `${cents < 0 ? "−" : ""}R$ ${formatMoney(Math.abs(cents))}`;
 
 // The card above has only what was settled. Another balance on the same page has to say why it is another.
-const balanceText = ({ counted, settled }: Totals) =>
-  `${counted === settled ? "Saldo" : "Saldo com o que está aguardando"}: ${amountText(counted)}`;
+// By each line: what waits to come in and to go out may add up to the same, and the balance alone would hide it.
+const balanceText = (statement: Statement) => {
+  const isWaiting = detailLines.some(({ key }) => statement[key].counted !== statement[key].settled);
+  return `${isWaiting ? "Saldo com o que está aguardando" : "Saldo"}: ${amountText(statement.balance.counted)}`;
+};
 
 // The ids are the same in every month, so that the rows stay as they are when the month changes.
 function SummaryRows({ summary: { shown, month, year, opening_balance } }: { summary: Summary }) {
@@ -146,7 +149,7 @@ function SummaryRows({ summary: { shown, month, year, opening_balance } }: { sum
       <RecordRow
         id="resumo-mes"
         title={capitalize(periodLabel({ ...shown, wholeYear: false }))}
-        summary={balanceText(month.statement.balance)}
+        summary={balanceText(month.statement)}
       >
         {help}
         <StatementLines
@@ -154,6 +157,7 @@ function SummaryRows({ summary: { shown, month, year, opening_balance } }: { sum
           year={shown.year}
           month={shown.month}
           statement={month.statement}
+          opening={opening_balance}
         />
       </RecordRow>
       <RecordRow
@@ -164,7 +168,7 @@ function SummaryRows({ summary: { shown, month, year, opening_balance } }: { sum
         {highest && help}
         <ExpenseCategories categories={month.categories} whole={expense.counted} period={shown} />
       </RecordRow>
-      <RecordRow id="resumo-ano" title={`Ano de ${shown.year}`} summary={balanceText(year.statement.balance)}>
+      <RecordRow id="resumo-ano" title={`Ano de ${shown.year}`} summary={balanceText(year.statement)}>
         {help}
         <StatementLines
           title={`Ano de ${shown.year}`}

@@ -433,7 +433,7 @@ for (const width of [320, 360, 1280]) {
         await expect(form.getByText("Escolha a categoria.")).toBeVisible();
         await expectAccessible(page, width);
         await form.getByRole("radio", { name: "Venda e locação" }).click();
-        await form.getByLabel("Categoria").selectOption("Cobertura");
+        await form.getByRole("radio", { name: "Cobertura", exact: true }).click();
         await form.getByRole("button", { name: "Continuar" }).click();
         await expect(step(form, "Onde fica")).toBeFocused();
         await form.getByRole("button", { name: "Salvar" }).click();
@@ -445,7 +445,8 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         await form.getByRole("button", { name: "Continuar" }).click();
         await expect(step(form, "Medidas e cômodos (opcional)")).toBeFocused();
-        await expect(form.getByLabel("Quartos")).toBeVisible();
+        await form.getByRole("button", { name: "Um quarto a mais" }).click();
+        await expect(form.getByLabel("Quartos")).toHaveValue("1");
         await expectAccessible(page, width);
         // Going back loses nothing.
         for (const title of ["Preço (opcional)", "Onde fica"]) {
@@ -507,12 +508,35 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
     await page.keyboard.press("Space");
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await fillPlace(form);
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect.poll(() => sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ belongs_to: "agency" });
+  });
+}
+
+for (const width of [320, 360]) {
+  test(`no word is cut in the blocks of a new property, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis?novo=1", width);
+    const blocks = sheet(page, "Cadastrar imóvel").locator("label").filter({ has: page.locator("input[type=radio]") });
+    await expect(blocks).toHaveCount(20);
+    const cut = await blocks.evaluateAll((all) =>
+      all.flatMap((block) => {
+        const text = [...block.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+        const { right } = block.getBoundingClientRect();
+        return [...text.textContent!.matchAll(/\S+/g)].flatMap((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          const lines = range.getClientRects();
+          return lines.length === 1 && lines[0].right <= right - 8 ? [] : [word[0]];
+        });
+      }),
+    );
+    expect(cut).toEqual([]);
   });
 }
 
@@ -524,7 +548,14 @@ test("fills the required fields with the keyboard and lands on the refused one",
   const form = sheet(page, "Cadastrar imóvel");
   await form.getByRole("radio", { name: "Venda", exact: true }).focus();
   await page.keyboard.press("Space");
-  await form.getByLabel("Categoria").selectOption("Casa");
+  await form.getByRole("radio", { name: "Apartamento" }).focus();
+  await page.keyboard.press("Space");
+  // By the arrows, through the blocks and from a group to the next.
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(form.getByRole("radio", { name: "Casa", exact: true })).toBeChecked();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(form.getByRole("radio", { name: "Sala" })).toBeFocused();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowUp");
   await form.getByRole("button", { name: "Continuar" }).press("Enter");
   await expect(step(form, "Onde fica")).toBeFocused();
   await fillPlace(form);
@@ -981,7 +1012,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
     await expectNothingLost(page, next);
     await form.getByRole("radio", { name: "Venda e locação" }).click();
-    await form.getByLabel("Categoria").selectOption("Cobertura");
+    await form.getByRole("radio", { name: "Cobertura", exact: true }).click();
     await next.click();
     await fillPlace(form);
     for (const title of ["Onde fica", "Preço (opcional)"]) {
