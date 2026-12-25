@@ -379,11 +379,8 @@ function AskForm({
           <>
             {children?.(`${id}-erased`, preview)}
             {seesOnlySome && (
-              <p id={`${id}-others`}>
-                {preview.properties.length > 0
-                  ? "Outros imóveis desta conta também podem mudar."
-                  : "Imóveis desta conta que não aparecem aqui também podem mudar."}
-              </p>
+              // The same words with and without a property that this person does not see: they never tell that there is one.
+              <p id={`${id}-others`}>Se for aplicado, tudo o que a conta guarda só desta pessoa também é apagado.</p>
             )}
             {hasProperties && (
               <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
