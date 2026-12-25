@@ -40,7 +40,7 @@ impl ListRentalsUseCase {
         let can_register =
             is_open && actor.require(WRITE).is_ok() && repository.is_free(workspace_id, id).await?;
         Ok(ListRentalsResponse {
-            data: self.desk.views(actor, rentals).await?,
+            data: self.desk.views(actor, &property, rentals).await?,
             meta: request.page.meta(total),
             can_register,
         })

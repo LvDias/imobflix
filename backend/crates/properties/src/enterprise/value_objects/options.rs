@@ -125,7 +125,35 @@ options!(RentalRole {
 });
 options!(RentReceiver { Broker = "broker", Landlord = "landlord" });
 options!(RentalFeeBase { Rent = "rent", RentAndCharges = "rent_and_charges" });
-options!(RentalEventKind { Registered = "registered" });
+options!(RentalEventKind {
+    Registered = "registered",
+    Corrected = "corrected",
+    Adjusted = "adjusted",
+    AdjustmentUndone = "adjustment_undone",
+    Renewed = "renewed",
+    WentOnWithoutEnd = "went_on_without_end",
+    Ended = "ended",
+    EndingUndone = "ending_undone",
+});
+options!(RentalField {
+    Kind = "kind",
+    Landlords = "landlords",
+    Tenants = "tenants",
+    Guarantors = "guarantors",
+    Start = "start",
+    End = "end",
+    Rent = "rent",
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    DueDay = "due_day",
+    Guarantee = "guarantee",
+    GuaranteeEnd = "guarantee_end",
+    AdjustmentIndex = "adjustment_index",
+    NextAdjustment = "next_adjustment",
+    Management = "management",
+    Brokerage = "brokerage",
+    EndedOn = "ended_on",
+});
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {

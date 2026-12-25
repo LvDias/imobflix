@@ -426,3 +426,304 @@ async fn another_account_finds_nothing(pool: PgPool) {
         (&json!([]), &json!(0))
     );
 }
+
+impl Scene {
+    /// Sends the version of the rental it is given.
+    async fn change(
+        &self,
+        one: &Value,
+        (method, rest): (&str, &str),
+        mut body: Value,
+    ) -> (u16, Value) {
+        let id = one["id"].as_str().unwrap();
+        let version = &one["version"];
+        body["version"] = version.clone();
+        let uri = format!("{}/rentals/{id}{rest}?version={version}", self.flat);
+        self.call(method, &uri, body).await
+    }
+
+    async fn changed(&self, one: &Value, route: (&str, &str), body: Value) -> Value {
+        let (status, saved) = self.change(one, route, body).await;
+        assert_eq!(status, 200, "{route:?} {saved}");
+        saved["data"].clone()
+    }
+
+    async fn status(&self) -> Value {
+        self.read(&self.owner, &self.flat).await["data"]["status"].clone()
+    }
+
+    async fn history(&self, one: &Value) -> Vec<Value> {
+        let uri = format!(
+            "{}/rentals/{}/changes",
+            self.flat,
+            one["id"].as_str().unwrap()
+        );
+        let listed = self.read(&self.owner, &uri).await;
+        listed["data"].as_array().unwrap().clone()
+    }
+}
+
+fn adjustment(changes: Value) -> Value {
+    let mut body = json!({ "agreed_rent_cents": 300_000, "starts_on": in_days(0),
+        "from_rent_cents": 250_000 });
+    let changes = changes.as_object().unwrap().clone();
+    body.as_object_mut().unwrap().extend(changes);
+    body
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_adjustment_is_undone_and_the_history_keeps_both(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene
+        .registered(json!({ "next_adjustment_on": in_days(5) }))
+        .await;
+    let route = ("POST", "/adjustments");
+    let body = json!({ "next_adjustment_on": in_days(370) });
+    let after = scene.changed(&saved, route, adjustment(body)).await;
+    assert_eq!(after["rent_cents"], 300_000);
+    assert_eq!(after["next_adjustment_on"], in_days(370));
+    assert_eq!(after["last_adjustment"]["old_rent_cents"], 250_000);
+    assert_eq!(after["last_adjustment"]["percentage"], Value::Null);
+    assert_eq!(after["can_undo_adjustment"], true);
+
+    let stale = scene.change(&saved, route, adjustment(json!({}))).await;
+    assert_eq!(answer_of(&stale), (409, "conflict"));
+    let body = adjustment(json!({ "starts_on": in_days(9) }));
+    let stale = scene.change(&after, route, body).await;
+    assert_eq!(answer_of(&stale), (409, "conflict"));
+    let both = adjustment(json!({ "percentage": "1" }));
+    let refused = scene.change(&after, route, both).await;
+    assert_eq!(answer_of(&refused), (422, "percentage"));
+
+    let id = after["last_adjustment"]["id"].as_str().unwrap();
+    let uri = format!("/adjustments/{id}");
+    let undone = scene.changed(&after, ("DELETE", &uri), json!({})).await;
+    assert_eq!(undone["rent_cents"], 250_000);
+    assert_eq!(undone["next_adjustment_on"], in_days(5));
+    // The day is free again.
+    let again = scene.changed(&undone, route, adjustment(json!({}))).await;
+    assert_eq!(again["version"], 4);
+
+    let history = scene.history(&again).await;
+    let kinds: Vec<_> = history.iter().map(|one| &one["kind"]).collect();
+    assert_eq!(
+        kinds,
+        ["adjusted", "adjustment_undone", "adjusted", "registered"]
+    );
+    for line in &history[1..3] {
+        assert_eq!(line["adjustment"]["id"], id);
+        assert_eq!(line["changed_by"]["name"], "Pessoa Inventada");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_correction_goes_to_the_history_by_name_and_to_the_audit_by_id(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let later = json!({ "starts_on": in_days(20) });
+    let route = ("POST", "/adjustments");
+    let adjusted = scene.changed(&saved, route, adjustment(later)).await;
+    assert_eq!(adjusted["rent_cents"], 250_000);
+    let caio = scene
+        .api
+        .owners
+        .add(scene.owner.workspace_id(), "Caio Novo");
+
+    // Rui no longer owns it, and still may stay where he is.
+    sqlx::query("DELETE FROM properties.owners")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let terms = |changes: Value| json!({ "terms": scene.terms(changes) });
+    let new_tenant = terms(json!({ "tenant_ids": [caio], "due_day": 31 }));
+    let after = scene.changed(&adjusted, ("PUT", ""), new_tenant).await;
+    assert_eq!(after["tenants"][0]["name"], "Caio Novo");
+    assert_eq!(after["last_adjustment"], adjusted["last_adjustment"]);
+    let line = &scene.history(&after).await[0];
+    assert_eq!(line["kind"], "corrected");
+    assert_eq!(line["fields"], json!(["tenants", "due_day"]));
+
+    let same = terms(json!({ "tenant_ids": [caio], "due_day": 31 }));
+    let same = scene.changed(&after, ("PUT", ""), same).await;
+    assert_eq!(same["version"], after["version"]);
+    for (changes, field) in [
+        (json!({ "rent_cents": 300_000 }), "rent_cents"),
+        (json!({ "landlord_ids": [caio] }), "landlord_ids"),
+        (json!({ "tenant_ids": [Uuid::now_v7()] }), "tenant_ids"),
+    ] {
+        let refused = scene.change(&after, ("PUT", ""), terms(changes)).await;
+        assert_eq!(answer_of(&refused), (422, field));
+    }
+
+    let audit: Value = sqlx::query_scalar(
+        "SELECT payload FROM kernel.outbox WHERE payload->>'entity' = 'property_rental' \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let audit = audit.to_string();
+    for id in [scene.lia, caio] {
+        assert!(audit.contains(&id.to_string()));
+    }
+    for out in ["Lia", "Caio", "300000"] {
+        assert!(!audit.contains(out), "{out}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_ending_takes_the_property_off_the_market_and_is_undone(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let preview = json!({ "ended_on": in_days(0), "agreed_penalty_cents": 750_000 });
+    let shown = scene
+        .changed(&saved, ("POST", "/penalty-previews"), preview)
+        .await;
+    assert_eq!(shown["has_penalty"], true);
+
+    let route = ("POST", "/ending");
+    let body = json!({ "ended_on": in_days(0), "reason": " Mudou de cidade ",
+        "agreed_penalty_cents": 750_000 });
+    let ended = scene.changed(&saved, route, body).await;
+    assert_eq!(ended["state"], "ended");
+    assert_eq!(ended["ending"]["reason"], "Mudou de cidade");
+    assert_eq!(ended["ending"]["penalty_cents"], shown["penalty_cents"]);
+    assert_eq!(scene.status().await, "off_market");
+    let line = &scene.history(&ended).await[0];
+    assert_eq!(line["ended_on"], in_days(0));
+    assert_eq!(line["penalty_cents"], shown["penalty_cents"]);
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%cidade%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((told, line.to_string().contains("cidade")), (0, false));
+
+    let body = json!({ "ended_on": in_days(0) });
+    let twice = scene.change(&ended, route, body).await;
+    assert_eq!(answer_of(&twice), (409, "refused"));
+
+    let undoing = ("DELETE", "/ending");
+    let undone = scene.changed(&ended, undoing, json!({})).await;
+    assert_eq!(undone["state"], "in_force");
+    assert_eq!(undone["ending"], Value::Null);
+    assert_eq!(scene.status().await, "rented");
+
+    let body = json!({ "ended_on": in_days(-1) });
+    let ended = scene.changed(&undone, route, body).await;
+    assert_eq!(ended["can_undo_ending"], true);
+    scene.registered(json!({})).await;
+    let refused = scene.change(&ended, undoing, json!({})).await;
+    assert_eq!(answer_of(&refused), (409, "refused"));
+    let listed = format!("{}/rentals", scene.flat);
+    let listed = scene.read(&scene.owner, &listed).await;
+    let states: Vec<_> = listed["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| (one["state"].as_str().unwrap(), &one["can_undo_ending"]))
+        .collect();
+    let no = json!(false);
+    assert_eq!(states, [("in_force", &no), ("ended", &no)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_end_is_answered_with_a_new_one_or_with_none(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene
+        .registered(json!({ "kind": "commercial", "ends_on": in_days(-1) }))
+        .await;
+    assert_eq!(saved["state"], "end_passed");
+    assert_eq!(saved["can_go_on_without_end"], true);
+    let route = ("PUT", "/end");
+    let refused = scene.change(&saved, route, json!({})).await;
+    assert_eq!(answer_of(&refused), (422, "ends_on"));
+
+    let renewal = json!({ "ends_on": in_days(300) });
+    let renewed = scene.changed(&saved, route, renewal).await;
+    assert_eq!(renewed["state"], "in_force");
+    assert_eq!(renewed["term_started_on"], in_days(0));
+    assert_eq!(scene.history(&renewed).await[0]["ends_on"], in_days(300));
+    // Commercial, and the tenant may ask for the renewal in court.
+    assert_eq!(renewed["notices"][0]["kind"], "renewal");
+    let refused = scene.change(&renewed, route, json!({ "has_no_end": true }));
+    assert_eq!(answer_of(&refused.await), (409, "refused"));
+
+    let dismissal = ("POST", "/renewal-dismissal");
+    let (status, _) = scene.change(&renewed, dismissal, json!({})).await;
+    assert_eq!(status, 204);
+    let notices = scene.read(&scene.owner, "/properties/rental-notices").await;
+    assert_eq!(notices["data"], json!([]));
+    assert_eq!(scene.history(&renewed).await.len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_changes_of_the_same_version_do_not_both_save(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let (one, other) = tokio::join!(
+        scene.change(
+            &saved,
+            ("POST", "/ending"),
+            json!({ "ended_on": in_days(0) })
+        ),
+        scene.change(&saved, ("POST", "/adjustments"), adjustment(json!({})))
+    );
+    let mut statuses = [one.0, other.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 409]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_with_somebody_erased_does_not_change(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let body = json!({ "ended_on": in_days(0) });
+    let ended = scene.changed(&saved, ("POST", "/ending"), body).await;
+    sqlx::raw_sql(
+        "DELETE FROM properties.rental_parties WHERE role = 'tenant'; \
+         UPDATE properties.rentals SET anonymized_parties = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let listed = format!("{}/rentals", scene.flat);
+    let listed = scene.read(&scene.owner, &listed).await;
+    let one = &listed["data"][0];
+    assert_eq!(
+        (&one["tenants"], &one["removed_parties"]),
+        (&json!([]), &json!(1))
+    );
+    assert_eq!(
+        (&one["can_correct"], &one["can_undo_ending"]),
+        (&json!(false), &json!(false))
+    );
+    let terms = json!({ "terms": scene.terms(json!({ "due_day": 9 })) });
+    for (route, body) in [(("PUT", ""), terms), (("DELETE", "/ending"), json!({}))] {
+        let refused = scene.change(&ended, route, body).await;
+        assert_eq!(answer_of(&refused), (409, "refused"), "{route:?}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_account_or_another_property_changes_nothing(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let other = scene.api.person(Uuid::now_v7(), &WHOLE);
+    let another = scene.property("rent", &[scene.rui]).await;
+    let id = saved["id"].as_str().unwrap();
+    let ending = json!({ "version": 1, "ended_on": in_days(0) });
+    for (who, property) in [(&other, &scene.flat), (&scene.owner, &another)] {
+        for (method, rest, body) in [
+            ("POST", "ending", ending.clone()),
+            ("GET", "changes", json!({})),
+            ("POST", "renewal-dismissal?version=1", json!({})),
+        ] {
+            let uri = format!("{property}/rentals/{id}/{rest}");
+            let answer = scene.api.json(who, method, &uri, body).await;
+            assert_eq!(answer_of(&answer), (404, "not_found"), "{uri}");
+        }
+    }
+    assert_eq!(scene.history(&saved).await.len(), 1);
+}

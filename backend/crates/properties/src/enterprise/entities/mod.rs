@@ -14,6 +14,6 @@ pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
 pub use property::{Missing, PriceChange, Property, PropertyData, PropertyRecord, property_code};
 pub use rental::{
-    Adjustment, Ending, Management, Rental, RentalFee, RentalNotice, RentalNoticeKind,
-    RentalRecord, RentalState, RentalTerms,
+    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NewRent, Rental, RentalFee,
+    RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };

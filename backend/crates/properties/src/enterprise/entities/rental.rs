@@ -1,9 +1,13 @@
+mod changes;
+
 use std::fmt;
 
 use rust_decimal::Decimal;
 use shared_kernel::UseCaseError;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
+
+pub use changes::{AdjustmentForm, EndingForm, NewRent, RentalSteps};
 
 use super::property::MAX_CENTS;
 use crate::enterprise::value_objects::{
@@ -208,6 +212,8 @@ pub struct Adjustment {
     /// Empty when the rent was agreed.
     pub percentage: Option<Decimal>,
     pub starts_on: Date,
+    /// The date of the next adjustment that an undo brings back.
+    pub previous_adjustment_on: Option<Date>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -230,6 +236,8 @@ pub struct RentalRecord {
     pub adjustments: Vec<Adjustment>,
     pub ending: Option<Ending>,
     pub is_renewal_dismissed: bool,
+    /// Whether no other one was registered in the property after it.
+    pub is_last: bool,
     pub anonymized_parties: i16,
     pub registered_by_member_id: Uuid,
     pub version: i64,
@@ -380,7 +388,7 @@ mod tests {
 
     const TODAY: Date = date!(2027 - 06 - 15);
 
-    fn terms() -> RentalTerms {
+    pub(super) fn terms() -> RentalTerms {
         RentalTerms {
             kind: RentalKind::Residential,
             landlord_ids: vec![Uuid::now_v7()],
@@ -401,7 +409,7 @@ mod tests {
         }
     }
 
-    fn rental(terms: RentalTerms) -> Result<Rental, UseCaseError> {
+    pub(super) fn rental(terms: RentalTerms) -> Result<Rental, UseCaseError> {
         Rental::new(RentalRecord {
             id: Uuid::now_v7(),
             workspace_id: Uuid::now_v7(),
@@ -412,6 +420,7 @@ mod tests {
             adjustments: vec![],
             ending: None,
             is_renewal_dismissed: false,
+            is_last: true,
             anonymized_parties: 0,
             registered_by_member_id: Uuid::now_v7(),
             version: 1,
@@ -593,6 +602,7 @@ mod tests {
             new_rent_cents: 262_050,
             percentage: None,
             starts_on: date!(2028 - 01 - 01),
+            previous_adjustment_on: None,
         }];
         let adjusted = Rental::restore(record);
         assert_eq!(adjusted.rent_on(date!(2027 - 12 - 31)), 250_000);

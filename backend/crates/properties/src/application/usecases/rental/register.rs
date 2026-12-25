@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use super::{RentalDesk, RentalView, distinct, property_move};
 use crate::application::audit::rental_event;
-use crate::application::repositories::traits::RentalUpdate;
+use crate::application::repositories::traits::{RentalEvent, RentalUpdate};
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::entities::{Rental, RentalRecord, RentalTerms};
 use crate::enterprise::value_objects::{RentalEventKind, Status};
@@ -49,6 +49,7 @@ impl RegisterRentalUseCase {
             adjustments: Vec::new(),
             ending: None,
             is_renewal_dismissed: false,
+            is_last: true,
             anonymized_parties: 0,
             registered_by_member_id: self.desk.property_desk.member_id(actor).await?,
             version: 1,
@@ -78,7 +79,10 @@ impl RegisterRentalUseCase {
                     added_parties: &parties,
                     added_landlords: &record.terms.landlord_ids,
                     property: property_move(actor, property, after)?,
-                    event: RentalEventKind::Registered,
+                    event: Some(RentalEvent {
+                        kind: RentalEventKind::Registered,
+                        fields: Vec::new(),
+                    }),
                     member_id: record.registered_by_member_id,
                     audit: rental_event(actor, AuditAction::Created, &rental, changes)?,
                 };

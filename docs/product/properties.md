@@ -276,6 +276,7 @@ Three parts, in this order [M]. **P4a, the contract and its dates,** is useful a
     - An adjustment may be recorded before the day it starts: until that day the rent is the old one.
     - The next date is proposed one year ahead, and can be changed. The history keeps old and new rent, percentage, date and author. The rent advertised in the property does not change.
     - **"Desfazer reajuste"** undoes only the last one, and the history keeps both.
+    - A contract with somebody anonymized is only read: it does not change any more, so nobody has to put another person in it, and its ending is not undone.
     - **"Corrigir"** fixes a mistake in the contract; the history keeps who, when and the names of the fields. Replacing a party keeps the ids of both in the audit, without names. The person taken out by a correction is not held by the contract; the one put in is. Correcting the date of an ended contract moves the 5 years with it, and asks for a confirmation **[confirmar]**.
 85. **The end date** ends nothing alone. When it passes, the screen asks: "Renovar" (a new end), "Segue sem prazo" or "Encerrar". Until the answer, the contract is in force and the notice stays. "Renovar" is accepted from 60 days before the end, and "Segue sem prazo" only after it.
     - While a contract is in force, the property can only be Alugado or Vendido, cannot stop being for rent and cannot be removed (409, with the reason and without the names of the parties).

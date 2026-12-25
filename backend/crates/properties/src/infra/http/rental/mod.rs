@@ -1,5 +1,3 @@
-// shortcut: what is of the routes that still answer 404, and leaves with them
-#[allow(dead_code)]
 mod dto;
 #[cfg(test)]
 mod tests;
@@ -22,22 +20,44 @@ use self::dto::{
     PropertyRentalPenaltyResponse, PropertyRentalResponse, PropertyRentalSituationResponse,
     PropertyRentalVersionQuery, RegisterPropertyRentalBody, RegisterPropertyRentalQuery,
 };
+use super::authorization::dto::date;
 use super::property::dto::PropertyPageQuery;
 use super::property::{desk, page, property_id};
 use crate::application::usecases::property::{MANAGE, READ, WRITE, require_documents};
 use crate::application::usecases::rental::RentalDesk;
+use crate::application::usecases::rental::adjust::{AdjustRentalRequest, AdjustRentalUseCase};
+use crate::application::usecases::rental::change_end::{
+    ChangeRentalEndRequest, ChangeRentalEndUseCase,
+};
+use crate::application::usecases::rental::correct::{CorrectRentalRequest, CorrectRentalUseCase};
+use crate::application::usecases::rental::dismiss_renewal::{
+    DismissRentalRenewalRequest, DismissRentalRenewalUseCase,
+};
+use crate::application::usecases::rental::end::{EndRentalRequest, EndRentalUseCase};
 use crate::application::usecases::rental::get_situation::{
     GetRentalSituationRequest, GetRentalSituationUseCase,
 };
 use crate::application::usecases::rental::list::{ListRentalsRequest, ListRentalsUseCase};
+use crate::application::usecases::rental::list_changes::{
+    ListRentalChangesRequest, ListRentalChangesUseCase,
+};
 use crate::application::usecases::rental::list_notices::{
     ListRentalNoticesRequest, ListRentalNoticesUseCase,
 };
 use crate::application::usecases::rental::list_of_contact::{
     ListRentalsOfContactRequest, ListRentalsOfContactUseCase,
 };
+use crate::application::usecases::rental::preview_penalty::{
+    PreviewRentalPenaltyRequest, PreviewRentalPenaltyUseCase,
+};
 use crate::application::usecases::rental::register::{
     RegisterRentalRequest, RegisterRentalUseCase,
+};
+use crate::application::usecases::rental::undo_adjustment::{
+    UndoRentalAdjustmentRequest, UndoRentalAdjustmentUseCase,
+};
+use crate::application::usecases::rental::undo_ending::{
+    UndoRentalEndingRequest, UndoRentalEndingUseCase,
 };
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresRentalRepository;
@@ -67,6 +87,15 @@ struct RentalRoutes {
     list: Arc<ListRentalsUseCase>,
     register: Arc<RegisterRentalUseCase>,
     get_situation: Arc<GetRentalSituationUseCase>,
+    correct: Arc<CorrectRentalUseCase>,
+    list_changes: Arc<ListRentalChangesUseCase>,
+    adjust: Arc<AdjustRentalUseCase>,
+    undo_adjustment: Arc<UndoRentalAdjustmentUseCase>,
+    change_end: Arc<ChangeRentalEndUseCase>,
+    preview_penalty: Arc<PreviewRentalPenaltyUseCase>,
+    end: Arc<EndRentalUseCase>,
+    undo_ending: Arc<UndoRentalEndingUseCase>,
+    dismiss_renewal: Arc<DismissRentalRenewalUseCase>,
     list_notices: Arc<ListRentalNoticesUseCase>,
     list_of_contact: Arc<ListRentalsOfContactUseCase>,
 }
@@ -84,6 +113,15 @@ pub fn router(context: &PropertiesContext) -> Router {
         list: Arc::new(ListRentalsUseCase::new(desk.clone())),
         register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
         get_situation: Arc::new(GetRentalSituationUseCase::new(desk.clone())),
+        correct: Arc::new(CorrectRentalUseCase::new(desk.clone())),
+        list_changes: Arc::new(ListRentalChangesUseCase::new(desk.clone())),
+        adjust: Arc::new(AdjustRentalUseCase::new(desk.clone())),
+        undo_adjustment: Arc::new(UndoRentalAdjustmentUseCase::new(desk.clone())),
+        change_end: Arc::new(ChangeRentalEndUseCase::new(desk.clone())),
+        preview_penalty: Arc::new(PreviewRentalPenaltyUseCase::new(desk.clone())),
+        end: Arc::new(EndRentalUseCase::new(desk.clone())),
+        undo_ending: Arc::new(UndoRentalEndingUseCase::new(desk.clone())),
+        dismiss_renewal: Arc::new(DismissRentalRenewalUseCase::new(desk.clone())),
         list_notices: Arc::new(ListRentalNoticesUseCase::new(desk.clone())),
         list_of_contact: Arc::new(ListRentalsOfContactUseCase::new(desk)),
     };
@@ -149,11 +187,6 @@ fn rental_ids(
 fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
     require_documents(actor)?;
     actor.require(WRITE)
-}
-
-/// shortcut: until the rules of what changes a rental, their routes find none.
-fn no_rental<T>() -> Result<T, UseCaseError> {
-    Err(UseCaseError::NotFound("property rental"))
 }
 
 #[utoipa::path(
@@ -259,19 +292,33 @@ async fn get_property_rental_situation(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: the rental changed after the page was read. refused: the property was removed or lost the data of its owner", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner", body = ErrorBody),
         (status = 422, description = "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property", body = ErrorBody),
     )
 )]
 async fn correct_property_rental(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<CorrectPropertyRentalBody>, JsonRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let ended_on = body
+        .ended_on
+        .map(|day| date("ended_on", &day))
+        .transpose()?;
+    let request = CorrectRentalRequest {
+        property_id,
+        id,
+        version: body.version,
+        terms: body.terms.terms()?,
+        ended_on,
+        confirms_new_ended_on: body.confirms_new_ended_on,
+    };
+    let corrected = state.correct.handle(&actor, request).await?;
+    Ok(Json(corrected.data.into()))
 }
 
 #[utoipa::path(
@@ -298,7 +345,8 @@ async fn remove_property_rental(
     actor.require(MANAGE)?;
     rental_ids(ids)?;
     query?;
-    no_rental()
+    // shortcut: comes in the slice of the files, which it erases too
+    Err(UseCaseError::NotFound("property rental"))
 }
 
 #[utoipa::path(
@@ -316,14 +364,21 @@ async fn remove_property_rental(
     )
 )]
 async fn list_property_rental_changes(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalChangeListResponse>, UseCaseError> {
     require_documents(&actor)?;
-    rental_ids(ids)?;
-    page(query)?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let request = ListRentalChangesRequest {
+        property_id,
+        id,
+        page: page(query)?,
+    };
+    Ok(Json(
+        state.list_changes.handle(&actor, request).await?.into(),
+    ))
 }
 
 #[utoipa::path(
@@ -343,14 +398,22 @@ async fn list_property_rental_changes(
     )
 )]
 async fn adjust_property_rental(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<AdjustPropertyRentalBody>, JsonRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let request = AdjustRentalRequest {
+        property_id,
+        id,
+        version: body.version,
+        form: body.form()?,
+    };
+    let adjusted = state.adjust.handle(&actor, request).await?;
+    Ok(Json(adjusted.data.into()))
 }
 
 #[utoipa::path(
@@ -369,14 +432,23 @@ async fn adjust_property_rental(
     )
 )]
 async fn undo_property_rental_adjustment(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyRentalVersionQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    ids.map_err(|_| UseCaseError::NotFound("property rental"))?;
-    query?;
-    no_rental()
+    let Path((property_id, id, adjustment_id)) =
+        ids.map_err(|_| UseCaseError::NotFound("property rental"))?;
+    let Query(query) = query?;
+    let request = UndoRentalAdjustmentRequest {
+        property_id,
+        id,
+        adjustment_id,
+        version: query.version,
+    };
+    let undone = state.undo_adjustment.handle(&actor, request).await?;
+    Ok(Json(undone.data.into()))
 }
 
 #[utoipa::path(
@@ -396,14 +468,22 @@ async fn undo_property_rental_adjustment(
     )
 )]
 async fn change_property_rental_end(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<ChangePropertyRentalEndBody>, JsonRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let request = ChangeRentalEndRequest {
+        property_id,
+        id,
+        version: body.version,
+        ends_on: body.new_end()?,
+    };
+    let changed = state.change_end.handle(&actor, request).await?;
+    Ok(Json(changed.data.into()))
 }
 
 #[utoipa::path(
@@ -423,14 +503,22 @@ async fn change_property_rental_end(
     )
 )]
 async fn preview_property_rental_penalty(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<PreviewPropertyRentalPenaltyBody>, JsonRejection>,
 ) -> Result<Json<PropertyRentalPenaltyResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let request = PreviewRentalPenaltyRequest {
+        property_id,
+        id,
+        ended_on: date("ended_on", &body.ended_on)?,
+        agreed_penalty_cents: body.agreed_penalty_cents,
+    };
+    let preview = state.preview_penalty.handle(&actor, request).await?;
+    Ok(Json(preview.data.into()))
 }
 
 #[utoipa::path(
@@ -450,14 +538,22 @@ async fn preview_property_rental_penalty(
     )
 )]
 async fn end_property_rental(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<EndPropertyRentalBody>, JsonRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let request = EndRentalRequest {
+        property_id,
+        id,
+        version: body.version,
+        form: body.form()?,
+    };
+    let ended = state.end.handle(&actor, request).await?;
+    Ok(Json(ended.data.into()))
 }
 
 #[utoipa::path(
@@ -476,14 +572,21 @@ async fn end_property_rental(
     )
 )]
 async fn undo_property_rental_ending(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyRentalVersionQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalResponse>, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    query?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Query(query) = query?;
+    let request = UndoRentalEndingRequest {
+        property_id,
+        id,
+        version: query.version,
+    };
+    let undone = state.undo_ending.handle(&actor, request).await?;
+    Ok(Json(undone.data.into()))
 }
 
 #[utoipa::path(
@@ -502,14 +605,21 @@ async fn undo_property_rental_ending(
     )
 )]
 async fn dismiss_property_rental_renewal(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyRentalVersionQuery>, QueryRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    query?;
-    no_rental()
+    let (property_id, id) = rental_ids(ids)?;
+    let Query(query) = query?;
+    let request = DismissRentalRenewalRequest {
+        property_id,
+        id,
+        version: query.version,
+    };
+    state.dismiss_renewal.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
