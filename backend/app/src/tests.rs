@@ -80,6 +80,7 @@ const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
 
+#[derive(Clone, Copy)]
 struct Person {
     email: &'static str,
     user_id: Uuid,

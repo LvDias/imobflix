@@ -5,6 +5,7 @@ mod on_leaving;
 mod originals;
 mod owned_properties;
 mod plain_restore;
+mod rental_holds;
 mod rentals;
 mod routines;
 
