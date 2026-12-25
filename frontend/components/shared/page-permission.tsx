@@ -8,8 +8,7 @@ import { pageForbidden } from "./messages";
 import { canOpen, isActive, isTurnedOn, navItems } from "./nav-items";
 import { PageHeader } from "./page-header";
 import { PageNotFound } from "./page-not-found";
-import { shownElement } from "./shown-element";
-import { lossInSheets, lossOf, sayTextIsLost } from "./text-loss";
+import { lossOf, sayTextIsLost, typedSheets } from "./text-loss";
 import { useTabTitle } from "./use-tab-title";
 import { useUnsavedText } from "./use-unsaved-text";
 
@@ -24,16 +23,14 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   );
 }
 
-const unconfirmedForm = "form[data-unconfirmed]";
-
 // `children`: what takes the place of the page when the person may not see it. The ones left behind go too, unless it is
 // `alone`: the page of a single part, with the others still there and their text in them.
 function Allowed({ page, alone = false, children }: { page: React.ReactNode; alone?: boolean; children: React.ReactNode }) {
   const hasUnsavedText = useUnsavedText();
   const findLoss = () => {
-    const loss = lossInSheets(undefined, { onlyShown: alone });
-    if (loss || !hasUnsavedText({ ignoresSending: true, onlyTyped: true, onlyShown: alone })) return loss ?? null;
-    return lossOf(alone ? shownElement(unconfirmedForm) : document.querySelector(unconfirmedForm));
+    const typed = new Set<Element>(typedSheets(undefined, { onlyShown: alone }));
+    hasUnsavedText({ ignoresSending: true, onlyTyped: true, onlyShown: alone, into: typed });
+    return lossOf([...typed]) ?? null;
   };
   return <PageOrRefusal page={page} refusal={children} findLoss={findLoss} />;
 }

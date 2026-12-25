@@ -12,6 +12,7 @@ import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from 
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { usePlaces, usePropertyWrites, type Property } from "../../shared/api/use-properties";
@@ -24,6 +25,8 @@ import { emptyProperty, newPropertySchema, toNewProperty, type NewPropertyValues
 
 const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value] }));
 
+const checkFirst = "Confira em Imóveis antes de salvar de novo.";
+
 export function NewPropertyForm({
   onCreated,
   onClose,
@@ -35,7 +38,7 @@ export function NewPropertyForm({
   const actionIdOf = useActionId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(mayBeSaved("Cadastrar imóvel", checkFirst));
   const afterSuccess = useAfterSuccess();
   const { register: registerProperty } = usePropertyWrites();
   const form = useForm<NewPropertyValues>({ resolver: zodResolver(newPropertySchema), defaultValues: emptyProperty });
@@ -83,7 +86,7 @@ export function NewPropertyForm({
       >
         {failure && (
           <SaveFailure error={failure}>
-            {isUnconfirmed(failure) && <p>Confira em Imóveis antes de salvar de novo.</p>}
+            {isUnconfirmed(failure) && <p>{checkFirst}</p>}
           </SaveFailure>
         )}
         <Controller

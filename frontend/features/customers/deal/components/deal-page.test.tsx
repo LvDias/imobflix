@@ -1570,6 +1570,38 @@ describe("a record the API does not give any more", () => {
     expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
   });
 
+  it("tells of a comment without an answer and of the description that was only typed", async () => {
+    server.use(http.post("*/api/activities", () => refuse(500, "internal")));
+    const { client } = open();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Escreva um comentário" }), "Visita");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Adicionar descrição");
+    await userEvent.type(screen.getByRole("textbox", { name: "Descrição" }), "Texto");
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(
+      await screen.findByText(
+        "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir. O que você digitou depois não foi salvo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("does not leave the name of the participant in the notice", async () => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
+    const { client } = open();
+    await press(`Alterar papel de ${bia.name}`);
+    const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    const said = "O envio de “Papel do participante” pode ter sido salvo. Confira antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
+  });
+
   it("says nothing about text when none was typed", async () => {
     await readAgain(403, "forbidden", false);
     expect(await screen.findByRole("heading", { level: 1, name: "Acesso não permitido" })).toBeInTheDocument();

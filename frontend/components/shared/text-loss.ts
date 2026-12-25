@@ -7,12 +7,17 @@ const refusedEvent = "sheet-refused";
 
 // The form took a failure and shows it. Until React draws that, its sheet still looks like it is sending, and a page that
 // closes it right then would leave the notice to the form, which is gone. So the sheet says it at once. A form outside a
-// sheet does the same. `unconfirmed`: the name of a sending without an answer, which may have been saved.
+// sheet does the same. `unconfirmed`: what to say of a sending without an answer, which may have been saved. It holds until
+// something is saved: a refusal of the next try says nothing of the first one, and may even come from it.
 export function sheetWasRefused(sent: Element | null | undefined, unconfirmed?: string) {
   sent?.removeAttribute("data-pending");
   sent?.removeAttribute("data-sending");
-  if (unconfirmed === undefined) sent?.removeAttribute("data-unconfirmed");
-  else sent?.setAttribute("data-unconfirmed", unconfirmed);
+  if (sent && unconfirmed) {
+    sent.setAttribute("data-unconfirmed", unconfirmed);
+    sent.removeAttribute("data-typed-after");
+    const typedAfter = () => sent.setAttribute("data-typed-after", "");
+    (sent.closest("[role=dialog]") ?? sent).addEventListener("input", typedAfter, { once: true });
+  }
   document.dispatchEvent(new Event(refusedEvent));
 }
 
@@ -35,21 +40,29 @@ export function onTextLossSaid(listener: () => void) {
 
 export const textLost = "O que você digitou não foi salvo.";
 
-// What to say of a footer or a form that goes away with what was typed.
-export function lossOf(typed: Element | null | undefined) {
-  const sending = typed?.getAttribute("data-unconfirmed");
-  return sending ? `O envio de “${sending}” pode ter sido salvo. Confira antes de repetir.` : textLost;
+export const mayBeSaved = (name: string, check = "Confira antes de repetir.") =>
+  `O envio de “${name}” pode ter sido salvo. ${check}`;
+
+// What to say of the footers and forms that go away with what was typed: of each sending without an answer, and of the text
+// that was surely not sent. `hasMore`: there was text out of them too.
+export function lossOf(typed: (Element | undefined)[], hasMore = false) {
+  const lost = typed.filter((element) => element !== undefined);
+  const sent = new Set(lost.flatMap((element) => element.getAttribute("data-unconfirmed") ?? []));
+  const isMore = hasMore || lost.some((element) => !element.matches("[data-unconfirmed]:not([data-typed-after])"));
+  if (sent.size === 0) return isMore ? textLost : undefined;
+  return [...sent, ...(isMore ? ["O que você digitou depois não foi salvo."] : [])].join(" ");
 }
 
-// What to say of what was typed in a sheet of the page (SheetPage), or of any. What is being sent says by itself what came of
-// it, and a sheet on its way out was closed by the person.
-export function lossInSheets(page?: string, { orSending = false, onlyShown = false } = {}) {
+// The sheets of the page (SheetPage), or of any, with something typed. What is being sent says by itself what came of it, and a
+// sheet on its way out was closed by the person.
+export function typedSheets(page?: string, { orSending = false, onlyShown = false } = {}) {
   const ofPage = page === undefined ? "" : `[data-page="${page}"]`;
   const footer = `[data-slot=form-sheet-footer]${ofPage}[data-dirty]${orSending ? "" : ":not([data-pending])"}`;
   const typed = [...document.querySelectorAll<HTMLElement>(`[role=dialog][data-state=open] ${footer}`)];
-  const lost = typed.filter((sheet) => !onlyShown || isShown(sheet));
-  if (lost.length > 0) return lossOf(lost.find((sheet) => sheet.matches("[data-unconfirmed]")));
+  return typed.filter((sheet) => !onlyShown || isShown(sheet));
 }
+
+export const lossInSheets = (...which: Parameters<typeof typedSheets>) => lossOf(typedSheets(...which));
 
 export function sayTextIsLost(loss: string) {
   toast.warning(loss, lastingNotice);

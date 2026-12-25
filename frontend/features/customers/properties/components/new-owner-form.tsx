@@ -83,7 +83,7 @@ export function NewOwnerForm({
       }
       unconfirmed={() =>
         linking.current
-          ? `Não deu para confirmar se ${linking.current.name} entrou neste imóvel. Confira em Proprietários.`
+          ? "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."
           : undefined
       }
       save={async ({ contact, name, whatsapp, source }, isLeaving) => {

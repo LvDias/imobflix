@@ -28,7 +28,7 @@ function hasLost(before: Party[], now: Party[]) {
 }
 
 const isTyped = (footer: Element) => footer.matches("[data-dirty]:not([data-pending])");
-const lossIn = (footer: Element) => (isTyped(footer) ? lossOf(footer) : undefined);
+const lossIn = (footer: Element) => (isTyped(footer) ? lossOf([footer]) : undefined);
 const openFooter = (page: string | undefined) =>
   shownElement(`[data-slot=form-sheet-footer]${page ? `[data-page="${page}"]` : ":not([data-page])"}`) ?? undefined;
 
@@ -40,10 +40,10 @@ export function openSheet(page: string | undefined) {
 }
 
 // What came of a sending is the only thing to say when it works. When it does not, `act` comes after it, and not at all if
-// the sheet is gone.
-export function afterSending(page: string | undefined, act: (loss?: string) => void) {
+// the sheet is gone. `typed`: the sheet, for who has to say what was lost out of it too.
+export function afterSending(page: string | undefined, act: (loss?: string, typed?: Element) => void) {
   const footer = openFooter(page);
-  const decide = () => act(footer && lossIn(footer));
+  const decide = () => (footer && isTyped(footer) ? act(lossOf([footer]), footer) : act());
   if (!footer?.matches("[data-pending]")) return decide();
   const observer = new MutationObserver(() => {
     if (footer.matches("[data-pending]")) return;

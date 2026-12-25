@@ -494,6 +494,17 @@ describe("features, location and texts", () => {
     expect(sent[2]).toMatchObject({ method: "PATCH", body: { unit: "3021", reference_points: ["A 200 m do parque"], zip_code: "74000-000" } });
   });
 
+  it("knows that nothing was sent when only the check of the address failed", async () => {
+    server.use(http.post("*/api/properties/matches", () => HttpResponse.error()));
+    open();
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Número"), "11");
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    expect(sent).toEqual([]);
+    expect(dialog.querySelector("[data-unconfirmed]")).toBeNull();
+  });
+
   it("does not ask again about an address that did not change", async () => {
     open();
     const dialog = await edit("Localização");

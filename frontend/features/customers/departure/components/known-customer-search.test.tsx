@@ -116,6 +116,9 @@ describe("the request that who left records for a customer", () => {
     await waitFor(() => expect(reads).toBeGreaterThan(before));
     refuse = () => HttpResponse.error() as Response;
     await sheet.send();
-    expect(await sheet.findByText("Não deu para confirmar se o pedido foi enviado. Pode enviar de novo: o pedido não se repete.")).toBeInTheDocument();
+    const unsure = "Não deu para confirmar se o pedido foi enviado. Pode enviar de novo: o pedido não se repete.";
+    expect(await sheet.findByText(unsure)).toBeInTheDocument();
+    // What a page that takes the sheet away says: the same, and never "Confira antes de repetir.".
+    expect(document.querySelector("[data-unconfirmed]")).toHaveAttribute("data-unconfirmed", unsure);
   });
 });

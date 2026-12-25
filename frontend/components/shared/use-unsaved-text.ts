@@ -35,16 +35,23 @@ export function useUnsavedText() {
   // A form that is sending may say by itself what came of it, and then what it holds is not lost.
   // `onlyTyped`: photos on their way and the choices of an import hold the browser too, without a text.
   // `onlyShown`: not in the pages left behind, which Next keeps hidden.
-  return ({ ignoresSending = false, onlyTyped = false, onlyShown = false } = {}) => {
+  // `into` receives the forms that were typed in.
+  return ({
+    ignoresSending = false,
+    onlyTyped = false,
+    onlyShown = false,
+    into,
+  }: { ignoresSending?: boolean; onlyTyped?: boolean; onlyShown?: boolean; into?: Set<Element> } = {}) => {
     const sending = "form[data-sending]";
     const isHeld = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-    if (!onlyTyped && !(ignoresSending && document.querySelector(sending)) && isHeld()) return true;
-    return [...typed.current].some(
+    const fields = [...typed.current].filter(
       ([field, before]) =>
         field.isConnected &&
         field.value !== before &&
         !(ignoresSending && field.closest(sending)) &&
         (!onlyShown || isShown(field)),
     );
+    for (const [field] of fields) if (field.form) into?.add(field.form);
+    return fields.length > 0 || (!onlyTyped && !(ignoresSending && document.querySelector(sending)) && isHeld());
   };
 }

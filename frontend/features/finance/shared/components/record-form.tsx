@@ -88,7 +88,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
     const place = placeOf();
-    if (place === "shown") refused(sent);
+    if (place === "shown" || place === "hidden") refused(sent);
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);

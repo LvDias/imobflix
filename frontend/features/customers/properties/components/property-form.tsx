@@ -5,7 +5,7 @@ import type { FieldValues, UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { onTextLossSaid } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -155,7 +155,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
     setFailure(undefined);
     setExplained(undefined);
     try {
-      if (!(await before(values))) return;
+      if (!(await beforeSending(before(values)))) return;
       // Nothing was sent yet, and nothing is.
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;

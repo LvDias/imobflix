@@ -1,6 +1,6 @@
 import { useContext, useEffectEvent, useLayoutEffect } from "react";
 import { SheetPage } from "@/components/shared/form-sheet";
-import { textLost } from "@/components/shared/text-loss";
+import { lossOf } from "@/components/shared/text-loss";
 import { afterSending, sayDealGone } from "@/features/customers/shared/api/use-lost-participants";
 
 // The page of a deal that the API refuses takes its own sheets away. From the board and the list, the sheet does it.
@@ -8,9 +8,9 @@ import { afterSending, sayDealGone } from "@/features/customers/shared/api/use-l
 export function useRefusedDeal(dealId: string, isRefused: boolean, close: () => void, takeTyped?: () => boolean) {
   const page = useContext(SheetPage);
   const end = useEffectEvent(() => {
-    afterSending(undefined, (loss) => {
+    afterSending(undefined, (_, typed) => {
       const wasTaken = takeTyped?.() ?? false;
-      sayDealGone(dealId, loss ?? (wasTaken ? textLost : undefined));
+      sayDealGone(dealId, lossOf([typed], wasTaken));
       close();
     });
   });
