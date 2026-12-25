@@ -6,6 +6,7 @@ mod development;
 mod development_photo;
 mod document;
 mod floor_plan;
+mod followed_deal;
 mod options;
 mod owner;
 mod photo;
@@ -34,6 +35,7 @@ use crate::infra::database::PostgresPhotoRepository;
 /// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. A new route stays closed until somebody writes it
 /// here, and one that writes only after it goes through `WriteDoor`.
 const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
+    ("GET", "/followed-deals"),
     ("GET", "/properties"),
     ("GET", "/properties/authorization-notices"),
     ("GET", "/properties/captors"),
@@ -51,6 +53,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
         "/properties/{id}/authorizations/{authorization_id}/changes",
     ),
     ("GET", "/properties/{id}/documents"),
+    ("GET", "/properties/{id}/followed-deals"),
     ("GET", "/properties/{id}/history"),
     ("GET", "/properties/{id}/overview"),
     ("GET", "/properties/{id}/owners"),
@@ -135,6 +138,7 @@ impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = property::ApiDoc::openapi();
         doc.merge(side_request::ApiDoc::openapi());
+        doc.merge(followed_deal::ApiDoc::openapi());
         doc.merge(photo::ApiDoc::openapi());
         doc.merge(document::ApiDoc::openapi());
         doc.merge(authorization::ApiDoc::openapi());
@@ -172,6 +176,7 @@ fn routes(context: &PropertiesContext) -> Router {
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
     property::router(context, covers.clone())
         .merge(side_request::router(context))
+        .merge(followed_deal::router(context))
         .merge(photo::router(photos))
         .merge(document::router(context))
         .merge(authorization::router(context))

@@ -26,6 +26,8 @@ const RESTORATION: &str = "POST /properties/{id}/restoration";
 
 /// Only who manages the account does it, whatever the property is.
 const CAPTOR: &str = "PUT /properties/{id}/captor";
+/// Not even who manages the account reads it, only the captor.
+const FOLLOWED: &str = "GET /properties/{id}/followed-deals";
 /// The requests to change side: of them, even who sees the overview is told nothing.
 const SIDE: &str = "/side-requests";
 const ASKS_TO_MANAGE: [&str; 2] = [CAPTOR, "DELETE /properties/{id}/rentals/{rental_id}"];
@@ -677,6 +679,7 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
         refused.retain(|route| route != RESTORATION && !route.contains(SIDE));
         // It only calculates, for who may end the rental.
         refused.push("POST /properties/{id}/rentals/{rental_id}/penalty-previews".into());
+        refused.push(FOLLOWED.into());
         for route in &routes {
             let is_overview = route == "GET /properties/{id}/overview";
             for (role, who) in [("broker", &colleague), ("assistant", &assistant)] {
@@ -904,7 +907,8 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
         hidden.person(&WHOLE, Uuid::now_v7()),
         hidden.person(&BROKER, captor),
     ];
-    let routes = routes_of(|path| path.starts_with("/properties"));
+    let routes =
+        routes_of(|path| path.starts_with("/properties") || path.starts_with("/followed-deals"));
     let is_open = |route: &str| {
         let route = route.split_once(' ').unwrap();
         OPEN_TO_AGENCIES.contains(&route)
@@ -929,7 +933,7 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
         }
         for route in routes.iter().filter(|route| !writes.contains(route)) {
             let is_open = agency_properties_enabled && is_open(route);
-            for person in &people {
+            for (is_captor, person) in [(false, &people[0]), (true, &people[1])] {
                 let sample = match (is_open, route.contains("/{id}")) {
                     (true, false) => Hidden::sample_of_list(route),
                     (true, true) => hidden.sample(route),
@@ -937,7 +941,11 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                     (false, _) => only(""),
                 };
                 let (status, answer) = hidden.answer(person, route, sample, None).await;
-                let expected = if is_open { 200 } else { 404 };
+                let expected = match is_open {
+                    true if route == FOLLOWED && !is_captor => 403,
+                    true => 200,
+                    false => 404,
+                };
                 assert_eq!(status, expected, "{route} {answer}");
                 // No button for what the closed routes would refuse.
                 assert!(!promises_what_is_closed(&answer), "{route} {answer}");

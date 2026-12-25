@@ -6,8 +6,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
-    PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, CapturedProperty, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
+    PropertyChange, PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces,
+    StoredProperty,
 };
 use crate::application::scope::{Reach, SeenBy};
 use crate::enterprise::entities::{Listing, Property, PropertyRecord};
@@ -371,6 +372,15 @@ impl PropertyRepository for InMemoryPropertyRepository {
             }
         }
         Ok(repeated)
+    }
+
+    async fn list_captured(&self, seen: SeenBy) -> Result<Vec<CapturedProperty>, UseCaseError> {
+        Ok(self.read_seen(seen, false, |row| {
+            let AddressMatch {
+                id, code, title, ..
+            } = found(&row.stored.property);
+            Some(CapturedProperty { id, code, title })
+        }))
     }
 
     async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {

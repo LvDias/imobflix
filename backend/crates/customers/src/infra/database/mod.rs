@@ -11,6 +11,7 @@ mod departure_package;
 mod departure_requests;
 mod erasure;
 mod erasure_closings;
+mod followed_deals;
 mod hold_facts;
 pub mod leads;
 mod membership;
@@ -59,6 +60,7 @@ pub use contact_names::{
 };
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
+pub use followed_deals::{FollowedDeal, followed_deals};
 pub use membership::{hold_for_departure as hold_member_alone, hold_for_write};
 pub use owned_properties::OwnedProperties;
 pub use postgres_activity_repository::PostgresActivityRepository;

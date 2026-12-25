@@ -18,7 +18,7 @@ pub mod update;
 #[cfg(test)]
 pub mod scene;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use shared_kernel::{Actor, Channel, UseCaseError};
@@ -34,6 +34,7 @@ pub const READ: &str = "property:read";
 pub const WRITE: &str = "property:write";
 pub const MANAGE: &str = "property:manage";
 pub const READ_DOCUMENTS: &str = "customer:document";
+const READ_ALL_CUSTOMERS: &str = "customer:read_all";
 
 /// What is as sensitive as the documents of a customer: registry number, files and authorization.
 pub fn require_documents(actor: &Actor) -> Result<(), UseCaseError> {
@@ -59,6 +60,9 @@ pub struct PropertyDetails {
 pub struct ListingDetails {
     pub belongs_to: BelongsTo,
     pub captor: Option<String>,
+    /// The captor, when they do not see every deal of the agency: they follow the linked ones that they do not
+    /// attend.
+    pub following_captor_id: Option<Uuid>,
     pub is_captor: bool,
     /// Whether the whole record opens, and not only the overview.
     pub sees_everything: bool,
@@ -198,13 +202,13 @@ impl PropertyDesk {
         properties: Vec<StoredProperty>,
     ) -> Result<Vec<ListedProperty>, UseCaseError> {
         let has_captors = |stored: &StoredProperty| stored.property.record().listing.is_some();
-        let names = match properties.iter().any(has_captors) {
-            true => self.names(actor.workspace_id()).await?,
-            false => HashMap::new(),
+        let captors = match properties.iter().any(has_captors) {
+            true => self.captors(actor.workspace_id()).await?,
+            false => Captors::default(),
         };
         let scope = Scope::from(actor);
         let line = |stored: StoredProperty| ListedProperty {
-            listing: listing_details(&scope, stored.property.record(), &names),
+            listing: listing_details(&scope, stored.property.record(), &captors),
             may_be_repeated: None,
             stored,
         };
@@ -233,6 +237,16 @@ impl PropertyDesk {
             .ok_or(UseCaseError::Forbidden)
     }
 
+    async fn captors(&self, workspace_id: Uuid) -> Result<Captors, UseCaseError> {
+        let see_every_deal = self
+            .member_directory
+            .list_with(workspace_id, READ_ALL_CUSTOMERS);
+        Ok(Captors {
+            see_every_deal: see_every_deal.await?.into_iter().collect(),
+            names: self.names(workspace_id).await?,
+        })
+    }
+
     pub async fn names(&self, workspace_id: Uuid) -> Result<HashMap<Uuid, String>, UseCaseError> {
         let members = self.member_directory.list_active(workspace_id).await?;
         let names = members.into_iter().map(|member| (member.id, member.name));
@@ -240,16 +254,24 @@ impl PropertyDesk {
     }
 }
 
+#[derive(Default)]
+struct Captors {
+    names: HashMap<Uuid, String>,
+    see_every_deal: HashSet<Uuid>,
+}
+
 fn listing_details(
     scope: &Scope,
     record: &PropertyRecord,
-    names: &HashMap<Uuid, String>,
+    captors: &Captors,
 ) -> Option<ListingDetails> {
     let listing = record.listing.as_ref()?;
     let captor = listing.captor_member_id;
     Some(ListingDetails {
         belongs_to: listing.belongs_to,
-        captor: captor.and_then(|id| names.get(&id).cloned()),
+        captor: captor.and_then(|id| captors.names.get(&id).cloned()),
+        following_captor_id: captor
+            .filter(|id| captors.names.contains_key(id) && !captors.see_every_deal.contains(id)),
         is_captor: scope.is_captor(listing),
         sees_everything: scope.access(record) == Some(Access::Everything),
         can_edit: scope.can_edit(record),

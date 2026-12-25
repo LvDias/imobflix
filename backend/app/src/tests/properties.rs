@@ -352,7 +352,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 113);
+        assert_eq!(answered, 115);
     }
 }
 
@@ -363,6 +363,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "delete /api/properties/{id}/rentals/{rental_id}",
     "delete /api/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}",
     "delete /api/properties/{id}/rentals/{rental_id}/ending",
+    "get /api/followed-deals",
     "get /api/properties",
     "get /api/properties/authorization-notices",
     "get /api/properties/captors",
@@ -448,7 +449,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 113);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 115);
     }
 }
 

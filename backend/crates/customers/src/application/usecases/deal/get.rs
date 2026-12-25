@@ -4,8 +4,8 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
-use super::CardView;
 use super::property_link::{linked_development, linked_property};
+use super::{CardView, active};
 use crate::application::ports::{
     MemberDirectory, PropertyDirectory, RegisteredDevelopment, RegisteredProperty,
 };
@@ -23,6 +23,8 @@ pub struct DealView {
     pub missing: Option<MissingToClose>,
     pub linked_property: Option<RegisteredProperty>,
     pub is_link_unavailable: bool,
+    /// The name of the captor of the linked property who does not see the deal, and follows its stage.
+    pub followed_by: Option<String>,
     pub linked_development: Option<RegisteredDevelopment>,
     pub shows_fee: bool,
     pub shows_contract: bool,
@@ -92,6 +94,14 @@ impl GetDealUseCase {
         let is_in_agency = actor.agency_member_id().is_some();
         let is_link_unavailable = is_in_agency && link.id.is_some() && linked_property.is_none();
 
+        let captor = linked_property
+            .as_ref()
+            .and_then(|property| property.captor_member_id);
+        let followed_by = active(&members)
+            .find(|member| Some(member.id) == captor && !member.sees_all_customers)
+            .filter(|captor| !card.assignees.iter().any(|one| one.id == captor.id))
+            .map(|captor| captor.name.clone());
+
         Ok(GetDealResponse {
             data: DealView {
                 hold: detail
@@ -102,6 +112,7 @@ impl GetDealUseCase {
                 card,
                 missing,
                 is_link_unavailable,
+                followed_by,
                 linked_property,
                 linked_development,
                 shows_fee,

@@ -133,6 +133,12 @@ impl Scope {
         }
     }
 
+    /// The ones that the person captures now, also for who sees all. `None` for who cannot be a captor.
+    pub fn captured(&self) -> Option<SeenBy> {
+        let captor = self.captor_id().filter(|_| self.can_read)?;
+        Some(self.reading(Reach::Captor, Some(captor)))
+    }
+
     /// Who saves one that may be repeated is never told, because the other may be hidden from them. These
     /// see all of an agency, and read it later.
     pub fn sees_repeated(&self) -> bool {

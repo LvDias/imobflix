@@ -25,6 +25,7 @@ pub struct DealCopy {
     pub sale_price_cents: Option<i64>,
     /// `None` for who does not see the owners of this property.
     pub owner_ids: Option<Vec<Uuid>>,
+    pub captor_member_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -39,6 +40,7 @@ struct DealCopyRow {
     sale_price_cents: Option<i64>,
     shows_owners: bool,
     owner_ids: Vec<Uuid>,
+    captor_member_id: Option<Uuid>,
 }
 
 /// Removed ones too. `None` also for who does not see even the overview. The caller has checked that the account
@@ -51,7 +53,7 @@ pub async fn deal_copy(
     let scope = Scope::from(actor);
     let (seen, whole) = (scope.seen(Access::Overview), scope.seen(Access::Everything));
     let row = format!(
-        "SELECT version, code_number, deleted_at IS NOT NULL AS is_removed, \
+        "SELECT version, code_number, captor_member_id, deleted_at IS NOT NULL AS is_removed, \
          anonymized_at IS NOT NULL AS is_anonymized, purpose, category, title, \
          sale_price_cents, coalesce({}, FALSE) AS shows_owners, ARRAY(SELECT contact_id FROM properties.owners \
          WHERE workspace_id = $1 AND property_id = $2) AS owner_ids \
@@ -79,6 +81,7 @@ pub async fn deal_copy(
             category: category.label(),
             sale_price_cents: row.sale_price_cents,
             owner_ids: row.shows_owners.then_some(row.owner_ids),
+            captor_member_id: row.captor_member_id,
         })
     })
     .transpose()

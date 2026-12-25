@@ -21,6 +21,8 @@ pub struct RegisteredProperty {
     pub sale_price_cents: Option<i64>,
     /// Only to say whether one of them is in the deal. `None` for a reader who does not see them.
     pub owner_ids: Option<Vec<Uuid>>,
+    /// The member who captured it. `None` in an individual account.
+    pub captor_member_id: Option<Uuid>,
 }
 
 impl RegisteredProperty {

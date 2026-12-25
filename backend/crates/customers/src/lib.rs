@@ -25,13 +25,14 @@ pub use application::usecases::departure::lost_files::{
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;
-pub use enterprise::value_objects::PropertyUse;
+pub use enterprise::value_objects::{PropertyUse, SimpleStage};
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
-    AccountManagers, HeldContact, LastAnonymized, NamedContact, NamedDeal, NamedInRecord,
-    OwnedProperties, PropertyLock, RecordIds, RecordLock, contact_names, contact_names_in_record,
-    deal_names, hold_contacts, hold_for_rental, hold_for_write, hold_member_alone, lock_records,
-    needs_answer_of, read_named_in_record, records_seen,
+    AccountManagers, FollowedDeal, HeldContact, LastAnonymized, NamedContact, NamedDeal,
+    NamedInRecord, OwnedProperties, PropertyLock, RecordIds, RecordLock, contact_names,
+    contact_names_in_record, deal_names, followed_deals, hold_contacts, hold_for_rental,
+    hold_for_write, hold_member_alone, lock_records, needs_answer_of, read_named_in_record,
+    records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

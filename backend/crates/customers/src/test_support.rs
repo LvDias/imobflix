@@ -145,6 +145,7 @@ pub fn registered_property() -> RegisteredProperty {
         is_removed: false,
         is_anonymized: false,
         owner_ids: Some(Vec::new()),
+        captor_member_id: None,
         is_for_sale: true,
         title: "Apartamento de 3 quartos, Setor Bueno".into(),
         property_use: Some(PropertyUse::Residential),
