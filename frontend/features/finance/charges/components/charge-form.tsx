@@ -61,6 +61,8 @@ export function ChargeForm(props: Props) {
   );
 }
 
+const noticeHelp = "A partir deste dia, ela aparece no Início.";
+
 function Fields({
   bookId,
   charge,
@@ -160,8 +162,8 @@ function Fields({
           label="Dia do aviso"
           help={
             Number(dueDay) > 0 && Number(noticeDay) > Number(dueDay)
-              ? "O aviso começa no mês anterior ao vencimento."
-              : undefined
+              ? `${noticeHelp} O aviso começa no mês anterior ao vencimento.`
+              : noticeHelp
           }
           numeric
         />

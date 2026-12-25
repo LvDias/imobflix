@@ -305,9 +305,13 @@ describe("the charge form", () => {
     openPage();
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
+    const notice = screen.getByLabelText("Dia do aviso");
+    expect(notice).toHaveAccessibleDescription("A partir deste dia, ela aparece no Início.");
     await type("Dia do vencimento", "3");
     await type("Dia do aviso", "28");
-    expect(screen.getByText("O aviso começa no mês anterior ao vencimento.")).toBeInTheDocument();
+    expect(notice).toHaveAccessibleDescription(
+      "A partir deste dia, ela aparece no Início. O aviso começa no mês anterior ao vencimento.",
+    );
     await userEvent.type(screen.getByLabelText("Pago até (opcional)"), "2026-10-03");
     expect(await screen.findByText("Com esta data, a cobrança já começa com 2 em atraso.")).toBeInTheDocument();
     expect(screen.getByText("Próximo vencimento: 03/11/2026. Aviso a partir de 28/10/2026.")).toBeInTheDocument();

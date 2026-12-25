@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown } from "lucide-react";
+import { useQueryState } from "nuqs";
 import { cn } from "cn";
 import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
+import { useLeaveSheetFor } from "@/components/shared/form-sheet";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
@@ -60,7 +63,6 @@ const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença dep
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
 const plannedHelp =
   "Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair. Se entrou com outro valor, volte o Valor para o que você espera receber.";
-const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.";
 
 function defaultsOf(entry: Entry | undefined, draft: EntryDraft | undefined, startingSource: string): EntryInput {
   if (!entry) {
@@ -441,10 +443,35 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
         </SelectField>
       )}
       {!entry && <Installments form={form} />}
-      <SelectField form={form} name="frequency" label="Periodicidade (opcional)" help={frequencyHelp}>
+      <SelectField form={form} name="frequency" label="Periodicidade (opcional)" help={<FrequencyHelp />}>
         <Choices options={frequencies} />
       </SelectField>
       <NoteField form={form} />
+    </>
+  );
+}
+
+function FrequencyHelp() {
+  const { push } = useRouter();
+  const { href } = useFinanceAddress();
+  const leaveFor = useLeaveSheetFor();
+  const [, setNovo] = useQueryState("novo");
+  const charges = href("/financeiro/avisos");
+  return (
+    <>
+      Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use{" "}
+      <Link
+        href={charges}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          // Closing the sheet takes `novo` out of the address, which would undo a page that is already opening.
+          leaveFor(() => void setNovo(null).then(() => push(charges)));
+        }}
+      >
+        Cobranças
+      </Link>
+      .
     </>
   );
 }

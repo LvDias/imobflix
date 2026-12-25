@@ -35,7 +35,7 @@ A charge whose person in charge lost access to the book shows `CircleAlert` "Sem
 | `frequency` | radio group "Frequência": Mensal, Anual | |
 | `month` | "Mês" | only for Anual |
 | `due_day` | "Dia do vencimento" | 1 to 31. From 29 on: "Nos meses mais curtos, vale o último dia." |
-| `notice_day` | "Dia do aviso" | 1 to 31. When it is after the due day: "O aviso começa no mês anterior ao vencimento." |
+| `notice_day` | "Dia do aviso" | 1 to 31, required and with no default. Help: "A partir deste dia, ela aparece no Início." † When it is after the due day, also: "O aviso começa no mês anterior ao vencimento." |
 | `category`, `subcategory` | "Categoria", "Subcategoria (opcional)" | expense categories only |
 | `method` | "Forma" | as in entries; "Cartão de crédito" asks for the card |
 | `responsible` | "Responsável" | members with access to the book; starts on the person |
