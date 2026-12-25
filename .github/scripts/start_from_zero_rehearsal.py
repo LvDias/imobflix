@@ -118,10 +118,14 @@ def start_the_outside():
     def openssl(*arguments):
         shell("openssl", *arguments, cwd=WORK)
 
-    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Rehearsal", "-keyout", "ca.key", "-out", "ca.pem")
+    with open(f"{WORK}/ca.cnf", "w", encoding="utf-8") as file:
+        file.write("[req]\ndistinguished_name=name\nx509_extensions=ca\n[name]\n[ca]\nbasicConstraints=critical,CA:TRUE\n"
+                   "keyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n")
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Rehearsal", "-config", "ca.cnf",
+            "-keyout", "ca.key", "-out", "ca.pem")
     openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=api.resend.com", "-keyout", "resend.key", "-out", "resend.csr")
     with open(f"{WORK}/resend.ext", "w", encoding="utf-8") as file:
-        file.write("subjectAltName=DNS:api.resend.com\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid,issuer\n")
+        file.write("subjectAltName=DNS:api.resend.com\nextendedKeyUsage=serverAuth\nauthorityKeyIdentifier=keyid\n")
     openssl("x509", "-req", "-days", "2", "-in", "resend.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
             "-extfile", "resend.ext", "-out", "resend.pem")
     os.chmod(f"{WORK}/ca.pem", 0o644)
