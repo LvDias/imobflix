@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
@@ -316,5 +316,109 @@ for (const width of [360, 1280]) {
     answer();
     await expect(page).toHaveURL(/\/novos-termos\?/);
     await expect(page.getByText("Caio Teste não faz mais parte da imobiliária.")).toBeVisible();
+  });
+}
+
+const waiting: Schemas["MyDepartureDto"] = {
+  id: "saida",
+  agency_name: "Imobiliária Exemplo ".repeat(6).trim(),
+  left_on: "2026-12-20",
+  hold_days: 90,
+  held_deals: 0,
+  was_removed: false,
+  commissions_to_answer: 0,
+  without_commission: 0,
+  open_requests: 0,
+  requests_until: null,
+  customers_arrived: 0,
+  customers_waiting: 12,
+  documents_erased_customers: 0,
+  documents_until_customers: 0,
+  properties_arrived: 0,
+  properties_total: 2,
+  is_late: false,
+};
+
+// Who left an agency, in the page that creates an account. `read` answers what waits.
+async function openNewAccount(page: Page, read: (route: Route) => Promise<void>, account: Partial<Schemas["CurrentUserDto"]> = {}) {
+  let reads = 0;
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: { data: { ...owner, departures_enabled: true, agency_creation_enabled: true, workspaces: [], workspace: null, ...account } },
+    }),
+  );
+  await page.route("**/api/departures?*", (route) => {
+    reads += 1;
+    return read(route);
+  });
+  // Who has an account is taken away before the page has loaded.
+  await page.goto("/criar-conta", { waitUntil: "commit" });
+  return () => reads;
+}
+
+const listOf = (departures: Schemas["MyDepartureDto"][]) => (route: Route) =>
+  route.fulfill({ json: { data: departures, meta: { page: 1, per_page: 20, total: departures.length } } });
+const whatWaits = (page: Page) => page.getByText(/esperam? por você\./);
+
+for (const width of [320, 1280]) {
+  test.describe(`a new account at ${width} px`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    });
+
+    test("says what waits above the form, and takes nothing of what is typed when it arrives late", async ({ page }) => {
+      let answer = () => {};
+      const asked = new Promise<void>((resolve) => (answer = resolve));
+      await openNewAccount(page, async (route) => {
+        await asked;
+        await listOf([waiting])(route);
+      });
+      await page.getByRole("radio", { name: /^Corretor individual/ }).click();
+      const name = page.getByLabel("Nome da conta");
+      await name.fill("Bia Exemplo");
+      await expect(whatWaits(page)).toHaveCount(0);
+      answer();
+      await expect(whatWaits(page)).toHaveText("12 clientes e 2 imóveis esperam por você.");
+      await expect(page.getByText(/Crie a conta individual para receber\.$/)).toBeVisible();
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue("Bia Exemplo");
+      const above = await whatWaits(page).boundingBox();
+      const form = await page.getByRole("group", { name: "Tipo da conta" }).boundingBox();
+      expect(above!.y + above!.height).toBeLessThanOrEqual(form!.y);
+      await expectAccessible(page, width);
+      await shot(page, `criar-conta-espera-${width}`);
+      await expect(page.getByRole("link", { name: "Ver sua saída" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas/saida");
+    });
+
+    test("goes on with only the form when what waits cannot be read", async ({ page }) => {
+      const reads = await openNewAccount(page, (route) =>
+        route.fulfill({ status: 500, json: { error: { code: "internal", message: "Erro" } } }),
+      );
+      // The three tries of a read that fails.
+      await expect.poll(reads, { timeout: 15_000 }).toBe(3);
+      await expect(whatWaits(page)).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+      await page.getByRole("radio", { name: /^Corretor individual/ }).click();
+      await expect(page.getByLabel("CPF", { exact: true })).toBeEditable();
+      await expectAccessible(page, width);
+    });
+
+    test("never offers another individual account to who has one", async ({ page }) => {
+      // Início takes a while to answer, so that what the page being left shows is always seen.
+      await page.route(({ pathname }) => pathname === "/", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        await route.fallback();
+      });
+      await page.addInitScript(() => {
+        new MutationObserver(() => {
+          if (document.body?.textContent?.includes("Crie a conta individual para receber")) sessionStorage.setItem("offered", "yes");
+        }).observe(document, { childList: true, subtree: true, characterData: true });
+      });
+      await openNewAccount(page, listOf([waiting]), { workspaces: owner.workspaces, workspace: owner.workspace });
+      await expect(page).toHaveURL("/");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => sessionStorage.getItem("offered"))).toBeNull();
+    });
   });
 }
