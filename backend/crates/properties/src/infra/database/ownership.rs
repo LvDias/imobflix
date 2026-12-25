@@ -66,6 +66,8 @@ pub struct OwnedProperty {
     pub code: String,
     pub title: String,
     pub is_removed: bool,
+    /// With its broker, and its page does not open.
+    pub has_left: bool,
     pub has_other_owners: bool,
 }
 
@@ -173,9 +175,9 @@ pub async fn list_owned(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<OwnedProperty>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, String, bool, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, i32, String, bool, bool, bool)> = sqlx::query_as(
         "SELECT p.id, p.code_number, p.title, p.deleted_at IS NOT NULL, \
-         EXISTS (SELECT 1 FROM properties.owners other WHERE other.workspace_id = p.workspace_id \
+         p.transferred_at IS NOT NULL, EXISTS (SELECT 1 FROM properties.owners other WHERE other.workspace_id = p.workspace_id \
          AND other.property_id = p.id AND other.contact_id <> $2) \
          FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
@@ -185,17 +187,16 @@ pub async fn list_owned(
     .bind(contact_id)
     .fetch_all(conn)
     .await?;
-    let owned = rows
-        .into_iter()
-        .map(
-            |(id, code_number, title, is_removed, has_other_owners)| OwnedProperty {
-                id,
-                code: property_code(code_number),
-                title,
-                is_removed,
-                has_other_owners,
-            },
-        );
+    let owned = rows.into_iter().map(
+        |(id, code_number, title, is_removed, has_left, has_other_owners)| OwnedProperty {
+            id,
+            code: property_code(code_number),
+            title,
+            is_removed,
+            has_left,
+            has_other_owners,
+        },
+    );
     Ok(owned.collect())
 }
 

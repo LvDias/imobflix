@@ -1181,16 +1181,23 @@ async fn a_removed_deal_is_erased_even_with_another_person_and_the_preview_says_
     .unwrap();
     drop(conn);
 
-    let preview = repository
-        .list_shared_deals(Scope::everything_in(workspace_id), ana.id())
-        .await;
-    let preview: Vec<(Uuid, bool)> = preview
-        .unwrap()
-        .iter()
-        .map(|deal| (deal.id, deal.is_removed))
-        .collect();
-    assert_eq!(preview, [(gone.id(), true), (shared.id(), false)]);
-    assert!(!preview.iter().any(|(id, _)| *id == alone.id()));
+    for has_left in [true, false] {
+        let left =
+            "UPDATE customers.deals SET transferred_at = CASE WHEN $2 THEN now() END WHERE id = $1";
+        let left = sqlx::query(left).bind(shared.id()).bind(has_left);
+        assert_eq!(left.execute(&pool).await.unwrap().rows_affected(), 1);
+        let preview = repository
+            .list_shared_deals(Scope::everything_in(workspace_id), ana.id())
+            .await;
+        let preview: Vec<(Uuid, bool, bool)> = preview
+            .unwrap()
+            .iter()
+            .map(|deal| (deal.id, deal.is_removed, deal.has_left))
+            .collect();
+        // Not `alone`, which is of nobody else.
+        let expected = [(gone.id(), true, false), (shared.id(), false, has_left)];
+        assert_eq!(preview, expected);
+    }
     let elsewhere = repository
         .list_shared_deals(Scope::everything_in(Uuid::now_v7()), ana.id())
         .await;

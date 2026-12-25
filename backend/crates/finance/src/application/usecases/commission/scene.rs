@@ -131,6 +131,7 @@ impl Scene {
             deal_id: deal.deal_id,
             property_title: Some(title.into()),
             buyer_name: Some("Cliente Inventado".into()),
+            can_open: true,
         });
     }
 

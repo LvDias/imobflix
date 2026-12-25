@@ -31,6 +31,7 @@ pub struct KeptFile {
     pub code: String,
     /// The property was, and its files do not open.
     pub is_removed: bool,
+    pub has_left: bool,
     /// The one of the document, or `authorization`.
     pub kind: String,
     /// Of the document, or of the authorization.
@@ -44,6 +45,7 @@ pub struct KeptPhotos {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
+    pub has_left: bool,
     pub count: i64,
 }
 
@@ -53,6 +55,7 @@ pub struct AuthorizationsGiven {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
+    pub has_left: bool,
     pub ids: Vec<Uuid>,
     pub signed_files: i64,
 }
@@ -124,7 +127,7 @@ pub async fn list_kept_files(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<KeptFile>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, bool, String, Uuid, String)> = sqlx::query_as(AssertSqlSafe(format!(
+    let rows: Vec<(Uuid, i32, bool, bool, String, Uuid, String)> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH {OWNED}, \
          {GIVEN}, \
          files AS (SELECT a.property_id, 'authorization' AS kind, a.id, a.file_name \
@@ -133,7 +136,8 @@ pub async fn list_kept_files(
          UNION ALL SELECT d.property_id, d.kind, d.id, d.file_name \
          FROM properties.documents d WHERE d.workspace_id = $1 \
          AND d.property_id NOT IN (SELECT property_id FROM owned WHERE NOT is_shared)) \
-         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, files.kind, files.id, files.file_name \
+         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, p.transferred_at IS NOT NULL, \
+         files.kind, files.id, files.file_name \
          FROM files JOIN properties.properties p ON p.workspace_id = $1 AND p.id = files.property_id \
          WHERE p.id IN (SELECT property_id FROM owned UNION SELECT property_id FROM given) \
          ORDER BY p.code_number, files.kind, files.id"
@@ -143,10 +147,11 @@ pub async fn list_kept_files(
     .fetch_all(conn)
     .await?;
     let kept = rows.into_iter().map(
-        |(property_id, code_number, is_removed, kind, id, file_name)| KeptFile {
+        |(property_id, code_number, is_removed, has_left, kind, id, file_name)| KeptFile {
             property_id,
             code: property_code(code_number),
             is_removed,
+            has_left,
             kind,
             id,
             file_name,
@@ -161,10 +166,10 @@ pub async fn count_kept_photos(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<KeptPhotos>, UseCaseError> {
-    let rows: Vec<(Uuid, i32, bool, i64)> = sqlx::query_as(AssertSqlSafe(format!(
+    let rows: Vec<(Uuid, i32, bool, bool, i64)> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH {OWNED}, \
          {GIVEN} \
-         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, count(*) \
+         SELECT p.id, p.code_number, p.deleted_at IS NOT NULL, p.transferred_at IS NOT NULL, count(*) \
          FROM properties.properties p JOIN properties.photos ph \
          ON ph.workspace_id = p.workspace_id AND ph.property_id = p.id \
          WHERE p.workspace_id = $1 \
@@ -178,13 +183,27 @@ pub async fn count_kept_photos(
     .await?;
     let kept = rows
         .into_iter()
-        .map(|(property_id, code_number, is_removed, count)| KeptPhotos {
-            property_id,
-            code: property_code(code_number),
-            is_removed,
-            count,
-        });
+        .map(
+            |(property_id, code_number, is_removed, has_left, count)| KeptPhotos {
+                property_id,
+                code: property_code(code_number),
+                is_removed,
+                has_left,
+                count,
+            },
+        );
     Ok(kept.collect())
+}
+
+#[derive(sqlx::FromRow)]
+struct GivenRow {
+    is_shared: bool,
+    property_id: Uuid,
+    code_number: i32,
+    is_removed: bool,
+    has_left: bool,
+    ids: Vec<Uuid>,
+    signed_files: i64,
 }
 
 pub async fn count_given(
@@ -192,31 +211,32 @@ pub async fn count_given(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<AllAuthorizationsGiven, UseCaseError> {
-    let rows: Vec<(bool, Uuid, i32, bool, Vec<Uuid>, i64)> =
-        sqlx::query_as(AssertSqlSafe(format!(
-            "WITH {GIVEN} SELECT given.is_shared, p.id, p.code_number, p.deleted_at IS NOT NULL, \
-         array_agg(a.id ORDER BY a.id), count(a.storage_key) \
+    let rows: Vec<GivenRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "WITH {GIVEN} SELECT given.is_shared, p.id AS property_id, p.code_number, \
+         p.deleted_at IS NOT NULL AS is_removed, p.transferred_at IS NOT NULL AS has_left, \
+         array_agg(a.id ORDER BY a.id) AS ids, count(a.storage_key) AS signed_files \
          FROM given JOIN properties.authorizations a ON a.workspace_id = $1 AND a.id = given.id \
          JOIN properties.properties p ON p.workspace_id = $1 AND p.id = given.property_id \
          GROUP BY given.is_shared, p.id ORDER BY p.code_number"
-        )))
-        .bind(workspace_id)
-        .bind(contact_id)
-        .fetch_all(conn)
-        .await?;
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
     let mut counts = AllAuthorizationsGiven::default();
-    for (is_shared, property_id, code_number, is_removed, ids, signed_files) in rows {
-        let of = if is_shared {
+    for row in rows {
+        let of = if row.is_shared {
             &mut counts.kept
         } else {
             &mut counts.erased
         };
         of.push(AuthorizationsGiven {
-            property_id,
-            code: property_code(code_number),
-            is_removed,
-            ids,
-            signed_files,
+            property_id: row.property_id,
+            code: property_code(row.code_number),
+            is_removed: row.is_removed,
+            has_left: row.has_left,
+            ids: row.ids,
+            signed_files: row.signed_files,
         });
     }
     Ok(counts)
