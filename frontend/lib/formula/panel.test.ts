@@ -50,7 +50,8 @@ describe("the calculation", () => {
     ["(1+2)*3", 900],
     ["=2--3", 500],
     ["=-6%*100", -600],
-    ["=100+10%", 10_010],
+    ["=1+10%", 110],
+    ["=100%-10%", 90],
     ["=100*110%", 11_000],
     ["=SE(0,1+0,2=0,3;1;0)", 100],
     ["=1/3*3", 100],
@@ -196,7 +197,45 @@ describe("what the person reads when it is wrong", () => {
     ["=[Receitas]/2-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
     ["=SE(1=1; 0; [Receitas]-5%)", "Para tirar 5%, escreva [Receitas]*(1-5%)."],
     ["=SOMA([Por categoria])-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+    ["=40000-10%", "Para tirar 10%, escreva 40000*(1-10%)."],
+    ["=SOMA([Receitas];-10%)", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=SOMA([Receitas];[Despesas];10%)", "Para somar 10%, escreva (a conta)*(1+10%)."],
+    ["=[Receitas]-SE([Receitas]>[Despesas];10%;5%)", "Para tirar uma porcentagem, escreva [Receitas]*(1-(a porcentagem))."],
+    ["=CONT.NÚM([Por categoria].Parte)+10%", "Para somar 10%, escreva (a conta)*(1+10%)."],
   ])("a percentage alone beside money: %s", (text, expected) => expect(typed(text)).toBe(expected));
+
+  describe("a card shown as a percentage", () => {
+    const cards = [...sources, formula("Imposto", "=6%", "percent"), formula("Margem", "={d}/{r}", "percent")];
+    it.each([
+      ["=[Receitas]-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
+      ["=[Receitas]+-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
+      ["=40000+[Imposto]", "Para somar [Imposto], escreva 40000*(1+[Imposto])."],
+      ["=[Margem]+5", "Para usar 5%, escreva 5%."],
+      ['=SE([Margem]>30;"Boa";"Baixa")', "Para comparar com 30%, escreva 30%."],
+      ['=SE(12,5<=[Margem];"Boa";"Baixa")', "Para comparar com 12,5%, escreva 12,5%."],
+      ['=SE([Margem]-10%>-5;"Boa";"Baixa")', "Para comparar com -5%, escreva -5%."],
+      ['=SOMASE([Por categoria].Parte;">30";[Por categoria].Valor)', "Para comparar com 30%, escreva 30%."],
+      ["=SOMASE([Por categoria].Parte;25;[Por categoria].Valor)", "Para comparar com 25%, escreva 25%."],
+    ])("%s", (text, expected) => expect(typed(text, cards)).toBe(expected));
+
+    it.each([
+      ["={Margem}-{Imposto}", 34],
+      ["={r}*(1-{Imposto})", 940_000],
+      ["={r}*{Imposto}-{d}", -340_001],
+      ["=SE({Margem}>30%;1;0)", 100],
+      ["=SE({Margem}>0;1;0)", 100],
+      ["=SE({Margem}<=1;1;0)", 100],
+      ["=SE({Margem}*100>30;1;0)", 100],
+      ["=1-{Margem}", 60],
+      ["={r}/{d}-{Imposto}", 244],
+      ['=SOMASE({l}.Parte;"<150%";{l}.Valor)', 100_000],
+    ])("still calculates %s", (text, expected) => expect(units(one(text, "number", cards))).toBe(expected));
+
+    it("is not judged before it is read", () => {
+      const loading: Card[] = [...sources, { id: "x", title: "x", source: { state: "loading" } }];
+      expect(toSaved("=[x]-10%", "f", [...loading, formula("f", "=1")])).toEqual({ saved: "={x}-10%" });
+    });
+  });
 
   it("takes a percentage from another one, and from a number that is typed", () => {
     const cards = [...sources, formula("Margem", "={d}/{r}", "percent")];
