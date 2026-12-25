@@ -6501,7 +6501,7 @@ export interface components {
             group_by?: components["schemas"]["DashboardGroupingDto"] | null;
             /**
              * Format: int32
-             * @description From 1 to 3.
+             * @description In steps of the grid.
              */
             height: number;
             /**
@@ -6523,7 +6523,7 @@ export interface components {
             title?: string | null;
             /**
              * Format: int32
-             * @description From 1 to 4. The cards fill the grid in the order of the list.
+             * @description In columns of a grid of 12. The cards fill it in the order of the list.
              */
             width: number;
         };

@@ -37696,8 +37696,9 @@
           "height": {
             "type": "integer",
             "format": "int32",
-            "description": "From 1 to 3.",
-            "minimum": 0
+            "description": "In steps of the grid.",
+            "maximum": 12,
+            "minimum": 3
           },
           "id": {
             "type": "string",
@@ -37750,8 +37751,9 @@
           "width": {
             "type": "integer",
             "format": "int32",
-            "description": "From 1 to 4. The cards fill the grid in the order of the list.",
-            "minimum": 0
+            "description": "In columns of a grid of 12. The cards fill it in the order of the list.",
+            "maximum": 12,
+            "minimum": 3
           }
         },
         "additionalProperties": false
