@@ -112,7 +112,7 @@ export const expirePreview = (id: string) =>
 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
-/** A house of an agency, whose API does not register one yet. Its owner is the customer. */
+/** A house of an agency, also with its key off. Its owner is the customer. */
 export function storeAgencyProperty(
   workspaceId: string,
   number: number,
@@ -135,11 +135,6 @@ export function storeAgencyProperty(
      COMMIT`);
   return id;
 }
-
-/** Somebody else looks after the property now, which no route does yet. */
-export const changeCaptor = (propertyId: string, memberId: string) =>
-  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
-    `UPDATE properties.properties SET captor_member_id = '${memberId}', version = version + 1 WHERE id = '${propertyId}'`);
 
 /** As if the availability of the floor plan had been checked 30 days ago. */
 export const checkedLongAgo = (floorPlanId: string) =>

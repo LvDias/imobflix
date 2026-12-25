@@ -20,6 +20,7 @@ const sectionTexts: Record<components["schemas"]["PropertySectionDto"], string> 
   private_notes: "Anotações internas alteradas",
   owners: "Proprietários alterados",
   registry_number: "Matrícula alterada",
+  captor: "Captador alterado",
 };
 
 function EntryText({ entry }: { entry: HistoryEntry }) {
