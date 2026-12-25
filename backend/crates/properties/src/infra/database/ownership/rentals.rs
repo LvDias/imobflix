@@ -83,6 +83,27 @@ pub struct PartyRentalData {
     pub landlord: Option<LandlordTerms>,
 }
 
+#[derive(sqlx::FromRow)]
+struct PartyRentalRow {
+    is_party: bool,
+    property_id: Uuid,
+    code_number: i32,
+    is_property_removed: bool,
+    ends_on: Option<Date>,
+    ended_on: Option<Date>,
+}
+
+#[derive(sqlx::FromRow)]
+struct PartyRentalFileRow {
+    id: Uuid,
+    property_id: Uuid,
+    code_number: i32,
+    is_property_removed: bool,
+    kind: String,
+    created_at: OffsetDateTime,
+    ended_on: Option<Date>,
+}
+
 fn landlord_terms(rental: &Rental) -> LandlordTerms {
     let terms = &rental.record().terms;
     let management = terms.management.as_ref();
@@ -112,9 +133,9 @@ pub async fn list_party_rentals(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<PartyRental>, UseCaseError> {
-    let rows: Vec<(bool, Uuid, i32, bool, Option<Date>, Option<Date>)> =
-        sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {MINE}, p.id, p.code_number, p.deleted_at IS NOT NULL, r.ends_on, r.ended_on \
+    let rows: Vec<PartyRentalRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {MINE} AS is_party, p.id AS property_id, p.code_number, \
+             p.deleted_at IS NOT NULL AS is_property_removed, r.ends_on, r.ended_on \
              FROM properties.rentals r JOIN properties.properties p \
              ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
              WHERE r.workspace_id = $1 AND ({MINE} OR r.ended_on IS NULL \
@@ -123,23 +144,19 @@ pub async fn list_party_rentals(
              AND NOT EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = $1 \
              AND o.property_id = p.id AND o.contact_id <> $2)) \
              ORDER BY p.code_number, r.starts_on, r.id"
-        )))
-        .bind(workspace_id)
-        .bind(contact_id)
-        .fetch_all(conn)
-        .await?;
-    let rentals = rows.into_iter().map(
-        |(is_party, property_id, code_number, is_property_removed, ends_on, ended_on)| {
-            PartyRental {
-                is_party,
-                property_id,
-                code: property_code(code_number),
-                is_property_removed,
-                ends_on,
-                ended_on,
-            }
-        },
-    );
+    )))
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let rentals = rows.into_iter().map(|row| PartyRental {
+        is_party: row.is_party,
+        property_id: row.property_id,
+        code: property_code(row.code_number),
+        is_property_removed: row.is_property_removed,
+        ends_on: row.ends_on,
+        ended_on: row.ended_on,
+    });
     Ok(rentals.collect())
 }
 
@@ -149,9 +166,10 @@ pub async fn list_party_rental_files(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<Vec<PartyRentalFile>, UseCaseError> {
-    let rows: Vec<(Uuid, String, OffsetDateTime, Option<Date>, Uuid, i32, bool)> =
+    let rows: Vec<PartyRentalFileRow> =
         sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT f.id, f.kind, f.created_at, r.ended_on, p.id, p.code_number, p.deleted_at IS NOT NULL \
+            "SELECT f.id, f.kind, f.created_at, r.ended_on, p.id AS property_id, p.code_number, \
+             p.deleted_at IS NOT NULL AS is_property_removed \
              FROM properties.rental_files f JOIN properties.rentals r \
              ON r.workspace_id = f.workspace_id AND r.id = f.rental_id \
              JOIN properties.properties p ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
@@ -161,19 +179,15 @@ pub async fn list_party_rental_files(
         .bind(contact_id)
         .fetch_all(conn)
         .await?;
-    let files = rows.into_iter().map(
-        |(id, kind, sent_at, ended_on, property_id, code_number, is_property_removed)| {
-            PartyRentalFile {
-                id,
-                property_id,
-                code: property_code(code_number),
-                is_property_removed,
-                kind,
-                sent_at,
-                ended_on,
-            }
-        },
-    );
+    let files = rows.into_iter().map(|row| PartyRentalFile {
+        id: row.id,
+        property_id: row.property_id,
+        code: property_code(row.code_number),
+        is_property_removed: row.is_property_removed,
+        kind: row.kind,
+        sent_at: row.created_at,
+        ended_on: row.ended_on,
+    });
     Ok(files.collect())
 }
 

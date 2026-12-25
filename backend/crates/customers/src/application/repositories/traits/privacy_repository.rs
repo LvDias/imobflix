@@ -462,11 +462,11 @@ pub trait PrivacyRepository: Send + Sync {
     /// Then erasing takes a request, with time to contest.
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
-    /// The removed ones too.
     /// Every one, also of a removed property.
     async fn list_rentals(&self, scope: Scope, id: Uuid)
     -> Result<Vec<PersonRental>, UseCaseError>;
 
+    /// The removed ones too.
     async fn list_owned_properties(
         &self,
         scope: Scope,
