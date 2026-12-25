@@ -15,7 +15,7 @@ Below the card, "Em detalhe" †: the blocks 4 to 7 are closed rows (`RecordRows
 
 | Closed row | What it says |
 |---|---|
-| "Dezembro de 2026" | "Saldo com o que está aguardando: R$ 8.900,00" †, or "Saldo: R$ 8.900,00" † when nothing waits. The card above has only what was settled, so the row says why its number is another |
+| "Dezembro de 2026" | "Saldo com o que está aguardando: R$ 8.900,00" †, or "Saldo: R$ 8.900,00" † when no line of the statement has anything waiting, and not only when the two balances are the same: R$ 1.000,00 to come in and R$ 1.000,00 to go out add up to nothing. The card above has only what was settled, so the row says why its number is another |
 | "Gastos por categoria" | "Maior: Aluguel, R$ 2.000,00" †, or "Nenhum gasto neste mês" |
 | "Ano de 2026" | the same as the month, with the balance of the year |
 | "Receitas e gastos por mês" | "2026". The year and the drawing are read only when it opens |
@@ -41,7 +41,7 @@ Open, each starts with "O total soma o que já foi efetivado e o que está aguar
 6. **Chart "Receitas e gastos por mês"**, the last row: grouped bars, 12 months of the year. The open month has its label in bold.
 7. **"Gastos por categoria"** of the month, the row after the month: `<ol>`, largest first: category, amount, share of the month's expenses, and a bar in `chart-2`. The first 8, then "Outras ({N})". It is already text, so it has no table button. Each links to the entries of that category; what was settled of it is there.
 
-**Opening balance in use** (criterion 15), under the "Saldo inicial" line of the year, with the link "Alterar" → `/financeiro/ajustes?secao=saldo-inicial`: typed, "Informado por você."; carried, "Veio do saldo de dezembro de 2025."; none, "Sem saldo anterior: a conta parte de zero."
+**Opening balance in use** (criterion 15), under the "Saldo inicial" line of the year, with the link "Alterar" → `/financeiro/ajustes?secao=saldo-inicial`: typed, "Informado por você."; carried, "Veio do saldo de dezembro de 2025."; none, "Sem saldo anterior: a conta parte de zero." This last one, with "Alterar", is also under the "Saldo acumulado" of the month, for who opens only the month.
 
 ## Layout
 

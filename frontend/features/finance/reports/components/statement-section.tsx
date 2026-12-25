@@ -34,7 +34,7 @@ export function StatementLines({
   year: number;
   month?: number;
   statement: Statement;
-  opening?: OpeningBalance;
+  opening: OpeningBalance;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
   const { href } = useFinanceAddress();
@@ -53,16 +53,22 @@ export function StatementLines({
       help: "Resultado, menos investimentos e retiradas, mais resgates e aportes.",
       leadsTo: "entries",
     },
-    ...(opening
+    ...(!month
       ? [{ key: "opening", label: "Saldo inicial", totals: opening.amount, help: <OpeningBalanceNote balance={opening} /> }]
       : []),
     {
       key: "accumulated",
       label: month ? "Saldo acumulado" : "Saldo no fim do ano",
       totals: statement.accumulated,
-      help: month
-        ? `Saldo inicial de ${year} mais o saldo de cada mês até aqui.`
-        : "Saldo inicial mais o saldo do ano.",
+      help: month ? (
+        <>
+          Saldo inicial de {year} mais o saldo de cada mês até aqui.{" "}
+          {/* Who opens only the month would take it for the money that there is. */}
+          {opening.source === "zero" && <OpeningBalanceNote balance={opening} />}
+        </>
+      ) : (
+        "Saldo inicial mais o saldo do ano."
+      ),
       leadsTo: "cash-flow",
     },
   ];
