@@ -542,14 +542,19 @@ for (const [path, button, last] of sheets) {
 }
 
 for (const [path, name, route, doubt] of [
-  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e confira em Clientes"],
-  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e confira em Negócios"],
+  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],
+  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes."],
 ]) {
   test(`large text loses nothing when nobody knows whether ${name} was saved`, async ({ page }) => {
     await open(page, path);
     await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [] } }));
     // The lists are read from the same address.
-    await page.route(`**/api/${route}`, (request) => (request.request().method() === "POST" ? request.abort() : request.fallback()));
+    const sent: { action_id?: string }[] = [];
+    await page.route(`**/api/${route}`, (request) => {
+      if (request.request().method() !== "POST") return request.fallback();
+      sent.push(request.request().postDataJSON());
+      return request.abort();
+    });
     await page.getByRole("button", { name, exact: true }).first().click();
     const sheet = page.getByRole("dialog", { name });
     const register = sheet.getByRole("button", { name: "Cadastrar novo cliente" });
@@ -559,9 +564,25 @@ for (const [path, name, route, doubt] of [
     const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
     await save.click();
     const notice = sheet.getByRole("alert");
-    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt} antes de repetir.`);
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
     await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
     await expect(notice).toBeInViewport({ ratio: 0.99 });
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
+    if (route !== "deals") return;
+
+    // The person may have been registered with the deal: the same try goes again, and nothing asks about them.
+    const found = { id: id(33), name: longName, whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+    await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [found] } }));
+    await save.click();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0]?.action_id).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
+    await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toHaveCount(0);
+
+    await sheet.getByLabel("Nome", { exact: true }).fill(`${longName} Filho`);
+    await expect(save).toHaveAccessibleDescription(/^O negócio de antes pode já ter sido criado\./);
     await expectNothingLost(page, save);
     await expectAccessible(page, 320);
   });
@@ -793,6 +814,7 @@ const lateMonth: Schemas["AccountRentalMonthDto"] = {
     due_on: "2026-11-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,

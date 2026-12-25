@@ -25,6 +25,11 @@ describe("what is missing in a month", () => {
       ["Há 12 dias. Faltam R$ 1.000,00", "A repassar: R$ 1.350,00 em 15/02/2027"],
     ],
     ["without a day in the contract", paid({ transferOn: null }), ["A repassar: R$ 2.250,00"]],
+    [
+      "late in the second way, where only the fee comes to the broker",
+      january({ way: "direct", situation: "late", daysLate: 12, missing: 100_000, late: 10_000, feeToReceive: 15_000 }),
+      ["Em atraso há 12 dias", "Taxa a receber: R$ 150,00"],
+    ],
     ["the second way", paid({ way: "direct", feeToReceive: 25_000 }), ["Taxa a receber: R$ 250,00"]],
     ["all done", paid({ toTransfer: 0 }), []],
     ["advanced", january({ advanced: 225_000 }), ["Você adiantou R$ 2.250,00"]],
@@ -39,11 +44,12 @@ describe("a month to check", () => {
   const less = "A locação acabou e, pelo contrato, este mês vale menos.";
   it.each([
     [
-      "late, with what is missing of the amount kept",
-      january({ situation: "late", daysLate: 12, missing: 240_000 }),
-      ["Em atraso há 12 dias. Faltam R$ 2.400,00", less],
+      "late, with what is missing by the contract, and not of the amount kept",
+      january({ situation: "late", daysLate: 12, missing: 240_000, late: 97_143 }),
+      ["Em atraso há 12 dias. Faltam R$ 971,43", less],
     ],
-    ["with the contract covered", january({ missing: 142_857 }), ["Faltam R$ 1.428,57", less]],
+    ["with the contract covered, and nothing to ask for", january({ missing: 142_857 }), [less]],
+    ["late in the second way", january({ way: "direct", situation: "late", daysLate: 1, late: 0 }), ["Em atraso há 1 dia", less]],
     ["paid whole", paid({ toTransfer: 0 }), ["Pago", less]],
   ])("says so before the situation: %s", (_, month, texts) => {
     const toCheck = { ...month, isToCheck: true };

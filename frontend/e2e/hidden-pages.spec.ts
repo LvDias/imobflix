@@ -1917,12 +1917,13 @@ test.describe("a property left behind", () => {
     await expect(title(page, "Imóveis")).toBeVisible();
   }
 
-  for (const { name, field, text } of [
-    { name: "Editar Descrição", field: "Descrição", text: "Texto digitado" },
-    { name: /^Encerrar da locação/, field: /^Motivo/, text: "Texto digitado" },
+  for (const { name, behind, field, text } of [
+    { name: "Editar Descrição", behind: undefined, field: "Descrição", text: "Texto digitado" },
+    { name: /^Encerrar da locação/, behind: /^Mais ações da locação/, field: /^Motivo/, text: "Texto digitado" },
   ]) {
     test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
       await open(page);
+      if (behind) await page.getByRole("button", { name: behind }).click();
       await page.getByRole("button", { name }).click();
       const box = sheet(page).getByRole("textbox", { name: field });
       await box.fill(text);
@@ -2111,11 +2112,18 @@ for (const failure of ["is still loading", "fails"]) {
 
 test.describe("an answer that arrives with the page left behind", () => {
   const typed = "Texto digitado";
+  // A failure of the server does not say whether it was saved. A refusal says that it was not.
   const internal = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+  const refused = { status: 422, json: { error: { code: "invalid", field: null, message: "Recusado." } } };
   const outdated = { status: 403, json: { error: { code: "terms_outdated", field: null, message: "x" } } };
   const gone = { status: 404, json: { error: { code: "not_found", field: null, message: "x" } } };
   const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
   const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
+  // A comment sent again would be there twice. The others change a record, and its version refuses the second sending.
+  const said = ({ name }: Form, reply: Reply, when = "") =>
+    name === "Comentário" && reply === internal
+      ? `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`
+      : `O envio de “${name}” falhou${when}`;
   const forms = {
     Contato: { list: "/clientes", path: `contacts/${uuid("b1")}`, name: "Editar Contato", label: "Nome", save: "Salvar", saved: undefined },
     Comentário: { list: "/negocios", path: `deals/${uuid("d1")}`, name: "Comentário", label: "Escreva um comentário", save: "Comentar", saved: "Comentário salvo." },
@@ -2149,11 +2157,11 @@ test.describe("an answer that arrives with the page left behind", () => {
   }
 
   for (const [area, form] of Object.entries(forms)) {
-    for (const [what, reply] of [["a failure", internal], ["new terms", outdated]] as const) {
+    for (const [what, reply] of [["a failure", internal], ["a refusal", refused], ["new terms", outdated]] as const) {
       test(`${area}: ${what} is said there, and is in the form on the way back, with the focus`, async ({ page }) => {
         const { answer, box, state } = await sendAndLeave(page, form);
         answer.resolve(reply);
-        await expect(page.getByText(`O envio de “${form.name}” falhou depois que você saiu da página.`)).toHaveCount(1);
+        await expect(page.getByText(said(form, reply, " depois que você saiu da página"))).toHaveCount(1);
         await page.goForward();
         await expect(box).toHaveValue(typed);
         await expect(page.locator("[data-slot=save-failure]").filter({ visible: true })).toBeFocused();
@@ -2202,8 +2210,12 @@ test.describe("an answer that arrives with the page left behind", () => {
   });
 
   for (const area of ["Comentário", "Descrição"] as const) {
-    for (const isSaved of [true, false]) {
-      test(`${area}: the deal is gone while it is sent, and only the sending says what came of it, ${isSaved ? "saved" : "failed"}`, async ({ page }) => {
+    for (const [what, reply] of [
+      ["saved", { json: { data: { id: uuid("d1"), version: 2 } } }],
+      ["failed", internal],
+      ["refused", refused],
+    ] as const) {
+      test(`${area}: the deal is gone while it is sent, and only the sending says what came of it, ${what}`, async ({ page }) => {
         const { saved } = forms[area];
         const { answer, state } = await sendAndLeave(page, forms[area]);
         state.isGone = true;
@@ -2211,8 +2223,8 @@ test.describe("an answer that arrives with the page left behind", () => {
         await expect(title(page, "Não encontramos este negócio")).toBeVisible();
         await page.waitForTimeout(300);
         await expect(lost(page)).toHaveCount(0);
-        answer.resolve(isSaved ? { json: { data: { id: uuid("d1"), version: 2 } } } : internal);
-        await expect(page.getByText(isSaved ? saved : `O envio de “${forms[area].name}” falhou`)).toHaveCount(1);
+        answer.resolve(reply);
+        await expect(page.getByText(what === "saved" ? saved : said(forms[area], reply))).toHaveCount(1);
         await expect(lost(page)).toHaveCount(0);
       });
     }

@@ -6,7 +6,6 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
@@ -17,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { text } from "@/features/customers/shared/schemas/text";
 import { requiredOwnership, toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerOwner } from "../api/use-property";
@@ -241,10 +240,7 @@ function NewPerson({
       }}
     >
       {failure && (
-        <SaveFailure
-          error={failure}
-          unconfirmed={maybeDone(failure, "o cliente foi cadastrado", "em Clientes antes de repetir")}
-        />
+        <SaveFailure error={failure} unconfirmed={maybeCustomer(failure, "Cadastrar e incluir")} />
       )}
       <FormField label="Nome" error={errors.name?.message}>
         {(field) => <Input {...field} {...register("name", { onChange: personChanged })} autoComplete="off" />}

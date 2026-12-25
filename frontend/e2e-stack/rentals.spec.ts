@@ -96,6 +96,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     await expect(section.getByText("R$ 2.620,50 por mês")).toBeVisible();
     expect((await rentals(context, property.id))[0].rent_cents).toBe(262_050);
 
+    await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await section.getByRole("button", { name: /^Alterações/ }).click();
     await section.getByRole("button", { name: "Desfazer reajuste" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer", exact: true }).click();
@@ -196,6 +197,7 @@ test("a rental whose end passed is renewed, holds its tenant, is exported withou
     expect(await statuses(page.request, [stored])).toEqual([200]);
     await page.goto(`/imoveis/${property.id}`);
     await section.getByRole("button", { name: "Locações anteriores (1)" }).click();
+    await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await section.getByRole("button", { name: /^Excluir registro/ }).click();
     const question = page.getByRole("alertdialog", { name: "Excluir o registro desta locação?" });
     await expect(question.getByText(`Contrato: ${contract.name}`)).toBeVisible();

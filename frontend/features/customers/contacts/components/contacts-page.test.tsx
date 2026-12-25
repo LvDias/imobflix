@@ -359,9 +359,14 @@ describe("new customer", () => {
     const before = asked.length;
     await save();
     expect(await within(await sheet()).findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e confira em Clientes antes de repetir\.$/,
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
     );
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    // What the sentence promises. The notice about the deal is only for who was creating one.
+    const match = { id: "caio", name: "Caio Exemplo", whatsapp: "+5562999990000", reasons: ["name"] };
+    server.use(http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [match] })));
+    await save();
+    expect(await screen.findByRole("heading", { name: "Esta pessoa já está cadastrada?" })).not.toHaveAccessibleDescription();
   });
 
   it("saves nothing when the check fails", async () => {

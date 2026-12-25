@@ -254,6 +254,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Still with the site closed, cancel the open requests to erase and empty the chat:** run the command of "Requests to erase and the chat", below. After step 7 it is too late: the API could already erase a customer whose broker had contested, and whoever opens the site would see conversations that were erased.
    **Also before step 7, close or erase again the accounts of the list of closed accounts,** which is kept outside the database: "After a restore", in `erase-account.md`. The copy may not know that they were closed, and their owners would have them open again.
+   **In the same way, suspend or lift again the accounts of the list of suspended accounts:** "After a restore", in `suspend-account.md`.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
    ```

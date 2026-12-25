@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
-import { maybeDone } from "@/components/shared/failure-text";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { MoneyField } from "@/components/shared/money-field";
@@ -121,7 +121,7 @@ export function NewPropertyForm({
         {failure && (
           <SaveFailure
             error={failure}
-            unconfirmed={maybeDone(failure, "o imóvel foi cadastrado", "em Imóveis antes de salvar de novo")}
+            unconfirmed={maybeDone(failure, "o imóvel foi cadastrado", sendAgain("Salvar", "ele não será cadastrado duas vezes"))}
           />
         )}
         {inAgency && (

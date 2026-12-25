@@ -26,7 +26,7 @@ Party roles: `buyer` "Comprador", `co_buyer` "Outro comprador", `seller` "Vended
 | Date | "22/12/2026", in `<time>`; near dates in lists: "Hoje", "Amanhã", "Ontem" |
 | Date and time | "22/12/2026 14:05", `America/Sao_Paulo` |
 | Brazilian phone | "(62) 99999-0000" with no country code; others: "+351 912 345 678" |
-| Empty value | "Não informado", `text-muted-foreground`, never a dash alone |
+| Empty value | "Não informado", `text-muted-foreground`, never a dash alone. A whole section of the customer without data: `phase-2-contacts.md` |
 
 Names wrap; they are never cut in a page heading. In cards and tables they are cut after 2 lines, and the full text stays available to screen readers.
 
@@ -71,6 +71,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 - Below: "É outra pessoa: cadastrar mesmo assim" (`variant="outline"`).
 - It appears on the first submit, not while typing. Focus goes to the heading. Changing name, WhatsApp or e-mail removes the list, and the next submit checks again.
 - No match: the form saves at once, with no extra step.
+- After a lost answer of a new deal, a line under the heading says that the deal may have been created too (`phase-2-board.md`).
 - If the check fails, nothing is saved: form alert with the shared network text.
 
 ### Timeline

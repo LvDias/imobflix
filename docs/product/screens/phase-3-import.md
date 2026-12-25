@@ -35,7 +35,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 ## 3. Preview
 
 - **Warning** (`Alert`) above everything, "Deixe de fora, para não contar duas vezes:" † and a list of three:
-  - "Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá." †
+  - "Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá. Se a linha está marcada com Confira, responda nela." † and, below it, "Se o valor caiu diferente (imposto, divisão), abra o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma." † "Marcar como efetivado" asks only for the date, so it would keep the expected amount
   - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "Movimentos entre contas do mesmo livro."
 

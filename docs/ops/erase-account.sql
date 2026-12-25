@@ -13,6 +13,7 @@ DO $$ DECLARE
     closure auth.account_closures%ROWTYPE;
     account uuid;
     was_closed boolean;
+    is_suspended boolean;
     blocks text[] := '{}';
     members uuid[];
     forms uuid[];
@@ -79,6 +80,11 @@ BEGIN
         SELECT m.workspace_id INTO account FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id
          WHERE m.user_id = request.person AND m.role = 'owner' AND m.kind = 'individual'
          ORDER BY m.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL LIMIT 1;
+        -- Closing frees the e-mail and the phone for a new sign-up, which would get around the suspension.
+        SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR SHARE;
+        IF is_suspended THEN
+            blocks := blocks || 'the account is suspended'::text;
+        END IF;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
         END IF;
@@ -165,6 +171,10 @@ BEGIN
         PERFORM 1 FROM auth.users WHERE id = request.person AND deleted_at IS NOT NULL FOR UPDATE;
         IF NOT FOUND THEN
             blocks := blocks || 'the login is open'::text;
+        END IF;
+        SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR UPDATE;
+        IF is_suspended THEN
+            blocks := blocks || 'the account is suspended'::text;
         END IF;
         -- After a restore the table may have an earlier request, withdrawn since.
         IF greatest(closure.asked_at, request.asked_at) + interval '30 days' > now() THEN

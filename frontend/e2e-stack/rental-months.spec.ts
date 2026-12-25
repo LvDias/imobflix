@@ -144,6 +144,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
   });
 
   await test.step("does not delete a rental with a payment", async () => {
+    await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await section.getByRole("button", { name: /^Excluir registro/ }).click();
     await question.getByRole("button", { name: "Excluir registro" }).click();
     await expect(question.getByText("Esta locação tem pagamentos registrados. Remova os registros antes.")).toBeVisible();

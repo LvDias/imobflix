@@ -225,6 +225,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
   });
 
   await test.step("corrects the rental", async () => {
+    await rental.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await rental.getByRole("button", { name: /^Corrigir/ }).click();
     await dialog(page, "Corrigir locação").getByLabel("Dia do vencimento").fill("15");
     await save(page, "Corrigir locação", "Salvar correção", "Locação corrigida.");
@@ -277,6 +278,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await ofAna.goto(`/imoveis/${id}`);
     const section = region(ofAna, "Locação");
     await expect(section).toContainText(tenant.name);
+    await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await section.getByRole("button", { name: /^Encerrar/ }).click();
     await dialog(ofAna, "Encerrar locação").getByLabel("Data do encerramento").fill(businessDate());
     await save(ofAna, "Encerrar locação", "Encerrar locação", "Locação encerrada");

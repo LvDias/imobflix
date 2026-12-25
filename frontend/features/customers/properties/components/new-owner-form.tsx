@@ -5,7 +5,6 @@ import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
@@ -17,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerOwner, type Property } from "../api/use-property";
 import { newOwnerSchema, type Customer } from "../schemas/property";
@@ -86,11 +85,10 @@ export function NewOwnerForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      unconfirmed={(error) =>
-        linking.current
-          ? "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."
-          : maybeDone(error, "o cliente foi cadastrado", "em Clientes antes de repetir")
-      }
+      unconfirmed={(error, hasLeft) => {
+        if (linking.current) return "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários.";
+        return hasLeft ? maybeCustomerLate : maybeCustomer(error);
+      }}
       save={async ({ contact, name, whatsapp, ownership, source }, isLeaving) => {
         let customer = contact;
         linking.current = null;

@@ -254,6 +254,25 @@ describe("editing", () => {
     expect(scene.sent[0].body).toMatchObject({ status: "pending", date: "2026-12-30", account: null });
   });
 
+  it("settles a waiting commission with the amount and the day that came, in one save", async () => {
+    scene.entries = [
+      entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" }, status: "pending", date: "2026-12-30" }),
+    ];
+    openEntries();
+    await press("Lançamento a");
+    await type("Valor em reais", "940,00");
+    await type("Data", "2026-12-21");
+    await userEvent.click(await screen.findByRole("radio", { name: "Efetivado" }));
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-21");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0]).toMatchObject({
+      method: "PUT",
+      path: "books/empresa/entries/a",
+      body: { version: 3, amount: 94_000, date: "2026-12-21", status: "settled" },
+    });
+  });
+
   it.each([
     ["an entry that is no commission", { origin: "statement" as const }, "Aguardando"],
     ["a cancelled commission", { origin: "commission" as const }, "Cancelado"],

@@ -7,15 +7,13 @@ import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
-import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { useContactWrites } from "../api/use-contacts";
 import { newContactSchema } from "../schemas/contact";
@@ -39,7 +37,7 @@ export function NewContactForm({
   const id = useId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure(mayBeSaved("Novo cliente", "Confira em Clientes antes de repetir."));
+  const saidLate = useLateFailure(maybeCustomerLate);
   const afterSuccess = useAfterSuccess();
   const { create, changeLabels } = useContactWrites();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -105,10 +103,7 @@ export function NewContactForm({
         }}
       >
         {failure && (
-          <SaveFailure
-            error={failure}
-            unconfirmed={maybeDone(failure, "o cliente foi cadastrado", "em Clientes antes de repetir")}
-          />
+          <SaveFailure error={failure} unconfirmed={maybeCustomer(failure)} />
         )}
         <Controller
           control={control}

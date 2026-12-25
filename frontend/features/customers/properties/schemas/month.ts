@@ -22,7 +22,10 @@ export type MonthSummary = {
   total: number;
   dueOn: string;
   daysLate: number;
+  // The most that a receipt takes. What to ask for is `late`.
   missing: number;
+  // Of a month to check, only what is missing by the contract. In the direct way, only the fee.
+  late: number;
   toTransfer: number;
   transferOn: string | null;
   feeToReceive: number;

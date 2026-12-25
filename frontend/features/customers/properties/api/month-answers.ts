@@ -23,6 +23,7 @@ export const toSummary = (rentalId: string, month: Schemas["PropertyRentalMonthD
   dueOn: month.due_on,
   daysLate: month.days_late,
   missing: month.missing_cents,
+  late: month.late_cents,
   toTransfer: month.to_transfer_cents,
   transferOn: month.transfer_on ?? null,
   feeToReceive: month.fee_to_receive_cents,
