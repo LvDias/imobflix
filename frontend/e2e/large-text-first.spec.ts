@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
+import { legalVersion } from "../lib/legal";
 import { expectNothingLost, largeText } from "./large-text";
-import { expect, owner, test } from "./test";
+import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -420,14 +421,14 @@ const answers: [RegExp, unknown][] = [
 ];
 
 // What a page asks for and is not above would be measured as an error, and not as the page.
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, own: typeof answers = []) {
   const unknown: string[] = [];
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const address = new URL(request.url()).pathname.replace("/api/", "");
-    const found = answers.find(([pattern]) => pattern.test(address));
+    const found = [...own, ...answers].find(([pattern]) => pattern.test(address));
     if (found && request.method() === "GET") return route.fulfill({ json: found[1] });
-    if (/^(me|finance\/books|assistant|me\/rule-acceptances)$/.test(address)) return route.fallback();
+    if (/^(me|finance\/books|assistant|me\/rule-acceptances|sessions\/refresh|opened-invitation)$/.test(address)) return route.fallback();
     unknown.push(`${request.method()} ${address}`);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
@@ -503,5 +504,329 @@ for (const [path, button, name] of sheets) {
     const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
     // The filters of Clientes and Negócios apply at once, and have no footer.
     await expectNothingLost(page, (await save.count()) > 0 ? save : sheet.getByRole("button", { name: "Ver resultados" }));
+  });
+}
+
+const other: Schemas["ContactDto"] = {
+  ...contact,
+  id: id(32),
+  name: "Beatriz Inventada",
+  whatsapp: "+5562988880000",
+  email: "beatriz.outra.com.endereco.comprido@exemplo.com",
+  document: null,
+  street: "Avenida Inventada de Nome Comprido",
+  notes: "Prefere casa perto da escola, com quintal.",
+};
+const ofPrivacy: typeof answers = [
+  [/^contacts$/, listed([contact, other])],
+  [/^contacts\/removed$/, listed([
+    { id: id(30), name: longName, whatsapp_last_digits: "0000", removed_at: occurred_at, takes_a_request: true, has_open_request: true },
+    { id: id(32), name: "Davi Modelo", whatsapp_last_digits: null, removed_at: occurred_at, takes_a_request: true, has_open_request: false },
+    { id: id(33), name: "Caio Exemplo", whatsapp_last_digits: "0001", removed_at: occurred_at, takes_a_request: false, has_open_request: false },
+  ] satisfies Schemas["RemovedContactDto"][])],
+  [new RegExp(`^contacts/${other.id}$`), { data: other }],
+  [/\/merge-comparison$/, { data: { different: [] } }],
+  [/\/anonymize$/, {
+    data: {
+      rentals: [],
+      erased_rental_files: [],
+      deals_with_other_people: [
+        { id: id(40), property_title: title, is_removed: false },
+        { id: id(44), property_title: title, is_removed: true },
+      ],
+      properties: [],
+      kept_property_files: [],
+      kept_property_photos: [],
+      erased_property_authorizations: [],
+      kept_property_authorizations: [],
+      arrived_from: [],
+      same_person: [],
+    } satisfies Schemas["AnonymizationPreviewDto"],
+  }],
+];
+const reason = "Combinado na reunião de hoje, com todos presentes. ".repeat(6).trim();
+const request: Schemas["OwnershipRequestDto"] = {
+  id: id(100),
+  to: "agency",
+  requested_by_id: ana.id,
+  reason,
+  created_at: occurred_at,
+  can_answer: true,
+  can_cancel: false,
+  contact_id: id(30),
+  contact_name: longName,
+  broker_id: caio.id,
+  status: "open",
+};
+const notice: Schemas["OwnerNoticeDto"] = {
+  id: id(101),
+  kind: "contact_edited",
+  actor_id: caio.id,
+  left_deal: false,
+  is_seen: false,
+  occurred_at,
+  about: {
+    contact_id: id(30),
+    contact_name: longName,
+    is_contact_removed: false,
+    deal: null,
+    fields: ["name", "whatsapp", "email", "document", "rg_issuer", "address"],
+    previous: { name: other.name, whatsapp: other.whatsapp, email: other.email },
+  },
+};
+const erasure: Schemas["ErasureDto"] = {
+  id: id(102),
+  contact_id: id(30),
+  contact_name: longName,
+  is_contact_removed: false,
+  is_only_agency_copy: false,
+  broker_id: caio.id,
+  requested_by_id: ana.id,
+  reason,
+  status: "open",
+  created_at: occurred_at,
+  contest_until: "2026-12-20",
+  attach_needs_password: true,
+  can_contest: false,
+  can_attach: false,
+  can_cancel: true,
+  can_open_document: false,
+  can_answer_closing: true,
+  waits_for_answer: true,
+  waiting_since: occurred_at,
+  is_late: true,
+  nobody_can_answer: false,
+  closings: [
+    {
+      closing_id: id(103),
+      deal_id: id(40),
+      property_title: title,
+      closed_on: "2026-12-20",
+      closed_by_id: caio.id,
+      recorded_at: occurred_at,
+      is_confirmed: false,
+      keeps_until: "2099-12-20",
+    },
+  ],
+};
+const ofAgency: typeof answers = [
+  [/^contacts\/ownership-reviews$/, listed([
+    { contact_id: id(30), name: longName, owner_id: caio.id, registered_at: occurred_at, is_repeated: true, older_contact_id: other.id },
+  ] satisfies Schemas["OwnershipReviewDto"][])],
+  [/^ownership-requests$/, listed([
+    request,
+    { ...request, id: id(104), can_answer: false, status: "refused", answered_by_id: caio.id, answered_at: occurred_at },
+  ] satisfies Schemas["OwnershipRequestDto"][])],
+  [/^owner-notices$/, listed([notice, { ...notice, id: id(105), kind: "contact_merged", is_seen: true }])],
+  [/^erasure-requests$/, listed([
+    erasure,
+    { ...erasure, id: id(106), can_answer_closing: false, waits_for_answer: false, is_late: false, closings: [], can_attach: true, contest_until: "2099-01-03" },
+  ] satisfies Schemas["ErasureDto"][])],
+  ...ofPrivacy,
+];
+const agencyPages = {
+  "Quem trouxe: revisar": "/clientes/revisar",
+  "Pedidos sobre quem trouxe": "/clientes/pedidos",
+  "Avisos sobre os seus clientes": "/clientes/avisos",
+  "Pedidos para apagar dados": "/clientes/apagamentos",
+  "Clientes removidos": "/clientes/removidos",
+  "o Início da imobiliária": "/",
+};
+for (const [name, path] of Object.entries(agencyPages)) {
+  test(`large text loses nothing in ${name}`, async ({ page }) => {
+    await asAgency(page);
+    await open(page, path, ofAgency);
+    await expectNothingLost(page);
+  });
+}
+
+const submitOf = (page: Page) => page.getByRole("dialog").locator("[data-slot=form-sheet-footer] button[type=submit]");
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
+const step = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });
+
+// The page, the button that opens the sheet, and what the page reads besides.
+const flows: [string, string | RegExp, typeof answers][] = [
+  [`/clientes/${id(30)}`, "Exportar dados", ofPrivacy],
+  [`/clientes/${id(30)}`, "Anonimizar", ofPrivacy],
+  [`/negocios/${id(40)}`, "Fechar negócio", []],
+  [`/negocios/${id(40)}`, "Marcar como perdido", []],
+  ["/financeiro/comissoes", /^Revisar /, []],
+  [`/financeiro/cartoes?livro=empresa&cartao=${id(72)}&fatura=2026-01-05`, "Registrar pagamento", []],
+];
+for (const [path, name, own] of flows) {
+  test(`large text loses nothing in the sheet of ${name}`, async ({ page }) => {
+    await open(page, path, own);
+    await button(page, name).click();
+    await expect(submitOf(page)).toBeEnabled();
+    await expectNothingLost(page, submitOf(page));
+  });
+}
+
+test("large text loses nothing while two records are merged", async ({ page }) => {
+  await open(page, `/clientes/${id(30)}`, ofPrivacy);
+  await button(page, "Unir com outro cadastro").click();
+  const sheet = page.getByRole("dialog", { name: "Unir cadastros" });
+  await sheet.getByRole("searchbox").fill("inventada");
+  await expect(sheet.getByRole("button", { name: /^Beatriz/ })).toBeVisible();
+  await expectNothingLost(page);
+  await sheet.getByRole("button", { name: /^Beatriz/ }).click();
+  await expect(sheet.getByText("Vem do outro cadastro")).toBeVisible();
+  await expectNothingLost(page, submitOf(page));
+  await submitOf(page).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("alertdialog").getByRole("button", { name: "Unir cadastros" }));
+});
+
+// Not the step of the columns: its table scrolls to the side, inside a region of its own.
+test("large text loses nothing while a statement is imported", async ({ page }) => {
+  await open(page, "/financeiro/importar?livro=empresa");
+  const line = (number: number, more: Partial<Schemas["StatementLineDto"]> = {}): Schemas["StatementLineDto"] => ({
+    number,
+    date: "2026-12-10",
+    description: longText,
+    amount: most,
+    direction: "out",
+    situation: "new",
+    ...more,
+  });
+  const lines = [
+    line(1),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most } }),
+    line(3, { situation: "already_imported" }),
+    line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
+  ];
+  const statement = { id: id(110), format: "ofx", account, expires_at: "2099-12-24T12:00:00Z", lines };
+  await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
+    if (route.request().url().includes("/confirmation")) {
+      return route.fulfill({ json: { data: { entries: 1, newest_on: "2026-12-10" } } });
+    }
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: statement } });
+    return route.fulfill({ status: 201, json: { data: { import: statement } } });
+  });
+  const choosing = page.waitForEvent("filechooser");
+  await button(page, "Escolher arquivo").click();
+  await (await choosing).setFiles({ name: "extrato-de-dezembro-do-banco.ofx", mimeType: "", buffer: Buffer.from("OFXHEADER:100") });
+  await expectNothingLost(page, button(page, "Continuar"));
+  await button(page, "Continuar").click();
+  await expect(step(page, "Confira o que vai entrar")).toBeVisible();
+  await expectNothingLost(page, button(page, "Importar 1 lançamento"));
+  await button(page, "Importar 1 lançamento").click();
+  await button(page, "Definir categoria").click();
+  const sheet = page.getByRole("dialog", { name: "Definir categoria" });
+  await sheet.getByLabel(/^Saídas/).selectOption(category.id);
+  await expectNothingLost(page, submitOf(page));
+  await submitOf(page).click();
+  await button(page, "Importar 1 lançamento").click();
+  await expect(step(page, "Importação concluída")).toBeVisible();
+  await expectNothingLost(page);
+});
+
+test("large text loses nothing while the second step is turned on", async ({ page }) => {
+  await open(page, "/configuracoes/seguranca");
+  const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+  await page.route("**/api/two-factor", (route) =>
+    route.request().method() === "GET"
+      ? route.fallback()
+      : route.fulfill({ json: { data: { secret, otpauth_uri: `otpauth://totp/Imobflix:ana%40exemplo.com?secret=${secret}&issuer=Imobflix` } } }),
+  );
+  await page.route("**/api/two-factor/confirm", (route) =>
+    route.fulfill({ json: { data: { recovery_codes: Array.from({ length: 10 }, (_, index) => `a1b2-c3d4-e5f${index}`) } } }),
+  );
+  await button(page, "Ativar").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  await expectNothingLost(page, button(page, "Continuar"));
+  await page.keyboard.press("Enter");
+  await expect(step(page, /^Etapa 2/)).toBeFocused();
+  await expectNothingLost(page, button(page, "Continuar"));
+  await button(page, "Continuar").click();
+  await expect(step(page, /^Etapa 3/)).toBeFocused();
+  await expectNothingLost(page, button(page, "Ativar verificação"));
+  await page.getByLabel("Código do aplicativo").fill("123 456");
+  await page.keyboard.press("Enter");
+  await expect(step(page, /^Etapa 4/)).toBeFocused();
+  await expectNothingLost(page);
+});
+
+const chat = (more: Partial<Schemas["AssistantDto"]>): typeof answers => {
+  const data: Schemas["AssistantDto"] = {
+    status: "off",
+    text_version: 1,
+    accepted: false,
+    can_manage: true,
+    has_conversations: false,
+    enabled_at: null,
+    enabled_by_name: null,
+    personal_books: null,
+    used_percent: null,
+    ...more,
+  };
+  const dates = { created_at: occurred_at, last_message_at: occurred_at };
+  return [
+    [/^assistant$/, { data }],
+    [/^assistant\/conversations$/, listed([
+      { id: id(120), status: "read_only", read_only_reason: "personal_book", ...dates },
+      { id: id(121), status: "unavailable", read_only_reason: null, created_at: null, last_message_at: null },
+    ] satisfies Schemas["ConversationDto"][])],
+  ];
+};
+
+test("large text loses nothing in Ajuda com IA", async ({ page }) => {
+  await open(page, "/configuracoes/ajuda-com-ia", chat({}));
+  await expectNothingLost(page, button(page, "Ligar para a conta"));
+});
+
+test("large text loses nothing in the notice before the chat", async ({ page }) => {
+  await open(page, "/agenda", chat({ status: "on" }));
+  await button(page, "Ajuda com IA").click();
+  await expect(step(page, "Antes de começar")).toBeFocused();
+  await expectNothingLost(page, button(page, "Continuar"));
+});
+
+test("large text loses nothing in the chat and in its conversations", async ({ page }) => {
+  await open(page, "/agenda", chat({ status: "on", accepted: true, has_conversations: true }));
+  await button(page, "Ajuda com IA").click();
+  await expect(page.getByText("Como posso ajudar?")).toBeVisible();
+  await expectNothingLost(page);
+  await button(page, "Conversas").click();
+  await expect(step(page, "Suas conversas")).toBeFocused();
+  await expectNothingLost(page);
+});
+
+const sent = (address: string): Schemas["ChannelStatusDto"] => ({
+  state: "code_sent",
+  address,
+  code_expires_at: "2099-12-01T15:00:00Z",
+  resend_available_at: null,
+  resend_block: null,
+});
+const ofAccess: typeof answers = [
+  [/^sign-ups$/, { data: { open: true } }],
+  [/^terms$/, { data: { version: legalVersion.number } }],
+  [/^sign-ups\/current$/, {
+    data: { email: sent(contact.email ?? ""), phone: sent("+5562999990000"), completed: false } satisfies Schemas["SignUpDto"],
+  }],
+];
+const accessPages = {
+  Entrar: "/entrar",
+  "a verificação de Entrar": "/entrar/verificacao",
+  "Recuperar senha": "/recuperar-senha",
+  "Criar conta": "/cadastro",
+  "a verificação de Criar conta": "/cadastro/verificacao",
+  "os Termos de uso": "/termos",
+  "a Política de privacidade": "/privacidade",
+};
+for (const [name, path] of Object.entries(accessPages)) {
+  test(`large text loses nothing in ${name}`, async ({ page }) => {
+    for (const address of ["me", "sessions/refresh", "opened-invitation"]) {
+      await page.route(`**/api/${address}`, (route) =>
+        route.fulfill({
+          status: address === "opened-invitation" ? 404 : 401,
+          json: { error: { code: "error", field: null, message: "Erro" } },
+        }),
+      );
+    }
+    await open(page, path, ofAccess);
+    await expectNothingLost(page);
   });
 }

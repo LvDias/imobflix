@@ -219,7 +219,7 @@ function FirstUse({ outdated, onSamePage }: { outdated: boolean; onSamePage: () 
         Ler o texto completo
       </Link>
       {accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 large-text:grid-cols-1">
         <SubmitButton pending={accept.isPending} pendingLabel="Continuando…">
           Continuar
         </SubmitButton>
