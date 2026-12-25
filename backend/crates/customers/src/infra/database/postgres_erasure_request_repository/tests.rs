@@ -506,7 +506,7 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
     let removed = erasure_request_event(&scene.bia, "test", change).unwrap();
     let bia: Scope = (&scene.bia).into();
     contacts
-        .remove(bia, scene.contact_id, removed)
+        .remove(bia, scene.contact_id, false, removed)
         .await
         .unwrap();
     let from = retention::may_erase_from(closed_on);
@@ -537,7 +537,7 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
         };
         erasure_request_event(&scene.bia, "test", change).unwrap()
     };
-    let refused = contacts.remove(bia, scene.contact_id, event()).await;
+    let refused = contacts.remove(bia, scene.contact_id, false, event()).await;
     assert!(told(refused.unwrap_err()).starts_with("Há um pedido aberto"));
     let mut conn = scene.pool.acquire().await.unwrap();
     let ids = [Uuid::now_v7(), scene.contact_id];
@@ -548,7 +548,7 @@ async fn an_open_request_holds_the_record_even_from_who_brought_it(pool: PgPool)
     let cancel = ErasureAnswer::Cancel;
     scene.answer(&scene.ana, id, cancel, now).await.unwrap();
     contacts
-        .remove(bia, scene.contact_id, event())
+        .remove(bia, scene.contact_id, false, event())
         .await
         .unwrap();
 }
