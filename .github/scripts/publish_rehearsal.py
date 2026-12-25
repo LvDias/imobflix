@@ -2,11 +2,14 @@
 publish_rehearsal.py <folder of the version on the air>, as root.
 
 The version on the air creates the database and people use it by the API. Then only the migration of this version runs,
-and every column of before must have the same rows. Then the rest is published, with every switch off, and what each
-person reads must be what they read before. All the data is invented.
+and every column of before must have the same rows. The API of before, still running, must read the same. Then the rest
+is published, with every switch off: the rows must be the same after its routines, and so must the pages that each person
+reads, whole. All the data is invented.
 
 Limits: the database is small, so the time of the migration is the one of a site with few accounts. The pages are not
-opened, only the API. It runs as development, only so that the codes go to Mailpit.
+opened, only the API. It runs as development, only so that the codes go to Mailpit. The tables printed as empty prove
+nothing about their rows. The routines are only what runs when the API starts: the alert of the queue waits 10 minutes.
+With PROPERTIES_ENABLED off, every route of the properties, of the months and of the agencies' properties is the same 404.
 """
 import hashlib
 import os
@@ -28,6 +31,17 @@ SIMPLE = {
     "Reunião com o banco": "proposal", "Papelada": "documentation", "Entrega das chaves": "documentation",
     "Fechado": "closed", "Perdido": "not_advanced",
 }
+
+# What the routines of the API may change alone: the count of attempts that is over.
+ROUTINES = {"auth.rate_limits"}
+MUST_HAVE_ROWS = {
+    "auth.users", "auth.workspaces", "auth.members", "auth.invitations", "auth.sessions", "auth.refresh_tokens",
+    "auth.terms_acceptances", "audit.records", "kernel.outbox", "customers.contacts", "customers.contact_documents",
+    "customers.contact_labels", "customers.labels", "customers.stages", "customers.deals", "customers.deal_parties",
+    "customers.deal_checklist_items", "customers.activities", "customers.follow_ups", "finance.books", "finance.accounts",
+    "finance.categories", "finance.entries", "finance.transfers", "finance.commissions",
+}
+SWITCHES = ("agency_creation_enabled", "departures_enabled", "properties_enabled", "developments_enabled", "rental_months_enabled")
 
 
 def use_version(folder, image):
@@ -73,6 +87,7 @@ def fill_ana():
     sold, going = deal(ana, lia, "Casa Inventada"), deal(ana, rui, "Apartamento Inventado")
     ana.ok("POST", f"/deals/{going}/checklist", {"text": "Pedir a matrícula"})
     ana.ok("POST", "/activities", {"deal_id": going, "kind": "proposal", "text": "Proposta inventada", "occurred_at": "2026-12-01T12:00:00Z"})
+    ana.ok("POST", "/follow-ups", {"action": "Ligar", "due_on": "2027-06-01", "contact_id": rui, "deal_id": going, "action_id": key()})
     ana.ok("POST", f"/deals/{going}/place", {"version": ana.ok("GET", f"/deals/{going}")["version"],
                                              "stage_id": stages["Vistoria marcada"], "place": "first"})
 
@@ -126,10 +141,21 @@ def fill_agency():
 
 
 def read(person):
-    pages = {page: person.ok("GET", page) for page in person.pages}
-    # Turned off by this rehearsal.
-    del pages["/me"]["agency_creation_enabled"]
+    """The whole answers, also with how many pages there are."""
+    pages = {}
+    for page in person.pages:
+        status, pages[page] = person.call("GET", page)
+        if status != 200:
+            sys.exit(f"GET {page}: {status} {pages[page]}")
+    # The only one that this rehearsal turns off: its value is checked apart.
+    del pages["/me"]["data"]["agency_creation_enabled"]
     return pages
+
+
+def expect_same_pages(name, person, before):
+    now = read(person)
+    differences = [found for page in person.pages if (found := lost(before[page], now[page], page))]
+    expect(differences, [], f"{name} reads the same {len(person.pages)} pages as before")
 
 
 def lost(old, new, where=""):
@@ -171,6 +197,11 @@ def rows_at_rest(tables):
     sys.exit("the database never rests")
 
 
+def expect_same_rows(before, now, what, may_change=frozenset()):
+    changed = {table: (before[table], now[table]) for table in before if before[table] != now[table] and table not in may_change}
+    expect(changed, {}, what)
+
+
 def migrate():
     """Only the migration of this version, with the API of before still running. The answer is how long it took."""
     rehearsal.compose("up", "-d", "--no-build", "imobflix-migrate", folder=SITE_FOLDER)
@@ -209,12 +240,14 @@ def main():
     print("\n=== Only the migration", flush=True)
     tables, had = columns(), versions()
     rows = rows_at_rest(tables)
+    empty = {table for table, row in rows.items() if row.startswith("0|")}
+    print(f"EMPTY, so nothing is proved about their rows: {', '.join(sorted(empty))}", flush=True)
+    expect((MUST_HAVE_ROWS & empty, MUST_HAVE_ROWS - set(rows)), (set(), set()), f"the {len(MUST_HAVE_ROWS)} tables that matter have rows")
     turn_everything_off()
     use_version(ROOT, "imobflix-api:e2e")
     seconds = migrate()
     after = rows_of(tables)
-    changed = {table: (rows[table], after[table]) for table in rows if rows[table] != after[table]}
-    expect(changed, {}, f"every row of the {len(rows)} tables of before is there, with the same content")
+    expect_same_rows(rows, after, f"the migration kept every row, in the columns of before, of the {len(rows) - len(empty)} tables that have rows")
     expect_that(versions() > had, f"{versions() - had} migrations ran")
     print(f"MEASURED: the migration took {seconds:.1f} s, with {sum(int(row.split('|')[0]) for row in rows.values())} rows", flush=True)
     expect(simple_stages(ana), list(SIMPLE.items()), "each stage of Ana has the right simple stage")
@@ -222,16 +255,27 @@ def main():
                 ("Documentação", "documentation"), ("Fechado", "closed"), ("Perdido", "not_advanced")]
     expect(simple_stages(dora), standard, "each stage of the agency has the right simple stage")
 
+    print("\n=== The API of before, over the new database", flush=True)
+    for name, person in people.items():
+        expect_same_pages(name, person, before[name])
+    expect(ana.call("POST", "/stages", {"name": "Pós-venda"})[0], 500, "it cannot create a stage")
+    expect_same_rows(rows, rows_of(tables), "and nothing of it was saved", ROUTINES)
+
     print("\n=== The rest of the version, with every switch off", flush=True)
     rehearsal.deploy(SITE_FOLDER)
-    # With the cookies of before: nobody has to sign in again.
+    expect_same_rows(rows, rows_at_rest(tables), "the routines that run when the API starts changed no row of before", ROUTINES)
+    # The access cookie lasts 15 minutes: who comes back later has only the other one.
     for name, person in people.items():
-        now = read(person)
-        differences = [found for page in person.pages if (found := lost(before[name][page], now[page], page))]
-        expect(differences, [], f"{name} reads the same {len(person.pages)} pages as before, in the same session")
+        person.cookies = {cookie: value for cookie, value in person.cookies.items() if cookie.endswith("refresh")}
+        expect((len(person.cookies), person.call("POST", "/sessions/refresh")[0]), (1, 204), f"the session of {name} goes on, without the password")
+        me = person.ok("GET", "/me")
+        expect({switch: me[switch] for switch in SWITCHES}, dict.fromkeys(SWITCHES, False), f"every switch is off for {name}")
+        expect_same_pages(name, person, before[name])
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer still opens, the same")
-    for page in ("/properties", "/developments"):
+    for page in ("/properties", "/properties/side-requests", "/properties/rental-months", "/developments"):
         expect([person.call("GET", page)[0] for person in people.values()], [404] * 3, f"{page} is off for everybody")
+    status, answer = caio.call("POST", "/member-departures/start", {"version": "0", "current_password": caio.password})
+    expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")
 
     nina = ana.customer("Nina Inventada")
     deal(ana, nina, "Terreno Inventado")
@@ -241,10 +285,13 @@ def main():
     expect(ana.ok("GET", f"/contacts/{nina}")["name"], "Nina Inventada", "and signs in again")
     eva = Person()
     eva.sign_up("Eva")
+    agency = {"kind": "agency", "name": "Outra Imobiliária Inventada", "document_type": "cnpj", "document": new_cnpj()}
+    status, answer = eva.call("POST", "/workspaces", agency)
+    expect((status, answer["error"]["code"]), (403, "agency_unavailable"), "nobody creates an agency")
     eva.ok("POST", "/workspaces", {"name": "Conta Nova Inventada", "document_type": "cpf", "document": new_cpf()})
     eva.sign_in()
     expect(simple_stages(eva), standard, "a new account gets its stages")
-    print("\nEverything of before is there after publishing.")
+    print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API.")
 
 
 if __name__ == "__main__":
