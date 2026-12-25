@@ -37923,7 +37923,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/KeptByDto",
-                "description": "Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until."
+                "description": "Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until or, before it exists, kept_anyway_until, and then only for who can answer."
               },
               {
                 "type": "null"
