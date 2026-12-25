@@ -26,14 +26,20 @@ pub(super) fn switched(
 }
 
 fn configured(pool: &PgPool, config: AuthConfig) -> Router {
+    configured_with(pool, config, Arc::new(InMemoryStorage::default()))
+}
+
+fn configured_with(pool: &PgPool, config: AuthConfig, storage: Arc<InMemoryStorage>) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         config,
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
-    );
-    let customers = customers_context(pool, &auth);
+    )
+    .with_manager_guard(Arc::new(ManagersOfAccount));
+    let mut customers = customers_context(pool, &auth);
+    customers.storage = storage;
     showing_the_active_account(http::router(
         pool.clone(),
         auth,
@@ -347,9 +353,10 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
     }
 }
 
-/// With their key an agency only reads the properties. The developments and the months stay closed with it on.
+/// Without any property, an agency reads its lists. The writes have an id, so the tests of the module open them.
+/// The developments and the months stay closed with the key on.
 #[sqlx::test(migrations = false)]
-async fn in_an_agency_only_the_reads_of_the_properties_open_and_only_with_their_key(pool: PgPool) {
+async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let (agency, [owner, _, _]) = customer_ownership::agency(&pool).await;
     for agency_properties_enabled in [false, true] {
@@ -409,6 +416,126 @@ async fn in_an_agency_only_the_reads_of_the_properties_open_and_only_with_their_
         assert_eq!(open, expected);
         assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 107);
     }
+}
+
+/// The property of the agency `workspace_id` that `captor` captures.
+async fn captured(pool: &PgPool, workspace_id: Uuid, captor: Uuid) -> Uuid {
+    let id = customer_ownership::erasure_requests::property_of(pool, workspace_id, &[]).await;
+    let captured = "UPDATE properties.properties SET belongs_to = 'agency', captor_member_id = $2 \
+                    WHERE id = $1";
+    let captured = sqlx::query(captured).bind(id).bind(captor);
+    captured.execute(pool).await.unwrap();
+    id
+}
+
+async fn set_role(conn: &mut sqlx::PgConnection, member: Uuid, role: &str) {
+    let changed = sqlx::query("UPDATE auth.members SET role = $2 WHERE id = $1");
+    changed.bind(member).bind(role).execute(conn).await.unwrap();
+}
+
+/// The request was let in with the role of before, and waits for the change to end.
+#[sqlx::test(migrations = false)]
+async fn who_loses_a_permission_meanwhile_writes_nothing_in_a_property(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        ..auth_config()
+    };
+    let storage = Arc::new(InMemoryStorage::default());
+    let router = configured_with(&app, config, storage.clone());
+    let (agency, [_, bia, caio]) = customer_ownership::agency(&pool).await;
+    let bia_id = customer_ownership::member_of(&pool, &bia).await;
+    let caio_id = customer_ownership::member_of(&pool, &caio).await;
+    let property = captured(&pool, agency, bia_id).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let one = format!("/api/properties/{property}");
+    let edit = async || {
+        let body = json!({ "version": 1, "private_notes": "Outra chave" });
+        call(&router, &of_caio, "PATCH", &one, body).await
+    };
+    let key = Uuid::now_v7();
+    let photos = format!("{one}/photos?action_id={key}&batch_id={key}&place=1");
+    let photo = async || {
+        let sent = upload(&router, &of_bia, ("POST", &photos), JPG.to_vec()).await;
+        (sent.0, sent.1)
+    };
+    let trace = async || {
+        let trace: (i64, i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM kernel.outbox), (SELECT count(*) FROM properties.photos), \
+             (SELECT sum(version)::bigint FROM properties.properties)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let files = storage.list(agency, "property-photos").await.unwrap();
+        (trace, files.len())
+    };
+    let mut conn = pool.acquire().await.unwrap();
+    // A manager edits the one of a colleague, and a broker sends a photo of their own.
+    set_role(&mut conn, caio_id, "admin").await;
+    set_role(&mut conn, bia_id, "broker").await;
+    drop(conn);
+    let before = trace().await;
+    for (member, role, is_edit) in [(caio_id, "broker", true), (bia_id, "assistant", false)] {
+        let mut changing = pool.begin().await.unwrap();
+        let alone =
+            "SELECT pg_advisory_xact_lock(hashtextextended('customers.members:' || $1::text, 0))";
+        let alone = sqlx::query(alone).bind(member);
+        alone.execute(&mut *changing).await.unwrap();
+        set_role(&mut changing, member, role).await;
+        let send = async {
+            match is_edit {
+                true => edit().await,
+                false => photo().await,
+            }
+        };
+        let (answer, ()) = tokio::join!(send, async {
+            deal_properties::wait_for(&pool, "%pg_advisory_xact_lock_shared%", 1).await;
+            changing.commit().await.unwrap();
+        });
+        assert_eq!(answer.0, 409, "{}", answer.1);
+        assert_eq!(answer.1["error"]["code"], "refused");
+        assert_eq!(trace().await, before, "{role}");
+    }
+    // Asked again, the new role answers.
+    assert_eq!(edit().await.0, 403);
+    assert_eq!(photo().await.0, 403);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_change_of_role_waits_for_what_the_person_is_saving(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        ..auth_config()
+    };
+    let router = configured(&app, config);
+    let (agency, [owner, bia, _]) = customer_ownership::agency(&pool).await;
+    let bia_id = customer_ownership::member_of(&pool, &bia).await;
+    set_role(&mut pool.acquire().await.unwrap(), bia_id, "broker").await;
+    let property = captured(&pool, agency, bia_id).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_owner = owner.sign_in(&router).await;
+    // Where every write ends, with the membership already shared.
+    let mut held = pool.begin().await.unwrap();
+    let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
+    stop.execute(&mut *held).await.unwrap();
+    let notes = json!({ "version": 1, "private_notes": "Outra chave" });
+    let one = format!("/api/properties/{property}");
+    let saving = deal_properties::spawn(&router, &of_bia, "PATCH", one, notes);
+    deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+    let role = json!({ "role": "assistant" });
+    let member = format!("/api/members/{bia_id}");
+    let changing = deal_properties::spawn(&router, &of_owner, "PATCH", member, role);
+    deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
+    held.commit().await.unwrap();
+    for sent in [saving, changing] {
+        let (status, answer) = sent.await.unwrap();
+        assert_eq!(status, 200, "{answer}");
+    }
+    app.close().await;
 }
 
 /// Rui is the customer of Bia. Caio captures two properties of his, where he also is the tenant and signed.

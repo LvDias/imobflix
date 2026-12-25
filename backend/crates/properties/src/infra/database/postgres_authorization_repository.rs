@@ -11,6 +11,7 @@ use super::OwnerLock;
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::WriteDoor;
 use crate::application::repositories::traits::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,
@@ -30,15 +31,21 @@ const SELECT: &str = "SELECT a.*, ARRAY(SELECT s.contact_id FROM properties.auth
 
 pub struct PostgresAuthorizationRepository {
     pool: PgPool,
+    door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
 }
 
 impl PostgresAuthorizationRepository {
-    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
-        Self { pool, owner_lock }
+    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            owner_lock,
+        }
     }
 
-    /// Customers first, then the property (ADR 0004).
+    /// After the door, the customers first and then the property (ADR 0004).
     async fn hold(
         &self,
         conn: &mut PgConnection,
@@ -47,9 +54,9 @@ impl PostgresAuthorizationRepository {
         let record = update.authorization.record();
         let held = self
             .owner_lock
-            .hold(conn, update.actor, update.added_signers);
+            .hold(conn, update.writer.actor, update.added_signers);
         held.await.map_err(gone)?;
-        hold_property(conn, record.workspace_id, record.property_id).await?;
+        hold_property(conn, update.writer, record.property_id).await?;
         check_signers(conn, update).await?;
         if update.is_new_purpose {
             check_purpose(conn, record).await?;
@@ -404,7 +411,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
     }
 
     async fn check(&self, update: &AuthorizationUpdate<'_>) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold_room(&mut tx, update).await?;
         tx.rollback().await?;
         Ok(())
@@ -415,7 +422,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         update: AuthorizationUpdate<'_>,
     ) -> Result<Authorization, UseCaseError> {
         let record = update.authorization.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold_room(&mut tx, &update).await?;
         if let Some(earlier) = repeated(&mut *tx, record).await? {
             return Ok(earlier);
@@ -443,7 +450,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
 
     async fn save(&self, update: AuthorizationUpdate<'_>) -> Result<(), UseCaseError> {
         let record = update.authorization.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
         let query = sqlx::query(
             "UPDATE properties.authorizations SET version = $3, purpose = $4, given_to = $5, \

@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::{AddressMatch, PropertyRepository, StoredProperty};
-use crate::application::scope::{Access, Scope};
+use crate::application::scope::{Access, Scope, Writer};
 use crate::enterprise::entities::{Property, PropertyRecord};
 use crate::enterprise::value_objects::BelongsTo;
 
@@ -99,16 +99,37 @@ impl PropertyDesk {
         }
     }
 
+    /// To change it. Who sees the overview already knows that it exists, so the refusal says so.
+    pub async fn find_to_write(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+    ) -> Result<StoredProperty, UseCaseError> {
+        match self.seen(actor, id).await? {
+            (stored, Access::Everything) => Ok(stored),
+            (_, Access::Overview) => Err(UseCaseError::Forbidden),
+        }
+    }
+
     /// Also of a removed one, which the caller answers for: only who sees everything of it goes on.
     pub async fn allow(&self, actor: &Actor, id: Uuid) -> Result<(), UseCaseError> {
+        match self.writer(actor, id).await {
+            Err(UseCaseError::Forbidden) => Err(UseCaseError::NotFound("property")),
+            allowed => allowed.map(|_| ()),
+        }
+    }
+
+    /// As `allow`, for what is written beside the property: its photos, files and authorizations.
+    pub async fn writer<'a>(&self, actor: &'a Actor, id: Uuid) -> Result<Writer<'a>, UseCaseError> {
         let (repository, workspace_id) = (&self.property_repository, actor.workspace_id());
-        let property = match repository.find(workspace_id, id).await? {
-            Some(stored) => Some(stored.property),
-            None => repository.find_removed(workspace_id, id).await?,
+        let (property, is_removed) = match repository.find(workspace_id, id).await? {
+            Some(stored) => (Some(stored.property), false),
+            None => (repository.find_removed(workspace_id, id).await?, true),
         };
-        let access = property.and_then(|property| Scope::from(actor).access(property.record()));
-        match access {
-            Some(Access::Everything) => Ok(()),
+        let property = property.ok_or(UseCaseError::NotFound("property"))?;
+        match Scope::from(actor).access(property.record()) {
+            Some(Access::Everything) => Ok(Writer::of(actor, property.record())),
+            Some(Access::Overview) if !is_removed => Err(UseCaseError::Forbidden),
             _ => Err(UseCaseError::NotFound("property")),
         }
     }
@@ -193,8 +214,7 @@ impl PropertyDesk {
         let stored = self.find(actor, id).await?;
         let member_id = self.member_id(actor).await?;
         Ok(PropertyDetails {
-            can_manage: Scope::from(actor).has_open_writes()
-                && can_manage(actor, member_id, &stored.property),
+            can_manage: can_manage(actor, member_id, &stored.property),
             shows_private_notes: actor.require(WRITE).is_ok(),
             listing: self.listing(actor, &stored).await?,
             repeated: None,
@@ -231,7 +251,7 @@ fn listing_details(
         captor: captor.and_then(|id| names.get(&id).cloned()),
         is_captor: scope.is_captor(listing),
         sees_everything: scope.access(record) == Some(Access::Everything),
-        can_edit: scope.has_open_writes() && scope.can_edit(record),
+        can_edit: scope.can_edit(record),
         can_change_captor: scope.has_open_writes() && scope.can_change_captor(listing),
     })
 }

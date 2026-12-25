@@ -80,7 +80,10 @@ impl Scene {
             member_id: self.member_id,
             audit: self.event(before),
         };
-        self.repository.save(change).await.map(|()| after)
+        self.repository
+            .save(&self.ana, change)
+            .await
+            .map(|()| after)
     }
 
     async fn update(&self, before: &Property, data: PropertyData) -> Property {
@@ -215,6 +218,7 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
         zip_code: "74000000".into(),
         number: "10".into(),
         complement: text("fundos"),
+        street: None,
         block: text("b"),
         unit: text("1201"),
     };
@@ -757,6 +761,7 @@ async fn the_same_address_ignores_case_accents_and_removed_ones(pool: PgPool) {
         zip_code: "74000000".into(),
         number: "10".into(),
         complement: text(" FUNDOS"),
+        street: None,
         block: text("b"),
         unit: unit.map(String::from),
     };
@@ -790,7 +795,7 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
         member_id: scene.member_id,
         audit: event,
     };
-    scene.repository.save(change).await.unwrap();
+    scene.repository.save(&scene.ana, change).await.unwrap();
     let recorded: serde_json::Value =
         sqlx::query_scalar("SELECT payload->'changes' FROM kernel.outbox ORDER BY id DESC LIMIT 1")
             .fetch_one(&pool)
@@ -888,4 +893,83 @@ async fn another_one_with_the_same_whole_address_or_registry_number_may_be_the_s
     left.sort_unstable();
     assert_eq!(marked().await, left);
     assert!(pairs(&scene, &ids[..1]).await.is_empty());
+}
+
+/// A town may have one postal code for all its streets.
+#[sqlx::test(migrations = false)]
+async fn the_street_tells_two_apart_only_when_both_have_it(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let at = |street: Option<&str>| PropertyData {
+        zip_code: text("74000000"),
+        number: text("10"),
+        street: street.map(String::from),
+        ..flat()
+    };
+    let mut ids = Vec::new();
+    for street in [
+        Some("Rua São João"),
+        Some("RUA SAO JOAO"),
+        Some("Rua do Sol"),
+    ] {
+        ids.push(scene.register(at(street)).await.record().id);
+    }
+    let marked = async || {
+        let only = PropertyFilter {
+            may_be_repeated: true,
+            ..everything()
+        };
+        let page = PageRequest::default();
+        let listed = scene.repository.list(scene.seen(), &only, page).await;
+        let (rows, total) = listed.unwrap();
+        let found: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+        assert_eq!(found.len() as u64, total);
+        let pairs = scene.repository.list_repeated(scene.seen(), &ids).await;
+        let mut of: Vec<_> = pairs.unwrap().into_iter().map(|(of, _)| of).collect();
+        of.dedup();
+        assert!(of.iter().all(|id| found.contains(id)));
+        found.len()
+    };
+    assert_eq!(marked().await, 2);
+    let warned = async |street: Option<&str>| {
+        let address = PropertyAddress {
+            zip_code: "74000000".into(),
+            number: "10".into(),
+            street: street.map(String::from),
+            complement: None,
+            block: None,
+            unit: None,
+        };
+        let found = scene.repository.list_matches(scene.seen(), &address, None);
+        found.await.unwrap().len()
+    };
+    for (street, expected) in [
+        (Some("rua sao joao"), 2),
+        (Some("Rua do Sol"), 1),
+        (Some("Rua da Lua"), 0),
+        (None, 3),
+    ] {
+        assert_eq!(warned(street).await, expected, "{street:?}");
+    }
+    // One without a street may be any of them.
+    scene.register(at(None)).await;
+    assert_eq!(marked().await, 4);
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_one_tells_of_at_most_five_others(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let mut ids = Vec::new();
+    for _ in 0..7 {
+        let data = PropertyData {
+            zip_code: text("74000000"),
+            number: text("10"),
+            ..flat()
+        };
+        ids.push(scene.register(data).await.record().id);
+    }
+    let found = scene.repository.list_repeated(scene.seen(), &ids).await;
+    let found = found.unwrap();
+    for id in ids {
+        assert_eq!(found.iter().filter(|(of, _)| *of == id).count(), 5);
+    }
 }

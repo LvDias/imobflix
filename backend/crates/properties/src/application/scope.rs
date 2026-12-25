@@ -79,15 +79,23 @@ impl Scope {
         if property.workspace_id != self.workspace_id {
             return None;
         }
-        match (self.agency_member_id, &property.listing) {
+        self.access_to(HeldListing {
+            listing: property.listing.as_ref(),
+            is_removed: false,
+            is_anonymized: property.anonymized_at.is_some(),
+            is_leaving: property.is_leaving,
+        })
+    }
+
+    fn access_to(&self, held: HeldListing<'_>) -> Option<Access> {
+        match (self.agency_member_id, held.listing) {
             (None, None) => Some(Access::Everything),
             (Some(_), Some(listing)) if self.can_read => {
-                if self.is_manager || (self.is_captor(listing) && !property.is_leaving) {
+                if self.is_manager || (self.is_captor(listing) && !held.is_leaving) {
                     Some(Access::Everything)
                 } else {
                     // An emptied one would tell the team that its owner was anonymized.
-                    let is_shown =
-                        listing.belongs_to == BelongsTo::Agency && property.anonymized_at.is_none();
+                    let is_shown = listing.belongs_to == BelongsTo::Agency && !held.is_anonymized;
                     is_shown.then_some(Access::Overview)
                 }
             }
@@ -141,7 +149,8 @@ impl Scope {
         self.agency_member_id.filter(|_| self.can_be_captor)
     }
 
-    /// The routes that write are closed to the agencies, so what an answer says that the person may do is no.
+    /// The routes that write a rental or change the captor are closed to the agencies, so what an answer says
+    /// about them is no.
     pub fn has_open_writes(&self) -> bool {
         self.agency_member_id.is_none()
     }
@@ -186,6 +195,48 @@ impl Scope {
     }
 }
 
+/// What the rule asks of a property.
+#[derive(Clone, Copy)]
+pub struct HeldListing<'a> {
+    pub listing: Option<&'a Listing>,
+    pub is_removed: bool,
+    pub is_anonymized: bool,
+    /// Its broker left the agency, and it waits to go too.
+    pub is_leaving: bool,
+}
+
+const LEAVING: &str = "O corretor deste imóvel saiu da imobiliária. O imóvel só pode ser lido.";
+
+/// Who writes in a property, with whose it was when the request read it, before any lock. `None` in an
+/// individual account.
+pub struct Writer<'a> {
+    pub actor: &'a Actor,
+    pub listing: Option<Listing>,
+}
+
+impl<'a> Writer<'a> {
+    pub fn of(actor: &'a Actor, property: &PropertyRecord) -> Self {
+        Self {
+            actor,
+            listing: property.listing.clone(),
+        }
+    }
+
+    /// Asked again about the locked row, because the captor may have changed since.
+    pub fn check(&self, held: HeldListing<'_>) -> Result<(), UseCaseError> {
+        match Scope::from(self.actor).access_to(held) {
+            Some(Access::Everything) if held.is_leaving => {
+                Err(UseCaseError::Refused(LEAVING.into()))
+            }
+            Some(Access::Everything) if held.listing == self.listing.as_ref() => Ok(()),
+            Some(Access::Everything) => Err(UseCaseError::Conflict("property".into())),
+            // The team does not see a removed one.
+            Some(Access::Overview) if !held.is_removed => Err(UseCaseError::Forbidden),
+            _ => Err(UseCaseError::NotFound("property")),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use time::OffsetDateTime;
@@ -213,6 +264,61 @@ mod tests {
             belongs_to,
             captor_member_id,
         })
+    }
+
+    #[test]
+    fn who_writes_is_checked_again_about_the_locked_property() {
+        let (agency, me, colleague) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let mine = listing(BelongsTo::Agency, Some(me));
+        let given = listing(BelongsTo::Agency, Some(colleague));
+        let taken = listing(BelongsTo::Captor, Some(colleague));
+        let status = |permissions, read: &Option<Listing>, held: &Option<Listing>, state| {
+            let (is_removed, is_anonymized, is_leaving) = state;
+            let actor = actor(agency, permissions).in_agency(me);
+            let writer = Writer {
+                actor: &actor,
+                listing: read.clone(),
+            };
+            let checked = writer.check(HeldListing {
+                listing: held.as_ref(),
+                is_removed,
+                is_anonymized,
+                is_leaving,
+            });
+            checked.map_or_else(|error| error.status().as_u16(), |()| 200)
+        };
+        let there = (false, false, false);
+        assert_eq!(status(BROKER, &mine, &mine, there), 200);
+        // What a removed or an emptied one takes is answered by each write.
+        assert_eq!(status(BROKER, &mine, &mine, (true, true, false)), 200);
+        assert_eq!(status(BROKER, &mine, &given, there), 403);
+        assert_eq!(status(BROKER, &mine, &given, (true, false, false)), 404);
+        assert_eq!(status(BROKER, &mine, &given, (false, true, false)), 404);
+        assert_eq!(status(BROKER, &mine, &taken, there), 404);
+        assert_eq!(status(BROKER, &mine, &None, there), 404);
+        assert_eq!(status(ASSISTANT, &mine, &mine, there), 403);
+        assert_eq!(status(OWNER, &mine, &given, there), 409);
+        assert_eq!(status(OWNER, &given, &given, there), 200);
+        // It waits to leave with its broker: who manages reads it, and is told why nobody writes.
+        let own = listing(BelongsTo::Captor, Some(me));
+        let leaving = (false, false, true);
+        assert_eq!(status(BROKER, &own, &own, leaving), 404);
+        assert_eq!(status(BROKER, &taken, &taken, leaving), 404);
+        assert_eq!(status(OWNER, &taken, &taken, leaving), 409);
+
+        let alone = actor(agency, OWNER);
+        let writer = Writer {
+            actor: &alone,
+            listing: None,
+        };
+        let held = |listing, is_closed| HeldListing {
+            listing,
+            is_removed: is_closed,
+            is_anonymized: is_closed,
+            is_leaving: false,
+        };
+        assert!(writer.check(held(None, true)).is_ok());
+        assert!(writer.check(held(mine.as_ref(), false)).is_err());
     }
 
     #[test]

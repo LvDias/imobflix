@@ -15,6 +15,7 @@ mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod property_row;
 mod seen_by;
+mod write_door;
 
 pub use deal_copies::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
@@ -33,3 +34,4 @@ pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;
 pub use postgres_rental_file_repository::PostgresRentalFileRepository;
 pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
+pub use write_door::{MemberLock, WriteDoor};

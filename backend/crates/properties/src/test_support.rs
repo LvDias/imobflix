@@ -8,7 +8,7 @@ use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
 use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
 use crate::enterprise::value_objects::{Availability, Category, Purpose};
-use crate::infra::database::OwnerLock;
+use crate::infra::database::{MemberLock, OwnerLock};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     let permissions = permissions.iter().map(|name| name.to_string()).collect();
@@ -76,6 +76,17 @@ pub fn photo_space(account_bytes: i64, total_bytes: i64, free_percent: u64) -> P
 
 pub fn ample_space() -> PhotoSpace {
     photo_space(10_000_000_000, 20_000_000_000, 50)
+}
+
+/// Nobody leaves nor changes of role. Only an agency asks it.
+pub struct SteadyMembers;
+
+#[async_trait::async_trait]
+impl MemberLock for SteadyMembers {
+    async fn hold(&self, _: &mut sqlx::PgConnection, actor: &Actor) -> Result<(), UseCaseError> {
+        assert!(actor.agency_member_id().is_some());
+        Ok(())
+    }
 }
 
 pub struct NoCustomers;

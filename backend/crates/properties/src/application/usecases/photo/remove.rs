@@ -27,10 +27,13 @@ impl RemovePhotoUseCase {
     ) -> Result<(), UseCaseError> {
         actor.require(WRITE)?;
 
-        let shown = self.desk.photo(actor, request.owner, request.id);
-        let photo = shown.await?.photo;
+        let found = self.desk.photo_to_write(actor, request.owner, request.id);
+        let (writer, photo) = found.await?;
         let audit = photo_event(actor, AuditAction::Deleted, &photo, AuditChanges::new())?;
-        self.desk.photo_repository.remove(&photo, audit).await?;
+        self.desk
+            .photo_repository
+            .remove(&writer, &photo, audit)
+            .await?;
         erase_files(self.desk.storage.as_ref(), &photo).await;
         Ok(())
     }

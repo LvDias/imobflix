@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::AddressMatch;
@@ -23,7 +23,7 @@ pub trait RegistryNumberRepository: Send + Sync {
         property_id: Uuid,
     ) -> Result<Option<RegistryNumber>, UseCaseError>;
 
-    async fn save(&self, update: RegistryNumberUpdate) -> Result<(), UseCaseError>;
+    async fn save(&self, actor: &Actor, update: RegistryNumberUpdate) -> Result<(), UseCaseError>;
 
     async fn list_matches(
         &self,

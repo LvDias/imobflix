@@ -157,6 +157,16 @@ impl AccountManagers for ManagersOfAccount {
 
 #[async_trait]
 impl ManagerGuard for ManagersOfAccount {
+    async fn hold_member(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        changing: Uuid,
+        author: Uuid,
+    ) -> Result<(), UseCaseError> {
+        customers::hold_member_alone(conn, workspace_id, changing, author).await
+    }
+
     async fn check(
         &self,
         conn: &mut PgConnection,

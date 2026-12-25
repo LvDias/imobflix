@@ -30,8 +30,8 @@ use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
 
-/// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. It is a list, and not every GET, because some that
-/// only read are POST, and a new route stays closed until somebody writes it here.
+/// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. A new route stays closed until somebody writes it
+/// here, and one that writes only after it goes through `WriteDoor`.
 const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties"),
     ("GET", "/properties/authorization-notices"),
@@ -71,6 +71,32 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
         "POST",
         "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
     ),
+    // These write, each one by `WriteDoor`.
+    ("PATCH", "/properties/{id}"),
+    ("PUT", "/properties/{id}/status"),
+    ("PUT", "/properties/{id}/registry-number"),
+    ("POST", "/properties/{id}/photos"),
+    ("PUT", "/properties/{id}/photos/order"),
+    ("PATCH", "/properties/{id}/photos/{photo_id}"),
+    ("POST", "/properties/{id}/photos/{photo_id}/preparation"),
+    ("DELETE", "/properties/{id}/photos/{photo_id}"),
+    ("POST", "/properties/{id}/documents"),
+    ("DELETE", "/properties/{id}/documents/{document_id}"),
+    (
+        "POST",
+        "/properties/{id}/authorizations/{authorization_id}/file",
+    ),
+    (
+        "POST",
+        "/properties/{id}/authorizations/{authorization_id}/ending",
+    ),
+    ("POST", "/properties/{id}/rentals/{rental_id}/files"),
+    (
+        "DELETE",
+        "/properties/{id}/rentals/{rental_id}/files/{file_id}",
+    ),
+    ("DELETE", "/properties/{id}"),
+    ("POST", "/properties/{id}/restoration"),
 ];
 
 pub struct ApiDoc;
@@ -98,7 +124,7 @@ fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
     PhotoDesk {
         property_desk: property::desk(context),
         photo_repository: Arc::new(PostgresPhotoRepository::new(
-            context.pool.clone(),
+            context.write_door(),
             context.photo_space.clone(),
         )),
         storage: context.storage.clone(),

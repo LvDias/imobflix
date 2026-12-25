@@ -15,7 +15,7 @@ const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
 
 /// By file and function, with how many lines name one of the tables.
-const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
+const DECIDED: [(&str, &[(&str, usize, &str)]); 17] = [
     (
         "deal_copies.rs",
         &[
@@ -97,7 +97,6 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
     (
         "postgres_document_repository.rs",
         &[
-            ("hold_property", 1, REFUSES),
             ("find_property", 1, HIDES),
             ("hold_room", 1, HELD),
             ("list", 1, DESK),
@@ -119,11 +118,7 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
         "postgres_photo_repository.rs",
         &[
             ("names", 1, "only the name of the table"),
-            (
-                "lock_owner",
-                1,
-                "refuses to write it, except to the routine that finishes its photos",
-            ),
+            ("lock_owner_for_job", 1, PREPARES),
             ("read_version", 1, HIDES),
             ("write_order", 1, HELD),
             ("places", 1, HELD),
@@ -154,6 +149,7 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
             ("insert_event", 1, HELD),
             ("AUTHORIZED", 1, "of a property that seen already chose"),
             ("repeated", 1, HIDES),
+            ("all_repeated", 1, HIDES),
             ("filtered", 1, HIDES),
             ("register", 2, NEW),
             ("save", 1, REFUSES),
@@ -233,6 +229,7 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
         "property_row.rs",
         &[("columns", 1, "of a property that the query already chose")],
     ),
+    ("write_door.rs", &[("lock_property", 1, REFUSES)]),
 ];
 
 const TABLES: [&str; 11] = [

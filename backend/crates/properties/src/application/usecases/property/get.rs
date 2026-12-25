@@ -116,6 +116,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_individual_account_has_no_mark_of_a_repeated_one() {
+        let scene = Scene::new();
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let changes = PropertyChanges {
+                zip_code: Some(Some("74000-000".into())),
+                number: Some(Some("10".into())),
+                ..PropertyChanges::default()
+            };
+            let created = scene.register(&scene.owner, changes).await.unwrap();
+            ids.push(created.stored.property.record().id);
+        }
+        for id in ids {
+            assert_eq!(scene.get(&scene.owner, id).await.unwrap().repeated, None);
+        }
+        let use_case = ListPropertiesUseCase::new(scene.desk());
+        for (may_be_repeated, expected) in [(false, 2), (true, 0)] {
+            let request = ListPropertiesRequest {
+                page: PageRequest::default(),
+                filter: PropertyFilter {
+                    may_be_repeated,
+                    ..filter()
+                },
+                side: None,
+            };
+            let listed = use_case.handle(&scene.owner, request).await.unwrap();
+            assert_eq!(
+                (listed.data.len(), listed.meta.total),
+                (expected, expected as u64)
+            );
+            assert!(
+                listed
+                    .data
+                    .iter()
+                    .all(|line| line.may_be_repeated.is_none())
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn everyone_with_access_reads_it_and_nobody_of_another_account() {
         let scene = Scene::new();
         let id = scene.registered().await;

@@ -1,25 +1,32 @@
 use async_trait::async_trait;
-use shared_kernel::{Encryption, OutboxEvent, UseCaseError, outbox};
+use shared_kernel::{Actor, Encryption, OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 use super::postgres_property_repository::{MATCH_LIMIT, insert_event, touch};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{
     AddressMatch, RegistryNumberRepository, RegistryNumberUpdate,
 };
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::property_code;
 use crate::enterprise::value_objects::{HistoryKind, RegistryNumber, Section};
 
 pub struct PostgresRegistryNumberRepository {
     pool: PgPool,
+    door: WriteDoor,
     encryption: Encryption,
 }
 
 impl PostgresRegistryNumberRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(door: impl Into<WriteDoor>, encryption: Encryption) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            encryption,
+        }
     }
 
     fn hash(&self, workspace_id: Uuid, number: &RegistryNumber) -> Vec<u8> {
@@ -54,14 +61,16 @@ impl RegistryNumberRepository for PostgresRegistryNumberRepository {
         Ok(number.map(RegistryNumber::restore))
     }
 
-    async fn save(&self, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
+    async fn save(&self, actor: &Actor, update: RegistryNumberUpdate) -> Result<(), UseCaseError> {
         let record = update.after.record();
         let number = update.registry_number.as_ref();
         let encrypt = |number: &RegistryNumber| {
             self.encryption
                 .encrypt(&context(record.id), number.as_str())
         };
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(actor).await?;
+        let writer = Writer::of(actor, update.before.record());
+        lock_in_agency(&mut tx, &writer, record.id).await?;
         touch(&mut tx, update.before.record().version, record).await?;
         sqlx::query(
             "UPDATE properties.properties SET registry_number = $3, registry_number_hash = $4 \
