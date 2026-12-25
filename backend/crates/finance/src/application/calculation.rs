@@ -3,6 +3,7 @@ use std::thread::available_parallelism;
 
 use shared_kernel::UseCaseError;
 use tokio::sync::Semaphore;
+use tracing::Span;
 
 static SLOTS: LazyLock<Semaphore> = LazyLock::new(|| {
     let cores = available_parallelism().map_or(1, |cores| cores.get());
@@ -23,12 +24,14 @@ async fn run<T: Send + 'static>(
         .acquire()
         .await
         .map_err(|error| UseCaseError::Internal(error.to_string()))?;
+    let span = Span::current();
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
-        calculate()
+        span.in_scope(calculate)
     })
     .await
-    .map_err(|error| UseCaseError::Internal(error.to_string()))
+    // Never the error itself: it repeats the message of a panic, which may have an amount.
+    .map_err(|_| UseCaseError::Internal("the calculation stopped".into()))
 }
 
 #[cfg(test)]
@@ -60,5 +63,14 @@ mod tests {
         assert!(waiting.is_err());
         finish.send(()).unwrap();
         assert_eq!(second.await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn what_a_calculation_that_falls_had_in_hand_is_not_in_its_error() {
+        let fallen = away_from_requests(|| -> i64 { panic!("R$ 1234") }).await;
+        let UseCaseError::Internal(text) = fallen.unwrap_err() else {
+            panic!("another error");
+        };
+        assert_eq!(text, "the calculation stopped");
     }
 }

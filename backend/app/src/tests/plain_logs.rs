@@ -8,6 +8,7 @@ use tracing::subscriber::NoSubscriber;
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::*;
+use crate::panics;
 
 /// With only one subscriber, `tracing` remembers for all threads what the first of them wanted.
 static SECOND_DISPATCH: LazyLock<Dispatch> = LazyLock::new(|| Dispatch::new(NoSubscriber::new()));
@@ -162,4 +163,41 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
     for text in kept.iter().chain([&logs]) {
         assert!(!text.contains("Lia") && !text.contains("lia@"), "{text}");
     }
+}
+
+/// What a request does here has the text of a person in its panic.
+async fn falls() -> StatusCode {
+    panic!("Lia Inventada, lia@example.com")
+}
+
+#[tokio::test]
+async fn a_panic_says_its_place_and_its_route_and_never_its_message() {
+    // The tests share the process: the hook of before still shows why another one failed.
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        panics::log_place(info);
+        before(info);
+    }));
+    let router = Router::new()
+        .route("/api/contacts/{id}", axum::routing::get(falls))
+        .layer(middleware::from_fn(http::name_the_route));
+    let request = Request::get("/api/contacts/lia@example.com?search=Lia")
+        .body(Body::empty())
+        .unwrap();
+    let (fell, logs) =
+        logs_of(async { tokio::spawn(router.oneshot(request).with_current_subscriber()).await })
+            .await;
+
+    assert!(fell.unwrap_err().is_panic());
+    let line = logs.lines().find(|line| line.contains("the code panicked"));
+    let line = line.unwrap_or_else(|| panic!("no line of the panic: {logs}"));
+    for part in [
+        "plain_logs.rs",
+        "line=",
+        r#"route="/api/contacts/{id}""#,
+        "method=GET",
+    ] {
+        assert!(line.contains(part), "{part}: {line}");
+    }
+    assert!(!logs.contains("Lia") && !logs.contains("lia@"), "{logs}");
 }
