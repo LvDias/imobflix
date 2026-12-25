@@ -322,6 +322,7 @@ describe("another account", () => {
       agency_creation_enabled: true,
       departures_enabled: false,
       properties_enabled: false,
+      can_register_properties: false,
       developments_enabled: false,
       rental_months_enabled: false,
       workspace: { id: own.id, role: "owner", permissions: [] },
