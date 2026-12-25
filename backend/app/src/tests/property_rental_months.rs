@@ -1,5 +1,6 @@
-use super::property_owners::takes_the_role;
-use super::property_rentals::ready;
+use super::deal_properties::read;
+use super::property_owners::{contact, set_owners, takes_the_role};
+use super::property_rentals::{anonymize, ended_rental, ready};
 use super::*;
 
 /// Every route of the months, with what it takes.
@@ -240,5 +241,64 @@ async fn what_was_recorded_is_never_rewritten_nor_lost_with_the_rental(pool: PgP
     .await
     .unwrap();
     assert_eq!(left, 0);
+    app.close().await;
+}
+
+/// It ended, and the owner of today was never in it: nobody holds the erasure, and only the payment recorded by
+/// mistake holds the rental.
+#[sqlx::test(migrations = false)]
+async fn a_mistake_leaves_also_after_the_next_owner_is_anonymized(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let managed = json!({ "management": { "rent_receiver": "broker", "fee_cents": 25_000,
+        "fee_percentage": null, "fee_base": null, "transfer_day": 5 } });
+    let (one, _) = ended_rental(&router, &session, &ready, managed, "2026-01-15").await;
+    let control =
+        json!({ "rental_version": 2, "first_month": "2026-01", "charged_month": "current" });
+    let uri = format!("{one}/month-control");
+    let (status, saved) = call(&router, &session, "PUT", &uri, control).await;
+    assert_eq!(status, 200, "{saved}");
+    let month = format!("{one}/months/2026-01");
+    let receipt = json!({ "action_id": Uuid::now_v7(), "rental_version": 3, "month_version": 0,
+        "record": { "kind": "receipt", "on": "2026-01-10", "amount_cents": 1_000 } });
+    let records = format!("{month}/records");
+    let (status, paid) = call(&router, &session, "POST", &records, receipt.clone()).await;
+    assert_eq!(status, 200, "{paid}");
+
+    let caio = json!({ "name": "Caio Inventado", "whatsapp": "62900000007" });
+    let caio = contact(&router, &session, caio).await;
+    let id = ready.rentals.split('/').nth(3).unwrap();
+    let version = read(&router, &session, &format!("/api/properties/{id}")).await;
+    let version = version["data"]["version"].as_i64().unwrap();
+    let set = set_owners(&router, &session, id, (version, &[&caio])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let erased = anonymize(&router, &session, &caio, "Caio Inventado").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+
+    let shown = read(&router, &session, &month).await["data"].clone();
+    assert_eq!(shown["actions"], json!(["remove_record"]));
+    let mut another = receipt;
+    another["action_id"] = json!(Uuid::now_v7());
+    another["rental_version"] = shown["rental_version"].clone();
+    another["month_version"] = shown["version"].clone();
+    let refused = call(&router, &session, "POST", &records, another).await;
+    assert_eq!(refused.0, 409, "{}", refused.1);
+    let rental = format!("{one}?version={}", shown["rental_version"]);
+    let held = call(&router, &session, "DELETE", &rental, Value::Null).await;
+    assert_eq!(held.0, 409, "{}", held.1);
+
+    let lines = read(&router, &session, &format!("{month}/changes")).await;
+    let record = lines["data"][0]["id"].as_str().unwrap();
+    let uri = format!(
+        "{records}/{record}?rental_version={}&month_version={}",
+        shown["rental_version"], shown["version"]
+    );
+    let removed = call(&router, &session, "DELETE", &uri, Value::Null).await;
+    assert_eq!(removed.0, 200, "{}", removed.1);
+    assert_eq!(removed.1["data"]["actions"], json!([]));
+    let removed = call(&router, &session, "DELETE", &rental, Value::Null).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
     app.close().await;
 }

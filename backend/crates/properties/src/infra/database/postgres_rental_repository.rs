@@ -122,6 +122,23 @@ pub(super) async fn lock_property(
     }
 }
 
+/// What was recorded by mistake leaves also a property that lost the data of its owner.
+pub(super) async fn lock_property_of_a_mistake(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let held: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM properties.properties \
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_optional(conn)
+    .await?;
+    held.map(|_| ()).ok_or(UseCaseError::NotFound("property"))
+}
+
 /// The caller holds the property.
 pub async fn has_rental_in_force(
     conn: &mut PgConnection,
@@ -800,15 +817,7 @@ impl RentalRepository for PostgresRentalRepository {
         let record = rental.record();
         let mut tx = self.pool.begin().await?;
         // A file on its way waits here too, so none is left without its rental.
-        sqlx::query_scalar::<_, Uuid>(
-            "SELECT id FROM properties.properties \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
-        )
-        .bind(record.workspace_id)
-        .bind(record.property_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(UseCaseError::NotFound("property"))?;
+        lock_property_of_a_mistake(&mut tx, record.workspace_id, record.property_id).await?;
         let files: Vec<(Uuid, String)> = sqlx::query_as(
             "SELECT id, storage_key FROM properties.rental_files WHERE workspace_id = $1 AND rental_id = $2 \
              ORDER BY id",

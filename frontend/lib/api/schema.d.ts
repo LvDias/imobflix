@@ -4706,7 +4706,7 @@ export interface components {
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
             /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
             erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
-            /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them. */
+            /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer. */
             erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
@@ -4716,8 +4716,10 @@ export interface components {
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
-            /** @description The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago. */
+            /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
             rentals: components["schemas"]["HoldingRentalDto"][];
+            /** @description The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money. */
+            rentals_with_money?: components["schemas"]["PendingRentalDto"][] | null;
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
             same_person: components["schemas"]["SamePersonDto"][];
         };
@@ -5709,6 +5711,8 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            /** @description Every transfer of a rent made to the person, also of a rental that they left. */
+            rental_transfers?: components["schemas"]["ExportedDto_ExportedRentalTransferDto"][];
             rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
         };
         ContactExportResponse: {
@@ -6957,6 +6961,10 @@ export interface components {
             has_ending_reason: boolean;
             kind: string;
             landlord?: components["schemas"]["ExportedLandlordTermsDto"] | null;
+            /** @description Empty while the control of the months is off, and for who is only a guarantor. */
+            months: components["schemas"]["ExportedRentalMonthDto"][];
+            /** @description What the values of the months are, for who reads the file. Null without months. */
+            months_note?: string | null;
             /** Format: date */
             next_adjustment_on?: string | null;
             /** Format: int64 */
@@ -6970,6 +6978,18 @@ export interface components {
             roles: string[];
             /** Format: date */
             starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
+        ExportedDto_ExportedRentalTransferDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @example 2027-02 */
+            month: string;
+            /** @example IM-0042 */
+            property_code: string;
+            /** Format: date */
+            transferred_on: string;
         } & {
             is_removed: boolean;
         };
@@ -7020,6 +7040,17 @@ export interface components {
             reason?: string | null;
             status: components["schemas"]["ErasureStatusDto"];
             target: string;
+        };
+        /** @description received_cents is without what was returned to the tenant. */
+        ExportedLandlordMonthDto: {
+            /** Format: int64 */
+            deducted_cents: number;
+            /** Format: int64 */
+            earned_fee_cents: number;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: int64 */
+            received_cents: number;
         };
         /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
         ExportedLandlordTermsDto: {
@@ -7076,6 +7107,35 @@ export interface components {
             percentage?: string | null;
             /** Format: date */
             starts_on: string;
+        };
+        /** @description tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other. */
+        ExportedRentalMonthDto: {
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: date */
+            due_on: string;
+            is_dismissed: boolean;
+            landlord?: components["schemas"]["ExportedLandlordMonthDto"] | null;
+            /** @example 2027-02 */
+            month: string;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            tenant?: components["schemas"]["ExportedTenantMonthDto"] | null;
+        };
+        ExportedTenantMonthDto: {
+            receipts: components["schemas"]["ExportedTenantReceiptDto"][];
+            /** Format: int64 */
+            returned_cents: number;
+        };
+        ExportedTenantReceiptDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: date */
+            received_on: string;
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -8109,6 +8169,17 @@ export interface components {
         PendingContactChangeResponse: {
             data: components["schemas"]["PendingContactChangeDto"];
         };
+        PendingRentalDto: {
+            /** @example IM-0042 */
+            code: string;
+            has_excess_to_return: boolean;
+            has_money_to_transfer: boolean;
+            /** @description False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody. */
+            is_party: boolean;
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+        };
         /** @description version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false */
         PendingTermsDto: {
             /** Format: uuid */
@@ -8948,7 +9019,7 @@ export interface components {
         PropertyRentalMonthControlResponse: {
             data: components["schemas"]["PropertyRentalMonthControlDto"];
         };
-        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing */
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
         PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
             actions: components["schemas"]["PropertyRentalMonthActionDto"][];
             amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -9085,7 +9156,7 @@ export interface components {
         /** @enum {string} */
         PropertyRentalMonthRecordKindDto: "receipt" | "return" | "deduction" | "transfer" | "fee";
         /**
-         * @description `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
+         * @description `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized, and only removing a record still works. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
          * @enum {string}
          */
         PropertyRentalMonthRefusalDto: "month_changed" | "person_erased" | "receipt_returned" | "has_records";
@@ -28251,7 +28322,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -31692,7 +31763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed or person_erased */
+            /** @description receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed. Never person_erased: a record leaves also after somebody was anonymized, or it would hold the rental forever */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -312,8 +312,7 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// the last person who gave it.
 ///
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
-/// landlord of a transfer, who leaves it when they are anonymized. That, the merge, the export and the 5 years come
-/// before `RENTAL_MONTHS_ENABLED` is accepted outside development.
+/// landlord of a transfer, who leaves it when they are anonymized.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;

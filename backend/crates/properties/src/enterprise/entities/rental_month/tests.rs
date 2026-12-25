@@ -4,6 +4,7 @@ use time::macros::date;
 use uuid::Uuid;
 
 use super::*;
+use crate::enterprise::entities::property::MAX_CENTS;
 use crate::enterprise::entities::{Adjustment, Ending, Management, RentalRecord};
 use crate::enterprise::value_objects::{DeductionReason, MonthFeeKind, RentalKind};
 
@@ -750,6 +751,7 @@ fn a_receipt_goes_up_to_what_is_missing_and_a_paid_month_takes_only_late_charges
     let open = january(&[(TODAY, 100_000, 0)], 0);
     for (change, expected) in [
         (receipt(tomorrow, 150_000, 0), "on"),
+        (receipt(date!(1949 - 12 - 31), 150_000, 0), "on"),
         (receipt(TODAY, 150_001, 0), "amount_cents"),
         (receipt(TODAY, 0, 0), "amount_cents"),
         (receipt(TODAY, -1, 5), "amount_cents"),
@@ -770,6 +772,41 @@ fn a_receipt_goes_up_to_what_is_missing_and_a_paid_month_takes_only_late_charges
     ] {
         let refused = sheet.change(&change, (&rental, &ledger), TODAY).unwrap();
         assert_eq!(refused, None, "{change:?}");
+    }
+}
+
+#[test]
+fn no_record_is_worth_more_than_the_database_holds() {
+    let (rental, ledger, mut sheet) = january(&[], 0);
+    sheet.account.amounts.rent_cents = MAX_CENTS;
+    sheet.account.amounts.condominium_fee_cents = Some(MAX_CENTS);
+    let mut over = sheet.clone();
+    over.account.records.receipts = vec![
+        Receipt {
+            id: Uuid::nil(),
+            received_on: TODAY,
+            amount_cents: 2 * MAX_CENTS,
+            late_charges_cents: 0,
+        };
+        2
+    ];
+    let back = |amount_cents| MonthChange::Return {
+        returned_on: TODAY,
+        amount_cents,
+    };
+    for (sheet, most, above) in [
+        (
+            sheet,
+            receipt(TODAY, MAX_CENTS, 0),
+            receipt(TODAY, MAX_CENTS + 1, 0),
+        ),
+        (over, back(MAX_CENTS), back(MAX_CENTS + 1)),
+    ] {
+        let mut state = (rental.clone(), ledger.clone(), sheet);
+        let refused = field(&state, above);
+        assert_eq!(refused.as_deref(), Some("amount_cents"), "{above:?}");
+        let allowed = state.2.change(&most, (&rental, &ledger), TODAY).unwrap();
+        assert_eq!(allowed, None, "{most:?}");
     }
 }
 
@@ -1105,7 +1142,7 @@ fn the_sums_of_the_account_never_mix_the_money_of_two_landlords() {
         direct_late,
         dismissed,
     ];
-    let sums = MonthSums::of(&sheets, february, TODAY);
+    let sums = MonthSums::of(sheets.clone(), february, TODAY);
     assert_eq!(
         sums,
         MonthSums {
@@ -1121,10 +1158,10 @@ fn the_sums_of_the_account_never_mix_the_money_of_two_landlords() {
             to_transfer_count: 3,
         }
     );
-    let only_direct = MonthSums::of(&sheets[5..7], february, TODAY);
+    let only_direct = MonthSums::of(sheets[5..7].to_vec(), february, TODAY);
     assert_eq!(only_direct.to_transfer_cents, None);
     assert_eq!(only_direct.excess_cents, 0);
-    let nothing = MonthSums::of(&[], february, TODAY);
+    let nothing = MonthSums::of([], february, TODAY);
     assert_eq!(nothing.last_due_month, RentalMonth::of(TODAY));
 
     let unmanaged = self::rental(NEW_YEAR, |record| record.terms.management = None);

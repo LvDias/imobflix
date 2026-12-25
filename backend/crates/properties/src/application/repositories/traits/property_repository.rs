@@ -146,6 +146,9 @@ pub trait PropertyRepository: Send + Sync {
     async fn has_rental_in_force(&self, workspace_id: Uuid, id: Uuid)
     -> Result<bool, UseCaseError>;
 
+    /// To transfer to a landlord or to return to a tenant.
+    async fn has_pending_money(&self, workspace_id: Uuid, id: Uuid) -> Result<bool, UseCaseError>;
+
     async fn list(
         &self,
         workspace_id: Uuid,

@@ -107,6 +107,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             closings_as_owner: Vec::new(),
             property_authorizations: Vec::new(),
             rentals: Vec::new(),
+            rental_transfers: Vec::new(),
         })
     }
 

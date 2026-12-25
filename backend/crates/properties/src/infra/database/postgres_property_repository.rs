@@ -4,6 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use crate::application::repositories::traits::{
@@ -12,7 +13,8 @@ use crate::application::repositories::traits::{
     StoredProperty,
 };
 use crate::enterprise::entities::{
-    PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until, property_code,
+    NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
+    property_code,
 };
 use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
 
@@ -402,6 +404,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         has_rental_in_force(&mut conn, workspace_id, id).await
     }
 
+    async fn has_pending_money(&self, workspace_id: Uuid, id: Uuid) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        ownership::has_pending_money(&mut conn, workspace_id, id).await
+    }
+
     async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
         let after = change.after.record();
         let mut tx = self.pool.begin().await?;
@@ -432,6 +439,12 @@ impl PropertyRepository for PostgresPropertyRepository {
             && after.data.purpose.has_rent();
         if !fits_a_rental && has_rental_in_force(&mut tx, after.workspace_id, after.id).await? {
             return Err(UseCaseError::Refused(RENTAL_IN_FORCE.into()));
+        }
+        // It was recorded since the use case looked.
+        if change.kind == HistoryKind::Removed
+            && ownership::has_pending_money(&mut tx, after.workspace_id, after.id).await?
+        {
+            return Err(UseCaseError::Refused(NOT_REMOVED_NOW.into()));
         }
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;

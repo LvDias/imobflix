@@ -356,7 +356,7 @@ async fn update_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or registered by someone else", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]

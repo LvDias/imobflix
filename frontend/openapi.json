@@ -23154,7 +23154,7 @@
             }
           },
           "409": {
-            "description": "conflict: someone else saved it first. refused, with the message to show: it has a rental in force",
+            "description": "conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return",
             "content": {
               "application/json": {
                 "schema": {
@@ -27987,7 +27987,7 @@
             }
           },
           "409": {
-            "description": "receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed or person_erased",
+            "description": "receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed. Never person_erased: a record leaves also after somebody was anonymized, or it would hold the rental forever",
             "content": {
               "application/json": {
                 "schema": {
@@ -30439,7 +30439,7 @@
             "items": {
               "$ref": "#/components/schemas/ErasedRentalFileDto"
             },
-            "description": "The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them."
+            "description": "The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer."
           },
           "kept_property_authorizations": {
             "type": "array",
@@ -30474,7 +30474,17 @@
             "items": {
               "$ref": "#/components/schemas/HoldingRentalDto"
             },
-            "description": "The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago."
+            "description": "The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer."
+          },
+          "rentals_with_money": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PendingRentalDto"
+            },
+            "description": "The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money."
           },
           "same_person": {
             "type": "array",
@@ -34117,6 +34127,13 @@
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ExportedAuthorizationDto"
             }
+          },
+          "rental_transfers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedDto_ExportedRentalTransferDto"
+            },
+            "description": "Every transfer of a rent made to the person, also of a rental that they left."
           },
           "rentals": {
             "type": "array",
@@ -38829,7 +38846,8 @@
               "adjustments",
               "has_adjustment_index",
               "due_day",
-              "has_ending_reason"
+              "has_ending_reason",
+              "months"
             ],
             "properties": {
               "adjustments": {
@@ -38902,6 +38920,20 @@
                   }
                 ]
               },
+              "months": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedRentalMonthDto"
+                },
+                "description": "Empty while the control of the months is off, and for who is only a guarantor."
+              },
+              "months_note": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "What the values of the months are, for who reads the file. Null without months."
+              },
               "next_adjustment_on": {
                 "type": [
                   "string",
@@ -38938,6 +38970,49 @@
                 }
               },
               "starts_on": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ExportedDto_ExportedRentalTransferDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "month is the one of the rent, and transferred_on the day of the transfer.",
+            "required": [
+              "property_code",
+              "month",
+              "transferred_on",
+              "amount_cents"
+            ],
+            "properties": {
+              "amount_cents": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "month": {
+                "type": "string",
+                "example": "2027-02"
+              },
+              "property_code": {
+                "type": "string",
+                "example": "IM-0042"
+              },
+              "transferred_on": {
                 "type": "string",
                 "format": "date"
               }
@@ -39164,6 +39239,34 @@
           }
         }
       },
+      "ExportedLandlordMonthDto": {
+        "type": "object",
+        "description": "received_cents is without what was returned to the tenant.",
+        "required": [
+          "received_cents",
+          "late_charges_cents",
+          "earned_fee_cents",
+          "deducted_cents"
+        ],
+        "properties": {
+          "deducted_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "earned_fee_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "late_charges_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ExportedLandlordTermsDto": {
         "type": "object",
         "description": "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges",
@@ -39339,6 +39442,108 @@
             "example": "4.5"
           },
           "starts_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ExportedRentalMonthDto": {
+        "type": "object",
+        "description": "tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other.",
+        "required": [
+          "month",
+          "due_on",
+          "rent_cents",
+          "is_dismissed"
+        ],
+        "properties": {
+          "condominium_fee_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "is_dismissed": {
+            "type": "boolean"
+          },
+          "landlord": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExportedLandlordMonthDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "type": "string",
+            "example": "2027-02"
+          },
+          "property_tax_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rent_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tenant": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExportedTenantMonthDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ExportedTenantMonthDto": {
+        "type": "object",
+        "required": [
+          "receipts",
+          "returned_cents"
+        ],
+        "properties": {
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedTenantReceiptDto"
+            }
+          },
+          "returned_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExportedTenantReceiptDto": {
+        "type": "object",
+        "required": [
+          "received_on",
+          "amount_cents",
+          "late_charges_cents"
+        ],
+        "properties": {
+          "amount_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "late_charges_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received_on": {
             "type": "string",
             "format": "date"
           }
@@ -42896,6 +43101,40 @@
           }
         }
       },
+      "PendingRentalDto": {
+        "type": "object",
+        "required": [
+          "is_party",
+          "property_id",
+          "code",
+          "is_property_removed",
+          "has_money_to_transfer",
+          "has_excess_to_return"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "has_excess_to_return": {
+            "type": "boolean"
+          },
+          "has_money_to_transfer": {
+            "type": "boolean"
+          },
+          "is_party": {
+            "type": "boolean",
+            "description": "False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody."
+          },
+          "is_property_removed": {
+            "type": "boolean"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "PendingTermsDto": {
         "type": "object",
         "description": "version: the one to accept. effective_on: the day it is required, in Sao Paulo. outdated: that day came, so the routes of the account answer 403 terms_outdated. Only then active_workspace_id is the active account of this session, null when there is none or when one must be chosen, and owns_an_account says whether the person is the owner of any account they are in; before that day they are null and false",
@@ -46224,7 +46463,7 @@
             }
           }
         ],
-        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing"
+        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
       },
       "PropertyRentalMonthDto": {
         "type": "object",
@@ -46575,7 +46814,7 @@
       },
       "PropertyRentalMonthRefusalDto": {
         "type": "string",
-        "description": "`month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.",
+        "description": "`month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized, and only removing a record still works. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.",
         "enum": [
           "month_changed",
           "person_erased",

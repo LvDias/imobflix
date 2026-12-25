@@ -13,6 +13,8 @@ const MAX_AREA: Decimal = Decimal::from_parts(1_000_000_000, 0, 0, false, 0);
 const REFERENCE_POINTS: usize = 3;
 /// Of a change that a rental does not allow.
 pub const RENTAL_IN_FORCE: &str = "Este imóvel tem uma locação em vigor. Encerre a locação antes.";
+/// For who may not know that there is money in a rental.
+pub const NOT_REMOVED_NOW: &str = "Este imóvel não pode ser removido agora.";
 const ANONYMIZED: &str =
     "Os dados deste imóvel foram apagados com os do proprietário. Ele não muda mais.";
 
