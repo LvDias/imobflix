@@ -274,7 +274,11 @@ export function RentalForm({
               {rent_receiver === "broker" && <DayOfMonth name="transfer_day" label="Dia do repasse (opcional)" />}
             </>
           )}
-          <Money name="brokerage_cents" label="Comissão da locação (opcional)" />
+          <Money
+            name="brokerage_cents"
+            label="Comissão da locação (opcional)"
+            help="Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões."
+          />
         </Group>
         {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
@@ -442,13 +446,15 @@ function PeopleWhoLeave({ rental }: { rental: Rental }) {
 function Money({
   name,
   label,
+  help,
 }: {
   name: "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "fee" | "brokerage_cents";
   label: string;
+  help?: string;
 }) {
   const { formState, register } = useFormContext<RentalValues>();
   return (
-    <FormField label={label} error={formState.errors[name]?.message}>
+    <FormField label={label} help={help} error={formState.errors[name]?.message}>
       {(field) => <MoneyField {...field} {...register(name)} />}
     </FormField>
   );

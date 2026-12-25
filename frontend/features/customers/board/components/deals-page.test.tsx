@@ -412,6 +412,8 @@ describe("DealsPage", () => {
     expect(sheet.getByLabelText("Imóvel (opcional)")).toHaveAccessibleDescription(
       "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
     );
+    // The way of a rental is only for who has the properties.
+    expect(sheet.getByRole("radiogroup", { name: "O cliente quer" })).toHaveAccessibleDescription("");
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));

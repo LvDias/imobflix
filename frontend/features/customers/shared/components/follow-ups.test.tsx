@@ -207,6 +207,16 @@ describe("follow-ups", () => {
     for (const link of way) expect(link).toHaveAttribute("href", "/negocios/negocio");
   });
 
+  it.each([
+    ["with the properties", true, undefined, "Em uma visita, escreva qual é o imóvel."],
+    ["of a deal, which already has its property", true, { contact: bia, deal: { id: "negocio", property_title: "Apartamento Exemplo" } }, ""],
+    ["with the properties turned off", false, undefined, ""],
+  ])("asks for the property of a visit: %s", async (_, enabled, fixed, text) => {
+    renderSignedIn(<Example fixed={fixed} />, ["customer:read", "property:read"], "individual", enabled);
+    await press("Novo follow-up");
+    expect(await screen.findByLabelText("O que fazer?")).toHaveAccessibleDescription(text);
+  });
+
   it("creates one for a customer found by search", async () => {
     const create = vi.fn(async () => {});
     renderSignedIn(<Example change={{ create }} />);

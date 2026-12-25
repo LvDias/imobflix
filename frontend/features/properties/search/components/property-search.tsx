@@ -58,7 +58,7 @@ function Row({ property, onPick }: { property: PropertySummary; onPick: (propert
     return (
       <div className={resultClass}>
         {content}
-        <span>Só para locação. Ainda não dá para ligar.</span>
+        <span>Só para locação. Registre a locação na ficha do imóvel.</span>
       </div>
     );
   }

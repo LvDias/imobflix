@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { seesOwners, useLinkedOwners, type SeenProperty } from "@/features/customers/shared/api/use-linked-owners";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
@@ -34,7 +35,13 @@ import { newDealSchema } from "../schemas/deal";
 import { earlierDeal, useNewDeal } from "./use-new-deal";
 
 type Customer = { id: string; name: string };
-export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
+export type FixedProperty = SeenProperty & {
+  id: string;
+  code: string;
+  title: string;
+  purpose?: "sale" | "rent" | "sale_and_rent";
+  sale_price_cents?: number | null;
+};
 // The price of an expired list is only shown: who types the value confirms it with the developer.
 export type FixedDevelopment = FoundDevelopment & Pick<ChosenPlan, "is_unavailable" | "plan" | "price">;
 
@@ -70,6 +77,8 @@ export function NewDealForm({
   const { create, isAnother, lostTry } = useNewDeal();
   const earlierId = useId();
   const noOwnership = useOwnershipStart();
+  const { canWrite: registersProperties } = usePropertyAccess();
+  const mayBeForRent = registersProperties && !development && property?.purpose !== "sale";
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
   const nobody = useStartsWithNobody();
@@ -273,7 +282,18 @@ export function NewDealForm({
         control={control}
         name="intent"
         render={({ field: { onChange, ...field } }) => (
-          <RadioField {...field} legend="O cliente quer" options={intents} onValueChange={onChange} className="gap-0" />
+          <RadioField
+            {...field}
+            legend="O cliente quer"
+            help={
+              mayBeForRent
+                ? "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."
+                : undefined
+            }
+            options={intents}
+            onValueChange={onChange}
+            className="gap-0"
+          />
         )}
       />
       <FormField label="Origem (opcional)" error={errors.source?.message}>

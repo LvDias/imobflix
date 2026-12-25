@@ -903,7 +903,9 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of the list, its filters and the form is lost", async ({ page }) => {
     await open(page, "/imoveis", 320);
     await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expect(page.getByText("Os vendidos, alugados e fora do mercado não aparecem aqui.")).toBeVisible();
     await expectNothingLost(page);
+    await expectInReach(page.getByRole("button", { name: "Ver todos" }));
     await page.getByRole("button", { name: "Filtros" }).click();
     await expect(sheet(page, "Filtros")).toBeVisible();
     await expectNothingLost(page);

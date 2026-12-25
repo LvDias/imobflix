@@ -236,6 +236,23 @@ export function PropertiesPage() {
                   }}
                 />
               )}
+              {!filtered && page === totalPages && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Os vendidos, alugados e fora do mercado não aparecem aqui.
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    onClick={() => {
+                      headingRef.current?.focus();
+                      void address.change({ situacao: "all" });
+                    }}
+                  >
+                    Ver todos
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </section>

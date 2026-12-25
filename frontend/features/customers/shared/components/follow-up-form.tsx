@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/lib/session";
 import { useCurrentMember } from "../api/use-members";
+import { usePropertyAccess } from "../api/use-property-access";
 import { followUpSchema, unassignedSchema } from "../schemas/follow-up";
 import { isValidTime } from "../schemas/text";
 import { ContactSearch } from "./contact-search";
@@ -71,6 +72,8 @@ export function FollowUpForm({
   onGone?: (error: unknown) => Promise<void>;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
+  // The deal already says its property.
+  const mayBeVisit = usePropertyAccess().canRead && !fixed?.deal;
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure(unconfirmed);
@@ -131,7 +134,7 @@ export function FollowUpForm({
   return (
     <form ref={formRef} noValidate className="space-y-6" onSubmit={submit} {...giveUpProps}>
       {failure && <SaveFailure error={failure} unconfirmed={unconfirmed && maybeDone(failure, "foi salvo", sendAgain("Salvar", "não vai repetir"))} />}
-      <FormField label="O que fazer?" error={errors.action?.message}>
+      <FormField label="O que fazer?" help={mayBeVisit ? "Em uma visita, escreva qual é o imóvel." : undefined} error={errors.action?.message}>
         {(field) => (
           <Input
             {...field}

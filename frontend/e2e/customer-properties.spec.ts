@@ -503,6 +503,7 @@ for (const width of [320, 1280]) {
     await open(page, "/imoveis/imovel", width);
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    await expect(sheet.getByText("Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.")).toBeVisible();
     const group = sheet.getByRole("button", { name: /^Reajuste/ });
     await group.click();
     await sheet.getByLabel("Índice").fill("x".repeat(61));

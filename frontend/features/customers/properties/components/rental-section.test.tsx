@@ -353,6 +353,9 @@ describe("the rental of a property", () => {
     open();
     const sheet = await openSheet();
     expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).toBeChecked();
+    expect(sheet.getByLabelText("Comissão da locação (opcional)")).toHaveAccessibleDescription(
+      "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.",
+    );
     await save(sheet);
     for (const text of [
       "Escolha o tipo de locação.",

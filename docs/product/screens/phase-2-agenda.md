@@ -12,7 +12,7 @@ It is a button and not a checkbox, because it opens a step.
 
 | Field | Notes |
 |---|---|
-| "O que fazer?" | required: "Escreva o que precisa ser feito." |
+| "O que fazer?" | required: "Escreva o que precisa ser feito." With properties on, the help "Em uma visita, escreva qual é o imóvel." †, except in a deal, which already says its property: a follow-up has no link to one |
 | "Data" | required, `DateField` with "Hoje", "Amanhã", "Em 7 dias" |
 | "Horário (opcional)" | help: "Sem horário, só fica atrasado no dia seguinte." |
 | "Responsável" | the person by default |
