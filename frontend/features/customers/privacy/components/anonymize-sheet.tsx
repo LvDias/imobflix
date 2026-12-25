@@ -165,9 +165,11 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, is
   );
 }
 
+const whileItLasts = "Os dados dela só podem ser apagados depois que a locação acabar.";
+
 type HoldingRental = AnonymizationPreview["rentals"][number];
 
-// Without the area there is no rental to open: it says only what holds the person.
+// Without the area there is no rental to end: it says only until when the person is held.
 function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental, canRead: boolean) {
   if (ended_on) {
     const kept = allowed_on ? ` Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.` : "";
@@ -177,9 +179,9 @@ function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: Ho
     const term = `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}`;
     return canRead
       ? `${term}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`
-      : `${term}, e não há registro de que ela acabou.`;
+      : `${term}, e não há registro de que ela acabou. ${whileItLasts}`;
   }
-  return `Esta pessoa está na locação em vigor do imóvel ${code}.${canRead ? " Encerre a locação antes." : ""}`;
+  return `Esta pessoa está na locação em vigor do imóvel ${code}. ${canRead ? "Encerre a locação antes." : whileItLasts}`;
 }
 
 // Never the other parties of the rental.
@@ -255,7 +257,6 @@ function AnonymizeForm({
   // The agencies this customer came from. Empty for any other customer.
   const arrivedFrom = preview.arrived_from;
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
-  const { canRead } = usePropertyAccess();
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -381,7 +382,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

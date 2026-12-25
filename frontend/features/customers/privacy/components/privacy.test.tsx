@@ -538,7 +538,10 @@ describe("exporting", () => {
   it("says that the properties go along, only where there are properties", async () => {
     const { unmount } = open();
     await press("Exportar dados");
-    expect(await screen.findByText(/^O arquivo reúne tudo/)).toBeInTheDocument();
+    expect(await screen.findByText(/^O arquivo reúne os dados desta pessoa/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Não entram, nem como lista: o contrato e as vistorias de locações e, quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta."),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/imóveis/)).not.toBeInTheDocument();
     unmount();
     open(undefined, "individual", true);
@@ -767,10 +770,10 @@ describe("anonymizing", () => {
     ];
     open();
     await press("Anonimizar");
-    const list = await screen.findByRole("list", { name: "Estes arquivos serão apagados, sem volta:" });
+    const list = await screen.findByRole("list", { name: /Você não consegue abri-los agora\. Se precisar de uma cópia, não apague ainda:$/ });
     expect(list).toHaveTextContent(/^IM-0001: Contrato, enviado em 10\/05\/2020/);
     expect(screen.queryByText(/Guarde uma cópia/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Estes arquivos serão apagados, sem volta/);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/não apague ainda/);
   });
 
   it("only says which rentals hold the person when the area is not there to end them", async () => {
@@ -778,9 +781,9 @@ describe("anonymizing", () => {
     rentals = [held, { ...held, property_id: "b", code: "IM-0002", has_end_passed: true, ends_on: "2026-11-30" }];
     open();
     await press("Anonimizar");
-    expect(await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001.")).toBeInTheDocument();
+    expect(await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001. Os dados dela só podem ser apagados depois que a locação acabar.")).toBeInTheDocument();
     expect(
-      screen.getByText("O prazo da locação do imóvel IM-0002 terminou em 30/11/2026, e não há registro de que ela acabou."),
+      screen.getByText("O prazo da locação do imóvel IM-0002 terminou em 30/11/2026, e não há registro de que ela acabou. Os dados dela só podem ser apagados depois que a locação acabar."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /^Ver imóvel/ })).not.toBeInTheDocument();
   });
@@ -896,7 +899,7 @@ describe("anonymizing", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("list", {
-        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Confira se citam quem pediu:",
+        name: "Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos, menos as autorizações apagadas da lista abaixo. Eles podem citar esta pessoa:",
       }),
     ).toBeInTheDocument();
   });
@@ -909,7 +912,7 @@ describe("anonymizing", () => {
     await press("Anonimizar");
     expect(await screen.findByRole("list", { name: "Arquivos que ficam" })).toHaveTextContent("planta.pdf");
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
-      /Ficam porque não são só desta pessoa, e podem ter dados dela\./,
+      /Estes arquivos continuam guardados e podem ter dados desta pessoa\./,
     );
     expect(screen.queryByText(/troque antes|Confira antes|restaurar o imóvel/)).not.toBeInTheDocument();
   });
@@ -919,24 +922,18 @@ describe("anonymizing", () => {
     open();
     await press("Anonimizar");
     expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
+    expect(screen.getByText("Estas fotos continuam guardadas e podem ter dados desta pessoa.")).toBeInTheDocument();
     expect(screen.queryByText(/troque antes/)).not.toBeInTheDocument();
   });
 
-  it("only tells who has no property here that a former one is not listed", async () => {
-    open(undefined, "individual", true);
+  it.each([true, false])("only tells who has no property here that a former one is not listed, with the area %s", async (isOn) => {
+    open(undefined, "individual", isOn);
     await press("Anonimizar");
     await screen.findByLabelText(/^Digite Bia/);
     expect(screen.getAllByText(/imóveis/i).map(({ textContent }) => textContent)).toEqual([
       "Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles podem ainda citar o nome dela.",
     ]);
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Imóveis que já foram desta pessoa/);
-  });
-
-  it("does not speak of properties while they are off", async () => {
-    open();
-    await press("Anonimizar");
-    await screen.findByLabelText(/^Digite Bia/);
-    expect(screen.queryByText(/imóveis/i)).not.toBeInTheDocument();
   });
 
   it("offers no confirmation while the preview has not come", async () => {
