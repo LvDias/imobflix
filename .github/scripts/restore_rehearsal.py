@@ -458,6 +458,11 @@ def expect_from_the_routines(sql, wanted, what):
 
 
 def prepare(switches):
+    # The runner gives /opt a default ACL, and with one the `umask` of the guide does nothing. A server has none.
+    acl = "system.posix_acl_default"
+    if acl in os.listxattr("/opt"):
+        print("/opt has a default ACL: removed", flush=True)
+        os.removexattr("/opt", acl)
     os.makedirs(f"{WORK}/bin")
     with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
         required = set(re.findall(r"\$\{(\w+):\?\}", file.read()))
