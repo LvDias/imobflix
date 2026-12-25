@@ -31,7 +31,7 @@ pub use budget::{Budget, BudgetData, BudgetMonth, BudgetUse, CategorySpending};
 pub use card::{Card, CardData};
 pub use card_debt::{CardDebt, CardDebtData};
 pub use category::{Category, CategoryData};
-pub use commission::{ClosedDeal, Commission, CommissionRecord, CommissionTotals};
+pub use commission::{ClosedDeal, Commission, CommissionRecord, CommissionTotals, SimilarIncome};
 pub use entry::{Entry, EntryData, EntryRecord, Installment, InstallmentPart};
 pub use invoice::{
     BillingCalendar, BillingDays, InvoicePayment, InvoicePeriod, InvoiceStatus, InvoiceTotals,
