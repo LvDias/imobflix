@@ -27,7 +27,7 @@
         },
         "responses": {
           "200": {
-            "description": "The account is now the active one in every tab of this session; other sessions keep theirs",
+            "description": "The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id",
             "content": {
               "application/json": {
                 "schema": {
@@ -19379,6 +19379,68 @@
         }
       }
     },
+    "/api/me/requests-to-answer": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listRequestsToAnswer",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What customers asked for and only this person can answer, in every account of theirs that is not suspended and in every agency they left, the nearest last day first. It answers also before the terms are accepted, and so do contestErasure, answerCustomerRequest and switchWorkspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestToAnswerListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/rule-acceptances": {
       "get": {
         "tags": [
@@ -31488,6 +31550,34 @@
           }
         }
       },
+      "ActiveWorkspaceDto": {
+        "type": "object",
+        "description": "While a version of the terms has to be accepted, only the id.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permissions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ActiveWorkspaceResponseBody": {
         "type": "object",
         "required": [
@@ -31495,7 +31585,7 @@
         ],
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/CurrentUserWorkspaceDto"
+            "$ref": "#/components/schemas/ActiveWorkspaceDto"
           }
         }
       },
@@ -52318,6 +52408,61 @@
           }
         }
       },
+      "RequestAfterLeavingDto": {
+        "type": "object",
+        "required": [
+          "departure_id",
+          "has_arrived",
+          "is_held",
+          "was_removed",
+          "contested_before",
+          "has_own_erasure_request",
+          "has_properties"
+        ],
+        "properties": {
+          "agency_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contested_before": {
+            "type": "boolean",
+            "description": "What was contested before leaving does not count here: it is asked again."
+          },
+          "departure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "has_arrived": {
+            "type": "boolean",
+            "description": "The customer is in the individual account of this person, and any erasing is done there, after accepting the terms. About the whole customer, done is refused until the record there is anonymized. About one item, done is only recorded."
+          },
+          "has_own_erasure_request": {
+            "type": "boolean",
+            "description": "This person recorded that the customer asked to be erased, whatever the agency answered."
+          },
+          "has_properties": {
+            "type": "boolean",
+            "description": "Some property is of this departure, whoever is in it: erasing a customer may erase one too."
+          },
+          "is_held": {
+            "type": "boolean",
+            "description": "The customer is still held in the agency: the agency reads this answer, and done also erases there."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to correct."
+          },
+          "was_removed": {
+            "type": "boolean",
+            "description": "This person had removed the customer before leaving: the answer counts as for a held one."
+          }
+        }
+      },
       "RequestErasureBody": {
         "type": "object",
         "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave",
@@ -52431,6 +52576,135 @@
           "refused",
           "cancelled"
         ]
+      },
+      "RequestToAnswerDto": {
+        "type": "object",
+        "description": "One of contest and departure is null, and the other says which route answers it.",
+        "required": [
+          "id",
+          "kind",
+          "recorded_on",
+          "is_attached"
+        ],
+        "properties": {
+          "answer_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day to contest: on the next one the data is erased. Null without a term."
+          },
+          "block": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataBlockDto",
+                "description": "Only this data. Without block and document_kind, the whole customer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestToContestDto",
+                "description": "Answered in contestErasure, with this account active."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In a departure, the first name and the last initial. Null when this person does not see the customer now."
+          },
+          "departure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestAfterLeavingDto",
+                "description": "Answered in answerCustomerRequest."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentKindDto",
+                "description": "Only one file, of this kind."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_attached": {
+            "type": "boolean",
+            "description": "The agency has the written request. Send it back with the answer."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerRequestKindDto"
+          },
+          "recorded_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RequestToAnswerListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestToAnswerDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RequestToContestDto": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when this person does not see the customer now."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "ResendBlockDto": {
         "type": "string",

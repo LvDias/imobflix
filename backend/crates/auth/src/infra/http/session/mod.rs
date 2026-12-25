@@ -38,6 +38,7 @@ use crate::infra::database::{
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
 use crate::infra::http::member::RoleDto;
+use crate::infra::http::protection::TermsOutdated;
 use crate::infra::http::session_cookies::{REFRESH_COOKIE, clear_session_cookies, session_cookies};
 use crate::infra::http::workspace::WorkspaceKindDto;
 
@@ -518,7 +519,17 @@ struct SwitchWorkspaceBody {
 
 #[derive(Serialize, ToSchema)]
 struct ActiveWorkspaceResponseBody {
-    data: CurrentUserWorkspaceDto,
+    data: ActiveWorkspaceDto,
+}
+
+/// While a version of the terms has to be accepted, only the id.
+#[derive(Serialize, ToSchema)]
+struct ActiveWorkspaceDto {
+    id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    permissions: Option<Vec<String>>,
 }
 
 #[utoipa::path(
@@ -528,7 +539,7 @@ struct ActiveWorkspaceResponseBody {
     operation_id = "switchWorkspace",
     request_body = SwitchWorkspaceBody,
     responses(
-        (status = 200, description = "The account is now the active one in every tab of this session; other sessions keep theirs", body = ActiveWorkspaceResponseBody),
+        (status = 200, description = "The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id", body = ActiveWorkspaceResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 404, description = "Not an account of the caller, or it does not exist", body = ErrorBody),
@@ -538,6 +549,7 @@ struct ActiveWorkspaceResponseBody {
 async fn switch_workspace(
     State(state): State<SessionState>,
     user: SignedInUser,
+    outdated: Option<Extension<TermsOutdated>>,
     body: Result<Json<SwitchWorkspaceBody>, JsonRejection>,
 ) -> Result<Json<ActiveWorkspaceResponseBody>, UseCaseError> {
     let Json(body) = body?;
@@ -545,8 +557,14 @@ async fn switch_workspace(
         workspace_id: body.workspace_id,
     };
     let response = state.switch_workspace.handle(&user, request).await?;
+    let shown = CurrentUserWorkspaceDto::from(response.data);
+    let accepted = outdated.is_none();
     Ok(Json(ActiveWorkspaceResponseBody {
-        data: response.data.into(),
+        data: ActiveWorkspaceDto {
+            id: shown.id,
+            role: accepted.then_some(shown.role),
+            permissions: accepted.then_some(shown.permissions),
+        },
     }))
 }
 

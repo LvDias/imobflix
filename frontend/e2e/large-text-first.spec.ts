@@ -1392,15 +1392,33 @@ const ofTerms: typeof answers = [
   [/^assistant\/conversations$/, listed([])],
 ];
 
+const outdatedUser: Schemas["CurrentUserDto"] = {
+  ...owner,
+  workspace: null,
+  workspaces: undefined,
+  pending_terms: { ...newTerms, outdated: true, active_workspace_id: owner.workspace?.id },
+};
+const toAnswer: [RegExp, unknown] = [/^me\/requests-to-answer$/, listed([
+  {
+    id: "pedido",
+    kind: "erasure",
+    recorded_on: "2027-01-10",
+    answer_until: "2099-01-20",
+    is_attached: false,
+    customer_name: "Maximiliana Exemplo dos Santos",
+    contest: { workspace_id: "outra-conta", account_name: "Imobiliária Exemplo de Nome Comprido", reason: "Pediu por telefone." },
+  },
+] satisfies Schemas["RequestToAnswerDto"][])];
+
 test("large text loses nothing in the new terms", async ({ page }) => {
-  const user: Schemas["CurrentUserDto"] = {
-    ...owner,
-    workspace: null,
-    workspaces: undefined,
-    pending_terms: { ...newTerms, outdated: true, active_workspace_id: owner.workspace?.id },
-  };
-  await open(page, "/componentes/novos-termos", [[/^me$/, { data: user }], ...ofTerms]);
+  await open(page, "/componentes/novos-termos", [[/^me$/, { data: outdatedUser }], toAnswer, ...ofTerms]);
+  await expect(page.getByRole("link", { name: "Ver pedidos" })).toBeVisible();
   await expectNothingLost(page, button(page, "Aceitar e continuar"));
+});
+
+test("large text loses nothing in the requests to answer before the new terms", async ({ page }) => {
+  await open(page, "/novos-termos/pedidos", [[/^me$/, { data: outdatedUser }], toAnswer]);
+  await expectNothingLost(page, button(page, "Contestar: os dados de Maximiliana Exemplo dos Santos"));
 });
 
 test("large text loses nothing in Início when the terms change", async ({ page }) => {

@@ -23,11 +23,14 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
-import { answerSent, isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { contestErasure } from "../api/use-requests-to-answer";
+import { answerSent, arrivedBeforeTerms, isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
 import { UnsureFailure } from "./unsure-failure";
 
 export type RequestAction = "erase" | "contest";
-type Props = { departureId: string; request: CustomerRequest; waitForAnswer: (waits: boolean) => void; onDone: () => void };
+// `departureId` is absent in what the agency asks of who is still there: that is only contested, by another route.
+// `isBeforeTerms`: the account of this person is closed until they accept the new terms.
+type Props = { departureId?: string; isBeforeTerms?: boolean; request: CustomerRequest; waitForAnswer: (waits: boolean) => void; onDone: () => void };
 // Whether any property left with this person, never whether this customer is in one.
 type EraseProps = Props & { hasProperties: boolean };
 
@@ -64,7 +67,7 @@ function eraseEffect(request: CustomerRequest) {
   return "Os dados deste cliente não vão chegar à sua conta.";
 }
 
-function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone }: EraseProps) {
+function EraseForm({ departureId = "", isBeforeTerms, request, hasProperties, waitForAnswer, onDone }: EraseProps) {
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
   const isLate = useLateFailure(unsureAnswer);
@@ -113,9 +116,11 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
     <div ref={focusOnMount} tabIndex={-1}>
       <FormAlert>
         Este cliente chegou à sua conta enquanto esta página estava aberta. Nada foi apagado.{" "}
-        {isOneItem(request)
-          ? "Apague este dado no cadastro e depois marque aqui."
-          : "Responda a ele e, se for o caso, use Anonimizar no cadastro."}
+        {isBeforeTerms
+          ? arrivedBeforeTerms(request)
+          : isOneItem(request)
+            ? "Apague este dado no cadastro e depois marque aqui."
+            : "Responda a ele e, se for o caso, use Anonimizar no cadastro."}
       </FormAlert>
     </div>
   );
@@ -182,7 +187,8 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
 const contestSchema = z.object({ reason: text(500).refine((reason) => reason !== "", "Diga por que você contesta.") });
 
 function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Props & { what: string }) {
-  const { answerRequest, reload } = useMyDepartureWrites(departureId);
+  const { answerRequest, reload } = useMyDepartureWrites(departureId ?? "");
+  const isBroker = departureId === undefined;
   const id = useId();
   const isLate = useLateFailure(unsureAnswer);
   const afterRedraw = useAfterRedraw();
@@ -198,7 +204,8 @@ function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Prop
     setFailure(undefined);
     waitForAnswer(true);
     try {
-      await answerRequest(request.id, { answer: "contested", reason, saw_document: isAttached });
+      if (isBroker) await contestErasure(request.id, { reason, is_attached: isAttached });
+      else await answerRequest(request.id, { answer: "contested", reason, saw_document: isAttached });
     } catch (error) {
       if (mayHaveChanged(error)) void reload();
       else waitForAnswer(false);
@@ -248,6 +255,7 @@ function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Prop
             <p>
               Depois da contestação, a imobiliária tem um prazo para anexar o pedido escrito da pessoa.{" "}
               <strong className="font-semibold">Se anexar, os dados são apagados.</strong>
+              {isBroker && " Se não anexar, nada é apagado."}
             </p>
           ) : (
             <p>
@@ -261,7 +269,7 @@ function ContestForm({ departureId, request, waitForAnswer, onDone, what }: Prop
         label="Motivo da contestação"
         help={
           agencyReads
-            ? "O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente."
+            ? `O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente.${isBroker ? " O motivo também sai na exportação dos dados do cliente." : ""}`
             : "Só você lê o motivo. Não escreva CPF, telefone ou renda do cliente."
         }
         error={errors.reason?.message}

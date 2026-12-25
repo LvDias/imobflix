@@ -50,28 +50,70 @@ fn answer(version: &str, accepted: bool) -> Value {
     json!({ "version": version, "accepted": accepted })
 }
 
-#[sqlx::test(migrations = false)]
-async fn every_route_is_closed_to_whoever_did_not_accept_except_an_exact_list(pool: PgPool) {
-    migrate(&pool).await.unwrap();
-    let router = router_asking_for(&pool, IN_FORCE);
-    let session = Person::ana(&pool).await.sign_in(&router).await;
-    let mut routes = operations();
-    routes.push(("GET".into(), "/api/openapi.json".into()));
-    routes.push(("POST".into(), "/api/webhooks/evolution".into()));
-    let open: Vec<_> = [terms_routes::OPEN, terms_routes::WITHOUT_SIGNING_IN].concat();
-    for (method, path) in &open {
-        let exists = routes.iter().any(|(m, p)| m == method && p == path);
-        assert!(exists, "{method} {path}");
-    }
+/// Written here again on purpose: a route that opens changes this list too.
+const OPEN_ROUTES: &str = "\
+    DELETE /api/assistant/conversations/{id}\n\
+    DELETE /api/sessions\n\
+    DELETE /api/sessions/{id}\n\
+    GET /api/assistant/conversations\n\
+    GET /api/assistant/conversations/{id}\n\
+    GET /api/marketing-consent\n\
+    GET /api/me\n\
+    GET /api/me/data-copy\n\
+    GET /api/me/requests-to-answer\n\
+    GET /api/me/security-events\n\
+    GET /api/me/terms-acceptances\n\
+    GET /api/sessions\n\
+    GET /api/terms\n\
+    GET /api/two-factor\n\
+    POST /api/contact-changes/{channel}/codes\n\
+    POST /api/contact-changes/{channel}/confirm\n\
+    POST /api/departures/{id}/requests/{request_id}/answer\n\
+    POST /api/erasure-requests/{id}/contest\n\
+    POST /api/me/data-copy\n\
+    POST /api/me/terms-acceptances\n\
+    POST /api/sessions/refresh\n\
+    POST /api/sign-out\n\
+    POST /api/two-factor\n\
+    POST /api/two-factor/confirm\n\
+    POST /api/two-factor/disable\n\
+    PUT /api/active-workspace\n\
+    PUT /api/contact-changes/email\n\
+    PUT /api/contact-changes/phone\n\
+    PUT /api/marketing-consent\n\
+    PUT /api/password";
 
-    get_as(&router, &session, "/api/me").await;
-    let before = stored(&pool).await;
+#[test]
+fn the_routes_open_before_accepting_are_only_these() {
+    let open = [terms_routes::OPEN, terms_routes::OPEN_TO_ANSWER].concat();
+    let open = open.iter().map(|(method, path)| format!("{method} {path}"));
+    let mut open: Vec<_> = open.collect();
+    open.sort();
+    assert_eq!(open.join("\n"), OPEN_ROUTES);
+}
+
+fn open_routes() -> Vec<(&'static str, &'static str)> {
+    [
+        terms_routes::OPEN,
+        terms_routes::OPEN_TO_ANSWER,
+        terms_routes::WITHOUT_SIGNING_IN,
+    ]
+    .concat()
+}
+
+/// Every other route is refused and changes nothing.
+pub(super) async fn assert_the_rest_is_closed(pool: &PgPool, router: &Router, session: &str) {
+    let mut routes = operations();
+    routes.push(("POST".into(), "/api/webhooks/evolution".into()));
+    let open = open_routes();
+    get_as(router, session, "/api/me").await;
+    let before = stored(pool).await;
     let mut closed = 0;
     for (method, path) in &routes {
         if open.contains(&(method.as_str(), path.as_str())) {
             continue;
         }
-        let (status, body) = call(&router, &session, method, &with_ids(path), json!({})).await;
+        let (status, body) = call(router, session, method, &with_ids(path), json!({})).await;
         let code = &body["error"]["code"];
         assert_eq!(
             (status, code),
@@ -81,7 +123,23 @@ async fn every_route_is_closed_to_whoever_did_not_accept_except_an_exact_list(po
         closed += 1;
     }
     assert!(closed > 150, "{closed}");
-    assert_eq!(before, stored(&pool).await);
+    assert_eq!(before, stored(pool).await);
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_route_is_closed_to_whoever_did_not_accept_except_an_exact_list(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let router = router_asking_for(&pool, IN_FORCE);
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let mut routes = operations();
+    routes.push(("GET".into(), "/api/openapi.json".into()));
+    let open = open_routes();
+    for (method, path) in &open {
+        let exists = routes.iter().any(|(m, p)| m == method && p == path);
+        assert!(exists, "{method} {path}");
+    }
+
+    assert_the_rest_is_closed(&pool, &router, &session).await;
 
     for (method, path) in open {
         sqlx::query("UPDATE auth.sessions SET ended_at = NULL")

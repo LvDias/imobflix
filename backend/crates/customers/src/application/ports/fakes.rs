@@ -9,8 +9,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    FloorPlanLink, Limit, Limits, Member, MemberDirectory, PasswordCheck, PropertyDirectory,
-    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    FloorPlanLink, Limit, Limits, LiveAccount, Member, MemberDirectory, PasswordCheck,
+    PropertyDirectory, PropertyName, RegisteredDevelopment, RegisteredFloorPlan,
+    RegisteredProperty,
 };
 use crate::application::repositories::traits::DevelopmentCopied;
 use crate::infra::database::PropertyLock;
@@ -109,6 +110,10 @@ impl MemberDirectory for InMemoryMemberDirectory {
 
     async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError> {
         Ok(self.suspended == Some(workspace_id))
+    }
+
+    async fn live_accounts_of(&self, _: Uuid) -> Result<Vec<LiveAccount>, UseCaseError> {
+        Ok(Vec::new())
     }
 
     async fn public_name(&self, _workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {

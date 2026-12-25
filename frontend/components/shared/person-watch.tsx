@@ -54,7 +54,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
     const loss = lossNow();
     return { ...next, notice: loss ? { warning: loss } : undefined };
   });
-  const ofSuspended = useEffectEvent(({ path = addressWithoutSheet(), notice }: Leaving): Leaving => {
+  const withLoss = useEffectEvent(({ path = addressWithoutSheet(), notice }: Leaving): Leaving => {
     const said = typeof notice === "object" ? notice.warning : undefined;
     const loss = lossNow();
     const warning = [said, loss].filter(Boolean).join(" ");
@@ -65,7 +65,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
     () =>
       watchPage({
         leave: (next) => {
-          const leaving = next.suspended ? ofSuspended(next) : next.signedOut ? ofSignedOut(next) : next;
+          const leaving = next.saysLoss ? withLoss(next) : next.signedOut ? ofSignedOut(next) : next;
           setLeaving((current) => current ?? leaving);
         },
         stop: (accountName) => {

@@ -10,7 +10,7 @@ const sessionRoutes = /^\/api\/(active-workspace$|sign-(in|out)(\/|$)|sign-ups\/
 const accountNotice = "account";
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("session");
 
-type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; suspended?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
+type Leaving = { path?: string; notice?: string | { warning: string }; signedOut?: boolean; saysLoss?: boolean; lostAccount?: { personId: string; name?: string; choosing: boolean } };
 type PageWatch = { leave: (leaving: Leaving) => void; stop: (accountName?: string) => void; recheck: () => void };
 
 export class AccountChangedError extends Error {}
@@ -66,21 +66,21 @@ export function confirmPerson(user: CurrentUser) {
   if (personId === id && account?.id === activeId) {
     if (suspended && !page.suspended) {
       // A new document: nothing read of the account stays in memory, nor in the pages that Next keeps hidden.
-      watch.leave({ suspended });
+      watch.leave({ saysLoss: true });
       throw new Error("The account of this page was suspended");
     }
     page.suspended = suspended;
     return;
   }
   if (personId === id && pending_terms?.outdated) {
-    watch.leave({});
+    watch.leave({ saysLoss: true, path: "/" });
     throw new Error("The account of this page is no longer the active one");
   }
   if (personId === id && account) {
     const own = workspaces.find((other) => other.id === account.id);
     if (own?.is_suspended) {
       // Never a still copy: nobody opens a suspended account, so what was read of it goes too.
-      watch.leave({ suspended: true, path: "/", notice: { warning: `A conta ${own.name} está suspensa.` } });
+      watch.leave({ saysLoss: true, path: "/", notice: { warning: `A conta ${own.name} está suspensa.` } });
       throw new Error("The account of this page was suspended");
     }
     if (workspace && own) stopPage();

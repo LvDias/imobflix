@@ -245,14 +245,15 @@ it("keeps the page of the same account when new terms have to be accepted", asyn
 });
 
 it.each([null, "conta-bia"])(
-  "drops the page and what was typed when new terms wait and the active account is %s",
+  "drops the page, and says that what was typed was lost, when new terms wait and the active account is %s",
   async (active) => {
     const { client } = await openPage();
     await screen.findByText("Ana Exemplo");
     await userEvent.type(field()!, "texto digitado");
     current = asking(active);
     await client.refetchQueries();
-    await expectDropped();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning: "O que você digitou não foi salvo." }));
+    expect(screen.queryByText("Ana Exemplo")).not.toBeInTheDocument();
     expect(field()).not.toBeInTheDocument();
   },
 );

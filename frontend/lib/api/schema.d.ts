@@ -2807,6 +2807,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/requests-to-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequestsToAnswer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/rule-acceptances": {
         parameters: {
             query?: never;
@@ -4870,8 +4886,15 @@ export interface components {
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
+        /** @description While a version of the terms has to be accepted, only the id. */
+        ActiveWorkspaceDto: {
+            /** Format: uuid */
+            id: string;
+            permissions?: string[] | null;
+            role?: string | null;
+        };
         ActiveWorkspaceResponseBody: {
-            data: components["schemas"]["CurrentUserWorkspaceDto"];
+            data: components["schemas"]["ActiveWorkspaceDto"];
         };
         ActivityDto: {
             /** Format: int64 */
@@ -10540,6 +10563,25 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RequestAfterLeavingDto: {
+            agency_name?: string | null;
+            /** @description What was contested before leaving does not count here: it is asked again. */
+            contested_before: boolean;
+            /** Format: uuid */
+            departure_id: string;
+            /** @description The customer is in the individual account of this person, and any erasing is done there, after accepting the terms. About the whole customer, done is refused until the record there is anonymized. About one item, done is only recorded. */
+            has_arrived: boolean;
+            /** @description This person recorded that the customer asked to be erased, whatever the agency answered. */
+            has_own_erasure_request: boolean;
+            /** @description Some property is of this departure, whoever is in it: erasing a customer may erase one too. */
+            has_properties: boolean;
+            /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
+            is_held: boolean;
+            /** @description What to correct. */
+            note?: string | null;
+            /** @description This person had removed the customer before leaving: the answer counts as for a held one. */
+            was_removed: boolean;
+        };
         /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
@@ -10567,6 +10609,38 @@ export interface components {
         };
         /** @enum {string} */
         RequestStatusDto: "open" | "accepted" | "refused" | "cancelled";
+        /** @description One of contest and departure is null, and the other says which route answers it. */
+        RequestToAnswerDto: {
+            /**
+             * Format: date
+             * @description The last day to contest: on the next one the data is erased. Null without a term.
+             */
+            answer_until?: string | null;
+            block?: components["schemas"]["DataBlockDto"] | null;
+            contest?: components["schemas"]["RequestToContestDto"] | null;
+            /** @description In a departure, the first name and the last initial. Null when this person does not see the customer now. */
+            customer_name?: string | null;
+            departure?: components["schemas"]["RequestAfterLeavingDto"] | null;
+            document_kind?: components["schemas"]["DocumentKindDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The agency has the written request. Send it back with the answer. */
+            is_attached: boolean;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** Format: date */
+            recorded_on: string;
+        };
+        RequestToAnswerListResponse: {
+            data: components["schemas"]["RequestToAnswerDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        RequestToContestDto: {
+            account_name?: string | null;
+            /** @description Null when this person does not see the customer now. */
+            reason?: string | null;
+            /** Format: uuid */
+            workspace_id: string;
+        };
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
         ReserveDto: {
@@ -11724,7 +11798,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The account is now the active one in every tab of this session; other sessions keep theirs */
+            /** @description The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26184,6 +26258,47 @@ export interface operations {
             };
             /** @description The photo or the card could not be read */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listRequestsToAnswer: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What customers asked for and only this person can answer, in every account of theirs that is not suspended and in every agency they left, the nearest last day first. It answers also before the terms are accepted, and so do contestErasure, answerCustomerRequest and switchWorkspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestToAnswerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
