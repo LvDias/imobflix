@@ -5,6 +5,7 @@ import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
+import { coversWait, keepCovers, type WithAddresses } from "./photo-addresses";
 
 type Schemas = components["schemas"];
 
@@ -56,14 +57,17 @@ export function useProperties({
   perPage?: number;
   enabled?: boolean;
 }) {
+  const queryClient = useQueryClient();
+  const queryKey = [...propertiesKey, "list", filters, page, perPage];
   return useQuery({
-    queryKey: [...propertiesKey, "list", filters, page, perPage],
+    queryKey,
     queryFn: async ({ signal }) => {
       const query = { ...filters, page, per_page: perPage };
       const { data, error, response } = await api.GET("/api/properties", { params: { query }, signal });
       if (!data) throw new ApiError(response, error);
-      return data;
+      return keepCovers(data, queryClient.getQueryData<WithAddresses<Schemas["PropertyListResponse"]>>(queryKey));
     },
+    refetchInterval: ({ state }) => coversWait(state.data),
     placeholderData: keepPreviousData,
     enabled,
   });

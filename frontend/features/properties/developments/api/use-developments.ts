@@ -4,6 +4,7 @@ import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
+import { coversWait, keepCovers, type WithAddresses } from "../../shared/api/photo-addresses";
 import { propertiesKey } from "../../shared/api/use-properties";
 
 type Schemas = components["schemas"];
@@ -32,14 +33,17 @@ export const developmentsKey = [...propertiesKey, "developments"];
 export const developmentKey = (id: string) => [...developmentsKey, "record", id];
 
 export function useDevelopments(filters: DevelopmentFilters, page: number, enabled = true) {
+  const queryClient = useQueryClient();
+  const queryKey = [...developmentsKey, "list", filters, page];
   return useQuery({
-    queryKey: [...developmentsKey, "list", filters, page],
+    queryKey,
     queryFn: async ({ signal }) => {
       const query = { ...filters, page, per_page: developmentsPerPage };
       const { data, error, response } = await api.GET("/api/developments", { params: { query }, signal });
       if (!data) throw new ApiError(response, error);
-      return data;
+      return keepCovers(data, queryClient.getQueryData<WithAddresses<Schemas["DevelopmentListResponse"]>>(queryKey));
     },
+    refetchInterval: ({ state }) => coversWait(state.data),
     placeholderData: keepPreviousData,
     enabled,
   });

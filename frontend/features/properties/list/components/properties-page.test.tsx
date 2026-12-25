@@ -104,6 +104,24 @@ describe("list", () => {
     expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/320");
   });
 
+  it("does not download the covers again when the person comes back to the list", async () => {
+    let signature = 0;
+    server.use(
+      http.get("*/api/properties", () => {
+        signature += 1;
+        const versions = [{ width: 320, height: 240, url: `https://files.example.com/a?signature=${signature}` }];
+        const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
+        return list([summary({ cover, title: `Leitura ${signature}` })]);
+      }),
+    );
+    const { client } = open();
+    const table = await screen.findByRole("table", { name: "Imóveis" });
+    await within(table).findByRole("link", { name: "Leitura 1" });
+    await act(() => client.invalidateQueries({ queryKey: ["properties", "list"] }));
+    await within(table).findByRole("link", { name: "Leitura 2" });
+    expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/a?signature=1");
+  });
+
   it("reads every filter of the address", async () => {
     open(
       "?busca=parque&finalidade=venda&situacao=vendido&autorizacao=vencendo-ou-vencida&categoria=casa-em-condominio&cidade=Goiânia-GO&bairro=Setor Bueno&de=100&ate=200&quartos=3&ordem=menor-preco&pagina=2",
