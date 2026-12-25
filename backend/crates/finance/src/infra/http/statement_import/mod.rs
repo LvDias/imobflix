@@ -165,8 +165,8 @@ async fn get_statement_import(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Expired, created by someone else or in a book this person cannot open, or an entry of a repeated confirmation is no longer there", body = ErrorBody),
-        (status = 409, description = "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason, or the installment of settles_with_other_amount is not as the person saw it. conflict: the book changed during the confirmation", body = ErrorBody),
-        (status = 422, description = "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, or sent with settles_entry_id", body = ErrorBody),
+        (status = 409, description = "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation", body = ErrorBody),
+        (status = 422, description = "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too", body = ErrorBody),
     )
 )]
 async fn confirm_statement_import(

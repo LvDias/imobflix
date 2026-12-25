@@ -21,7 +21,7 @@ Under `/finance/books/{book_id}/statement-imports`:
 
 ## Answers
 
-- 422 on `file`: show the message. On `lines[i].category`, `i` is the position in the request, from 0; it also refuses a category sent with an installment. On `lines[i].settles_with_other_amount`: the money went out, or `settles_entry_id` was sent too. On `account`, when confirming: the account was removed after the preview, so nothing can be imported into it.
+- 422 on `file`: show the message. On `lines[i].category`, `i` is the position in the request, from 0; it also refuses a category sent with an installment. On `lines[i].settles_with_other_amount`: the money went out, `settles_entry_id` was sent too, or another line has the same installment. On `account`, when confirming: the account was removed after the preview, so nothing can be imported into it.
 - 409, `refused` or `conflict`: nothing was saved. Read the preview again and compare the situations.
 - 404: expired after 24 hours, confirmed, or created by someone else. Send the file again.
 - Repeating a confirmation gives the first answer and creates nothing, even with other lines. One exception: `other_amounts` is not stored. It comes from the installments of the request that repeats and from the entries of now, so repeat the same body.
@@ -45,7 +45,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 - **A commission that came with another amount** (a tax taken out, the part of a colleague) is never suggested: the person looks for the installment and says that the line is it.
   - The list is `GET /finance/books/{book_id}/entries?awaited_in={account}`, with the account of the statement: installments still Aguardando, of that account or of none, without the ones linked to a transfer, of every date. It is paginated, newest date first, and takes `text`. `Entry::is_awaited_in` is the same rule.
   - Send `settles_with_other_amount`, with `entry_id` and `expected_amount`, the amount the person saw, in cents. The installment takes the amount, the date and the account of the line. The other installments and the commission keep theirs, and the difference creates no entry. The audit has both amounts.
-  - 409 `refused` when the installment is not as the person saw it: another amount, already received, removed, of another book or account, linked to a transfer, or in two lines. It never says which. One changed during the confirmation is a 409 `conflict`: its version is checked again under the lock of the book.
+  - 409 `commission_changed` when the installment is not as the person saw it: another amount, already received, removed, of another book or account, or linked to a transfer. It says neither why nor which: choose again every installment with another amount. One changed during the confirmation is a 409 `conflict`: its version is checked again under the lock of the book.
   - `other_amounts` in the answer has the installments whose amount changed, with `expected_amount` and `amount`. **Known limit:** an installment that goes back to Aguardando keeps the amount of the line. The expected one is only in this answer and in the audit, and the person types it again.
   - Not covered: several installments in one deposit, and one installment paid in two.
 - **A payment of a charge or of a loan** is often recorded days after it was made. The limit is 10 days and not more, because the one of the next month has the same amount.

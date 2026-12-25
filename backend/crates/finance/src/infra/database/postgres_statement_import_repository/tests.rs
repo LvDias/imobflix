@@ -576,15 +576,10 @@ async fn another_amount_never_reaches_what_is_not_awaited_in_this_account(pool: 
         .unwrap();
     let id = scene.upload(&lower("B1")).await.statement.id;
     let before = scene.counts().await;
-    let mut answers = Vec::new();
     for sent in [theirs, of_another_book, of_another_account, Uuid::now_v7()] {
-        let Err(UseCaseError::Refused(message)) = scene.settle_other(id, sent).await else {
-            panic!("settled what is not awaited in this account");
-        };
-        answers.push(message);
+        let refused = scene.settle_other(id, sent).await;
+        assert!(matches!(refused, Err(UseCaseError::CommissionChanged)));
     }
-    answers.dedup();
-    assert_eq!(answers.len(), 1);
     assert_eq!(scene.counts().await, before);
 }
 

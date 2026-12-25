@@ -5702,13 +5702,14 @@ export interface components {
         ChooseAssistantPersonalBooksBody: {
             enabled: boolean;
         };
-        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own */
+        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
         ChosenLineBody: {
             /** Format: uuid */
             category?: string | null;
             number: number;
             /** Format: uuid */
             settles_entry_id?: string | null;
+            settles_with_other_amount?: components["schemas"]["SeenInstallmentBody"] | null;
             situation: components["schemas"]["LineSituationDto"];
         };
         /** @enum {string} */
@@ -5885,11 +5886,12 @@ export interface components {
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
-        /** @description entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all */
+        /** @description entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
             entries: number;
             /** Format: date */
             newest_on: string;
+            other_amounts: components["schemas"]["OtherAmountDto"][];
             settled_entries: number;
         };
         ConfirmedStatementResponse: {
@@ -8495,6 +8497,16 @@ export interface components {
              */
             version: number;
         };
+        /** @description An installment settled with another amount, in cents. If it goes back to Aguardando, the expected amount does not come back by itself */
+        OtherAmountDto: {
+            /** Format: int64 */
+            amount: number;
+            description: string;
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: int64 */
+            expected_amount: number;
+        };
         OtherDealDto: {
             /** Format: uuid */
             id: string;
@@ -10729,6 +10741,13 @@ export interface components {
         SecurityEventListResponseBody: {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
+        SeenInstallmentBody: {
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: int64 */
+            expected_amount: number;
         };
         ServiceAreaBody: {
             cities?: string[];
@@ -21886,6 +21905,7 @@ export interface operations {
                 account?: string;
                 card?: string;
                 commission?: string;
+                awaited_in?: string;
                 text?: string;
             };
             header?: never;
@@ -21896,7 +21916,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note */
+            /** @description Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note; awaited_in is an account, and gives the installments of a commission still pending that a line of its statement may be, of that account or of none, without the ones linked to a transfer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23429,7 +23449,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every chosen line is now a settled entry, new or the awaited commission of settles_entry_id, and the preview is gone. Repeating it changes nothing and gives the same answer */
+            /** @description Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23465,7 +23485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. conflict: the book changed during the confirmation */
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason, or the installment of settles_with_other_amount is not as the person saw it. conflict: the book changed during the confirmation */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23474,7 +23494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with settles_entry_id, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen */
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, or sent with settles_entry_id */
             422: {
                 headers: {
                     [name: string]: unknown;
