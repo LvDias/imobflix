@@ -187,9 +187,14 @@ describe("a new price list", () => {
     open();
     await press("Nova tabela");
     const dialog = await screen.findByRole("dialog", { name: "Nova tabela" });
-    await userEvent.type(await within(dialog).findByLabelText("Vale a partir de"), "2027-02-01");
-    await userEvent.type(plan(dialog, /^3 quartos/).getByLabelText("Preço"), "800000{Enter}");
-    expect(sent).toEqual([]);
+    const first = await within(dialog).findByLabelText("Vale a partir de");
+    const price = plan(dialog, /^3 quartos/).getByLabelText("Preço");
+    await userEvent.type(price, "800000{Enter}");
+    // Trying to save would take the focus to the empty date.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(dialog).queryByText("Informe a partir de quando a tabela vale.")).not.toBeInTheDocument();
+    expect(price).toHaveFocus();
+    await userEvent.type(first, "2027-02-01");
     within(dialog).getByRole("button", { name: "Salvar tabela" }).focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(sent).toHaveLength(1));
