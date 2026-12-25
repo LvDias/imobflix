@@ -20524,7 +20524,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin",
+            "description": "What other people did to the contacts the reader brought and to the properties of their own that they capture, newest first. Only their own, also for owner and admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -37095,6 +37095,7 @@
       },
       "DepartedPropertyDto": {
         "type": "object",
+        "description": "For the agency.",
         "required": [
           "code",
           "has_left"
@@ -43152,6 +43153,23 @@
           }
         }
       },
+      "MyDepartedPropertyDto": {
+        "type": "object",
+        "description": "Apart from the one of the agency, so that what is said here of a copy never reaches it.",
+        "required": [
+          "code",
+          "has_left"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "False while it waits for a held customer."
+          }
+        }
+      },
       "MyDepartureDto": {
         "type": "object",
         "description": "For the person who left.",
@@ -43257,62 +43275,9 @@
           "properties": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DepartedPropertyDto"
+              "$ref": "#/components/schemas/MyDepartedPropertyDto"
             },
             "description": "Of the broker, by code. Nothing else is said of them."
-          }
-        }
-      },
-      "MyFollowedDealDto": {
-        "type": "object",
-        "description": "The other fields are as in FollowedDealDto",
-        "required": [
-          "property_id",
-          "code",
-          "title",
-          "stage"
-        ],
-        "properties": {
-          "code": {
-            "type": "string",
-            "example": "IM-0017"
-          },
-          "customer_name": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "property_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "since": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "stage": {
-            "$ref": "#/components/schemas/FollowedStageDto"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "MyFollowedDealListResponse": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MyFollowedDealDto"
-            }
           }
         }
       },
@@ -43520,6 +43485,51 @@
             ]
           }
         }
+      },
+      "NoticePropertyDto": {
+        "type": "object",
+        "required": [
+          "property_id",
+          "code",
+          "title",
+          "is_property_removed",
+          "sections"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "is_property_removed": {
+            "type": "boolean",
+            "description": "It is only in the list of the removed ones: show it without a link."
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoticeSectionDto"
+            },
+            "description": "What changed, never the value, in this order. Empty in property_status_changed."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "NoticeSectionDto": {
+        "type": "string",
+        "enum": [
+          "data",
+          "price",
+          "registry_number",
+          "photos",
+          "files",
+          "authorization",
+          "rental"
+        ]
       },
       "OpenInvitationBody": {
         "type": "object",
@@ -43787,7 +43797,7 @@
       },
       "OwnerNoticeDto": {
         "type": "object",
-        "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal",
+        "description": "about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal. property only comes in property_edited and property_status_changed, whose about is always null. When the reader no longer sees the property it is null and the kind is always property_edited, so that nothing says what happened to it. occurred_at of a notice that joined several changes of the day is the one of the last",
         "required": [
           "id",
           "kind",
@@ -43829,6 +43839,16 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "property": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NoticePropertyDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -43857,7 +43877,9 @@
           "erasure_term_ending",
           "erasure_question",
           "erasure_retained",
-          "customer_request"
+          "customer_request",
+          "property_edited",
+          "property_status_changed"
         ]
       },
       "OwnerNoticeListResponse": {
