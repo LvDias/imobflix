@@ -12,6 +12,8 @@ pub struct Untold {
     pub email_id: Uuid,
     /// All of them, also the ones without documents and the ones told before.
     pub customers: i64,
+    /// Properties of theirs wait too.
+    pub has_properties: bool,
     /// When the last of them left the agency.
     pub last_left_at: OffsetDateTime,
 }

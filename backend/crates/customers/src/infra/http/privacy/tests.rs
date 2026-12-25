@@ -291,7 +291,8 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
         preview["data"],
         json!({ "rentals": [], "erased_rental_files": [], "rentals_with_money": [], "deals_with_other_people": [], "properties": [], "kept_property_files": [], "kept_property_photos": [],
             "kept_property_authorizations": [], "erased_property_authorizations": [],
-            "contest_until": null, "same_person": [], "arrived_from": [] })
+            "contest_until": null, "same_person": [], "arrived_from": [],
+            "erases_waiting_files": false, "kept_until": null, "waits_for_rental": false })
     );
     let name = json!({ "name": ana.data().name });
     assert_eq!(send(&app, &manager, "POST", &anonymize, name).await.0, 204);

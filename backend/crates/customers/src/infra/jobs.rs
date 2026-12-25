@@ -1,21 +1,24 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use shared_kernel::{Storage, clock};
+use shared_kernel::{Storage, UseCaseError, clock};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
+use crate::application::ports::{OwnerNoticeMailer, StuckProperty, WaitingMailer};
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
 use crate::application::usecases::departure::arrive::ArriveUseCase;
+use crate::application::usecases::departure::arrive_properties::ArrivePropertiesUseCase;
 use crate::application::usecases::departure::broker_request::BrokerRequestUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::copy_properties::CopyPropertiesUseCase;
 use crate::application::usecases::departure::erase_originals::EraseOriginalsUseCase;
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::lost_files::LostFilesUseCase;
 use crate::application::usecases::departure::settle_requests::SettleCustomerRequestsUseCase;
+use crate::application::usecases::departure::stuck_properties::StuckProperties;
 use crate::application::usecases::departure::tell::TellWhoLeftUseCase;
 use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
 use crate::application::usecases::erasure::send_emails::SendErasureEmailsUseCase;
@@ -29,7 +32,8 @@ use crate::infra::database::{
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
     PostgresLostFileRepository, PostgresOriginalTermRepository, PostgresOwnerNoticeRepository,
-    PostgresPrivacyRepository, PostgresWaitingTermRepository,
+    PostgresPrivacyRepository, PostgresPropertyArrivalRepository, PostgresPropertyCopyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -93,11 +97,29 @@ pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     }
 }
 
+pub fn departure_property_copies(context: &CustomersContext) -> CopyPropertiesUseCase {
+    CopyPropertiesUseCase {
+        properties: property_copies(context),
+        storage: context.storage.clone(),
+    }
+}
+
 pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
     ArriveUseCase {
         arrivals: Arc::new(PostgresArrivalRepository::new(
             context.pool.clone(),
             context.encryption.clone(),
+        )),
+        members: context.members.clone(),
+        storage: context.storage.clone(),
+    }
+}
+
+pub fn departure_property_arrivals(context: &CustomersContext) -> ArrivePropertiesUseCase {
+    ArrivePropertiesUseCase {
+        arrivals: Arc::new(PostgresPropertyArrivalRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
         )),
         members: context.members.clone(),
         storage: context.storage.clone(),
@@ -118,7 +140,10 @@ pub fn departure_notices(
     mailer: Arc<dyn WaitingMailer>,
 ) -> TellWhoLeftUseCase {
     TellWhoLeftUseCase {
-        departures: Arc::new(PostgresDepartureNoticeRepository::new(context.pool.clone())),
+        departures: Arc::new(PostgresDepartureNoticeRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
+        )),
         members: context.members.clone(),
         mailer,
     }
@@ -191,6 +216,7 @@ pub fn departure_waits(
         packages: Arc::new(PostgresWaitingTermRepository::new(
             context.pool.clone(),
             context.managers.clone(),
+            context.properties.clone(),
         )),
         members: context.members.clone(),
         mailer,
@@ -214,9 +240,19 @@ impl DepartureSwitches {
     }
 }
 
+struct Deliveries {
+    holds: ExpireHoldsUseCase,
+    copies: CopyDeparturesUseCase,
+    property_copies: CopyPropertiesUseCase,
+    arrivals: ArriveUseCase,
+    property_arrivals: ArrivePropertiesUseCase,
+    mailer: Arc<dyn WaitingMailer>,
+    stuck: Mutex<StuckProperties>,
+}
+
 /// What delivers the customers to who left.
 pub struct PackageRoutines {
-    deliveries: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
+    deliveries: Option<Deliveries>,
     originals: Option<EraseOriginalsUseCase>,
     waits: Option<WaitForAccountsUseCase>,
 }
@@ -230,12 +266,14 @@ pub fn package_routines(
     let switches = context.departures;
     let erases = switches.agency_copy_days().is_some();
     PackageRoutines {
-        deliveries: switches.packages.then(|| {
-            (
-                departure_holds(context),
-                departure_copies(context),
-                departure_arrivals(context),
-            )
+        deliveries: switches.packages.then(|| Deliveries {
+            holds: departure_holds(context),
+            copies: departure_copies(context),
+            property_copies: departure_property_copies(context),
+            arrivals: departure_arrivals(context),
+            property_arrivals: departure_property_arrivals(context),
+            mailer: mailer.clone(),
+            stuck: Mutex::default(),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
         waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
@@ -245,8 +283,8 @@ pub fn package_routines(
 impl PackageRoutines {
     /// One that fails does not stop the others.
     pub async fn handle(&self, now: OffsetDateTime) {
-        if let Some((holds, copies, arrivals)) = &self.deliveries {
-            deliver(holds, copies, arrivals, now).await;
+        if let Some(deliveries) = &self.deliveries {
+            deliveries.handle(now).await;
         }
         if let Some(originals) = &self.originals
             && let Err(error) = originals.handle(now).await
@@ -261,20 +299,52 @@ impl PackageRoutines {
     }
 }
 
-async fn deliver(
-    holds: &ExpireHoldsUseCase,
-    copies: &CopyDeparturesUseCase,
-    arrivals: &ArriveUseCase,
-    now: OffsetDateTime,
-) {
-    if let Err(error) = holds.handle(now).await {
-        tracing::error!(%error, "holds were not ended, will run again");
+impl Deliveries {
+    async fn handle(&self, now: OffsetDateTime) {
+        if let Err(error) = self.holds.handle(now).await {
+            tracing::error!(%error, "holds were not ended, will run again");
+        }
+        if let Err(error) = self.copies.handle(now).await {
+            tracing::error!(%error, "who left was not copied, will run again");
+        }
+        let (mut stuck, mut is_partial) = (Vec::new(), false);
+        match self.property_copies.handle(now).await {
+            Ok(not_copied) => stuck.extend(not_copied),
+            Err(error) => {
+                is_partial = true;
+                tracing::error!(%error, "the properties of who left were not copied, will run again");
+            }
+        }
+        if let Err(error) = self.arrivals.handle(now).await {
+            tracing::error!(%error, "nobody arrived, will run again");
+        }
+        match self.property_arrivals.handle(now).await {
+            Ok(not_arrived) => stuck.extend(not_arrived),
+            Err(error) => {
+                is_partial = true;
+                tracing::error!(%error, "no property arrived, will run again");
+            }
+        }
+        if let Err(error) = self.tell_of(stuck, is_partial, now).await {
+            tracing::error!(%error, "the operation was not told of the properties that wait, will run again");
+        }
     }
-    if let Err(error) = copies.handle(now).await {
-        tracing::error!(%error, "who left was not copied, will run again");
-    }
-    if let Err(error) = arrivals.handle(now).await {
-        tracing::error!(%error, "nobody arrived, will run again");
+
+    async fn tell_of(
+        &self,
+        stuck: Vec<StuckProperty>,
+        is_partial: bool,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let today = clock::business_date(now);
+        let known = || self.stuck.lock().unwrap_or_else(PoisonError::into_inner);
+        let stuck = known().untold(stuck, is_partial, today);
+        if stuck.is_empty() {
+            return Ok(());
+        }
+        self.mailer.alert_of_properties(today, &stuck).await?;
+        known().were_told(&stuck);
+        Ok(())
     }
 }
 
@@ -332,8 +402,16 @@ pub async fn follow_departures(context: CustomersContext, mailer: Arc<dyn Waitin
 pub fn departure_leftovers(context: &CustomersContext) -> CleanUpPackagesUseCase {
     CleanUpPackagesUseCase {
         packages: packages(context),
+        properties: property_copies(context),
         storage: context.storage.clone(),
     }
+}
+
+fn property_copies(context: &CustomersContext) -> Arc<PostgresPropertyCopyRepository> {
+    Arc::new(PostgresPropertyCopyRepository::new(
+        context.pool.clone(),
+        context.properties.clone(),
+    ))
 }
 
 fn packages(context: &CustomersContext) -> Arc<PostgresDeparturePackageRepository> {

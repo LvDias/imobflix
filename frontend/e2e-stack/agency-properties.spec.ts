@@ -61,6 +61,9 @@ test("the owner of the agency, the captor and a colleague read the same property
         expect((await read(by, `/properties/${id}/owners`)).text).toContain(owner.name);
       }
     }
+    for (const by of [context, bruno, caio]) {
+      expect((await read(by, `/properties/${agencys}/arrival`)).status, "none arrives in an agency").toBe(404);
+    }
     expect(await titles(caio)).toEqual([ofAgency]);
     const overview = await read(caio, `/properties/${agencys}/overview`);
     expect(overview.status).toBe(200);

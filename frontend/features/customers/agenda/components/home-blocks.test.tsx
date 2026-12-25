@@ -200,6 +200,7 @@ describe("Início", () => {
       kind: "contact_edited",
       actor_id: ana,
       left_deal: false,
+      waits_in_departures: false,
       is_seen: false,
       occurred_at: "2026-12-23T17:32:00Z",
       about: {
@@ -293,6 +294,20 @@ describe("Início", () => {
     expect(first).toHaveTextContent("Davi Modelo");
     expect(first).toHaveTextContent("Atrasado");
     expect(within(first!).getByRole("link", { name: /^Responder ao pedido/ })).toHaveAttribute("href", "/clientes/bia");
+  });
+
+  it("asks to check what leaves, and before a term that is running", async () => {
+    const request = { status: "open", contact_id: "bia", contact_name: "Bia Inventada", contest_until: "2027-01-09" };
+    const changed = { ...request, id: "3", items_waiting_since: "2027-01-01T15:00:00Z", waits_for_answer: false };
+    server.use(
+      http.get("*/api/erasure-requests", () =>
+        HttpResponse.json({ data: [{ ...request, id: "1", can_contest: true }, changed], meta: { page: 1, per_page: 100, total: 2 } }),
+      ),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<ErasuresBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Pedidos para apagar dados (2)" }));
+    const [first] = block.getAllByRole("listitem");
+    expect(within(first!).getByRole("link", { name: /^Conferir o pedido/ })).toHaveAttribute("href", "/clientes/bia");
   });
 
   it("shows the five nearest terms, even when they are the oldest requests", async () => {

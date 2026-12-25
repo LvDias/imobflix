@@ -4,7 +4,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
-use super::{ContactConsent, LabelTag};
+use super::{ContactConsent, KeptByRental, LabelTag};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
@@ -68,20 +68,54 @@ pub struct ShownToErase {
     pub rental_file_ids: Vec<Uuid>,
 }
 
-impl Erased {
+impl ShownToErase {
     /// Who asked did not see that one more goes, and it does not come back.
-    pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
-        let was_shown =
-            |erased: &[Uuid], shown: &[Uuid]| erased.iter().all(|id| shown.contains(id));
-        if was_shown(&self.property_ids, &shown.property_ids)
-            && was_shown(&self.authorization_ids, &shown.authorization_ids)
-            && was_shown(&self.rental_file_ids, &shown.rental_file_ids)
+    pub fn require(
+        &self,
+        property_ids: &[Uuid],
+        authorization_ids: &[Uuid],
+        rental_file_ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        let was_shown = |goes: &[Uuid], shown: &[Uuid]| goes.iter().all(|id| shown.contains(id));
+        if was_shown(property_ids, &self.property_ids)
+            && was_shown(authorization_ids, &self.authorization_ids)
+            && was_shown(rental_file_ids, &self.rental_file_ids)
         {
             return Ok(());
         }
         Err(UseCaseError::Conflict(
             "properties, authorizations or files of a rental changed since the preview".into(),
         ))
+    }
+}
+
+impl Erased {
+    pub fn require_shown(&self, shown: &ShownToErase) -> Result<(), UseCaseError> {
+        shown.require(
+            &self.property_ids,
+            &self.authorization_ids,
+            &self.rental_file_ids,
+        )
+    }
+}
+
+/// What erasing a customer would do to the properties today, with what stays.
+pub struct ItemsToErase {
+    pub properties: Vec<OwnedProperty>,
+    pub in_properties: PropertiesPreview,
+}
+
+impl ItemsToErase {
+    /// Only what leaves.
+    pub fn ids(&self) -> ShownToErase {
+        let alone = self.properties.iter().filter(|one| !one.has_other_owners);
+        let authorizations = self.in_properties.erased_authorizations.iter();
+        let files = self.in_properties.rental_files.iter();
+        ShownToErase {
+            property_ids: alone.map(|one| one.id).collect(),
+            authorization_ids: authorizations.flat_map(|one| one.ids.clone()).collect(),
+            rental_file_ids: files.map(|file| file.id).collect(),
+        }
     }
 }
 
@@ -245,6 +279,10 @@ pub struct PropertiesPreview {
     /// Of every rental they are in, also of the ones that still keep their data.
     pub rental_files: Vec<PersonRentalFile>,
     pub pending_rentals: Vec<PendingRental>,
+    /// Of a property of theirs alone, some did not arrive yet from the account that the broker left.
+    pub erases_waiting_files: bool,
+    /// A rental of theirs in a property that did not arrive yet.
+    pub kept_on_the_way: Option<KeptByRental>,
 }
 
 /// Without the content.

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -151,7 +152,12 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true, o
     }
     if (path === "deals/negocio/close") return reply({ id: deal.id, version: 9, stage_id: "fechado" });
     if (path === "deals" && method === "POST") return reply({ id: "negocio", version: 1, stage_id: "visita" }, 201);
-    if (path === "deals") return list(url.searchParams.get("property_id") ? cards : []);
+    if (path === "deals") {
+      const rows = url.searchParams.get("property_id") ? cards : [];
+      const [current, per_page] = [Number(url.searchParams.get("page") ?? 1), Number(url.searchParams.get("per_page") ?? 20)];
+      const data = rows.slice((current - 1) * per_page, current * per_page);
+      return route.fulfill({ json: { data, meta: { page: current, per_page, total: rows.length }, counts: dealCounts(rows) } });
+    }
     if (path === "deals/negocio/checklist") return reply([]);
     if (path === "properties") return list(url.searchParams.get("status") === "all" ? [property, rented] : [property]);
     const isHidden = inAgency && !listing.sees_everything && /^properties\/imovel(?!\/overview)/.test(path);

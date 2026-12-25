@@ -32,6 +32,7 @@ const notice = (id: string, over: Partial<Notice> = {}): Notice => ({
   kind: "contact_edited",
   actor_id: "ana",
   left_deal: false,
+  waits_in_departures: false,
   is_seen: true,
   occurred_at: "2026-12-23T17:32:00Z",
   about: about(),
@@ -127,6 +128,21 @@ describe("notices", () => {
     expect(one.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", `/clientes/apagamentos${situation}`);
     // Nothing is left of who was erased.
     expect(Boolean(one.queryByText("Cliente que você não atende mais"))).toBe(kind !== "erasure_applied");
+  });
+
+  it.each([
+    ["the request, for a customer in the account", { about: about() }, "Bia Inventada", ["/clientes/bia", "/clientes/apagamentos"]],
+    ["the requests, when it was confirmed and nobody is named", { about: null }, "", ["/clientes/apagamentos"]],
+    ["Quem saiu, with the copy still there", { about: about(), waits_in_departures: true }, "Bia Inventada", ["/configuracoes/membros/saidas"]],
+    ["Quem saiu, without a name", { about: null, waits_in_departures: true }, "Cliente que saiu com um corretor", ["/configuracoes/membros/saidas"]],
+  ])("takes what has to be checked again to %s", async (_, over, name, paths) => {
+    notices = [notice("1", { kind: "erasure_items", ...over })];
+    open();
+    const one = await item("O que será apagado mudou. Confira para continuar.");
+    expect(one.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(paths);
+    if (name) expect(one.getByText(name)).toBeInTheDocument();
+    else expect(one.queryByText(/^Cliente que/)).not.toBeInTheDocument();
+    expect(one.queryByText("Cliente que você não atende mais")).not.toBeInTheDocument();
   });
 
   it("names a removed customer without a link, because there is no record to open", async () => {

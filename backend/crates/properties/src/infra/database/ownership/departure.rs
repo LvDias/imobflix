@@ -3,6 +3,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::copy::{PropertyToCopy, RENTAL_IN_FORCE};
 use super::linked_to;
 use crate::application::audit::{captor_left, property_departed};
 use crate::enterprise::entities::property_code;
@@ -290,42 +291,99 @@ pub async fn waiting_leave(
     Ok(true)
 }
 
-/// By code, with whether each one already left. Nothing else is said, so the page does not change when the agency
-/// erases what it kept.
+/// Nothing else is said, so the page does not change when the agency erases what it kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepartedProperty {
+    pub code: String,
+    pub has_left: bool,
+    /// The property and its code in the individual account.
+    pub arrived_as: Option<(Uuid, String)>,
+}
+
+/// By code.
 pub async fn list_departed(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     departure_id: Uuid,
-) -> Result<Vec<(String, bool)>, UseCaseError> {
-    let rows: Vec<(i32, bool)> = sqlx::query_as(
-        "SELECT p.code_number, d.left_at IS NOT NULL FROM properties.departure_properties d \
+) -> Result<Vec<DepartedProperty>, UseCaseError> {
+    let rows: Vec<(i32, bool, Option<Uuid>, Option<i32>)> = sqlx::query_as(
+        "SELECT p.code_number, d.left_at IS NOT NULL, there.id, there.code_number \
+         FROM properties.departure_properties d \
          JOIN properties.properties p ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
+         LEFT JOIN properties.departure_packages k ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
+         LEFT JOIN properties.properties there ON there.id = k.arrived_as \
          WHERE d.workspace_id = $1 AND d.departure_id = $2 ORDER BY p.code_number",
     )
     .bind(workspace_id)
     .bind(departure_id)
     .fetch_all(conn)
     .await?;
-    let coded = |(number, has_left)| (property_code(number), has_left);
-    Ok(rows.into_iter().map(coded).collect())
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|(number, has_left, id, there)| DepartedProperty {
+            code: property_code(number),
+            has_left,
+            arrived_as: id.zip(there.map(property_code)),
+        })
+        .collect())
 }
 
-/// Whether the only copy of a property of a broker who left names this person: nothing of it was stored outside
-/// yet, so erasing them would destroy what is of the broker.
-pub async fn is_in_the_only_copy(
+/// Of each departure: how many there are, how many arrived, and since when the oldest copy waits. One with somebody of
+/// `kept` in it is not late: it waits for them.
+pub async fn on_the_way(
+    conn: &mut PgConnection,
+    departure_ids: &[Uuid],
+    kept: &[Uuid],
+) -> Result<Vec<(Uuid, i64, i64, Option<OffsetDateTime>)>, UseCaseError> {
+    Ok(sqlx::query_as(
+        "SELECT d.departure_id, count(*), count(k.arrived_at), min(k.checked_at) FILTER (WHERE k.content IS NOT NULL \
+         AND NOT EXISTS (SELECT FROM properties.departure_package_people q \
+         WHERE q.package_id = k.id AND q.contact_id = ANY ($2))) \
+         FROM properties.departure_properties d LEFT JOIN properties.departure_packages k \
+         ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
+         WHERE d.departure_id = ANY ($1) GROUP BY d.departure_id",
+    )
+    .bind(departure_ids)
+    .bind(kept)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Whether a property that left in one of these departures did not arrive. One that was erased counts too, or an
+/// e-mail without the sentence would tell of the erasure.
+pub async fn wait_for_who_left(
+    conn: &mut PgConnection,
+    departure_ids: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM properties.departure_properties d LEFT JOIN properties.departure_packages k \
+         ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
+         WHERE d.departure_id = ANY ($1) AND d.left_at IS NOT NULL AND k.arrived_at IS NULL)",
+    )
+    .bind(departure_ids)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// The properties of a broker who left that name this person and have nothing stored outside yet: erasing them would
+/// destroy what is of the broker.
+pub async fn list_only_copies(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
-) -> Result<bool, UseCaseError> {
+) -> Result<Vec<PropertyToCopy>, UseCaseError> {
     let named = format!(
-        "SELECT EXISTS (SELECT FROM properties.departure_properties d JOIN properties.properties p \
+        "SELECT d.workspace_id, d.departure_id, d.property_id, {RENTAL_IN_FORCE} AS has_rental_in_force \
+         FROM properties.departure_properties d JOIN properties.properties p \
          ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
-         WHERE d.workspace_id = $1 AND p.anonymized_at IS NULL AND ({}))",
+         WHERE d.workspace_id = $1 AND p.anonymized_at IS NULL AND ({}) AND NOT EXISTS ( \
+         SELECT FROM properties.departure_packages k WHERE k.workspace_id = d.workspace_id AND k.property_id = d.property_id) \
+         ORDER BY d.property_id",
         linked_to("$2")
     );
-    Ok(sqlx::query_scalar(AssertSqlSafe(named))
+    Ok(sqlx::query_as(AssertSqlSafe(named))
         .bind(workspace_id)
         .bind([contact_id].as_slice())
-        .fetch_one(conn)
+        .fetch_all(conn)
         .await?)
 }

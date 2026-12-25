@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -33,6 +35,7 @@ const owned = Array.from({ length: 6 }, (_, index): Schemas["PropertySummaryDto"
   sale_price_cents: index === 1 ? null : 99_999_999_999,
   rent_cents: index ? null : 99_999_999_999,
   updated_at: "2026-12-22T15:00:00Z",
+  is_new_arrival: false,
 }));
 
 const property: Schemas["PropertyDto"] = {
@@ -217,11 +220,14 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
         ],
         kept_property_photos: [{ ...file, count: 12 }],
         erased_property_authorizations: [{ ...file, ids: ["a", "b"], count: 2, signed_files: 1 }],
+        erases_waiting_files: false,
+        waits_for_rental: false,
         kept_property_authorizations: [{ ...file, property_id: "so-dela", code: "IM-0001", count: 1, signed_files: 1 }],
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
-    if (["deals", "follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (["follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
   return addresses;
@@ -583,3 +589,57 @@ for (const how of ["with the page in sight", "on the way back"]) {
     });
   }
 }
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(({ page }) => largeText(page));
+
+  test("nothing of the rental, of what is beside it and of its forms is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", 320);
+    await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+    await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
+    const adjust = page.getByRole("button", { name: /^Reajustar/ });
+    await expect(adjust).toBeVisible();
+    await expectNothingLost(page);
+    await adjust.click();
+    const adjusting = page.getByRole("dialog", { name: "Reajustar aluguel" });
+    await adjusting.getByRole("radio", { name: "Porcentagem" }).click();
+    await adjusting.getByLabel("Reajuste (%)").fill("-1,5");
+    await adjusting.getByLabel("Vale a partir de").fill("2026-06-01");
+    await adjusting.getByRole("button", { name: "Salvar reajuste" }).click();
+    await expect(adjusting.getByText("Confirme a redução.")).toBeVisible();
+    await expectNothingLost(page, adjusting.getByRole("button", { name: "Salvar reajuste" }));
+
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
+    const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
+  });
+
+  test("nothing of registering a rental is lost", async ({ page }) => {
+    await serve(page, { hasRental: false });
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: "Registrar locação" }).click();
+    const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    const save = sheet.getByRole("button", { name: "Registrar locação" });
+    await save.click();
+    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expectNothingLost(page, save);
+  });
+
+  test("nothing of the end of a rental is lost", async ({ page }) => {
+    await serve(page, {
+      rentalNow: { state: "end_passed", ends_on: "2026-11-30", can_renew: true, can_go_on_without_end: true },
+    });
+    await open(page, "/imoveis/imovel", 320);
+    const alert = page.getByRole("note").filter({ hasText: "O prazo da locação terminou em 30/11/2026." });
+    await expect(alert.getByRole("button")).toHaveCount(3);
+    await expectNothingLost(page);
+    await alert.getByRole("button", { name: "Encerrar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Encerrar locação" });
+    await sheet.getByLabel("Data do encerramento").fill("2026-06-30");
+    await expect(sheet.getByRole("heading", { name: "Multa proporcional" })).toBeVisible();
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Encerrar locação" }));
+  });
+});

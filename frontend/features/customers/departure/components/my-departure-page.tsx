@@ -18,9 +18,9 @@ import { ApiError } from "@/lib/api/client";
 import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
 import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
-import { DepartedProperties } from "./departed-properties";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
+import { MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
 import { KnownCustomerSearch } from "./known-customer-search";
 import { commissionText, reasonErased } from "./record-texts";
 import { titleRef } from "./title-ref";
@@ -31,7 +31,8 @@ const nameOf = (deal: SettledDeal) => deal.customer_name ?? titleOf(deal);
 const awaitsAnswer = ({ commission }: SettledDeal) => Boolean(commission && !commission.answer);
 
 export function MyDeparturePage({ id }: { id: string }) {
-  const query = useMyDeparture(id);
+  const { own } = useOwnAccount();
+  const query = useMyDeparture(id, Boolean(own));
   const { data } = query;
   const isMissing = query.error instanceof ApiError && query.error.status === 404;
   const departure = isMissing ? undefined : data?.data;
@@ -54,14 +55,14 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
-      {departure && <CustomerRequests departureId={id} />}
-      {departure && data && <Deals departureId={id} deals={data.deals} />}
-      {departure && data && data.properties.length > 0 && (
-        <Section title="Seus imóveis">
-          <p className="text-sm">Depois da saída, aqui aparece só o código de cada um.</p>
-          <DepartedProperties properties={data.properties} left="saiu com você" />
-        </Section>
+      {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
+      {departure && data && (
+        <>
+          <MyCustomers departure={departure} />
+          <MyProperties departure={departure} rows={data.properties} />
+        </>
       )}
+      {departure && data && <Deals departureId={id} deals={data.deals} />}
       {departure && <KnownCustomerSearch departureId={id} />}
     </div>
   );
@@ -147,6 +148,11 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
       )}
       {held.length > 0 && (
         <Section title="Negócios retidos">
+          {/* The same with only customers of the agency: what is held must not tell whose they are. */}
+          <p className="text-sm">
+            Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
+            trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
+          </p>
           {list(held)}
         </Section>
       )}

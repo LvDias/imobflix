@@ -11,7 +11,7 @@ use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
-    PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
+    PhotoAlbum, PhotoOrder, PhotoRepository, PhotosWaiting, Recorded, Registered, WaitingReason,
 };
 use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
@@ -73,7 +73,7 @@ async fn lock_owner(
 
 /// Without anybody who writes. A person goes through `lock_owner`, that asks whether they still may. It also
 /// finishes a photo of a property that left with its broker, where nobody writes any more.
-async fn lock_owner_for_job(
+pub(super) async fn lock_owner_for_job(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     owner: PhotoOwner,
@@ -211,8 +211,102 @@ async fn places(
     Ok(places.collect())
 }
 
+/// In its place in the album.
+pub(super) async fn insert_photo(
+    conn: &mut PgConnection,
+    photo: &Photo,
+    versions_bytes: i64,
+) -> Result<(), UseCaseError> {
+    let record = photo.record();
+    let places = places(&mut *conn, record.workspace_id, record.owner).await?;
+    let (_, column) = names(record.owner.kind());
+    let size = |pixels: u32| i32::try_from(pixels).unwrap_or(i32::MAX);
+    let versions = record.versions.iter();
+    let (widths, heights): (Vec<i32>, Vec<i32>) = versions
+        .map(|version| (size(version.width), size(version.height)))
+        .unzip();
+    sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO properties.photos (id, workspace_id, {column}, file_id, action_id, \
+         sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
+         sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
+         next_attempt_at, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $17, $18, \
+         0, now(), $16, $16)"
+    )))
+    .bind(record.id)
+    .bind(record.workspace_id)
+    .bind(record.owner.id())
+    .bind(record.file_id)
+    .bind(record.action_id)
+    .bind(record.sent_by_member_id)
+    .bind(record.batch_id)
+    .bind(record.batch_place)
+    .bind(i16::try_from(places.len() + 1).unwrap_or(i16::MAX))
+    .bind(record.status.as_str())
+    .bind(&record.caption)
+    .bind(record.photo_type.as_str())
+    .bind(&record.sha256[..])
+    .bind(record.size_bytes)
+    .bind(versions_bytes)
+    .bind(record.created_at)
+    .bind(widths)
+    .bind(heights)
+    .execute(&mut *conn)
+    .await?;
+    let new = PhotoPlace {
+        id: record.id,
+        batch_id: record.batch_id,
+        batch_place: record.batch_place,
+    };
+    let ids = placed(&places, new);
+    write_order(conn, record.workspace_id, record.owner, &ids).await
+}
+
+/// As `hold_space` decides: a full server is not what the person can act on.
+async fn photos_waiting(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: PhotoOwner,
+    there: usize,
+    space: &PhotoSpace,
+) -> Result<Option<PhotosWaiting>, UseCaseError> {
+    let PhotoOwner::Property(property_id) = owner else {
+        return Ok(None);
+    };
+    let (count, smallest): (i64, Option<i64>) = sqlx::query_as(
+        "SELECT count(*), min(f.size_bytes) FROM properties.arrivals a \
+         JOIN properties.departure_package_files f ON f.package_id = a.package_id AND f.kind = 'photo' \
+         WHERE a.workspace_id = $1 AND a.property_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if count == 0 {
+        return Ok(None);
+    }
+    let used: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos WHERE workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .fetch_one(conn)
+    .await?;
+    let reason = if there >= PhotoKind::Property.max_photos() {
+        WaitingReason::TooMany
+    } else if used + smallest.unwrap_or_default() + MAX_VERSIONS_BYTES > space.account_bytes {
+        WaitingReason::NoSpace
+    } else {
+        WaitingReason::Arriving
+    };
+    Ok(Some(PhotosWaiting { count, reason }))
+}
+
+/// The copies of who left are on the same disk, and of no account.
+const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
+     WHERE k.kind IN ('photo', 'photo_version') AND k.arrived_at IS NULL";
+
 /// One upload at a time in the whole server, until the end of the transaction.
-async fn hold_space(
+pub(super) async fn hold_space(
     conn: &mut PgConnection,
     photo: &Photo,
     space: &PhotoSpace,
@@ -220,10 +314,10 @@ async fn hold_space(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('properties.photos', 0))")
         .execute(&mut *conn)
         .await?;
-    let (account, total): (i64, i64) = sqlx::query_as(
+    let (account, total): (i64, i64) = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT coalesce(sum(size_bytes + versions_bytes) FILTER (WHERE workspace_id = $1), 0)::bigint, \
-         coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
-    )
+         coalesce(sum(size_bytes + versions_bytes), 0)::bigint + ({PACKAGED}) FROM properties.photos"
+    )))
     .bind(photo.record().workspace_id)
     .fetch_one(conn)
     .await?;
@@ -347,10 +441,13 @@ impl PhotoRepository for PostgresPhotoRepository {
         .bind(owner.id())
         .fetch_all(&mut *tx)
         .await?;
+        let there = rows.len();
+        let waiting = photos_waiting(&mut tx, workspace_id, owner, there, &self.space).await?;
         tx.commit().await?;
         let photos = rows.into_iter().map(TryInto::try_into);
         Ok(PhotoAlbum {
             version,
+            waiting,
             photos: photos.collect::<Result<_, _>>()?,
         })
     }
@@ -377,41 +474,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         if let Registered::Repeated(id) = hold_room(&mut tx, writer, photo, &self.space).await? {
             return Ok(Registered::Repeated(id));
         }
-        let places = places(&mut tx, record.workspace_id, record.owner).await?;
-        let (_, column) = names(record.owner.kind());
-        sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO properties.photos (id, workspace_id, {column}, file_id, action_id, \
-             sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
-             sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
-             next_attempt_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '{{}}', '{{}}', \
-             0, now(), $16, $16)"
-        )))
-        .bind(record.id)
-        .bind(record.workspace_id)
-        .bind(record.owner.id())
-        .bind(record.file_id)
-        .bind(record.action_id)
-        .bind(record.sent_by_member_id)
-        .bind(record.batch_id)
-        .bind(record.batch_place)
-        .bind(i16::try_from(places.len() + 1).unwrap_or(i16::MAX))
-        .bind(record.status.as_str())
-        .bind(&record.caption)
-        .bind(record.photo_type.as_str())
-        .bind(&record.sha256[..])
-        .bind(record.size_bytes)
-        .bind(MAX_VERSIONS_BYTES)
-        .bind(record.created_at)
-        .execute(&mut *tx)
-        .await?;
-        let new = PhotoPlace {
-            id: record.id,
-            batch_id: record.batch_id,
-            batch_place: record.batch_place,
-        };
-        let ids = placed(&places, new);
-        write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
+        insert_photo(&mut tx, photo, MAX_VERSIONS_BYTES).await?;
         tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
@@ -659,15 +722,16 @@ impl PhotoRepository for PostgresPhotoRepository {
     }
 
     async fn used_bytes(&self) -> Result<i64, UseCaseError> {
-        let used = sqlx::query_scalar(
-            "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
-        );
+        let used = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint + ({PACKAGED}) FROM properties.photos"
+        )));
         Ok(used.fetch_one(&self.pool).await?)
     }
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         let ids = sqlx::query_scalar(
-            "SELECT workspace_id FROM properties.properties \
+            "SELECT workspace_id FROM properties.code_counters \
+             UNION SELECT workspace_id FROM properties.properties \
              UNION SELECT workspace_id FROM properties.developments",
         );
         Ok(ids.fetch_all(&self.pool).await?)

@@ -12,6 +12,9 @@ const LISTED: &str = "of ids that a list above already chose";
 /// The data is still in the account: erasing, exporting, merging and keeping for 5 years reach it.
 const REACHES: &str = "still reaches it, for the person whose data it has";
 const FILES: &str = "still counts its files, or the clean-up would erase them";
+/// Only the ones that left: nothing of it is in a route, a log or an answer.
+const ARRIVES: &str = "writes in the account of the broker, and reads only the day it left";
+const COPIES: &str = "is what copies it for who left";
 const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
@@ -19,7 +22,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 19] = [
+const DECIDED: [(&str, &[Decision]); 23] = [
     (
         "deal_copies.rs",
         &[
@@ -57,6 +60,18 @@ const DECIDED: [(&str, &[Decision]); 19] = [
         ],
     ),
     (
+        "ownership/arrival.rs",
+        &[
+            ("insert_property", 3, ARRIVES),
+            ("insert_authorizations", 4, ARRIVES),
+            ("insert_rentals", 1, ARRIVES),
+            ("insert_papers", 3, ARRIVES),
+            ("has_arrived", 1, ARRIVES),
+            ("packed_photo", 1, ARRIVES),
+            ("hold_photo_room", 1, ARRIVES),
+        ],
+    ),
+    (
         "ownership/authorizations.rs",
         &[
             ("OWNED", 2, REACHES),
@@ -70,14 +85,48 @@ const DECIDED: [(&str, &[Decision]); 19] = [
         ],
     ),
     (
+        "ownership/copy.rs",
+        &[
+            ("WAITS", 1, COPIES),
+            ("RENTAL_IN_FORCE", 1, COPIES),
+            ("PEOPLE", 7, COPIES),
+            ("MISSING_SIGNERS", 1, COPIES),
+            ("IS_GIVEN", 1, COPIES),
+            ("MISSING_PARTIES", 1, COPIES),
+            ("has_lost_someone", 1, COPIES),
+            ("list_to_copy", 1, COPIES),
+            ("read_files", 6, COPIES),
+            ("read_content", 6, COPIES),
+            ("store_package", 3, COPIES),
+            ("last_copies", 2, COPIES),
+        ],
+    ),
+    (
+        "ownership/package_erasure.rs",
+        &[
+            ("rentals_on_the_way", 7, COPIES),
+            (
+                "has_files_on_the_way",
+                2,
+                "reads the owners in the account of the broker",
+            ),
+        ],
+    ),
+    (
         "ownership/departure.rs",
         &[
             ("list_captured", 14, REFUSES),
             ("captor_leaves", 4, "is what makes it leave"),
             (
                 "list_departed",
-                2,
-                "says only its code, on the page of the departure",
+                3,
+                "says only its code, on the page of the departure, and there the one it has in the new account",
+            ),
+            ("on_the_way", 1, "only counts, for the page of who left"),
+            (
+                "wait_for_who_left",
+                1,
+                "says to who left whether any did not arrive, and not which",
             ),
             (
                 "lock_waiting",
@@ -90,7 +139,18 @@ const DECIDED: [(&str, &[Decision]); 19] = [
                 "says whether one that waits would leave, and not which",
             ),
             ("waiting_leave", 2, "is what makes one that waits leave"),
-            ("is_in_the_only_copy", 1, REACHES),
+            ("list_only_copies", 1, REACHES),
+        ],
+    ),
+    (
+        "ownership/lost.rs",
+        &[
+            (
+                "files_of_property",
+                1,
+                "is of the command of the operation, which only shows ids",
+            ),
+            ("accept_losses", 1, "holds it for that command"),
         ],
     ),
     (
@@ -162,7 +222,8 @@ const DECIDED: [(&str, &[Decision]); 19] = [
             ("hold_space", 2, "still counts the space that it takes"),
             ("hold_room", 2, HELD),
             ("album", 1, DESK),
-            ("register", 1, HELD),
+            ("photos_waiting", 1, "still counts the space that it takes"),
+            ("insert_photo", 1, HELD),
             ("covers", 1, HIDES),
             ("set_caption", 1, HELD),
             ("prepare_again", 1, HELD),

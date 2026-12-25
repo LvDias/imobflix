@@ -5,7 +5,9 @@ import { useId, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
+import { heicDocumentRefused, isHeic } from "@/components/shared/heic";
 import { OptionSelect } from "@/components/shared/option-select";
+import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 
@@ -35,8 +37,9 @@ export function sizeText(bytes: number) {
 }
 
 export function fileProblem(file: File) {
+  if (isHeic(file)) return heicDocumentRefused;
   if (file.type && !fileTypes.includes(file.type)) return "Este arquivo não é PDF, JPG, PNG ou WebP.";
-  if (file.size > maxBytes) return "O arquivo passa de 20 MB.";
+  if (file.size > maxBytes) return "O arquivo passa de 20 MB. Envie uma versão menor.";
 }
 
 export function uploadFailure(error: Error) {
@@ -65,7 +68,9 @@ export function DocumentUpload<Kind extends string>({
   const sending = useRef<AbortController>(null);
   const [kind, setKind] = useState<Kind | "">("");
   const [kindMissing, setKindMissing] = useState(false);
+  const { press, showProblem } = useProblemInSight();
   const [refused, setRefused] = useState<string>();
+  const [tries, setTries] = useState(0);
   const [cancelled, setCancelled] = useState(false);
   const [progress, setProgress] = useState(0);
   const { error, isPending, isSuccess, mutate, reset } = useMutation({
@@ -84,14 +89,16 @@ export function DocumentUpload<Kind extends string>({
   function start() {
     if (isPending || full) return;
     setKindMissing(!kind);
-    if (kind) inputRef.current?.click();
-    else selectRef.current?.focus();
+    if (!kind) return selectRef.current?.focus();
+    if (buttonRef.current) press(buttonRef.current);
+    inputRef.current?.click();
   }
 
   function choose(file: File | undefined) {
     if (!file || !kind) return;
     const problem = fileProblem(file);
     setRefused(problem);
+    setTries(tries + 1);
     setCancelled(false);
     setProgress(0);
     reset();
@@ -170,7 +177,12 @@ export function DocumentUpload<Kind extends string>({
           {isSuccess && "Arquivo enviado."}
           {cancelled && "Envio cancelado."}
         </p>
-        {problem && <FieldProblem>{problem}</FieldProblem>}
+        {problem && (
+          // The same refusal again is a new alert, or nobody hears it.
+          <div key={tries} ref={showProblem}>
+            <FieldProblem>{problem}</FieldProblem>
+          </div>
+        )}
         <p id={`${id}-help`} className="text-sm text-muted-foreground">
           PDF, JPG, PNG ou WebP, até 20 MB.
         </p>

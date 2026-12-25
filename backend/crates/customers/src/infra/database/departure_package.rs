@@ -535,7 +535,8 @@ mod tests {
     use super::*;
     use crate::application::audit::contact_anonymized;
     use crate::application::repositories::traits::{
-        AnonymizeResult, Arriving, Erased, OriginalTermRepository, PrivacyRepository, ShownToErase,
+        AnonymizeResult, Arriving, CustomerRequestAnswer, Erased, OriginalTermRepository,
+        PrivacyRepository, ShownToErase,
     };
     use crate::application::scope::Scope;
     use crate::enterprise::entities::{Contact, Deal};
@@ -764,7 +765,7 @@ mod tests {
             tx.commit().await.unwrap();
             gone.unwrap()
         };
-        assert!(erase().await.is_empty());
+        assert!(matches!(erase().await, request::Taken::Kept));
         assert_eq!(
             left.goes_with_bia(&pool).await,
             (1, true),
@@ -785,9 +786,15 @@ mod tests {
 
         let mut tx = pool.begin().await.unwrap();
         request::hold(&mut tx, of_ana).await.unwrap();
-        request::erase_what_waits(&mut tx, of_ana, clock::now())
-            .await
-            .unwrap();
+        request::erase_what_waits(
+            &mut tx,
+            no_properties().as_ref(),
+            of_ana,
+            CustomerRequestAnswer::Done,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         let after = kept().await;
         assert_eq!((after.0, after.1), (0, 0));
@@ -806,9 +813,15 @@ mod tests {
 
         let mut tx = pool.begin().await.unwrap();
         request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
-        request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
-            .await
-            .unwrap();
+        request::erase_what_waits(
+            &mut tx,
+            no_properties().as_ref(),
+            left.of(&left.ana),
+            CustomerRequestAnswer::Done,
+            clock::now(),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         assert_eq!(left.goes_with_bia(&pool).await, (0, false));
         let kept: bool =
@@ -866,9 +879,15 @@ mod tests {
             // Then Ana asks.
             let mut tx = pool.begin().await.unwrap();
             request::hold(&mut tx, left.of(&left.ana)).await.unwrap();
-            request::erase_what_waits(&mut tx, left.of(&left.ana), clock::now())
-                .await
-                .unwrap();
+            request::erase_what_waits(
+                &mut tx,
+                no_properties().as_ref(),
+                left.of(&left.ana),
+                CustomerRequestAnswer::Done,
+                clock::now(),
+            )
+            .await
+            .unwrap();
             tx.commit().await.unwrap();
             assert_eq!(left.goes_with_bia(&pool).await, (0, false), "{was_merged}");
             let reasons =
@@ -991,7 +1010,7 @@ mod tests {
                 let keys =
                     request::erase_copy(&mut tx, &*no_properties(), ana, recorded, clock::now())
                         .await;
-                assert!(keys.unwrap().is_empty());
+                assert!(matches!(keys.unwrap(), request::Taken::Erased(keys) if keys.is_empty()));
                 tx.commit().await.unwrap();
             }
             assert_eq!(left.goes_with_bia(&pool).await, goes, "{kind}");

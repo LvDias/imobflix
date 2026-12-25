@@ -61,6 +61,7 @@ option_dtos! {
         ErasureTermEnding,
         ErasureQuestion,
         ErasureRetained,
+        ErasureItems,
         CustomerRequest,
         PropertyEdited,
         PropertyStatusChanged

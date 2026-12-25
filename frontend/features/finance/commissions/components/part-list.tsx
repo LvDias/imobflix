@@ -41,7 +41,7 @@ export function PartList({
       {ids.map((id, index) => (
         <fieldset key={id} className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold">Parcela {index + 1}</legend>
-          <div className="grid items-start gap-x-1 gap-y-2 min-[360px]:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] md:gap-x-2">
+          <div className="grid grid-cols-1 items-start gap-x-1 gap-y-2 min-[360px]:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] md:gap-x-2">
             <Controller
               control={form.control}
               name={`parts.${index}.date`}

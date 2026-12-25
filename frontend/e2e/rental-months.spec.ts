@@ -1,6 +1,9 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -307,7 +310,8 @@ async function serve(
     if (/\/(photos)$/.test(path)) return route.fulfill({ json: { data: [], meta: { version: 1 } } });
     if (["labels", "stages"].includes(path) || /authorizations(\/situation)?$|documents$/.test(path)) return reply([]);
     if (/registry-number$/.test(path)) return reply({ property_version: 1, masked: null });
-    if (/^(deals|follow-ups|members|contacts)|-notices$|\/(history|changes)$/.test(path)) return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (/^(follow-ups|members|contacts)|-notices$|\/(history|changes)$/.test(path)) return list([]);
     return refuse(404, { code: "not_found", message: "Não encontrado" });
   });
 }
@@ -528,3 +532,52 @@ test("a link to a month that is not there any more says so", async ({ page }) =>
   await expect(notice).toBeInViewport();
   await expectAccessible(page, 320);
 });
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(({ page }) => largeText(page));
+
+  test("nothing of the months, their forms and the rents of the month is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, address, 320);
+    await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+    await expectNothingLost(page);
+    for (const [action, submit] of [
+      ["Mudar valores do mês", "Salvar valores"],
+      ["Registrar recebimento", "Salvar recebimento"],
+    ] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: action });
+      await expectNothingLost(page, sheet.getByRole("button", { name: submit }));
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+    }
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+    await expectNothingLost(page);
+  });
+
+  test("nothing of turning the control on is lost", async ({ page }) => {
+    await serve(page, { isOn: false });
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
+  });
+});
+
+for (const size of middleSizes) {
+  test(`the months, their form and the rents of the month are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto(address);
+    await expect(row(page)).toBeFocused();
+    await expectInPlace(page);
+    await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+    const form = page.getByRole("dialog", { name: "Registrar recebimento" });
+    await expectInPlace(page, form.getByRole("button", { name: "Salvar recebimento" }));
+    await page.goto("/imoveis/alugueis");
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expectInPlace(page);
+  });
+}

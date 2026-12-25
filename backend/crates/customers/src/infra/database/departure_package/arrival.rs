@@ -22,6 +22,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, LeadSource, Placement, RecordKind, WhatsApp, original_term,
 };
+use crate::infra::database::departure_requests::waits_to_be_erased;
 use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
 
@@ -141,14 +142,15 @@ pub async fn insert(
         broker,
     };
     hold_people(conn, departed).await?;
-    let content: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT content FROM customers.departure_packages \
-         WHERE id = $1 AND content IS NOT NULL FOR UPDATE",
-    )
+    let content: Option<Vec<u8>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT content FROM customers.departure_packages k \
+         WHERE k.id = $1 AND k.content IS NOT NULL AND NOT {} FOR UPDATE",
+        waits_to_be_erased("k")
+    )))
     .bind(package_id)
     .fetch_optional(&mut *conn)
     .await?;
-    // It was erased, or another run delivered it.
+    // It was erased or will be, or another run delivered it.
     let Some(content) = content else {
         return Ok(Vec::new());
     };

@@ -2,7 +2,10 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
+import { xlsxOf } from "../test/spreadsheet";
 
 type Schemas = components["schemas"];
 
@@ -251,5 +254,170 @@ for (const { name, open, field, text } of [
     await expect(box).toHaveValue(text);
     await page.clock.runFor(1_000);
     await expect(box).toHaveValue(text);
+  });
+}
+
+test("nothing of the developments is lost with the text of the browser at 200%, at 320px", async ({ page }) => {
+  await largeText(page);
+  await serve(page);
+  await page.goto("/imoveis/empreendimentos");
+  const card = page.getByRole("link", { name: longName });
+  await expect(card).toBeVisible();
+  await expectNothingLost(page);
+  await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+  const adding = page.getByRole("dialog", { name: "Cadastrar empreendimento" });
+  await adding.getByRole("button", { name: "Salvar" }).click();
+  await expect(adding.getByText("Informe a construtora.")).toBeVisible();
+  await expectNothingLost(page, adding.getByRole("button", { name: "Salvar" }));
+
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+  await expectNothingLost(page);
+  const plans = page.getByRole("region", { name: "Plantas e preços" });
+  await plans.getByRole("button", { name: "Nova tabela" }).click();
+  const list = page.getByRole("dialog", { name: "Nova tabela" });
+  await expect(list.getByLabel("Preço").first()).toBeVisible();
+  await expectNothingLost(page, list.getByRole("button", { name: "Salvar tabela" }));
+  await list.getByRole("button", { name: "Cancelar" }).click();
+  await expect(list).toBeHidden();
+  await plans.getByRole("button", { name: "Remover Loja" }).click();
+  const question = page.getByRole("alertdialog", { name: "Remover a planta Loja?" });
+  await expect(question).toBeVisible();
+  await expectNothingLost(page, question.getByRole("button", { name: "Remover" }));
+  await question.getByRole("button", { name: "Cancelar" }).click();
+  await plans.getByRole("button", { name: "Imagens (5)" }).click();
+  await expect(page.getByRole("listitem", { name: "Imagem 5 de 5" })).toBeVisible();
+  await expectNothingLost(page);
+
+  await page.goto("/imoveis/empreendimentos/removidos");
+  await expect(page.getByText(longName).first()).toBeVisible();
+  await expectNothingLost(page);
+});
+
+function spreadsheet() {
+  const units = Array.from({ length: 30 }, (_, index) => [String(101 + index), "Tipo A", 500_000 + index, "Maria Compradora"] as (string | number | null)[]);
+  const oneWord = "PlantaComNomeSemEspaco".repeat(8);
+  units.push(["201", oneWord, "596.000", null], ["202", oneWord, "600.000", null]);
+  return {
+    name: "tabela.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(xlsxOf({ rows: [["Unidade", "Tipo", "Valor", "Comprador"], ...units] })),
+  };
+}
+
+test("nothing of the steps of the spreadsheet is lost with the text of the browser at 200%, at 320px", async ({ page }) => {
+  await largeText(page);
+  await serve(page);
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await page.getByRole("button", { name: "Importar planilha" }).click();
+  const sheet = page.getByRole("dialog", { name: "Importar planilha" });
+  const next = sheet.getByRole("button", { name: "Continuar" });
+  const step = (name: string) => expect(sheet.getByRole("heading", { name })).toBeFocused();
+  await step("Escolha o arquivo");
+  await expectNothingLost(page, sheet.getByRole("button", { name: "Escolher arquivo" }));
+
+  await sheet.getByLabel("Planilha").setInputFiles(spreadsheet());
+  await step("O que há em cada coluna?");
+  // Its table scrolls to the side, inside a region of its own: only what is around it is measured.
+  await sheet.getByRole("region", { name: "Primeiras linhas da planilha" }).evaluate((table) => (table.style.display = "none"));
+  await next.click();
+  await expect(sheet.getByText("Escolha a coluna do preço.")).toBeVisible();
+  await expectNothingLost(page, next);
+  await sheet.getByLabel("Linha dos títulos").selectOption({ index: 2 });
+  await sheet.getByLabel("Planta", { exact: true }).selectOption({ label: "Coluna B: Tipo" });
+  await sheet.getByLabel("Preço", { exact: true }).selectOption({ label: "Coluna C: Valor" });
+  await next.click();
+
+  await step("Como estão os preços nesta planilha?");
+  await next.click();
+  await expect(sheet.getByText("Escolha como ler os preços.")).toBeVisible();
+  await expectNothingLost(page, next);
+  await sheet.getByRole("radio", { name: "596.000 é R$ 596.000,00" }).click();
+  await next.click();
+
+  await step("Qual é a planta de cada linha?");
+  await sheet.getByLabel("Tipo A").selectOption({ index: 3 });
+  await sheet.getByLabel(/^PlantaComNome/).selectOption({ index: 2 });
+  await expectNothingLost(page, next);
+  await next.click();
+
+  await step("Qual preço vale para a planta?");
+  await expectNothingLost(page, next);
+  for (const highest of await sheet.getByRole("radio", { name: /^O maior/ }).all()) await highest.click();
+  await next.click();
+
+  await step("Confira antes de salvar");
+  await expect(sheet.getByText("Preço da planilha, linha 31.")).toBeVisible();
+  await expectNothingLost(page, sheet.getByRole("button", { name: "Salvar tabela" }));
+  await sheet.getByLabel("Vale a partir de").fill("2027-02-01");
+  await sheet.getByRole("button", { name: "Voltar" }).click();
+  const question = page.getByRole("alertdialog", { name: "Descartar o que você mudou aqui?" });
+  await expect(question).toBeVisible();
+  await expectNothingLost(page, question.getByRole("button", { name: "Descartar" }));
+});
+
+test("imports the price list from a spreadsheet, unpacked by the browser", async ({ page }) => {
+  await serve(page);
+  // The document does not grow with what overflows inside the sheet.
+  const expectFits = () =>
+    expect.poll(() => sheet.evaluate((node) => [...node.children].every((part) => part.scrollWidth <= part.clientWidth))).toBe(true);
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  const requests: string[] = [];
+  await page.getByRole("button", { name: "Importar planilha" }).click();
+  const sheet = page.getByRole("dialog", { name: "Importar planilha" });
+  page.on("request", (request) => requests.push(`${request.url()} ${request.postData() ?? ""}`));
+  await sheet.getByLabel("Planilha").setInputFiles(spreadsheet());
+  await expect(sheet.getByRole("heading", { name: "O que há em cada coluna?" })).toBeFocused();
+  for (const width of [320, 360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectAccessible(page, width);
+  }
+  await sheet.getByLabel("Linha dos títulos").selectOption({ index: 2 });
+  await sheet.getByLabel("Planta", { exact: true }).selectOption({ label: "Coluna B: Tipo" });
+  await sheet.getByLabel("Preço", { exact: true }).selectOption({ label: "Coluna C: Valor" });
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(sheet.getByRole("heading", { name: "Como estão os preços nesta planilha?" })).toBeFocused();
+  await expectAccessible(page, 320);
+  await expectFits();
+  await sheet.getByRole("radio", { name: "596.000 é R$ 596.000,00" }).click();
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Qual é a planta de cada linha?" })).toBeFocused();
+  await sheet.getByLabel("Tipo A").selectOption({ index: 3 });
+  await sheet.getByLabel(/^PlantaComNome/).selectOption({ index: 2 });
+  await expectAccessible(page, 320);
+  await expectFits();
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Qual preço vale para a planta?" })).toBeFocused();
+  await expectAccessible(page, 320);
+  await expectFits();
+  for (const highest of await sheet.getByRole("radio", { name: /^O maior/ }).all()) await highest.click();
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Confira antes de salvar" })).toBeFocused();
+  await expect(sheet.getByText("Preço da planilha, linha 31.")).toBeVisible();
+  await expectAccessible(page, 320);
+  await expectFits();
+  const first = sheet.getByLabel("Preço", { exact: true }).first();
+  await expect(first).toHaveValue("600.000,00");
+  await sheet.getByRole("radio", { name: "596.000 é R$ 596,00" }).click();
+  await expect(first).toHaveValue("600,00");
+  await expect(sheet.getByLabel("Preço", { exact: true }).last()).toHaveValue("500.029,00");
+  expect(requests.join()).not.toContain("Maria");
+});
+
+for (const size of middleSizes) {
+  test(`the developments, one of them and its forms are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto("/imoveis/empreendimentos");
+    await expect(page.getByRole("link", { name: longName })).toBeVisible();
+    await expectInPlace(page);
+    await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+    await expectInPlace(page, page.getByRole("dialog", { name: "Cadastrar empreendimento" }).getByRole("button", { name: "Salvar" }));
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+    await expectInPlace(page);
+    await page.getByRole("button", { name: "Nova tabela" }).click();
+    await expectInPlace(page, page.getByRole("dialog", { name: "Nova tabela" }).getByRole("button", { name: "Salvar tabela" }));
   });
 }

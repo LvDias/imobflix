@@ -59,6 +59,7 @@ const notice = (kind: Notice["kind"], at: number, over: Partial<Notice> = {}): N
   kind,
   actor_id: ana.id,
   left_deal: false,
+  waits_in_departures: false,
   is_seen: at > 1,
   occurred_at: "2026-12-23T17:32:00Z",
   about: { contact_id: bia.id, contact_name: bia.name, is_contact_removed: false, deal: null, fields: [], previous: null },

@@ -1,4 +1,4 @@
-import { Copy, EyeOff } from "lucide-react";
+import { Copy, EyeOff, PackageOpen } from "lucide-react";
 import Link from "next/link";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Card } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { formatPlace, mainFeatures } from "../../shared/format";
 import { statuses } from "../../shared/options";
 
 const repeated: Status = { label: "Pode ser repetido", icon: Copy, tone: "warning" };
+const arrivedNow: Status = { label: "Chegou agora", icon: PackageOpen, tone: "muted" };
 
 export function PropertyList({ properties }: { properties: PropertySummary[] }) {
   return (
@@ -56,6 +57,7 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                   <div className="flex flex-col items-start gap-2">
                     <StatusBadge status={statuses[property.status]} />
                     {property.may_be_repeated && <StatusBadge status={repeated} />}
+                    {property.is_new_arrival && <StatusBadge status={arrivedNow} />}
                   </div>
                 </TableCell>
               </TableRow>
@@ -73,6 +75,7 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge status={statuses[property.status]} />
                   {property.may_be_repeated && <StatusBadge status={repeated} />}
+                  {property.is_new_arrival && <StatusBadge status={arrivedNow} />}
                   <span className="text-muted-foreground tabular-nums">{property.code}</span>
                 </div>
                 <Link

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -133,7 +134,8 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
       if (method === "POST") uploads.push(url.search);
       return route.fulfill({ json: { data: method === "POST" ? file : [file] } });
     }
-    if (path === "follow-ups" || path === "contacts" || path === "deals") return list([]);
+    if (path === "follow-ups" || path === "contacts") return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
     if (path === "members") {
       return list([{ id: "ana", name: "Ana Exemplo", email: null, role: "owner", finance_granted: false, is_current_user: true }]);
     }

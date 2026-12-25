@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
+import { Building2, PackageOpen, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -53,6 +53,9 @@ export function PropertiesPage() {
   const total = awaited ? undefined : query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / propertiesPerPage));
   const filtered = search !== "" || chosen > 0;
+  const { chegada } = address.values;
+  const onlyArrived = chegada !== null && chosen === 1 && !search;
+  const allChecked = "Você já conferiu todos.";
   const nothingOnMarket = total === 0 && !filtered;
   // Tells an account that has nothing from one whose properties the default filter hides.
   const everything = useProperties({ filters: { status: "all" }, page: 1, perPage: 1, enabled: nothingOnMarket });
@@ -101,13 +104,31 @@ export function PropertiesPage() {
           {refused && searchRefusal}
         </p>
       </div>
+      {chegada && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="text-sm font-semibold">Imóveis que chegaram</p>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={() => {
+              void address.change({ chegada: null });
+              // This button goes away.
+              searchRef.current?.focus();
+            }}
+          >
+            Ver todos os imóveis
+          </Button>
+        </div>
+      )}
       <ResultMessage
         scope={JSON.stringify(filters)}
         text={
           total === undefined || query.isPlaceholderData || refused || filtering
             ? undefined
             : total === 0
-              ? "Nenhum imóvel encontrado."
+              ? onlyArrived
+                ? allChecked
+                : "Nenhum imóvel encontrado."
               : `${total} ${total === 1 ? "imóvel encontrado" : "imóveis encontrados"}.`
         }
       />
@@ -160,7 +181,8 @@ export function PropertiesPage() {
               }
             />
           )}
-          {total === 0 && filtered && (
+          {total === 0 && onlyArrived && <EmptyState icon={PackageOpen} title={allChecked} />}
+          {total === 0 && filtered && !onlyArrived && (
             <EmptyState
               icon={SearchX}
               title="Nada encontrado com estes filtros"

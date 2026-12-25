@@ -17,6 +17,9 @@ pub struct Waiting {
 pub trait WaitingTermRepository: Send + Sync {
     async fn waiting(&self) -> Result<Vec<Waiting>, UseCaseError>;
 
+    /// Whether properties of theirs wait too.
+    async fn has_properties(&self, user_id: Uuid) -> Result<bool, UseCaseError>;
+
     /// None: already sent today, or it is not time to try again.
     async fn claim_email(
         &self,

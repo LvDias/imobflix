@@ -1,5 +1,6 @@
 pub mod activities;
 mod closing_owners;
+mod confirmed_erasures;
 mod contact_names;
 pub mod contacts;
 mod data_facts;
@@ -46,6 +47,8 @@ mod postgres_owner_notice_repository;
 mod postgres_ownership_repository;
 mod postgres_ownership_request_repository;
 mod postgres_privacy_repository;
+mod postgres_property_arrival_repository;
+mod postgres_property_copy_repository;
 mod postgres_site_lead_repository;
 mod postgres_stage_repository;
 mod postgres_waiting_term_repository;
@@ -62,7 +65,9 @@ pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
 pub use followed_deals::{FollowedDeal, followed_deals};
 pub use membership::{hold_for_departure as hold_member_alone, hold_for_write};
-pub use owned_properties::{OwnedProperties, PropertiesLeaving};
+pub use owned_properties::{
+    OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage, RentalsOnTheWay,
+};
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;
@@ -92,6 +97,8 @@ pub use postgres_owner_notice_repository::PostgresOwnerNoticeRepository;
 pub use postgres_ownership_repository::PostgresOwnershipRepository;
 pub use postgres_ownership_request_repository::PostgresOwnershipRequestRepository;
 pub use postgres_privacy_repository::PostgresPrivacyRepository;
+pub use postgres_property_arrival_repository::PostgresPropertyArrivalRepository;
+pub use postgres_property_copy_repository::PostgresPropertyCopyRepository;
 pub use postgres_site_lead_repository::PostgresSiteLeadRepository;
 pub use postgres_stage_repository::PostgresStageRepository;
 pub use postgres_waiting_term_repository::PostgresWaitingTermRepository;

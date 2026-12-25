@@ -5,7 +5,7 @@ use super::terms::{ANNOUNCED, auth_sending};
 use super::*;
 
 pub(super) const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
-const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
+pub(super) const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
 pub(super) const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
 const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
@@ -472,7 +472,11 @@ async fn a_version_without_departures_of_properties_goes_on_only_while_none_left
     run(
         &restored,
         "ALTER TABLE properties.properties DROP COLUMN leaving_since CASCADE, DROP COLUMN transferred_at CASCADE; \
-         DROP TABLE properties.departure_properties",
+         DROP TABLE properties.departure_properties, properties.departure_losses, properties.departure_package_people, \
+         properties.departure_package_files, properties.departure_package_rentals, \
+         properties.departure_packages, properties.arrivals; \
+         ALTER TABLE properties.history DROP COLUMN has_arrived CASCADE; \
+         ALTER TABLE properties.price_changes DROP COLUMN has_arrived CASCADE",
     )
     .await;
     let keep = KEEP.replace("imobflix_before", &current);
@@ -489,6 +493,25 @@ async fn a_version_without_departures_of_properties_goes_on_only_while_none_left
         .unwrap_err();
     assert!(
         refused.to_string().contains("a property left an agency"),
+        "{refused}"
+    );
+
+    // A copy may be the only one, whatever the version.
+    run(
+        &pool,
+        "INSERT INTO properties.departure_packages (id, workspace_id, departure_id, property_id, content, checked_at) \
+         VALUES (id('pp', 1), id('a', 1), id('dp', 1), id('i', 3), 'sealed', now()); \
+         UPDATE properties.properties SET leaving_since = NULL WHERE id = id('i', 3)",
+    )
+    .await;
+    // The refusal left its transaction open in the connection.
+    let again = format!("ROLLBACK; {}", KEEP.replace("imobflix_before", &current));
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(again))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("properties were copied"),
         "{refused}"
     );
     restored.close().await;
@@ -623,6 +646,11 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(live, 0, "one undone since the backup would hold again");
+    let confirmed: i64 = sqlx::query_scalar("SELECT count(*) FROM customers.confirmed_erasures")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(confirmed, 0);
 }
 
 #[test]
@@ -922,7 +950,7 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
         let tables = "DROP TABLE customers.hold_facts, customers.ownership_requests, \
                       customers.owner_notices, customers.owner_notice_emails, \
                       customers.erasure_closings, customers.erasure_requests, \
-                      customers.erasure_request_emails";
+                      customers.erasure_request_emails, customers.confirmed_erasures";
         run(&restored, tables).await;
     }
     run(&restored, include_str!("restore/backup.sql")).await;
@@ -938,6 +966,15 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     let wrong = run(&restored, include_str!("restore/expected.sql")).await;
     let wrong: Vec<String> = wrong.iter().map(|row| row.get("what")).collect();
     if has_t5_tables {
+        let confirmed: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM customers.confirmed_erasures")
+                .fetch_one(&restored)
+                .await
+                .unwrap();
+        assert_eq!(
+            confirmed, 0,
+            "what leaves of the properties is confirmed again"
+        );
         let facts: Vec<(String, bool, bool)> = sqlx::query_as(
             "SELECT reason, activity_id IS NULL, ended_at IS NULL FROM customers.hold_facts ORDER BY reason",
         )
@@ -1124,7 +1161,7 @@ async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
-async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
+pub(super) async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(pool)
         .await
@@ -1233,6 +1270,104 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// Each case is in the seeds: what waits stays, and what arrived after the backup arrives again.
+#[sqlx::test(migrations = false)]
+async fn a_property_that_left_with_its_broker_is_neither_lost_nor_delivered_twice(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/packages_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/packages_after.sql")).await;
+
+    let mut listed: Vec<(String, Uuid)> = Vec::new();
+    for row in keep_from(&pool, &restored).await {
+        let Ok(lost) = row.try_get::<String, _>("lost") else {
+            continue;
+        };
+        if lost.contains("arrive") || lost.contains("not copied") {
+            listed.push((lost, row.get("id")));
+        }
+    }
+    listed.sort();
+    let mut expected = Vec::new();
+    for (lost, sql) in [
+        (
+            "property that arrived in an individual account and has nowhere to come from",
+            "SELECT id('i', n) FROM unnest(ARRAY[56, 61]) n",
+        ),
+        (
+            "file of a property that arrives again, to put back",
+            "VALUES (id('pf-document', 54)), (id('id', 55))",
+        ),
+        (
+            "property of a broker who left, registered after the backup and not copied",
+            "SELECT id('i', 59)",
+        ),
+    ] {
+        let ids: Vec<Uuid> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+        expected.extend(ids.into_iter().map(|id| (lost.to_string(), id)));
+    }
+    expected.sort();
+    assert_eq!(listed, expected);
+
+    let states = run(&restored, include_str!("restore/packages_expected.sql")).await;
+    let states: Vec<String> = states.iter().map(|row| row.get("state")).collect();
+    assert_eq!(
+        states,
+        [
+            "50 waits 2/1 street 50 1/1",
+            "51 arrived 1/1 street 51 1/1 there",
+            "52 to copy 0/0 street 52 1/1",
+            "53 arrived 0/1 emptied 0/0 erased",
+            "54 waits 2/1 emptied 0/0 erased",
+            "55 to copy 0/0 street 55 1/1",
+            "56 arrived 1/1 emptied 0/0 erased",
+            "57 arrived 0/1 emptied 0/0 erased",
+            "58 waits 2/1 lost 0/0",
+            "59 to copy 0/0 lost 0/0",
+            "60 erased 0/0 street 60 1/1",
+            "61 arrived 0/1 emptied 0/0 erased",
+        ]
+    );
+    let decided: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM properties.departure_losses WHERE id = id('l', 50) AND ended_at IS NULL",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(decided, 1);
+
+    // What the guide takes out of the storage of the backup.
+    let ids: Vec<String> = expected
+        .iter()
+        .map(|(_, id)| format!("('{id}'::uuid)"))
+        .collect();
+    let files = command_between(
+        "WITH listed (id) AS (VALUES ('<id>'::uuid), ('<id>'))\n   SELECT k.",
+        "\n   SQL",
+    );
+    let files = files.replace("('<id>'::uuid), ('<id>')", &ids.join(", "));
+    let mut files: Vec<String> = run(&restored, &files)
+        .await
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    files.sort();
+    let mut paths: Vec<String> = sqlx::query_scalar(
+        "VALUES (id('x', 1) || '/departure-property-packages/document54'), (id('a', 1) || '/property-documents/55')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    paths.sort();
+    assert_eq!(files, paths);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn only_an_answered_request_or_an_erased_package_keeps_a_customer_from_coming_back(
     pool: PgPool,
@@ -1272,4 +1407,30 @@ async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
         "decide what docs/ops/restore-keep.sql does with it, then update restore/columns.txt; \
          if its table is already in production, decide whether the column enters the refusal at the top of the script"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_stops_before_anything_while_a_property_was_copied(pool: PgPool) {
+    let stop = command_between(
+        "DO 'BEGIN IF to_regclass(''properties.departure_packages",
+        "\" \\",
+    );
+    let stops = async || {
+        let stop = sqlx::raw_sql(stop).execute(&pool).await;
+        stop.err().map(|error| error.to_string())
+    };
+    // A version from before the copies has nothing to lose.
+    assert_eq!(stops().await, None);
+    migrate(&pool).await.unwrap();
+    assert_eq!(stops().await, None);
+    // Also one that already arrived: the backup may not know it, and would deliver it again.
+    let copied = "INSERT INTO properties.departure_packages \
+                  (id, workspace_id, departure_id, property_id, checked_at, arrived_at, arrived_as) \
+                  SELECT id, id, id, id, now(), now(), id FROM gen_random_uuid() id";
+    run(&pool, copied).await;
+    let refused = stops().await.unwrap();
+    assert!(refused.contains("properties were copied"), "{refused}");
+    // It is the first thing that is read, and what it stops is only written after it.
+    let first = command_between("-qAt \\\n     -c \"", "\" \\\n     -c \"SELECT");
+    assert!(first.ends_with(stop), "{first}");
 }

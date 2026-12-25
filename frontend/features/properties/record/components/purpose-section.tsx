@@ -22,7 +22,9 @@ import { EditableSection, type SectionProps } from "./editable-section";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value] }));
-const noContacts = "Não escreva nome, telefone nem o número do imóvel.";
+// The deals keep a copy of the title after the owner is erased.
+const noContacts =
+  "Não escreva nome de pessoa: o título também aparece nos negócios e no Financeiro. Não escreva telefone nem o número do imóvel.";
 
 export function PurposeSection(props: SectionProps) {
   const { category, purpose, title } = props.property;

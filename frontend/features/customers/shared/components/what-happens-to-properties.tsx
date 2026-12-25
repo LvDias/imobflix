@@ -4,7 +4,18 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
 
-type Preview = components["schemas"]["AnonymizationPreviewDto"];
+type Preview = Pick<
+  components["schemas"]["AnonymizationPreviewDto"],
+  | "properties"
+  | "erased_property_authorizations"
+  | "erased_rental_files"
+  | "kept_property_authorizations"
+  | "kept_property_files"
+  | "kept_property_photos"
+  | "rentals_with_money"
+> &
+  // Not in what an agency confirms: nothing is on the way to one.
+  Partial<Pick<components["schemas"]["AnonymizationPreviewDto"], "erases_waiting_files">>;
 type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
@@ -19,6 +30,11 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
   return (
     <>
       <Properties id={id} preview={preview} />
+      {preview.erases_waiting_files && (
+        <p id={`${id}-waiting`}>
+          As fotos e os arquivos dos imóveis desta pessoa que ainda estão chegando da imobiliária também são apagados.
+        </p>
+      )}
       <Authorizations id={`${id}-authorizations`} preview={preview} />
       <RentalFiles id={`${id}-rentals`} preview={preview} />
       <RentalMoney id={`${id}-money`} preview={preview} />
@@ -149,6 +165,7 @@ const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
 
 // Of rentals that ended more than 5 years ago. The name of the file never comes: it may have the one of another party.
 function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   if (files.length === 0) return null;
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2">
@@ -157,7 +174,9 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
       </h3>
       <div id={id} className="space-y-2">
         <p id={`${id}-erased`}>
-          Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:
+          {canRead
+            ? "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:"
+            : "Estes arquivos serão apagados, sem volta:"}
         </p>
         <ul aria-labelledby={`${id}-erased`} className="list-disc space-y-2 pl-5">
           {files.map((file) => (
@@ -210,6 +229,7 @@ function RentalMoney({ id, preview: { rentals_with_money: rentals } }: { id: str
 }
 
 function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   const { kept_property_files: files, kept_property_photos: photos, properties } = preview;
   const kept = [...new Map([...files, ...photos].map((row) => [row.property_id, row])).values()].map(
     ({ property_id, code, is_removed }) => ({
@@ -229,15 +249,23 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
         {photos.length === 0 ? "Arquivos que ficam" : files.length === 0 ? "Fotos que ficam" : "Arquivos e fotos que ficam"}
       </h3>
       <div id={id} className="space-y-2">
-        <p>Podem ter dados desta pessoa. Confira antes de continuar.</p>
-        {withFiles.length > 0 && (
-          <p>Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa.</p>
-        )}
-        {closes && (
-          <p>O imóvel que ficar sem proprietário não pode mais ser editado: depois, não dá mais para trocar o arquivo.</p>
-        )}
-        {withFiles.some(({ is_removed }) => is_removed) && (
-          <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
+        {canRead ? (
+          <>
+            <p>Podem ter dados desta pessoa. Confira antes de continuar.</p>
+            {withFiles.length > 0 && (
+              <p>Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa.</p>
+            )}
+            {closes && (
+              <p>
+                O imóvel que ficar sem proprietário não pode mais ser editado: depois, não dá mais para trocar o arquivo.
+              </p>
+            )}
+            {withFiles.some(({ is_removed }) => is_removed) && (
+              <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
+            )}
+          </>
+        ) : (
+          <p>Ficam porque não são só desta pessoa, e podem ter dados dela.</p>
         )}
       </div>
       <ul aria-labelledby={`${id}-title`} className="space-y-3">
@@ -263,7 +291,10 @@ function Name({ property: { code, title, is_removed } }: { property: OwnedProper
   return `${code}, ${title}${is_removed ? " (removido)" : ""}`;
 }
 
+// The lists do not depend on the area being on: what is erased never comes back. Only the link does.
 function NewTab({ id, children }: { id: string; children: React.ReactNode }) {
+  const { canRead } = usePropertyAccess();
+  if (!canRead) return children;
   return (
     <a href={`/imoveis/${id}`} target="_blank" rel="noopener" className="text-primary underline">
       {children}

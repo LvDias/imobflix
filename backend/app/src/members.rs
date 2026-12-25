@@ -5,6 +5,7 @@ use auth::{ManagerGuard, Role, WorkspaceKind};
 use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub struct AuthMemberDirectory {
@@ -47,6 +48,19 @@ impl MemberDirectory for AuthMemberDirectory {
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         individual_account_of(&mut conn, user_id).await
+    }
+
+    async fn individual_account_since(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<OffsetDateTime>, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT created_at FROM auth.members WHERE user_id = $1 AND role = 'owner' \
+             AND kind = 'individual' AND deleted_at IS NULL",
+        )
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?)
     }
 
     async fn accepted_names(

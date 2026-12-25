@@ -608,8 +608,10 @@ const ofAnAgency = [
   "/api/agency-rule",
   "/api/broker-requests",
   "/api/contacts/ownership-reviews",
+  "/api/contacts/{id}/erasure-items",
   "/api/erasure-requests",
   "/api/member-departures",
+  "/api/member-departures/erasures-to-confirm",
   "/api/owner-notices",
   "/api/ownership-requests",
 ];
@@ -622,10 +624,14 @@ const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 const closedToAgencies = /^\/api\/(developers|developments|properties\/rental-month)/;
 /** What the team of an agency reads of a property. An individual account has no team. */
 const ofTheTeam = "/api/properties/{id}/overview";
+/** What came with a broker who left an agency. None arrives in an agency: `agency-properties.spec.ts` reads one there. */
+const ofAnArrival = "/api/properties/{id}/arrival";
 
 function statusOf(template: string, { kind }: Account) {
   if (ofTheChat.includes(template)) return 404;
-  if (kind === "agency" ? closedToAgencies.test(template) : template === ofTheTeam) return 404;
+  // Only a property of an agency has a captor who follows its deals.
+  if (kind === "individual" && template === "/api/properties/{id}/followed-deals") return 404;
+  if (kind === "agency" ? closedToAgencies.test(template) || template === ofAnArrival : template === ofTheTeam) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
 
@@ -738,7 +744,11 @@ test("nothing of one account shows or changes in another of the same person", as
 
     const byAddress = readings(other).found.filter((reading) => reading.byAddress);
     expect(byAddress.length).toBeGreaterThan(15);
-    for (const { path } of byAddress) expect((await call(context, "GET", path)).status, `GET ${path}`).toBe(404);
+    for (const { path, template } of byAddress) {
+      // What is only of an agency is refused before looking for the record: the answer is the same as for their own.
+      const expected = statusOf(template, active) === 403 ? 403 : 404;
+      expect((await call(context, "GET", path)).status, `GET ${path}`).toBe(expected);
+    }
     const writes: [string, string, object?][] = [
       ["PATCH", `/contacts/${other.ids.contacts}`, { version: 1, name: "Trocado" }],
       ["DELETE", `/contacts/${other.ids.contacts}`],
@@ -760,6 +770,7 @@ test("nothing of one account shows or changes in another of the same person", as
         ["PUT", `${property}/status`, { version: 1, status: "reserved" }],
         ["DELETE", `${property}?version=1`],
         ["POST", `${property}/restoration`],
+        ["POST", `${property}/arrival/reviewed`],
         ...authorizationWrites(`${property}/authorizations/${other.ids.authorizations}`),
         ...rentalWrites(`${property}/rentals/${other.ids.rentals}`, other.ids),
       );

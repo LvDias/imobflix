@@ -32,7 +32,9 @@ use crate::application::usecases::property::{MANAGE, READ};
 use crate::enterprise::entities::Photo;
 use crate::infra::database::{PostgresPhotoRepository, PostgresPropertyRepository};
 use crate::infra::images::WebpPreparer;
-use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
+use crate::infra::images::tests::{
+    CAMERA, LATITUDE, holds, jpg, jpg_that_says, png_that_says, with_place,
+};
 use crate::test_support::{CustomersOf, SteadyMembers, actor, ample_space, migrated, photo_space};
 
 mod developments;
@@ -355,9 +357,20 @@ async fn what_is_refused_leaves_no_photo_and_no_file(pool: PgPool) {
         (b"%PDF-1.7".to_vec(), "Este arquivo não é JPG, PNG ou WebP."),
         (
             b"\0\0\0\x18ftypheic".to_vec(),
-            "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.",
+            "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.",
         ),
-        (vec![0xFF; 21 * 1024 * 1024], "A foto passa de 20 MB."),
+        (
+            vec![0xFF; 21 * 1024 * 1024],
+            "A foto passa de 20 MB. Envie uma versão menor ou um print dela.",
+        ),
+        (
+            jpg_that_says(12_000, 9_000),
+            "A foto é grande demais. Envie uma versão menor ou um print dela.",
+        ),
+        (
+            png_that_says(60_000, 60_000),
+            "A foto é grande demais. Envie uma versão menor ou um print dela.",
+        ),
     ] {
         let (status, refused) = api.send(bytes).await;
         assert_eq!(
@@ -725,6 +738,23 @@ async fn the_operator_is_told_when_the_photos_reach_80_percent_and_when_the_disk
             "{total} {free_percent}"
         );
     }
+
+    // The copies of the photos of who left take the space of the server until they arrive.
+    api.run(
+        "WITH package AS (INSERT INTO properties.departure_packages (id, workspace_id, departure_id, property_id, \
+         content, checked_at) VALUES (uuidv7(), uuidv7(), uuidv7(), uuidv7(), 'x', now()) RETURNING id), \
+         copied (kind, width, size) AS (VALUES ('photo', NULL, 300000), ('photo_version', 480, 200000), \
+         ('document', NULL, 700000)) \
+         INSERT INTO properties.departure_package_files (id, workspace_id, package_id, kind, of_id, width, details, \
+         storage_key, sha256, size_bytes) SELECT uuidv7(), uuidv7(), package.id, kind, uuidv7(), width, 'x', \
+         uuidv7()::text, decode(repeat('ab', 32), 'hex'), size FROM package, copied",
+    )
+    .await;
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    assert_eq!(photos.used_bytes().await.unwrap(), 8_500_000);
+    api.run("UPDATE properties.departure_package_files SET arrived_at = now()")
+        .await;
+    assert_eq!(photos.used_bytes().await.unwrap(), 8_000_000);
 }
 
 #[sqlx::test(migrations = false)]
@@ -977,6 +1007,7 @@ async fn a_photo_recorded_whose_answer_was_lost_keeps_its_file(pool: PgPool) {
         ),
         photo_repository: Arc::new(LosesTheAnswer(photos)),
         storage: api.storage.clone(),
+        photo_limits: Arc::new(WebpPreparer),
     };
     let router = router(desk).layer(Extension(api.ana.clone()));
     let key = Uuid::now_v7();

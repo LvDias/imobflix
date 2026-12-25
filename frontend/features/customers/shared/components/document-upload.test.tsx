@@ -69,7 +69,8 @@ describe("DocumentUpload", () => {
 
   it.each([
     [new File(["GIF"], "foto.gif", { type: "image/gif" }), "Este arquivo não é PDF, JPG, PNG ou WebP."],
-    [sized(20 * 1024 * 1024 + 1), "O arquivo passa de 20 MB."],
+    [new File(["HEIC"], "IMG_1.HEIC"), "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF."],
+    [sized(20 * 1024 * 1024 + 1), "O arquivo passa de 20 MB. Envie uma versão menor."],
   ])("refuses %o before sending", async (file, problem) => {
     const upload = vi.fn();
     renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={upload} />);
@@ -88,6 +89,27 @@ describe("DocumentUpload", () => {
     await userEvent.upload(input(), sized(20 * 1024 * 1024));
     expect(await screen.findByText(problem)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  });
+
+  it("brings a refusal into view, and announces the same one again", async () => {
+    // jsdom has neither this nor a layout: the button is said to be on the screen.
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={vi.fn()} />);
+    await chooseKind();
+    const button = screen.getByRole("button", { name: "Escolher arquivo" });
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ top: 10, bottom: 50 } as DOMRect);
+    const refuse = async () => {
+      await userEvent.click(button);
+      await userEvent.setup({ applyAccept: false }).upload(input(), new File(["HEIC"], "IMG_1.HEIC"));
+      button.focus();
+      return screen.findByRole("alert");
+    };
+    const first = await refuse();
+    const second = await refuse();
+    expect(second).not.toBe(first);
+    expect(scrolled.mock.contexts.some((element) => element === second.parentElement)).toBe(true);
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
 
   it("stops at 50 files", async () => {

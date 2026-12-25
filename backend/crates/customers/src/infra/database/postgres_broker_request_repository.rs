@@ -7,9 +7,12 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::{hold, take_copy};
+use super::departure_package::request::{
+    Taken, ask_to_confirm_again, confirm_items, hold, is_kept_by_a_deal,
+    is_kept_by_a_rental_that_stays, take_copy, waits_for_a_property,
+};
 use super::departure_requests::name_for_the_broker;
-use super::erasure::end_erasure_passed_on;
+use super::erasure::{deals_of, end_erasure_passed_on};
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::{data_facts, erasure_closings, membership, stored};
@@ -20,7 +23,7 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace,
     CustomerRequestKind, Departed, DueRequest, ErasureChange, KnownCustomer, NewBrokerRequest,
-    OwnDeparture, SearchedNumber,
+    OwnDeparture, SearchedNumber, ShownToErase, WaitingErasure,
 };
 use crate::enterprise::entities::{
     DataBlock, ErasureTarget, OwnerNoticeKind, reminds_questions_told_until,
@@ -252,6 +255,19 @@ struct RequestRow {
     created_at: OffsetDateTime,
 }
 
+type WaitingRow = (Uuid, Option<String>, Uuid, Uuid, OffsetDateTime);
+
+fn waiting_from(row: WaitingRow) -> WaitingErasure {
+    let (contact_id, customer_name, departure_id, user_id, left_at) = row;
+    WaitingErasure {
+        contact_id,
+        customer_name,
+        departure_id,
+        user_id,
+        left_at,
+    }
+}
+
 fn listed(rows: Vec<(Uuid, Uuid, Uuid, Uuid)>) -> Vec<DueRequest> {
     let rows = rows.into_iter();
     rows.map(
@@ -418,25 +434,100 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(BrokerRequest {
-                    place: stored("customer place", CustomerPlace::parse(&row.place))?,
-                    kind: kind_from(&row.kind)?,
-                    customer_name: self
-                        .encryption
-                        .decrypt(&context(row.id), &row.customer_name)?,
-                    id: row.id,
-                    departure_id: row.departure_id,
-                    user_id: row.user_id,
-                    left_at: row.left_at,
-                    contact_id: row.contact_id,
-                    is_copy_erased: row.is_copy_erased,
-                    note: row.note,
-                    recorded_at: row.created_at,
-                })
-            })
-            .collect()
+        let mut conn = self.pool.acquire().await?;
+        let mut requests = Vec::with_capacity(rows.len());
+        for row in rows {
+            let kind = kind_from(&row.kind)?;
+            let place = stored("customer place", CustomerPlace::parse(&row.place))?;
+            let properties = self.properties.as_ref();
+            // As `answer` decides: the held and the removed ones go by another way.
+            requests.push(BrokerRequest {
+                waits_for_property_copy: kind == CustomerRequestKind::Erasure
+                    && place == CustomerPlace::Left
+                    && waits_for_a_property(&mut conn, properties, workspace_id, row.contact_id)
+                        .await?,
+                place,
+                kind,
+                customer_name: self
+                    .encryption
+                    .decrypt(&context(row.id), &row.customer_name)?,
+                id: row.id,
+                departure_id: row.departure_id,
+                user_id: row.user_id,
+                left_at: row.left_at,
+                contact_id: row.contact_id,
+                is_copy_erased: row.is_copy_erased,
+                note: row.note,
+                recorded_at: row.created_at,
+            });
+        }
+        Ok(requests)
+    }
+
+    async fn list_to_confirm(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError> {
+        // shortcut: the first 500; page them if there are ever more.
+        let rows: Vec<WaitingRow> = sqlx::query_as(
+            "SELECT l.contact_id, c.name, l.departure_id, e.user_id, e.left_at \
+             FROM customers.departure_contacts l JOIN customers.departures e ON e.id = l.departure_id \
+             LEFT JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+             AND c.anonymized_at IS NULL \
+             WHERE l.workspace_id = $1 AND l.items_told_on IS NOT NULL \
+             ORDER BY e.left_at, l.departure_id, l.contact_id LIMIT 500",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(waiting_from).collect())
+    }
+
+    async fn list_waiting_for_property_copy(
+        &self,
+        workspace_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError> {
+        // The ones that `due` erases from the agency. The other requests say it in their own lists.
+        // Nothing here may change when who left answers, or the list would tell it: only the routine changes it.
+        // shortcut: the first 500; page them if there are ever more.
+        let rows: Vec<WaitingRow> = sqlx::query_as(
+            "SELECT DISTINCT r.contact_id, c.name, r.departure_id, e.user_id, e.left_at \
+             FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
+             LEFT JOIN customers.contacts c ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
+             AND c.anonymized_at IS NULL \
+             WHERE r.workspace_id = $1 AND r.kind = 'erasure' AND r.copy_erased_at IS NULL \
+             AND r.erasure_request_id IS NULL AND NOT EXISTS (SELECT FROM customers.departure_contacts l \
+             WHERE l.departure_id = r.departure_id AND l.contact_id = r.contact_id AND l.items_told_on IS NOT NULL) \
+             ORDER BY e.left_at, r.departure_id, r.contact_id LIMIT 500",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut conn = self.pool.acquire().await?;
+        let properties = self.properties.as_ref();
+        let mut for_a_copy = Vec::new();
+        for one in rows.into_iter().map(waiting_from) {
+            let contact_id = one.contact_id;
+            let copies = properties.list_only_copies(&mut conn, workspace_id, contact_id);
+            if copies.await?.is_empty() {
+                continue;
+            }
+            // Once who left erases them too, the copy may never be made, and this one stays for years.
+            let deal_ids = deals_of(&mut conn, workspace_id, contact_id).await?;
+            let departed = Departed {
+                workspace_id,
+                departure_id: one.departure_id,
+                contact_id,
+            };
+            let is_kept = is_kept_by_a_deal(&mut conn, workspace_id, contact_id, &deal_ids, now)
+                .await?
+                || is_kept_by_a_rental_that_stays(&mut conn, properties, departed, now).await?;
+            if !is_kept {
+                for_a_copy.push(one);
+            }
+        }
+        Ok(for_a_copy)
     }
 
     async fn kind_of(
@@ -496,9 +587,11 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let is_erasure = kind_from(&kind)? == CustomerRequestKind::Erasure;
         let mut storage_keys = Vec::new();
         let mut waits_for_copy = false;
-        let (step, reason, saw_held) = match answer {
-            BrokerRequestAnswer::Refused { reason } => ("refused", Some(reason), None),
-            BrokerRequestAnswer::Done { saw_held } => ("done", None, saw_held),
+        let (step, reason, saw_held, shown) = match answer {
+            BrokerRequestAnswer::Refused { reason } => {
+                ("refused", Some(reason), None, ShownToErase::default())
+            }
+            BrokerRequestAnswer::Done { saw_held, shown } => ("done", None, saw_held, shown),
         };
         // Given to somebody else meanwhile, the customer is not of who asked any more.
         if step == "done" && is_erasure {
@@ -516,13 +609,17 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
             if saw_held != Some(is_held) {
                 return Err(UseCaseError::Conflict("customer request".into()));
             }
-            if let Some((place, broker)) = held_or_removed_by {
-                let open = open_whole_request(&mut tx, departed).await?;
-                if place == CustomerPlace::Removed && open.is_none() {
-                    return Err(refused(
-                        "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
-                    ));
-                }
+            let open = match held_or_removed_by {
+                Some(_) => open_whole_request(&mut tx, departed).await?,
+                None => None,
+            };
+            if open.is_none() && matches!(held_or_removed_by, Some((CustomerPlace::Removed, _))) {
+                return Err(refused(
+                    "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
+                ));
+            }
+            confirm_items(&mut tx, self.properties.as_ref(), departed, &shown, now).await?;
+            if let Some((_, broker)) = held_or_removed_by {
                 let by = Confirmed {
                     actor,
                     author,
@@ -531,16 +628,19 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                 };
                 erase_held(&mut tx, departed, open, by, now).await?;
             } else if !is_on_the_way(&mut tx, departed).await? {
-                let taken = take_copy(
-                    &mut tx,
-                    self.properties.as_ref(),
-                    departed,
-                    actor.user_id(),
-                    now,
-                )
-                .await?;
-                waits_for_copy = taken.is_none();
-                storage_keys = taken.unwrap_or_default();
+                let properties = self.properties.as_ref();
+                // As the list says: erased at once, it would tell what who left answered about another person.
+                let waits =
+                    waits_for_a_property(&mut tx, properties, workspace_id, contact_id).await?;
+                let taken = if waits {
+                    Taken::Kept
+                } else {
+                    take_copy(&mut tx, properties, departed, actor.user_id(), now).await?
+                };
+                match taken {
+                    Taken::Erased(keys) => storage_keys = keys,
+                    Taken::Kept | Taken::NotConfirmed => waits_for_copy = true,
+                }
             }
         }
         sqlx::query(
@@ -660,36 +760,44 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         hold(&mut tx, due.departed).await?;
-        let confirmed_by: Option<Uuid> = sqlx::query_scalar(
-            "SELECT answered_by_user_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
+        let confirmed_by: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT answered_by_user_id, answered_by_member_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
         )
         .bind(due.request_id)
         .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-        let Some(confirmed_by) = confirmed_by else {
+        .await?;
+        let Some((confirmed_by, member_id)) = confirmed_by else {
             return Ok(Vec::new());
         };
-        let Some(storage_keys) = take_copy(
+        let taken = take_copy(
             &mut tx,
             self.properties.as_ref(),
             due.departed,
             confirmed_by,
             now,
         )
-        .await?
-        else {
-            tx.commit().await?;
-            return Ok(Vec::new());
+        .await?;
+        let storage_keys = match taken {
+            Taken::Erased(storage_keys) => {
+                sqlx::query(
+                    "UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1",
+                )
+                .bind(due.request_id)
+                .execute(&mut *tx)
+                .await?;
+                storage_keys
+            }
+            Taken::Kept => Vec::new(),
+            Taken::NotConfirmed => {
+                ask_to_confirm_again(&mut tx, due.departed, member_id, people, now).await?;
+                Vec::new()
+            }
         };
-        sqlx::query("UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1")
-            .bind(due.request_id)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(storage_keys)
     }

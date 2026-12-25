@@ -64,6 +64,7 @@ pub fn router(context: &CustomersContext) -> Router {
                 context.properties.clone(),
             )),
             members: context.members.clone(),
+            waits: context.departures.waits,
         }))
 }
 

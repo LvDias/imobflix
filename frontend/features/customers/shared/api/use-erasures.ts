@@ -16,6 +16,8 @@ type OnProgress = Parameters<typeof sendWithProgress>[0];
 
 export const erasuresPerPage = 20;
 const erasuresKey = ["customers", "erasure-requests"];
+// Of who left, in Quem saiu.
+export const erasuresToConfirmKey = ["customers", "departure-record", "members", "erasures-to-confirm"];
 
 export function useErasures(filters: { status?: ErasureStatus; contact_id?: string }, page = 1) {
   return useQuery({
@@ -57,9 +59,48 @@ export function useAnonymizationPreview(id: string) {
   });
 }
 
-function toForm(values: Record<string, string | File | undefined>) {
+// What the sheet shows before asking. For the whole customer, what leaves of the properties comes from the reading that
+// the API compares with the request.
+export function useErasurePreview(id: string, isWhole: boolean) {
+  return useQuery({
+    queryKey: ["customers", "erasure-preview", id, isWhole],
+    queryFn: async ({ signal }) => {
+      const options = { params: { path: { id } }, signal };
+      const [preview, items] = await Promise.all([
+        answer(api.GET("/api/contacts/{id}/anonymize", options)),
+        isWhole ? answer(api.GET("/api/contacts/{id}/erasure-items", options)) : undefined,
+      ]);
+      return { ...preview, ...items };
+    },
+    gcTime: 0,
+  });
+}
+
+// What leaves of the properties today, for the whole customer.
+export function useErasureItems(id: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ["customers", "erasure-items", id],
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/erasure-items", { params: { path: { id } }, signal })),
+    gcTime: 0,
+  });
+}
+
+type Shown = Pick<Schemas["AnonymizationPreviewDto"], "properties" | "erased_property_authorizations" | "erased_rental_files">;
+
+// The API refuses to erase what is not in these lists. `shown` is what is on the screen.
+export const erasedIds = (shown: Shown) => ({
+  erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
+  erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
+  erased_rental_file_ids: shown.erased_rental_files.map(({ id }) => id),
+});
+
+// A list is its field repeated, once for each id.
+function toForm(values: Record<string, string | File | string[] | undefined>) {
   const form = new FormData();
-  for (const [name, value] of Object.entries(values)) if (value !== undefined) form.set(name, value);
+  for (const [name, value] of Object.entries(values)) {
+    for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) form.append(name, one);
+  }
   return form;
 }
 
@@ -68,7 +109,7 @@ export function useErasureWrites() {
   const readAgain = () => {
     // Its rows say whether a request is open.
     void queryClient.invalidateQueries({ queryKey: ["customers", "removed"] });
-    return queryClient.invalidateQueries({ queryKey: erasuresKey });
+    return Promise.all([erasuresKey, erasuresToConfirmKey].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 
   // Also after a refusal: it often means that the request changed meanwhile.
@@ -83,10 +124,10 @@ export function useErasureWrites() {
 
   return {
     readAgain,
-    // With `retained`, a closed deal or a rental that ended keeps the data and nothing was asked.
+    // `shown` only for the whole customer. With `retained`, a closed deal or a rental that ended keeps the data and nothing was asked.
     async ask(
       contactId: string,
-      { reason, password, target, file }: { reason: string; password: string; target?: ErasureTarget; file?: File },
+      { reason, password, target, shown, file }: { reason: string; password: string; target?: ErasureTarget; shown?: Shown; file?: File },
       onProgress: OnProgress,
     ) {
       try {
@@ -94,7 +135,7 @@ export function useErasureWrites() {
           api.POST("/api/contacts/{id}/erasure-requests", {
             params: { path: { id: contactId } },
             body: { reason, current_password: password },
-            bodySerializer: () => toForm({ reason, current_password: password, ...target, file }),
+            bodySerializer: () => toForm({ reason, current_password: password, ...target, ...(shown && erasedIds(shown)), file }),
             fetch: sendWithProgress(onProgress),
           }),
         );
@@ -118,6 +159,14 @@ export function useErasureWrites() {
     // `closing_ids`: the ones the page showed. An answer is never for a deal that nobody read.
     answerClosing: (id: string, body: components["schemas"]["AnswerClosingBody"]) =>
       done(api.POST("/api/erasure-requests/{id}/closing-answer", { params: { path: { id } }, body })),
+    // In place of what was confirmed when it was asked. `shown` is what is on the screen.
+    confirmItems: (contactId: string, password: string, shown: Shown) =>
+      done(
+        api.POST("/api/contacts/{id}/erasure-items", {
+          params: { path: { id: contactId } },
+          body: { current_password: password, ...erasedIds(shown) },
+        }),
+      ),
     cancel: (id: string) => done(api.POST("/api/erasure-requests/{id}/cancel", { params: { path: { id } } })),
   };
 }

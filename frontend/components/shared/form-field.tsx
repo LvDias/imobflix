@@ -21,7 +21,7 @@ export function FormField({
   const describedBy = [error && errorId, help && helpId].filter(Boolean).join(" ");
   return (
     <Field className="gap-2">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} className="wrap-anywhere">{label}</FieldLabel>
       {children({ id, "aria-invalid": Boolean(error), "aria-describedby": describedBy || undefined })}
       {error && (
         <FieldError id={errorId} role={undefined} className="flex items-start gap-1.5">

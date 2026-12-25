@@ -18,6 +18,7 @@ mod healthcheck;
 mod http;
 mod limits;
 mod lost_files;
+mod lost_property_files;
 mod members;
 mod migration;
 mod owned_properties;
@@ -39,7 +40,7 @@ use std::sync::Arc;
 
 use assistant::SpendMailer;
 use auth::AuthContext;
-use customers::{CustomersContext, SiteFormLimits};
+use customers::{CustomersContext, LostPropertyFilesUseCase, SiteFormLimits};
 use finance::FinanceContext;
 use shared_kernel::clock;
 use sqlx::PgPool;
@@ -52,6 +53,7 @@ use crate::config::Config;
 use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
 use crate::limits::AuthLimiter;
+use crate::lost_property_files::LostFilesOfProperties;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
@@ -110,10 +112,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         alert_email: alert_email.as_ref().map(|email| email.address().to_owned()),
     });
     // Before anything runs or listens: it goes in the container of the API, next to it.
-    if let Some("lost-files") = std::env::args().nth(1).as_deref() {
-        let files = customers::lost_files(pool, waiting_mailer, storage);
+    let command = std::env::args().nth(1);
+    if let Some(command @ ("lost-files" | "lost-property-files")) = command.as_deref() {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        match lost_files::run(&args, &files, clock::now()).await {
+        let done = if command == "lost-files" {
+            let files = customers::lost_files(pool, waiting_mailer, storage);
+            lost_files::run(&args, &files, clock::now()).await
+        } else {
+            let files = LostPropertyFilesUseCase {
+                files: Arc::new(LostFilesOfProperties(pool)),
+                mailer: waiting_mailer,
+                storage,
+            };
+            lost_files::run_of_property(&args, &files, clock::now()).await
+        };
+        match done {
             Ok(text) => println!("{text}"),
             Err(why) => {
                 eprintln!("{why}");
@@ -174,6 +187,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            photo_space: Some(config.photo_space.clone()),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),

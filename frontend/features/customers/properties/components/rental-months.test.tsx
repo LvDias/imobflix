@@ -152,9 +152,9 @@ beforeEach(() => {
     http.get(`${rentals}/locacao/month-control`, () => HttpResponse.json({ data: control })),
     http.put(`${rentals}/locacao/month-control`, write),
     http.get(months, ({ request }) => {
-      const number = Number(new URL(request.url).searchParams.get("page"));
-      const data = list.slice((number - 1) * 12, number * 12).map(monthOf);
-      return HttpResponse.json({ data, meta: { page: number, per_page: 12, total: list.length } });
+      const [number, size] = ["page", "per_page"].map((name) => Number(new URL(request.url).searchParams.get(name)));
+      const data = list.slice((number - 1) * size, number * size).map(monthOf);
+      return HttpResponse.json({ data, meta: { page: number, per_page: size, total: list.length } });
     }),
     http.get(`${months}/:month`, ({ params }) => HttpResponse.json({ data: { ...detail, month: params.month } })),
     http.get(`${months}/:month/changes`, () => page([])),
@@ -389,6 +389,15 @@ const goTo = (locacao: string, mes: string) =>
   vi.mocked(useSearchParams).mockReturnValue(
     new URLSearchParams({ locacao, mes }) as ReturnType<typeof useSearchParams>,
   );
+
+it("reaches an old month of the address in one reading", async () => {
+  list = Array.from({ length: 62 }, (_, back) => new Date(Date.UTC(2027, -back, 1)).toISOString().slice(0, 7));
+  goTo("locacao", "2022-01");
+  open();
+  const row = await screen.findByRole("button", { name: /^Janeiro de 2022/ });
+  await waitFor(() => expect(row).toHaveFocus());
+  expect(reads.filter((read) => read === "rentals/locacao/months")).toHaveLength(1);
+});
 
 it("says that the month of the address is not there, after looking in every page", async () => {
   goTo("locacao", "2019-01");

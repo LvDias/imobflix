@@ -201,9 +201,21 @@ describe("closing", () => {
     ]);
   });
 
-  it("warns that closing keeps data someone asked to erase, and sends back only the requests it showed", async () => {
+  it("names the owner of the property in the warning of a request only where there are properties", async () => {
     deal = { ...ready, erasure_request_ids: ["pedido"] };
     open("close");
+    expect(await screen.findByText("Há um pedido para apagar os dados de quem participa deste negócio.")).toBeInTheDocument();
+  });
+
+  it("still names the owner of the property of the deal after properties were turned off", async () => {
+    deal = { ...ready, erasure_request_ids: ["pedido"], is_link_unavailable: true };
+    open("close");
+    expect(await screen.findByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeInTheDocument();
+  });
+
+  it("warns that closing keeps data someone asked to erase, and sends back only the requests it showed", async () => {
+    deal = { ...ready, erasure_request_ids: ["pedido"] };
+    open("close", undefined, undefined, { properties: true });
     const button = await screen.findByRole("button", { name: "Fechar negócio" });
     expect(await screen.findByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription(/Fechar este negócio guarda os dados por 5 anos/);

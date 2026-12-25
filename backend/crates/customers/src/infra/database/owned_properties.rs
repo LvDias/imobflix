@@ -1,15 +1,42 @@
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
-    PropertiesPreview,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed, DepartedProperty,
+    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
+    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
+    PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
+
+/// What a copy decided of a property, once its people are held.
+pub struct PropertyPackage<'a> {
+    pub property: &'a PropertyToCopy,
+    /// Everyone in the property.
+    pub held: &'a [Uuid],
+    /// Of them, who goes with the broker.
+    pub going: &'a [Uuid],
+    pub files: &'a [PropertyFileCopy],
+    /// The losses decided until then already hold.
+    pub decided_until: OffsetDateTime,
+    pub now: OffsetDateTime,
+}
+
+/// Into the individual account, once its people are there.
+pub struct PropertyArrival<'a> {
+    pub property: &'a ArrivingProperty,
+    pub workspace_id: Uuid,
+    /// Who left, in that account.
+    pub broker: &'a Member,
+    /// Of each one in the account it left, the record there. Who has none did not arrive or was erased.
+    pub linked: &'a [(Uuid, Uuid)],
+    pub papers: &'a [PropertyFileArriving],
+    pub now: OffsetDateTime,
+}
 
 /// What a departure decided of the properties of the broker, once their people are held or go.
 pub struct PropertiesLeaving<'a> {
@@ -19,6 +46,13 @@ pub struct PropertiesLeaving<'a> {
     /// Until the last hold of someone in them ends.
     pub waiting: &'a [Uuid],
     pub now: OffsetDateTime,
+}
+
+/// The rentals of a customer in the properties that wait for the broker who left.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RentalsOnTheWay {
+    pub has_one_in_force: bool,
+    pub ended_on: Option<Date>,
 }
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
@@ -95,13 +129,168 @@ pub trait OwnedProperties: Send + Sync {
         departure_id: Uuid,
     ) -> Result<Vec<DepartedProperty>, UseCaseError>;
 
-    /// Whether the person is in a property of a broker who left, which has no copy outside yet.
-    async fn is_in_the_only_copy(
+    /// Of each departure that has some. One with somebody of `kept` in it is not late.
+    async fn on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+        kept: &[Uuid],
+    ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError>;
+
+    /// Whether any that left in one of these departures did not arrive yet.
+    async fn wait_for_who_left(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+    ) -> Result<bool, UseCaseError>;
+
+    /// The properties of a broker who left that name the person and have no copy outside yet.
+    async fn list_only_copies(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
+
+    /// What left with a broker, was not emptied and has no copy outside yet, by when it left.
+    async fn list_to_copy(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
+
+    /// Everyone in the property, and whether they own it.
+    async fn people_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError>;
+
+    async fn files_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        going: &[Uuid],
+        decided_until: OffsetDateTime,
+    ) -> Result<Vec<PropertyFile>, UseCaseError>;
+
+    /// The database is on the same disk.
+    fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError>;
+
+    /// False when the property no longer waits, or a person or a file of it changed since they were read.
+    async fn store_package(
+        &self,
+        conn: &mut PgConnection,
+        package: PropertyPackage<'_>,
     ) -> Result<bool, UseCaseError>;
+
+    async fn package_keys_in_use(
+        &self,
+        conn: &mut PgConnection,
+        departure_id: Uuid,
+        keys: &[String],
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    /// With content, or with photos left. `user_id` is left empty.
+    async fn list_arriving(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<ArrivingProperty>, UseCaseError>;
+
+    /// Everyone who goes with it, by id, and whether they own it.
+    async fn package_people(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError>;
+
+    /// Until the end of the transaction. False when it was delivered or erased.
+    async fn hold_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
+    /// Before any file is copied to it, so that the cleanup looks there.
+    async fn open_account(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> Result<(), UseCaseError>;
+
+    async fn papers_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError>;
+
+    /// The caller holds the package and every record in `linked`.
+    async fn arrive(
+        &self,
+        conn: &mut PgConnection,
+        arrival: PropertyArrival<'_>,
+    ) -> Result<ArrivedPropertyFiles, UseCaseError>;
+
+    /// The caller holds the package. Answers the files of it, to erase.
+    async fn erase_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    /// Theirs, in the properties of this departure that did not arrive.
+    async fn rentals_on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+    ) -> Result<RentalsOnTheWay, UseCaseError>;
+
+    /// Out of every copy of a property that did not arrive. The one they owned alone goes whole, unless
+    /// `keeps_theirs`. The caller holds the person. Answers the files, to erase in the folder of the departure.
+    async fn erase_from_packages(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+        keeps_theirs: bool,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    async fn photos_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+
+    async fn photo_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError>;
+
+    async fn arrive_photo(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+        copied: &[PropertyFileArriving],
+        now: OffsetDateTime,
+    ) -> Result<ArrivedPropertyFiles, UseCaseError>;
+
+    /// True when a loss decided until then covers this file of a package, which is not there: only its line stays.
+    async fn give_up_file(
+        &self,
+        conn: &mut PgConnection,
+        file_id: Uuid,
+        decided_until: OffsetDateTime,
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError>;
+
+    /// Each person in a property that left or waits to leave, and when the last copy of theirs was checked.
+    /// None: one of them has no copy yet. Of every account without `workspace_id`.
+    async fn last_copies(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Option<Uuid>,
+    ) -> Result<Vec<(Uuid, Option<OffsetDateTime>)>, UseCaseError>;
 
     /// Also of removed properties, and of the ones the person does not own.
     async fn list_rentals(
@@ -165,11 +354,13 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
+    /// `left_as`: who they were in the accounts that a broker left with them.
     async fn preview(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
+        left_as: &[Uuid],
     ) -> Result<PropertiesPreview, UseCaseError>;
 
     async fn export_authorizations(
@@ -210,6 +401,20 @@ const NAMED_THERE: &str =
     "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
 const NAMED_IN_ONE_OF_A_BROKER: &str = "Este cliente está em um imóvel de corretor, que pode estar em Removidos. Um imóvel de corretor só aceita clientes que ele trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
 const NAMED_IN_YOURS: &str = "Este cliente está em um imóvel seu, que pode estar em Removidos. Um imóvel seu só aceita clientes que você trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
+
+/// For the e-mails to who left. One that only waits to leave does not count.
+pub async fn has_properties_that_wait(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    user_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let departures: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM customers.departures WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    properties.wait_for_who_left(conn, &departures).await
+}
 
 /// A broker's own property only names customers that the broker brought. The caller holds these people,
 /// and `brought_by` is who will have brought them. `who` is told of the property when they see it.

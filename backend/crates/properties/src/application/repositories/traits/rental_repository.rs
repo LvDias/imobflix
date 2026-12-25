@@ -34,7 +34,8 @@ pub struct RentalChange {
     pub ends_on: Option<Date>,
     pub ended_on: Option<Date>,
     pub penalty_cents: Option<i64>,
-    pub member_id: Uuid,
+    /// None in what happened before the property arrived.
+    pub member_id: Option<Uuid>,
     pub occurred_at: OffsetDateTime,
 }
 

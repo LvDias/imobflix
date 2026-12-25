@@ -208,7 +208,7 @@ describe("leaving", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
     const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
     const term =
-      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias da saída do cliente, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa.";
+      "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de 30 dias da saída do cliente, menos os dados que ficam guardados por causa de um negócio fechado e os textos e arquivos de negócios com outra pessoa.";
     expect(staying.queryAllByText(term)).toHaveLength(times);
     expect(staying.queryAllByText(/apagado/)).toHaveLength(times);
   });
@@ -297,7 +297,7 @@ describe("leaving", () => {
     renderSignedIn(<LeavePage />, broker, "agency");
     const going = await region("Imóveis que vão com você");
     expect(within(going).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
-      "Casa AlugadaIM-0007, GoiâniaA locação em vigor de IM-0007 sai com o imóvel. A imobiliária deixa de vê-la.",
+      "Casa AlugadaIM-0007, GoiâniaIM-0007 tem uma locação em vigor. Por enquanto, ele não chega à sua conta. A imobiliária deixa de ver a locação.",
       "Lote ExemploIM-0002, Goiânia",
     ]);
     expect(going).toHaveTextContent("Mostrando 2 de 130.");
@@ -365,6 +365,7 @@ describe("removing", () => {
     preview = { ...base, member: caio, properties: { ...properties, removed: 2 } };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
     expect(await region("Imóveis que saem da imobiliária")).toHaveTextContent("Lote Exemplo");
+    expect(await region("Imóveis que saem da imobiliária")).toHaveTextContent("Por enquanto, ele não chega à conta do corretor.");
     expect(await region("Imóveis que esperam")).toHaveTextContent("Saem da imobiliária quando a retenção acabar.");
     expect(await region("Imóveis que ficam")).toHaveTextContent("com o filtro “Sem captador”");
     expect(screen.getByText("2 imóveis sem captador")).toBeInTheDocument();

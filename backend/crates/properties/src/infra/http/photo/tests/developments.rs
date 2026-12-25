@@ -158,7 +158,18 @@ async fn the_refusals_say_image_here_and_photo_in_a_property(pool: PgPool) {
         let large = api.send(vec![0xFF; 21 * 1024 * 1024]).await;
         assert_eq!(
             refused(&large),
-            (422, &*format!("A {word} passa de 20 MB."))
+            (
+                422,
+                &*format!("A {word} passa de 20 MB. Envie uma versão menor ou um print dela.")
+            )
+        );
+        let enormous = api.send(jpg_that_says(12_000, 9_000)).await;
+        assert_eq!(
+            refused(&enormous),
+            (
+                422,
+                &*format!("A {word} é grande demais. Envie uma versão menor ou um print dela.")
+            )
         );
         api.sent(jpg(10, 10)).await;
         let same = api.send(jpg(10, 10)).await;

@@ -57,6 +57,7 @@ mod customer_privacy;
 mod deal_developments;
 mod deal_properties;
 mod followed_deals;
+mod grants;
 mod old_data;
 mod own_data;
 mod person_record;
@@ -80,6 +81,7 @@ const PASSWORD: &str = "senhalonga1!";
 const SHOWN_WORKSPACE: &str = "x-workspace-id";
 const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$2qnWCHQLyePbFpJNrTiI0A$8chqhZaeeGrhBw7WF6B8bQ0Fw8BFTEP4Jq5/9YAtFGE";
 
+#[derive(Clone, Copy)]
 struct Person {
     email: &'static str,
     user_id: Uuid,
@@ -281,6 +283,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            photo_space: Some(roomy()),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),
@@ -721,6 +724,7 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}/requests/{request_id}/answer",
         "/api/member-departures",
         "/api/member-departures/search",
+        "/api/member-departures/erasures-to-confirm",
         "/api/member-departures/{id}/customers/{contact_id}/requests",
         "/api/member-departures/{id}",
         "/api/member-departures/{id}/deals/{deal_id}/commission",

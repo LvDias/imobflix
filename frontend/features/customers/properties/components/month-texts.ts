@@ -9,6 +9,7 @@ import type {
   MonthChange,
   MonthDetail,
   MonthRecord,
+  MonthRental,
   MonthSummary,
   RecordKind,
 } from "../schemas/month";
@@ -137,3 +138,6 @@ export function monthChangeText(change: MonthChange, way: MonthSummary["way"]) {
   );
   return `Valores alterados: ${changes.join(", ")}`;
 }
+
+export const monthPath = ({ month: { month, rentalId }, propertyId }: MonthRental) =>
+  `/imoveis/${propertyId}?locacao=${rentalId}&mes=${month}`;

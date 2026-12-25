@@ -36,6 +36,7 @@ const parsers = {
   de_quem: parseAsOption(sideLabels),
   captador: parseAsCaptor,
   repetido: parseAsStringLiteral(["sim"]),
+  chegada: parseAsStringLiteral(["pendentes"]),
   categoria: parseAsOption(categoryLabels),
   cidade: parseAsCity,
   bairro: parseAsText,
@@ -54,6 +55,7 @@ const noChoices = {
   de_quem: null,
   captador: null,
   repetido: null,
+  chegada: null,
   categoria: null,
   cidade: null,
   bairro: null,
@@ -87,6 +89,8 @@ export function usePropertyAddress() {
       : !captors.data || captors.data.some(({ member_id }) => member_id === address.captador);
   const captador = inAgency && isKnown ? address.captador : null;
   const repetido = inAgency && canManage ? address.repetido : null;
+  // None arrives in an agency.
+  const chegada = inAgency ? null : address.chegada;
   const { cidade, bairro } = knownPlace(places.data, address);
   const { de, ate } = finalidade ? validRange(address) : { de: null, ate: null };
   const quartos = validBedrooms(address.quartos);
@@ -101,6 +105,7 @@ export function usePropertyAddress() {
     captor: captador === nobody ? undefined : (captador ?? undefined),
     without_captor: captador === nobody ? true : undefined,
     may_be_repeated: repetido ? true : undefined,
+    arrival: chegada ? "pending" : undefined,
     category: categoria ?? undefined,
     state: cidade?.state,
     city: cidade?.city,
@@ -117,6 +122,7 @@ export function usePropertyAddress() {
     de_quem,
     captador,
     repetido,
+    chegada,
     categoria,
     cidade,
     bairro,
@@ -125,7 +131,7 @@ export function usePropertyAddress() {
   ].filter((choice) => choice !== null).length;
 
   return {
-    values: { finalidade, situacao, autorizacao, de_quem, captador, repetido, categoria, cidade, bairro, de, ate, quartos, ordem },
+    values: { finalidade, situacao, autorizacao, de_quem, captador, repetido, chegada, categoria, cidade, bairro, de, ate, quartos, ordem },
     page: Math.max(1, address.pagina),
     isAdding: address.novo !== null,
     places,

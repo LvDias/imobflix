@@ -42,6 +42,8 @@ struct OwnerNoticeDto {
     #[serde(with = "time::serde::rfc3339")]
     occurred_at: OffsetDateTime,
     is_seen: bool,
+    /// Only in erasure_items: it waits in listErasuresToConfirm, and otherwise in listErasureRequests. false once confirmed.
+    waits_in_departures: bool,
     about: Option<NoticeAboutDto>,
     property: Option<NoticePropertyDto>,
 }
@@ -149,6 +151,7 @@ impl From<(OwnerNotice, Option<PropertyName>)> for OwnerNoticeDto {
             left_deal: notice.left_deal,
             occurred_at: notice.occurred_at,
             is_seen: notice.is_seen,
+            waits_in_departures: notice.waits_in_departures,
             about: notice.about.map(Into::into),
             property,
         }

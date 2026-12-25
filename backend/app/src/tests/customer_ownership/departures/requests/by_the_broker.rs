@@ -32,12 +32,14 @@ impl Asked {
         answer["data"].as_array().unwrap().clone()
     }
 
-    /// Without `saw_held`, as a page that was just read.
+    /// Without `saw_held` or a list of what leaves, as a page that was just read.
     pub(super) async fn decides(&self, mut body: Value) -> (u16, Value) {
         let open = self.passed_on().await;
         if body.get("saw_held").is_none() {
             body["saw_held"] = json!(open[0]["place"] == "held");
         }
+        let contact = open[0]["contact_id"].as_str().unwrap();
+        let body = self.with_shown(contact, body).await;
         let uri = format!("{OF_THE_AGENCY}/{}/answer", open[0]["id"].as_str().unwrap());
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
@@ -59,7 +61,7 @@ impl Asked {
         assert_eq!(self.page_of(bia).await, page);
     }
 
-    async fn cancels(&self, request: Uuid) {
+    pub(super) async fn cancels(&self, request: Uuid) {
         let uri = format!("/api/erasure-requests/{request}/cancel");
         let (status, answer) = call(&self.router, &self.of_ana, "POST", &uri, Value::Null).await;
         assert_eq!(status, 204, "{answer}");
@@ -81,6 +83,14 @@ pub(super) fn yes() -> Value {
 }
 
 pub(super) const SENT: (u16, Value) = (204, Value::Null);
+
+/// To the person who left, when nothing keeps the customer.
+fn answered() -> (u16, Value) {
+    (
+        200,
+        json!({ "data": { "kept_until": null, "waits_for_rental": false } }),
+    )
+}
 
 #[sqlx::test(migrations = false)]
 async fn who_went_is_found_by_their_broker_and_only_the_copy_of_the_agency_is_erased(pool: PgPool) {
@@ -245,7 +255,7 @@ async fn who_is_already_asked_about_the_customer_answers_that_one(pool: PgPool) 
     let (status, answer) = asked.passes_on(left.bia(), &contact, erasure()).await;
     assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
-    assert_eq!(asked.answer(left.bia(), contest).await, SENT);
+    assert_eq!(asked.answer(left.bia(), contest).await, answered());
     assert_eq!(asked.passes_on(left.bia(), &contact, erasure()).await, SENT);
     assert_eq!(
         asked.passed_on().await.len(),
@@ -385,6 +395,15 @@ async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: P
     let of_dora = dora.sign_in(&asked.router).await;
     let (status, listed) = get_as(&asked.router, &of_dora, OF_THE_AGENCY).await;
     assert_eq!((status, &listed["data"]), (StatusCode::OK, &json!([])));
+    asked
+        .run("UPDATE customers.departure_contacts SET items_told_on = now()")
+        .await;
+    for (session, waiting) in [(&asked.of_ana, 1), (&of_dora, 0)] {
+        let uri = "/api/member-departures/erasures-to-confirm";
+        let (status, listed) = get_as(&asked.router, session, uri).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["data"].as_array().unwrap().len(), waiting);
+    }
     let id = asked.passed_on().await[0]["id"].clone();
     let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());
     let (status, answer) = call(&asked.router, &of_dora, "POST", &uri, yes()).await;
@@ -396,7 +415,7 @@ fn contested() -> Value {
     json!({ "answer": "contested", "reason": "Ainda atendo" })
 }
 
-async fn held(pool: PgPool) -> Left {
+pub(super) async fn held(pool: PgPool) -> Left {
     let before = Before {
         is_held: true,
         ..Before::default()
@@ -454,7 +473,7 @@ async fn agreed_before_the_hold_ends(pool: PgPool, was_contested: bool) {
     let left = held(pool).await;
     let asked = &left.asked;
     if was_contested {
-        assert_eq!(asked.answer(left.bia(), contested()).await, SENT);
+        assert_eq!(asked.answer(left.bia(), contested()).await, answered());
     } else {
         asked.cancels(left.request).await;
     }
@@ -569,7 +588,7 @@ async fn the_page_says_that_they_asked_to_erase_and_not_the_answer(pool: PgPool)
     let contact = left.contact.to_string();
     let bia = left.bia();
     let says = async || asked.read(bia).await["has_own_erasure_request"].clone();
-    assert_eq!(asked.answer(bia, contested()).await, SENT);
+    assert_eq!(asked.answer(bia, contested()).await, answered());
     assert_eq!(says().await, json!(false));
     assert_eq!(asked.passes_on(bia, &contact, erasure()).await, SENT);
     assert_eq!(says().await, json!(true), "open");
@@ -585,7 +604,7 @@ async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool
     let left = held(pool).await;
     let asked = &left.asked;
     let contact = left.contact.to_string();
-    assert_eq!(asked.answer(left.bia(), contested()).await, SENT);
+    assert_eq!(asked.answer(left.bia(), contested()).await, answered());
     asked.is_agreed(&contact).await;
     asked.cancels(left.request).await;
     assert_eq!(asked.read(left.bia()).await["answer"], "contested");
@@ -603,7 +622,7 @@ async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool
 async fn what_the_agency_may_still_cancel_does_not_hide_the_request(pool: PgPool) {
     let left = held(pool).await;
     let asked = &left.asked;
-    assert_eq!(asked.answer(left.bia(), yes()).await, SENT);
+    assert_eq!(asked.answer(left.bia(), yes()).await, answered());
     let contact = left.contact.to_string();
     assert_eq!(asked.passes_on(left.bia(), &contact, erasure()).await, SENT);
     asked.cancels(left.request).await;
@@ -630,7 +649,7 @@ async fn a_contest_after_the_yes_stays_on_the_page(pool: PgPool) {
     let uri = asked.departure_of(left.bia()).await;
     let uri = format!("{uri}/{}/answer", open["id"].as_str().unwrap());
     let answer = call(&asked.router, &session, "POST", &uri, contested()).await;
-    assert_eq!(answer, SENT);
+    assert_eq!(answer, answered());
     left.agency_settles(1).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     let page = asked.page_of(left.bia()).await;
@@ -748,6 +767,32 @@ async fn who_anonymizes_here_may_tell_the_agency_that_never_learns_of_the_accoun
     let uri = format!("/api/contacts/{contact}/anonymize");
     let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, name).await;
     assert_eq!(status, 204, "{answer}");
+}
+
+/// Two clicks at once, and a page that sends it again because the answer was lost.
+#[sqlx::test(migrations = false)]
+async fn telling_the_agency_again_leaves_one_request(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let (of_bia, contact) = arrived(&asked).await;
+    let from = arrived_from(&asked, &of_bia, contact).await;
+    let uri = format!(
+        "/api/departures/{}/customers/{}/requests",
+        from[0]["departure_id"].as_str().unwrap(),
+        from[0]["contact_id"].as_str().unwrap()
+    );
+    let send = || call(&asked.router, &of_bia, "POST", &uri, erasure());
+    let twice = one_behind_the_other(&asked.pool, send(), send()).await;
+    assert_eq!(twice, (SENT, SENT));
+    assert_eq!(send().await, SENT);
+    let recorded = "SELECT concat_ws(' ', \
+         (SELECT count(*) FROM customers.broker_requests), \
+         (SELECT count(*) FROM customers.owner_notices WHERE kind = 'customer_request'), \
+         (SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%customer_request_id%'))";
+    assert_eq!(text(&asked.pool, recorded).await, "1 1 1");
+
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(send().await.0, 404, "erased there");
+    assert_eq!(asked.passed_on().await.len(), 0);
 }
 
 #[sqlx::test(migrations = false)]

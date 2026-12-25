@@ -65,10 +65,18 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
   return { bruno, caio, captor, seller, members, owner, house, storeHouse, password };
 }
 
+/** With what leaves of the properties, as the page sends what it showed. */
 async function askToErase(by: BrowserContext, contactId: string, current_password: string) {
+  const items = await get<Schemas["ErasureItemsDto"]>(by, `/contacts/${contactId}/erasure-items`);
+  const multipart = new FormData();
+  multipart.append("reason", "A pessoa pediu");
+  multipart.append("current_password", current_password);
+  for (const one of items.properties) if (!one.has_other_owners) multipart.append("erased_property_ids", one.id);
+  for (const id of items.erased_property_authorizations.flatMap(({ ids }) => ids)) multipart.append("erased_authorization_ids", id);
+  for (const { id } of items.erased_rental_files) multipart.append("erased_rental_file_ids", id);
   const asked = await by.request.post(`${webUrl}/api/contacts/${contactId}/erasure-requests`, {
     headers: { Origin: webUrl, ...(await shownAccount(by)) },
-    multipart: { reason: "A pessoa pediu", current_password },
+    multipart,
   });
   expect(asked.status(), await asked.text()).toBe(201);
 }

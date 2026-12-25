@@ -291,7 +291,7 @@ impl From<Vec<Situation>> for PropertyAuthorizationSituationResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fields only with corrected, and never with their values. changed_by is null when the person left the account"
+    description = "fields only with corrected, and never with their values. changed_by is null when the person left the account, or when it was before the property arrived"
 )]
 struct PropertyAuthorizationChangeDto {
     kind: PropertyAuthorizationEventKindDto,

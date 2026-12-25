@@ -75,6 +75,7 @@ export function BrokerRequests() {
           action={acting.action}
           request={rows.find(({ id }) => id === acting.request.id) ?? acting.request}
           isOver={query.isSuccess && !rows.some(({ id }) => id === acting.request.id)}
+          isListUnread={query.isError}
           waitForAnswer={waitForAnswer}
           sheet={sheet}
           onDone={() => {

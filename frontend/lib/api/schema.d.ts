@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/erasure-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getErasureItems"];
+        put?: never;
+        post: operations["confirmErasureItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/erasure-requests": {
         parameters: {
             query?: never;
@@ -2871,6 +2887,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/member-departures/erasures-to-confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listErasuresToConfirm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/member-departures/search": {
         parameters: {
             query?: never;
@@ -3573,6 +3605,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateProperty"];
+        trace?: never;
+    };
+    "/api/properties/{id}/arrival": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyArrival"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/arrival/reviewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewPropertyArrival"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/properties/{id}/authorizations": {
@@ -4868,12 +4932,19 @@ export interface components {
             erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
             /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer. */
             erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
+            /** @description Photos or files of a property that only the person owns are still on the way from the agency this person left, and are erased too. */
+            erases_waiting_files: boolean;
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             /** @description How many photos stay in each of the same properties. Only the ones that have any. */
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /**
+             * Format: date
+             * @description Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental.
+             */
+            kept_until?: string | null;
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
             /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
@@ -4882,6 +4953,8 @@ export interface components {
             rentals_with_money?: components["schemas"]["PendingRentalDto"][] | null;
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
             same_person: components["schemas"]["SamePersonDto"][];
+            /** @description Anonymizing is refused, without a day to say: the customer is in the rental in force of a property still on the way. */
+            waits_for_rental: boolean;
         };
         AnonymizationPreviewResponse: {
             data: components["schemas"]["AnonymizationPreviewDto"];
@@ -4919,6 +4992,12 @@ export interface components {
             answer: components["schemas"]["BrokerRequestAnswerDto"];
             /** @description Required when done erases. */
             current_password?: string | null;
+            /** @description Only when done erases: the ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[];
+            /** @description Only when done erases: every one of properties with has_other_owners false, in getErasureItems. */
+            erased_property_ids?: string[];
+            /** @description Only when done erases: every one of erased_rental_files. */
+            erased_rental_file_ids?: string[];
             /** @description Required to refuse. */
             reason?: string | null;
             /** @description Required when done erases: whether the page showed place held, where everything is erased. */
@@ -4982,6 +5061,18 @@ export interface components {
         };
         /** @enum {string} */
         AnswerSubjectDto: "contacts" | "deals" | "follow_ups" | "finance" | "charges" | "budgets";
+        AnsweredCustomerRequestDto: {
+            /**
+             * Format: date
+             * @description The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, when the answer erases nothing, and with waits_for_rental.
+             */
+            kept_until?: string | null;
+            /** @description Not erased: the customer is in a rental in force, and what waits is kept without a day to say. */
+            waits_for_rental: boolean;
+        };
+        AnsweredCustomerRequestResponse: {
+            data: components["schemas"]["AnsweredCustomerRequestDto"];
+        };
         /** @description The agency changed the block on this day. The customer has the value of the broker */
         ArrivalChangeDto: {
             block: components["schemas"]["DataBlockDto"];
@@ -5012,6 +5103,14 @@ export interface components {
         ArrivalResponse: {
             data: components["schemas"]["ArrivalDto"] | null;
         };
+        ArrivedAsDto: {
+            /** @example IM-0007 */
+            code: string;
+            /** Format: uuid */
+            property_id: string;
+        };
+        /** @enum {string} */
+        ArrivedAuthorizationDto: "ended_with_departure" | "given_to_captor";
         /** @description Of the page of a departure of this person: `POST /departures/{departure_id}/customers/{contact_id}/requests`. */
         ArrivedFromDto: {
             /** Format: uuid */
@@ -5210,6 +5309,8 @@ export interface components {
             place: components["schemas"]["CustomerPlaceDto"];
             /** Format: date */
             recorded_on: string;
+            /** @description done to an erasure would wait: the agency keeps the only copy of a property that left with the broker and names the person. False again once that copy is made, and nothing says that it was. */
+            waits_for_property_copy: boolean;
         };
         BrokerRequestListResponse: {
             data: components["schemas"]["BrokerRequestDto"][];
@@ -5746,6 +5847,15 @@ export interface components {
             /** @example 123456 */
             code?: string;
         };
+        ConfirmErasureItemsBody: {
+            current_password: string;
+            /** @description The ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[];
+            /** @description Every one of properties with has_other_owners false. 409 conflict when something else would leave. */
+            erased_property_ids?: string[];
+            /** @description Every one of erased_rental_files. */
+            erased_rental_file_ids?: string[];
+        };
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
@@ -6239,11 +6349,18 @@ export interface components {
             is_attached: boolean;
             /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
             is_held: boolean;
+            /**
+             * Format: date
+             * @description done or expired, and not erased yet: a rental that ended less than 5 years ago keeps the customer, who is erased on this day and does not arrive. Null in every other case.
+             */
+            kept_until?: string | null;
             kind: components["schemas"]["CustomerRequestKindDto"];
             /** @description What to correct. Null after the answer. */
             note?: string | null;
             /** Format: date */
             recorded_on: string;
+            /** @description done or expired, and not erased yet: the customer is in a rental in force, so there is no day to say. kept_until is null then, and gets a day once the rental ends. */
+            waits_for_rental: boolean;
             /** @description The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more. */
             was_applied: boolean;
             /** @description This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held. */
@@ -6306,6 +6423,13 @@ export interface components {
             value_cents?: number | null;
             /** Format: int64 */
             version: number;
+        };
+        /** @description Of what `meta.total` counts, in all the pages. The lost ones are the rest. */
+        DealCountsDto: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
         };
         /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is */
         DealDto: {
@@ -6393,6 +6517,7 @@ export interface components {
             property_title?: string | null;
         };
         DealListResponse: {
+            counts: components["schemas"]["DealCountsDto"];
             data: components["schemas"]["DealCardDto"][];
             meta: components["schemas"]["PageMeta"];
         };
@@ -6424,6 +6549,7 @@ export interface components {
             id: string;
             payoff?: components["schemas"]["PayoffDto"] | null;
         };
+        /** @description For the agency. */
         DepartedPropertyDto: {
             code: string;
             /** @description False while it waits for a held customer. */
@@ -6936,6 +7062,11 @@ export interface components {
             /** @description The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went. */
             is_only_agency_copy: boolean;
             /**
+             * Format: date-time
+             * @description What leaves of the properties is no longer what was confirmed: nothing is erased before confirmErasureItems. Only for who can answer.
+             */
+            items_waiting_since?: string | null;
+            /**
              * Format: date
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
              */
@@ -6960,6 +7091,21 @@ export interface components {
             waiting_since?: string | null;
             /** @description A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data. */
             waits_for_answer: boolean;
+            /** @description Only for the owner and the admins: false says nothing to the others. Open, it waits until the copy of a property that left with the broker is made, because the agency keeps the only one. Also before its term is over. */
+            waits_for_property_copy: boolean;
+        };
+        /** @description What erasing the whole customer would do to the properties today, as getAnonymizationPreview says it. Nothing about a hold or a departure */
+        ErasureItemsDto: {
+            erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
+            erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
+            kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
+            kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. */
+            properties: components["schemas"]["OwnedPropertyDto"][];
+        };
+        ErasureItemsResponse: {
+            data: components["schemas"]["ErasureItemsDto"];
         };
         ErasureListResponse: {
             data: components["schemas"]["ErasureDto"][];
@@ -6967,6 +7113,26 @@ export interface components {
         };
         /** @enum {string} */
         ErasureStatusDto: "open" | "applied" | "cancelled" | "fallen";
+        ErasureToConfirmDto: {
+            /** @description Who left. */
+            broker_name?: string | null;
+            /**
+             * Format: uuid
+             * @description For getErasureItems and confirmErasureItems, which take it out of this list.
+             */
+            contact_id: string;
+            /** @description null: the agency has no copy of the customer any more. */
+            customer_name?: string | null;
+            /** Format: uuid */
+            departure_id: string;
+            /** Format: date */
+            left_on: string;
+        };
+        ErasureToConfirmListResponse: {
+            data: components["schemas"]["ErasureToConfirmDto"][];
+            /** @description Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list only when the routine runs: once that copy is made, never because the property arrived, or once the agency loses its own copy. Who a closed deal keeps is never here. */
+            waits_for_property_copy: components["schemas"]["ErasureToConfirmDto"][];
+        };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -8071,11 +8237,37 @@ export interface components {
             /** Format: date */
             closing_on: string;
         };
+        /** @description Apart from the one of the agency, so that what is said here of a copy never reaches it. */
+        MyDepartedPropertyDto: {
+            arrived_as: components["schemas"]["ArrivedAsDto"] | null;
+            code: string;
+            /** @description False while it waits for a held customer. */
+            has_left: boolean;
+        };
         /** @description For the person who left. */
         MyDepartureDto: {
             agency_name?: string | null;
             /** Format: int64 */
             commissions_to_answer: number;
+            /** Format: int64 */
+            customers_arrived: number;
+            /**
+             * Format: int64
+             * @description They left the agency, and are not in the individual account.
+             */
+            customers_waiting: number;
+            /**
+             * Format: int64
+             * @description The customers that still wait and will arrive without their documents: the term ended before there was an individual account.
+             */
+            documents_erased_customers: number;
+            /**
+             * Format: date
+             * @description The nearest day until which the documents of a customer wait for an individual account. Null when no term runs. It is never of a property.
+             */
+            documents_until?: string | null;
+            /** @description The customers with exactly this day. */
+            documents_until_customers: number;
             /** Format: int64 */
             held_deals: number;
             /**
@@ -8085,6 +8277,8 @@ export interface components {
             hold_days?: number | null;
             /** Format: uuid */
             id: string;
+            /** @description There is an individual account, and a customer or a property that was ready is still not there after a day. */
+            is_late: boolean;
             /** Format: date */
             left_on: string;
             /**
@@ -8092,6 +8286,13 @@ export interface components {
              * @description Requests of customers that this person has not answered.
              */
             open_requests: number;
+            /** Format: int64 */
+            properties_arrived: number;
+            /**
+             * Format: int64
+             * @description Of the broker, the ones that wait for a held customer included. It never changes.
+             */
+            properties_total: number;
             /**
              * Format: date
              * @description The nearest last day to answer one that erases: after it, without an answer, the data is erased. Null when no term runs.
@@ -8110,8 +8311,8 @@ export interface components {
             data: components["schemas"]["MyDepartureDto"];
             /** @description The held ones first. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
-            /** @description Of the broker, by code. Nothing else is said of them. */
-            properties: components["schemas"]["DepartedPropertyDto"][];
+            /** @description Of the broker, by code. */
+            properties: components["schemas"]["MyDepartedPropertyDto"][];
         };
         /** @description The other fields are as in FollowedDealDto */
         MyFollowedDealDto: {
@@ -8277,9 +8478,11 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             property?: components["schemas"]["NoticePropertyDto"] | null;
+            /** @description Only in erasure_items: it waits in listErasuresToConfirm, and otherwise in listErasureRequests. false once confirmed. */
+            waits_in_departures: boolean;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request" | "property_edited" | "property_status_changed";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "erasure_items" | "customer_request" | "property_edited" | "property_status_changed";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -8451,6 +8654,16 @@ export interface components {
             categories: components["schemas"]["CategoryTotalDto"][];
             statement: components["schemas"]["StatementDto"];
         };
+        PhotosWaitingDto: {
+            /** Format: int64 */
+            count: number;
+            reason: components["schemas"]["PhotosWaitingReasonDto"];
+        };
+        /**
+         * @description arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.
+         * @enum {string}
+         */
+        PhotosWaitingReasonDto: "arriving" | "no_space" | "too_many";
         /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
         PlaceDealBody: {
             /** Format: uuid */
@@ -8638,10 +8851,28 @@ export interface components {
         };
         /** @enum {string} */
         PropertyAreaUnitDto: "square_meter" | "hectare";
+        /** @description A property that came with the broker from an agency, which is never named. */
+        PropertyArrivalDto: {
+            /** Format: date-time */
+            arrived_at: string;
+            authorization: components["schemas"]["ArrivedAuthorizationDto"] | null;
+            /** @description A rental came without the data of one of its people, whatever the reason. */
+            has_rental_without_party: boolean;
+            /** @description The kind of each one: authorization, or the kind of a file of a rental. */
+            missing_files: string[];
+            /** @description The files that did not come, without their names. */
+            missing_files_count: number;
+            /** Format: date-time */
+            reviewed_at: string | null;
+        };
+        /** @description data is null when the property did not arrive from an agency. */
+        PropertyArrivalResponse: {
+            data: components["schemas"]["PropertyArrivalDto"] | null;
+        };
         PropertyAuthorDto: {
             name: string;
         };
-        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account */
+        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyAuthorizationChangeDto: {
             /** Format: date-time */
             changed_at: string;
@@ -8886,7 +9117,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
-        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized */
+        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty */
         PropertyHistoryDto: {
             /** Format: date-time */
             changed_at: string;
@@ -8898,7 +9129,7 @@ export interface components {
             to_status?: components["schemas"]["PropertyStatusDto"] | null;
         };
         /** @enum {string} */
-        PropertyHistoryKindDto: "registered" | "updated" | "price_changed" | "status_changed" | "removed" | "restored";
+        PropertyHistoryKindDto: "registered" | "updated" | "price_changed" | "status_changed" | "removed" | "restored" | "arrived";
         PropertyHistoryListResponse: {
             data: components["schemas"]["PropertyHistoryDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -9035,6 +9266,7 @@ export interface components {
             versions: components["schemas"]["PropertyPhotoVersionDto"][];
         };
         PropertyPhotoListMeta: {
+            photos_waiting: components["schemas"]["PhotosWaitingDto"] | null;
             /**
              * Format: int64
              * @description Changes when a photo comes in, leaves or moves.
@@ -9067,7 +9299,7 @@ export interface components {
         PropertyPlacesResponse: {
             data: components["schemas"]["PropertyPlaceDto"][];
         };
-        /** @description changed_by is null when the person left the account */
+        /** @description changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyPriceChangeDto: components["schemas"]["PropertyPriceDto"] & {
             /** Format: date-time */
             changed_at: string;
@@ -9077,7 +9309,7 @@ export interface components {
             data: components["schemas"]["PropertyPriceChangeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description Without from_cents the price was informed, without to_cents it was taken out */
+        /** @description Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived */
         PropertyPriceDto: {
             /** Format: int64 */
             from_cents?: number | null;
@@ -9106,7 +9338,7 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
-        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account */
+        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyRentalChangeDto: {
             adjustment?: components["schemas"]["PropertyRentalAdjustmentDto"] | null;
             /** Format: date-time */
@@ -9326,7 +9558,7 @@ export interface components {
             /** @enum {string} */
             type: "dismissal_undone";
         };
-        /** @description changed_by is who recorded or changed it, null when the person left the account */
+        /** @description changed_by is who recorded or changed it, null when the person left the account, or when it was before the property arrived */
         PropertyRentalMonthChangeDto: {
             /** Format: date-time */
             changed_at: string;
@@ -9650,6 +9882,8 @@ export interface components {
             district: string;
             /** Format: uuid */
             id: string;
+            /** @description It arrived from an agency, and nobody marked it as seen. */
+            is_new_arrival: boolean;
             listing?: components["schemas"]["PropertyListingDto"] | null;
             /** @description Another property has the same whole address or registry number. Only for the owner and the admins of an agency. */
             may_be_repeated?: boolean | null;
@@ -9752,6 +9986,12 @@ export interface components {
         RecordCustomerRequestBody: {
             /** @description Required for an erasure. */
             current_password?: string | null;
+            /** @description Only for an erasure: the ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[];
+            /** @description Only for an erasure: every one of properties with has_other_owners false, in getErasureItems. */
+            erased_property_ids?: string[];
+            /** @description Only for an erasure: every one of erased_rental_files. */
+            erased_rental_file_ids?: string[];
             kind: components["schemas"]["CustomerRequestKindDto"];
             /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
             note?: string | null;
@@ -10203,12 +10443,18 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;
             /** Format: uuid */
             document_id?: string | null;
+            /** @description The ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[] | null;
+            /** @description Every one of properties with has_other_owners false. */
+            erased_property_ids?: string[] | null;
+            /** @description Every one of erased_rental_files. */
+            erased_rental_file_ids?: string[] | null;
             /** Format: binary */
             file?: string | null;
             reason: string;
@@ -12404,7 +12650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again */
+            /** @description refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held), or the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was erased nor answered, and the page reads both again, with getErasureItems */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13905,6 +14151,133 @@ export interface operations {
             };
         };
     };
+    getErasureItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a request about the whole customer takes, to show before asking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureItemsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, not an agency, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmErasureItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmErasureItemsBody"];
+            };
+        };
+        responses: {
+            /** @description Kept in place of what was confirmed before */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, the broker of the request, not an agency, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: something else would leave, so read it again. refused, with the message to show: no request about the whole customer is open, or waits to erase the copy of who left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     requestErasure: {
         parameters: {
             query?: never;
@@ -13965,7 +14338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
+            /** @description conflict: the properties, authorizations or files of a rental that would leave are not all in the lists. refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14607,7 +14980,7 @@ export interface operations {
                 development_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
-                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
+                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first";
             };
             header?: never;
             path?: never;
@@ -14615,7 +14988,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last */
+            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16253,12 +16626,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone */
-            204: {
+            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now, on kept_until, or later with waits_for_rental; it cannot be undone */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnsweredCustomerRequestResponse"];
+                };
             };
             /** @description Not logged in */
             401: {
@@ -25939,6 +26314,44 @@ export interface operations {
             };
         };
     };
+    listErasuresToConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Customers who left, asked to be erased, and wait. data: more would leave of the properties than was confirmed. waits_for_property_copy: the copy of a property that left with the broker is not made yet, and there is nothing to do. The first to leave first, at most 500 of each. A request from before the departure is in listErasureRequests instead, and one that the broker passed on in listBrokerRequests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureToConfirmListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only owner and admin of an agency, on the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     searchDepartedCustomers: {
         parameters: {
             query?: never;
@@ -26169,6 +26582,15 @@ export interface operations {
             };
             /** @description Not a customer who left in this departure, or one who already asked to be erased */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27923,6 +28345,8 @@ export interface operations {
                 may_be_repeated?: boolean;
                 /** @description Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true. */
                 without_captor?: boolean;
+                /** @description The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status. */
+                arrival?: "pending";
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
@@ -28983,6 +29407,102 @@ export interface operations {
             };
             /** @description Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyArrival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to check in a property that came with the broker from an agency. data is null when it did not */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyArrivalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, properties are turned off, or the account is an agency, where none arrives */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviewPropertyArrival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The broker checked it. The first time stays */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No property:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found, it did not arrive from an agency, properties are turned off, or the account is an agency */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

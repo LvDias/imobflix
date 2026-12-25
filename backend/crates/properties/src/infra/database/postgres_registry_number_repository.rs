@@ -31,9 +31,16 @@ impl PostgresRegistryNumberRepository {
     }
 
     fn hash(&self, workspace_id: Uuid, number: &RegistryNumber) -> Vec<u8> {
-        self.encryption
-            .search_hash(&context(workspace_id), &number.search_key())
+        search_hash(&self.encryption, workspace_id, number)
     }
+}
+
+pub(super) fn search_hash(
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    number: &RegistryNumber,
+) -> Vec<u8> {
+    encryption.search_hash(&context(workspace_id), &number.search_key())
 }
 
 /// Of the property when encrypting, of the account when searching.

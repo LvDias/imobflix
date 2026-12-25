@@ -124,13 +124,13 @@ export function StatementSection({
           {rows.map((row) => (
             <div
               key={row.key}
-              className={cn("flex justify-between gap-4 py-2 text-sm", isSum(row) && "font-semibold", hasRule(row) && "border-t")}
+              className={cn("flex justify-between gap-4 py-2 text-sm large-text:flex-wrap", isSum(row) && "font-semibold", hasRule(row) && "border-t")}
             >
               <dt className="min-w-0">
                 <span className="leading-6">{row.label}</span>
                 {help(row)}
               </dt>
-              <dd className="shrink-0 text-right">
+              <dd className="shrink-0 text-right large-text:shrink">
                 {amount(row, "total")}
                 <span className="block text-xs font-normal text-muted-foreground">Efetivado: {amount(row, "efetivado")}</span>
               </dd>

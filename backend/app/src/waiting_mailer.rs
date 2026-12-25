@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
+use aws_lc_rs::digest::{SHA256, digest};
+use customers::{
+    LossEmail, LostBy, RequestEmail, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
+};
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::Date;
@@ -15,7 +18,19 @@ pub struct EmailWaitingMailer {
     pub alert_email: Option<String>,
 }
 
+/// With the kind: without it, who has another account goes to Início.
+const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
 const SUBJECT: &str = "Clientes esperam por você no Imobflix";
+
+const MOST_PROPERTIES: usize = 20;
+
+/// The provider sends an id only once, and for a day refuses it with another text: the text is part of it.
+fn id_of(message: &str) -> Uuid {
+    let hash = digest(&SHA256, message.as_bytes());
+    let mut id = [0; 16];
+    id.copy_from_slice(&hash.as_ref()[..16]);
+    Uuid::from_bytes(id)
+}
 
 fn written(day: Date) -> String {
     let month = u8::from(day.month());
@@ -26,6 +41,14 @@ fn who_waits(customers: i64) -> String {
     match customers {
         1 => "1 cliente que você trouxe espera".into(),
         many => format!("{many} clientes que você trouxe esperam"),
+    }
+}
+
+/// A paragraph of its own. Never how many nor which.
+fn properties_too(has_properties: bool) -> &'static str {
+    match has_properties {
+        true => "Os seus imóveis também esperam e chegam depois dos clientes.\n\n",
+        false => "",
     }
 }
 
@@ -46,17 +69,21 @@ impl WaitingMailer for EmailWaitingMailer {
         id: Uuid,
         user_id: Uuid,
         customers: i64,
+        has_properties: bool,
     ) -> Result<(), UseCaseError> {
+        let to = self.address_of(user_id).await?;
+        let text = format!(
+            "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
+             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n",
+            who_waits(customers),
+            properties_too(has_properties),
+            self.web_url
+        );
         let message = EmailMessage {
-            id,
-            to: self.address_of(user_id).await?,
+            id: id_of(&format!("{id} {to} {text}")),
+            to,
             subject: SUBJECT.into(),
-            text: format!(
-                "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
-                 Para receber, crie a sua conta individual. É grátis:\n{}/criar-conta\n",
-                who_waits(customers),
-                self.web_url
-            ),
+            text,
         };
         self.email_gateway.send(&message).await
     }
@@ -88,18 +115,21 @@ impl WaitingMailer for EmailWaitingMailer {
     async fn send(&self, email: &WaitingEmail) -> Result<(), UseCaseError> {
         let day = written(email.last_day);
         let waiting = who_waits(email.customers as i64);
-        let message = EmailMessage {
-            id: email.id,
-            to: self.address_of(email.user_id).await?,
-            subject: SUBJECT.into(),
-            text: format!(
-                "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
+        let to = self.address_of(email.user_id).await?;
+        let text = format!(
+            "Você saiu de uma imobiliária, e {waiting} por você no Imobflix.\n\n\
                  CPF ou CNPJ, RG, endereço, data de nascimento, estado civil, profissão e arquivos \
                  ficam guardados até o fim do dia {day}. Depois são apagados, e não dá para desfazer. \
                  Nome, contato, negócios e histórico continuam guardados.\n\n\
-                 Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}/criar-conta\n",
-                self.web_url
-            ),
+                 {}Para receber tudo, crie a sua conta individual até essa data. É grátis:\n{}{NEW_ACCOUNT}\n",
+            properties_too(email.has_properties),
+            self.web_url
+        );
+        let message = EmailMessage {
+            id: id_of(&format!("{} {to} {text}", email.id)),
+            to,
+            subject: SUBJECT.into(),
+            text,
         };
         self.email_gateway.send(&message).await
     }
@@ -160,6 +190,61 @@ impl WaitingMailer for EmailWaitingMailer {
         self.email_gateway.send(&message).await
     }
 
+    async fn alert_of_properties(
+        &self,
+        day: Date,
+        stuck: &[StuckProperty],
+    ) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let shown = &stuck[..stuck.len().min(MOST_PROPERTIES)];
+        let list = |by| {
+            let of = shown.iter().filter(|one| one.by == by);
+            let lines = of.map(|one| {
+                format!(
+                    "Saída: {}\nImóvel: {}\n\n",
+                    one.departure_id, one.property_id
+                )
+            });
+            lines.collect::<String>()
+        };
+        let (by_file, by_system) = (list(StuckBy::File), list(StuckBy::System));
+        let mut text = String::new();
+        if !by_file.is_empty() {
+            text += &format!(
+                "Imóvel que saiu da imobiliária com o corretor espera, porque algum arquivo dele falta, mudou ou \
+                 não pôde ser lido:\n\n{by_file}\
+                 Veja qual arquivo é e o que fazer no guia restore-after-changes.md, em \"A file of a property\".\n\n"
+            );
+        }
+        if !by_system.is_empty() {
+            text += &format!(
+                "Imóvel que saiu da imobiliária com o corretor está parado por um erro do sistema, que se \
+                 repete:\n\n{by_system}\
+                 Procure \"a property of who left\" nos registros da API para ver o motivo.\n\n"
+            );
+        }
+        match stuck.len() - shown.len() {
+            0 => {}
+            1 => text += "E mais 1 imóvel.\n\n",
+            more => text += &format!("E mais {more} imóveis.\n\n"),
+        }
+        text += "Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for resolvido.\n";
+        let subject = if shown.iter().any(|one| one.by == StuckBy::File) {
+            "Imobflix: falta arquivo de imóvel que saiu com o corretor"
+        } else {
+            "Imobflix: imóvel que saiu com o corretor parou por um erro do sistema"
+        };
+        let message = EmailMessage {
+            id: id_of(&format!("departed-prp {day} {subject} {text}")),
+            to,
+            subject: subject.into(),
+            text,
+        };
+        self.email_gateway.send(&message).await
+    }
+
     async fn alert_of_loss(&self, email: &LossEmail) -> Result<(), UseCaseError> {
         let to = self.alert_email.clone().ok_or_else(|| {
             UseCaseError::ExternalService("there is no address for alerts".into())
@@ -168,18 +253,21 @@ impl WaitingMailer for EmailWaitingMailer {
         let day = written(from.date());
         let (hour, minute) = (from.hour(), from.minute());
         let ids: Vec<String> = email.loss_ids.iter().map(Uuid::to_string).collect();
+        let (what, label, id) = match email.of {
+            LostBy::Customer(id) => ("um cliente que saiu", "Cliente", id),
+            LostBy::Property(id) => ("um imóvel que saiu", "Imóvel", id),
+        };
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
             to,
-            subject: "Imobflix: decisão de seguir sem arquivo de cliente que saiu".into(),
+            subject: "Imobflix: decisão de seguir sem arquivo de quem saiu".into(),
             text: format!(
-                "Alguém da operação decidiu seguir sem arquivos de um cliente que saiu com o corretor.\n\n\
-                 Saída: {}\nCliente: {}\nDecisões: {}\n\n\
+                "Alguém da operação decidiu seguir sem arquivos de {what} com o corretor.\n\n\
+                 Saída: {}\n{label}: {id}\nDecisões: {}\n\n\
                  Vale a partir de {day}, {hour:02}:{minute:02}, no horário de São Paulo. Depois disso a cópia da \
                  imobiliária pode ser apagada, e não dá para desfazer. Se não foi você, desfaça antes como diz o \
                  guia restore-after-changes.md, no fim.\n",
                 email.departure_id,
-                email.contact_id,
                 ids.join(", ")
             ),
         };

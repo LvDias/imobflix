@@ -73,6 +73,28 @@ describe("list", () => {
     expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
   });
 
+  it("shows the ones that arrived and nobody checked, and says when none is left", async () => {
+    server.use(
+      http.get("*/api/properties", ({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        asked.push(query);
+        return list(query.arrival ? [summary({ is_new_arrival: true })] : [summary()]);
+      }),
+    );
+    const { unmount } = open("?chegada=pendentes");
+    expect(await screen.findAllByText("Chegou agora")).toHaveLength(2);
+    expect(lastAsked()).toEqual({ arrival: "pending", page: "1", per_page: "20" });
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos os imóveis" }));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    await waitFor(() => expect(screen.queryByText("Chegou agora")).not.toBeInTheDocument());
+    expect(lastAsked()).toEqual({ page: "1", per_page: "20" });
+    unmount();
+    server.use(http.get("*/api/properties", () => list([])));
+    open("?chegada=pendentes");
+    expect(await screen.findByText("Você já conferiu todos.")).toBeInTheDocument();
+    expect(screen.queryByText("Nada encontrado com estes filtros")).not.toBeInTheDocument();
+  });
+
   it("shows the smallest version of the cover, without repeating the title", async () => {
     const versions = [320, 640].map((width) => ({ width, height: 240, url: `https://files.example.com/${width}` }));
     const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
@@ -80,6 +102,24 @@ describe("list", () => {
     open();
     const table = await screen.findByRole("table", { name: "Imóveis" });
     expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/320");
+  });
+
+  it("does not download the covers again when the person comes back to the list", async () => {
+    let signature = 0;
+    server.use(
+      http.get("*/api/properties", () => {
+        signature += 1;
+        const versions = [{ width: 320, height: 240, url: `https://files.example.com/a?signature=${signature}` }];
+        const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: flat.created_at, versions };
+        return list([summary({ cover, title: `Leitura ${signature}` })]);
+      }),
+    );
+    const { client } = open();
+    const table = await screen.findByRole("table", { name: "Imóveis" });
+    await within(table).findByRole("link", { name: "Leitura 1" });
+    await act(() => client.invalidateQueries({ queryKey: ["properties", "list"] }));
+    await within(table).findByRole("link", { name: "Leitura 2" });
+    expect(within(table).getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/a?signature=1");
   });
 
   it("reads every filter of the address", async () => {

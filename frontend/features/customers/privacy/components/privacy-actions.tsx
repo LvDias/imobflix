@@ -8,10 +8,10 @@ import { AskErasureSheet } from "@/features/customers/shared/components/ask-eras
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { MergeSheet } from "./merge-sheet";
-import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const buttonClass = "h-11 md:h-9";

@@ -1,17 +1,38 @@
 //! What the customers need of the properties a person owns, inside their transaction (ADR 0004).
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
+mod arrival;
 mod authorizations;
+mod copy;
 mod departure;
+mod lost;
+mod package_erasure;
 mod rentals;
 
+pub use arrival::{
+    ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty, PropertyArrival, arrive_photo,
+    arrive_property, erase_package, hold_package, list_arriving, list_photos_to_arrive,
+    open_account, package_people, papers_to_arrive, photo_to_arrive,
+};
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,
 };
+pub use copy::{
+    CopiedPropertyFile, PropertyFile, PropertyPackage, PropertyToCopy, files_to_copy, last_copies,
+    list_to_copy, package_keys_in_use, people_to_copy, store_package,
+};
 pub use departure::{
-    CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,
-    list_departed, lock_waiting, waiting_leave, would_waiting_leave,
+    CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, list_captured, list_departed,
+    list_only_copies, lock_waiting, on_the_way, wait_for_who_left, waiting_leave,
+    would_waiting_leave,
+};
+pub use lost::{
+    FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,
+    give_up_file, undo_loss,
+};
+pub use package_erasure::{
+    PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
@@ -446,6 +467,7 @@ pub async fn erase_owner(
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    package_erasure::forget_waiting_photos(conn, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =
         authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;

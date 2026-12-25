@@ -2,6 +2,13 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-25 — Migrations over a database with data
+
+**Decided by the Maestro; reversible:**
+
+- **`customers.stages.simple_stage` is required and has no default.** Why: a default would hide a stage saved without its simple one, and the captor of a property would read the wrong one. The cost: an API from before the column cannot create, rename or move a stage on the new database. In the rehearsal with `docker compose` the old API stops before the migrations, so nobody meets it. How EasyPanel does it was not tested: if both ran together, saving a stage would answer 500 for some seconds, and nothing would be lost.
+- **When to split a new constraint:** on a table with hundreds of thousands of rows, a migration adds the `CHECK` or the foreign key as `NOT VALID`, and a later one runs `VALIDATE CONSTRAINT`, because `lock_timeout` limits the wait for the table and not the time it stays locked while every row is read.
+
 ## 2026-12-25 — How fast the months of the rentals are read
 
 **Decided by the Maestro, after measuring; reversible:**
@@ -249,7 +256,7 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 
 Taken by the developer of the task; reversible:
 
-- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`PROPERTIES_ENABLED` is off when missing, empty or `false`.** Since 2026-12-25 (Maestro) any other value but `true` stops the API at startup, with the name of the variable in the log, as the other switches do: a `True` typed by mistake was off without a word. The same for `DEVELOPMENTS_ENABLED` and `RENTAL_MONTHS_ENABLED`. Off, or in an agency, every route answers 404.
 - **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
 - **A price sent when registering is also a line of the price history,** so who set each price is always known.
 - **A text equal to the automatic title is not a manual title.** It keeps following the fields.
@@ -275,14 +282,14 @@ Taken by the developer of the task; reversible:
 
 Taken by the developer of the task; reversible:
 
-- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused or fails, and never stops the others. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. The limits are set before the file is opened.
+- **Limits of a photo:** 20 MB, 50 megapixels, 16,383 pixels on a side and 200 MB of memory. Above that it is refused when it is sent, by the size that its header says, and never stops the others. A JPG that says its size after the first megabyte, or a file whose header lies, fails when it is prepared. One photo is prepared at a time in the whole API: one of 48 megapixels takes about 2 seconds. The limits are set before the file is opened.
 - **Memory of the API, everything at the same time:** a peak of 1,207 MB, measured on 2026-12-25 with 3 GB and 2 cores and with the drawings of floor plans in it, and 1,338 MB with the small requests that the limits allow. 2,457 MB is the most that leaves 25% to spare. Alone, the peak of the process was 657 MB for the photo that takes the most (48 megapixels, very tall, progressive and in CMYK), 509 MB for files, 327 MB for copies of the own data, 171 MB for passwords, 162 MB for statements and 98 MB for reading: they do not add up, because their worst moments do not meet. Not measured: the chat and the package of a broker who left. `docs/ops/deploy.md` says when to measure again.
 - **A photo narrower than a size gets one version at its own width** and no larger one.
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
 - **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 6 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
 - **No photo gives more than 6 MB of versions,** so the space counted is never passed. A version has at most the pixels of 2 by 3 at its width (1920 by 2880 in the largest): one much taller than wide is reduced whole, and gets narrower. What is transparent becomes white; known limit: a drawing made of white lines on a transparent background disappears, and has to be sent with a background. A floor plan that passes 6 MB in quality 95 is made again in 80. What still passes fails, as a photo that cannot be prepared.
 - **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
-- **The same check of the disk is made for every file** (2026-12-25), before it is read and before it counts in the limit of the day: 409 `server_full` when it would leave less than 20% free. The file of a request to erase a customer, sent with it or attached later, still enters until 10% are free, because the request has a deadline in the law. Below that it is refused, and the request is registered without the file: a form of up to 16 KB goes on with the disk full. The confirmation of a statement goes on too. What the server itself writes, such as the versions of a photo, the package of a departure and the arrival, is not checked. Known limits: of a file sent without its size, only what is free at that moment is checked; and a file of up to 16 KB enters even with the disk full.
+- **The same check of the disk is made for every file** (2026-12-25), before it is read and before it counts in the limit of the day: 409 `server_full` when it would leave less than 20% free. The file of a request to erase a customer, sent with it or attached later, still enters until 10% are free, because the request has a deadline in the law. Below that it is refused, and the request is registered without the file. The confirmation of a statement goes on too. What the server itself writes, such as the versions of a photo, the package of a departure and the arrival, is not checked. The check leaves a margin, for what it does not count.
 - **The alerts go to `ALERT_EMAIL`,** checked every hour: one about the photos, at 80% of their total, and one about the disk, with less than 25% free, before the 20% that stop the files. Each one at most once a day.
 - **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
 - **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.

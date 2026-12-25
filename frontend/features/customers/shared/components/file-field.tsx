@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
+import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { fileProblem, fileTypes, sizeText } from "./document-upload";
 
@@ -22,17 +23,36 @@ export function FileField({
   ref: React.Ref<HTMLButtonElement>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [refused, setRefused] = useState<string>();
+  const { press, showProblem } = useProblemInSight();
+  // Said over the file and the error of that moment: another file, or a newer error of the form, takes its place.
+  const [refusal, setRefusal] = useState<{ text: string; file: File | null; error?: string }>();
+  const refused = refusal?.file === file && refusal.error === error ? refusal.text : undefined;
+  const [tries, setTries] = useState(0);
 
   function choose(chosen: File | undefined) {
     if (!chosen) return;
     const problem = fileProblem(chosen);
-    setRefused(problem);
+    const kept = file ? `${chosen.name} não entrou, e o arquivo de antes continua. ` : "";
+    setRefusal(problem ? { text: kept + problem, file, error } : undefined);
+    setTries(tries + 1);
     if (!problem) onChange(chosen);
   }
 
   return (
-    <FormField label={label} help={help} error={refused ?? error}>
+    <FormField
+      label={label}
+      help={help}
+      error={
+        refused ? (
+          // No submit takes the focus to it, so it is announced: the same one again too.
+          <span key={tries} ref={showProblem} role="alert" className="wrap-anywhere">
+            {refused}
+          </span>
+        ) : (
+          error
+        )
+      }
+    >
       {({ id, "aria-describedby": describedBy }) => (
         <>
           <input
@@ -61,8 +81,10 @@ export function FileField({
               aria-label={`${label}: ${file ? "trocar arquivo" : "escolher arquivo"}`}
               aria-describedby={[file && `${id}-file`, describedBy].filter(Boolean).join(" ")}
               aria-disabled={disabled}
-              onClick={() => {
-                if (!disabled) inputRef.current?.click();
+              onClick={(event) => {
+                if (disabled) return;
+                press(event.currentTarget);
+                inputRef.current?.click();
               }}
             >
               {file ? "Trocar arquivo" : "Escolher arquivo"}

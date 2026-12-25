@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -98,7 +99,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         json: { data: [{ id: other.id, name: other.name, whatsapp: bia.whatsapp, reasons: ["whatsapp"] }] },
       });
     }
-    if (path === "deals") return list([deal]);
+    if (path === "deals") return route.fulfill({ json: { data: [deal], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
     if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
     if (path.endsWith("/checklist") || path === "labels") return route.fulfill({ json: { data: [] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
@@ -377,7 +378,7 @@ test("an erasure takes the place of a description being written in another tab, 
     if (!isErased) return route.fallback();
     const data = { ...deal, parties: [{ ...deal.parties[0], name: "Pessoa removida", whatsapp: null }] };
     const isList = new URL(route.request().url()).pathname.endsWith("/deals");
-    return route.fulfill({ json: isList ? { data: [data], meta: { page: 1, per_page: 20, total: 1 } } : { data } });
+    return route.fulfill({ json: isList ? { data: [data], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([data]) } : { data } });
   });
   const tab = await context.newPage();
   const { questions } = await describeIn(tab);

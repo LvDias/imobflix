@@ -39,6 +39,7 @@ const card = (n: number, more: Partial<Card> = {}): Card => ({
 
 let deals: Card[];
 let created: unknown[];
+let asked: string[];
 
 const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {}, enabled = true, kind?: "agency") =>
   renderSignedIn(
@@ -65,15 +66,22 @@ beforeEach(() => {
   push.mockReset();
   deals = [];
   created = [];
+  asked = [];
   const bia = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", profiles: [] };
   server.use(
     http.get("*/api/deals", ({ request }) => {
       const params = new URL(request.url).searchParams;
       const [page, size] = [Number(params.get("page")), Number(params.get("per_page"))];
       expect(params.get("property_id")).toBe(flat.id);
+      expect(params.get("sort")).toBe("open_first");
+      asked.push(`${page} of ${size}`);
+      const isOpen = ({ closed_on, loss_reason }: Card) => !closed_on && !loss_reason;
+      const sorted = [...deals.filter(isOpen), ...deals.filter((deal) => !isOpen(deal))];
+      const [open, closed] = [deals.filter(isOpen).length, deals.filter(({ closed_on }) => closed_on).length];
       return HttpResponse.json({
-        data: deals.slice((page - 1) * size, page * size),
+        data: sorted.slice((page - 1) * size, page * size),
         meta: { page, per_page: size, total: deals.length },
+        counts: { open, closed },
       });
     }),
     http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
@@ -100,14 +108,33 @@ it("lists the open ones first, and all of them when asked", async () => {
   expect(names()).toEqual(["Cliente 3", "Cliente 4", "Cliente 5", "Cliente 6", "Cliente 1"]);
   expect(await screen.findAllByText("Visita · Ana Exemplo")).toHaveLength(5);
   await userEvent.click(screen.getByRole("button", { name: "Ver todos (6)" }));
-  expect(names()).toHaveLength(6);
   await waitFor(() => expect(screen.getAllByRole("listitem")[5]).toHaveFocus());
+  expect(names()).toHaveLength(6);
+  expect(screen.queryByRole("button", { name: /^Ver todos|^Carregar mais/ })).not.toBeInTheDocument();
 });
 
-it("counts more than one page of deals", async () => {
+it("reads only the first five of many, and the others by pages", async () => {
   deals = Array.from({ length: 130 }, (_, index) => card(index));
   open();
   expect(await screen.findByText("130 abertos, 0 fechados, 130 no total")).toBeInTheDocument();
+  expect(asked).toEqual(["1 of 5"]);
+  await userEvent.click(screen.getByRole("button", { name: "Ver todos (130)" }));
+  await waitFor(() => expect(names()).toHaveLength(20));
+  await userEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+  await waitFor(() => expect(screen.getAllByRole("listitem")[20]).toHaveFocus());
+  expect(asked).toEqual(["1 of 5", "1 of 20", "2 of 20"]);
+});
+
+it("keeps the first five when the others fail, and tries again", async () => {
+  deals = Array.from({ length: 6 }, (_, index) => card(index));
+  open();
+  const button = await screen.findByRole("button", { name: "Ver todos (6)" });
+  server.use(http.get("*/api/deals", () => HttpResponse.json({ error: { code: "error" } }, { status: 400 }), { once: true }));
+  await userEvent.click(button);
+  expect(await screen.findByText("Não foi possível carregar mais.")).toBeInTheDocument();
+  expect(names()).toHaveLength(5);
+  await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  await waitFor(() => expect(names()).toHaveLength(6));
 });
 
 it("creates a deal of the property, with its price, and opens it", async () => {

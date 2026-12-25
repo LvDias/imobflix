@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { newAccounts } from "@/components/shared/account-kind";
 import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/shared/error-state";
 import { pageForbidden } from "@/components/shared/messages";
@@ -29,6 +30,7 @@ import {
   unseenDeal,
 } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
+import { useOwnAccount } from "./my-arrivals";
 
 const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
 
@@ -176,9 +178,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
 }
 
 function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
-  const { data: user } = useCurrentUser();
-  // The person may also help in the individual account of somebody else.
-  const own = user?.workspaces?.find(({ kind, role }) => kind === "individual" && role === "owner");
+  const { own } = useOwnAccount();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
       <li>
@@ -193,7 +193,7 @@ function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until }
           Você ainda não tem conta individual. Os seus clientes esperam por você até você criar uma, que é grátis.
           {documents_kept_until &&
             ` Crie até o fim do dia ${formatDay(documents_kept_until)}: depois, os documentos e arquivos podem ser apagados.`}{" "}
-          <Link href="/criar-conta" className="text-primary underline">
+          <Link href={newAccounts.individual.path} className="text-primary underline">
             Criar conta individual
           </Link>
         </li>

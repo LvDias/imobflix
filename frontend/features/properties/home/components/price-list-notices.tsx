@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { formatDay } from "@/components/shared/dates";
 import { HomeBlock } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { expiredList } from "../../developments/components/development-cards";
+import { expiredList } from "../../developments/expired-list";
 import { usePriceListNotices } from "../api/use-price-list-notices";
 
 // Only when there is something to say: loading or failing must not push the day's work around.

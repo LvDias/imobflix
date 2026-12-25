@@ -116,7 +116,7 @@ function CardForm({
         {(control) => <MoneyField {...control} {...form.register("limit")} />}
       </FormField>
       <div className="space-y-2">
-        <div className="grid grid-cols-2 items-start gap-4">
+        <div className="grid grid-cols-2 items-start gap-4 large-text:grid-cols-1">
           <TextField form={form} name="closing_day" label="Dia do fechamento" numeric />
           <TextField form={form} name="due_day" label="Dia do vencimento" numeric />
         </div>

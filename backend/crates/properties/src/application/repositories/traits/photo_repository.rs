@@ -13,6 +13,23 @@ use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
 pub struct PhotoAlbum {
     pub version: i64,
     pub photos: Vec<Photo>,
+    pub waiting: Option<PhotosWaiting>,
+}
+
+/// Photos of a property that arrived from an agency before them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PhotosWaiting {
+    pub count: i64,
+    pub reason: WaitingReason,
+}
+
+/// The one the person can act on, when there is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaitingReason {
+    Arriving,
+    /// Of the account.
+    NoSpace,
+    TooMany,
 }
 
 pub struct PhotoOrder {

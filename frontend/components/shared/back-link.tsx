@@ -10,7 +10,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
     <Link
       href={href}
       onClick={onClick}
-      className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
+      className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm text-primary underline md:min-h-0"
     >
       <ArrowLeft className="size-4" aria-hidden />
       {children}

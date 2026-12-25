@@ -16,7 +16,8 @@ use shared_kernel::{Actor, Storage, UseCaseError};
 use uuid::Uuid;
 
 use super::property::PropertyDesk;
-use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository};
+use crate::application::ports::PhotoLimits;
+use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository, PhotosWaiting};
 use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
@@ -33,6 +34,7 @@ pub struct PhotoView {
 pub struct AlbumView {
     pub version: i64,
     pub photos: Vec<PhotoView>,
+    pub waiting: Option<PhotosWaiting>,
 }
 
 #[derive(Clone)]
@@ -40,6 +42,7 @@ pub struct PhotoDesk {
     pub property_desk: PropertyDesk,
     pub photo_repository: Arc<dyn PhotoRepository>,
     pub storage: Arc<dyn Storage>,
+    pub photo_limits: Arc<dyn PhotoLimits>,
 }
 
 impl PhotoDesk {
@@ -76,7 +79,11 @@ impl PhotoDesk {
         owner: PhotoOwner,
     ) -> Result<AlbumView, UseCaseError> {
         let album = self.photo_repository.album(workspace_id, owner);
-        let PhotoAlbum { version, photos } = album.await?;
+        let PhotoAlbum {
+            version,
+            photos,
+            waiting,
+        } = album.await?;
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;
         let cover = photos.iter().find(|photo| is_ready(photo));
         let cover = cover.map(|photo| photo.record().id);
@@ -91,6 +98,7 @@ impl PhotoDesk {
         Ok(AlbumView {
             version,
             photos: shown,
+            waiting,
         })
     }
 

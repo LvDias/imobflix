@@ -1,12 +1,18 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { BrokerRequest } from "../api/use-record";
 import { MemberDeparturesPage } from "./member-departures-page";
+
+type Schemas = components["schemas"];
+const noItems: Schemas["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
+const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_other_owners: false });
+const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [] };
 
 const waiting: BrokerRequest = {
   id: "pedido",
@@ -21,10 +27,13 @@ const waiting: BrokerRequest = {
   note: null,
   recorded_on: "2026-12-21",
   is_late: false,
+  waits_for_property_copy: false,
 };
 
 let rows: BrokerRequest[];
 let sent: { id: unknown; body: unknown }[];
+let items: Schemas["ErasureItemsDto"];
+let readsItems: () => Response | undefined;
 let respond: () => Response | Promise<Response>;
 let reads: number;
 let erasures: { block?: string }[];
@@ -36,6 +45,8 @@ beforeEach(() => {
   reads = 0;
   erasures = [];
   readsErasures = () => undefined;
+  items = noItems;
+  readsItems = () => undefined;
   respond = () => {
     rows = rows.slice(1);
     return new HttpResponse(null, { status: 204 });
@@ -48,6 +59,7 @@ beforeEach(() => {
       const isAsked = request.url.includes("contact_id=bia") && request.url.includes("status=open");
       return HttpResponse.json({ data: isAsked ? erasures : [], meta: { page: 1, per_page: 20, total: erasures.length } });
     }),
+    http.get("*/api/contacts/bia/erasure-items", () => readsItems() ?? HttpResponse.json({ data: items })),
     http.get("*/api/broker-requests", () => {
       reads++;
       return HttpResponse.json({ data: rows });
@@ -76,10 +88,10 @@ describe("what who left recorded for a customer", () => {
     await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(reads).toBe(0);
-    expect(screen.queryByText(/já foi apagada pelo prazo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/já foi apagado, porque o prazo acabou/)).not.toBeInTheDocument();
   });
 
-  const erased = "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
+  const erased = "O cadastro deste cliente já foi apagado, porque o prazo acabou. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
 
   it("says what a yes still does after the term erased the copy, without a link to the record", async () => {
     rows = [{ ...waiting, is_copy_erased: true }];
@@ -90,14 +102,14 @@ describe("what who left recorded for a customer", () => {
     expect(within(item).queryByRole("link")).not.toBeInTheDocument();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    const send = form.getByRole("button", { name: "Apagar dados" });
+    const send = await form.findByRole("button", { name: "Apagar dados" });
     expect(send).toHaveAccessibleDescription(
-      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
+      `${erased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é apagada. Se um negócio fechado ainda guarda os dados, isso acontece no fim do prazo dele. Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`,
     );
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(send);
     await waitFor(() =>
-      expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: false } }]),
+      expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: false, ...noIds } }]),
     );
   });
 
@@ -114,13 +126,13 @@ describe("what who left recorded for a customer", () => {
     "O cliente sai também dos imóveis e das autorizações. O imóvel que é só dele perde os dados, as fotos e os arquivos, e a autorização que só ele deu é apagada.";
 
   it.each([
-    ["left", `A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
-    ["held", `Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
+    ["left", `A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado. ${properties} Os dados que foram com Caio Teste não mudam. Não dá para desfazer.`],
+    ["held", `Todos os dados do cliente são apagados, menos os dados que ficam guardados por causa de um negócio fechado, e não vão para Caio Teste no fim da retenção. ${properties} Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer.`],
   ] as const)("says what a yes does to the properties only where the account has them (%s)", async (place, effect) => {
     rows = [{ ...waiting, place }];
     open(undefined, undefined, true);
     await press("Apagar dados: pedido de Bia I.");
-    const send = (await sheet("Apagar os dados de Bia I.?")).getByRole("button", { name: "Apagar dados" });
+    const send = await (await sheet("Apagar os dados de Bia I.?")).findByRole("button", { name: "Apagar dados" });
     expect(send).toHaveAccessibleDescription(effect);
   });
 
@@ -131,14 +143,30 @@ describe("what who left recorded for a customer", () => {
     expect(screen.queryByText(erased)).not.toBeInTheDocument();
   });
 
+  it("says before and after a yes that it waits for the copy of a property, and promises no day", async () => {
+    rows = [{ ...waiting, waits_for_property_copy: true }];
+    open();
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    expect(await form.findByRole("button", { name: "Apagar dados" })).toHaveAccessibleDescription(
+      /Se você concordar, os dados não são apagados na hora: antes, um imóvel que saiu com um corretor precisa ser copiado para ele\. Pode demorar se o imóvel tiver uma locação em vigor\./,
+    );
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(
+      await screen.findByText("Pedido aceito. Os dados são apagados depois que a cópia for feita."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Pedido para apagar aceito.")).not.toBeInTheDocument();
+  });
+
   it("asks for a new click when the term erased the copy with the sheet open", async () => {
     const { client } = open();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     rows = [{ ...waiting, is_copy_erased: true }];
     await client.invalidateQueries({ queryKey: ["customers"] });
-    const notice = await form.findByText(/^A cópia deste cliente foi apagada pelo prazo enquanto esta página estava aberta/);
+    const notice = await form.findByText(/^O prazo acabou enquanto esta página estava aberta: o cadastro deste cliente foi apagado/);
     expect(notice.closest("[tabindex='-1']")).toHaveFocus();
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
     expect(sent).toEqual([]);
@@ -165,20 +193,20 @@ describe("what who left recorded for a customer", () => {
   });
 
   it.each([
-    ["left", "A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. Os dados que foram com Caio Teste não mudam. Não dá para desfazer."],
-    ["held", "Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer."],
+    ["left", "A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado. Os dados que foram com Caio Teste não mudam. Não dá para desfazer."],
+    ["held", "Todos os dados do cliente são apagados, menos os dados que ficam guardados por causa de um negócio fechado, e não vão para Caio Teste no fim da retenção. Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados. Depois, não dá para desfazer."],
   ] as const)("erases with the password, says what goes (%s) and lands on the page after the last one", async (place, effect) => {
     rows = [{ ...waiting, place }];
     open();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    expect(form.getByText(/^(Não|Depois, não) dá para desfazer\.$/).parentElement).toHaveTextContent(effect);
+    expect((await form.findByText(/^(Não|Depois, não) dá para desfazer\.$/)).parentElement).toHaveTextContent(effect);
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(sent).toEqual([]);
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: place === "held" } }]);
+    expect(sent).toEqual([{ id: "pedido", body: { answer: "done", current_password: "certa", saw_held: place === "held", ...noIds } }]);
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
     expect(screen.queryByText("Pedidos de clientes")).not.toBeInTheDocument();
   });
@@ -205,7 +233,7 @@ describe("what who left recorded for a customer", () => {
     const form = await sheet("Apagar os dados de Bia I.?");
     respond = () =>
       HttpResponse.json({ error: { code: "validation", field: "current_password", message: "Senha incorreta." } }, { status: 422 });
-    await userEvent.type(form.getByLabelText("Senha atual"), "errada");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "errada");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(await form.findByText("Senha incorreta.")).toBeInTheDocument();
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
@@ -213,7 +241,7 @@ describe("what who left recorded for a customer", () => {
       rows = [];
       return refused("Este pedido já foi respondido.");
     };
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(await form.findByText("Este pedido não está mais aberto.")).toBeInTheDocument();
     expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
@@ -245,7 +273,7 @@ describe("what who left recorded for a customer", () => {
       rows = [waiting];
       return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
     };
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect((await form.findByText(moved)).closest("[tabindex='-1']")).toHaveFocus();
     expect(form.getByText(onlyCopy)).toBeInTheDocument();
@@ -254,7 +282,7 @@ describe("what who left recorded for a customer", () => {
       rows = [];
       return new HttpResponse(null, { status: 204 });
     };
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(sent.map(({ body }) => (body as { saw_held: boolean }).saw_held)).toEqual([true, false]);
@@ -265,24 +293,79 @@ describe("what who left recorded for a customer", () => {
     const { client } = open();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     rows = [waiting];
     await client.invalidateQueries({ queryKey: ["customers"] });
     expect((await form.findByText(moved)).closest("[tabindex='-1']")).toHaveFocus();
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
     expect(sent).toEqual([]);
-    respond = () => HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    respond = () => {
+      server.use(http.get("*/api/broker-requests", () => new HttpResponse(null, { status: 500 })));
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    };
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
     expect(await form.findByText(/Não foi possível ver como ela ficou\. Feche e abra o pedido de novo\.$/)).toBeInTheDocument();
     expect(form.queryByText(moved)).not.toBeInTheDocument();
+  });
+
+  it("shows what leaves of the properties, sends only that, and asks again when it changed", async () => {
+    items = { ...noItems, properties: [owned("casa", "IM-0001"), { ...owned("outra", "IM-0009"), has_other_owners: true }] };
+    open(undefined, undefined, true);
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    expect(await form.findByText("IM-0001, Casa")).toBeInTheDocument();
+    const send = () => form.getByRole("button", { name: "Apagar dados" });
+    expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    // Another list read by itself: nothing is confirmed before it is read.
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    items = { ...items, properties: [...items.properties, owned("lote", "IM-0003")] };
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await form.findByText("IM-0003, Casa")).toBeInTheDocument();
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    respond = () => {
+      items = { ...items, properties: [...items.properties, owned("sala", "IM-0002")] };
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    };
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    // The notice of before has the same words.
+    expect(await form.findByText("IM-0002, Casa")).toBeInTheDocument();
+    const notice = form.getByText("O que será apagado mudou. Confira a lista e confirme de novo.");
+    await waitFor(() => expect(notice.closest("[tabindex='-1']")).toHaveFocus());
+    expect(form.getByLabelText("Senha atual")).toHaveValue("");
+    expect(sent).toHaveLength(1);
+    respond = () => new HttpResponse(null, { status: 204 });
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent.map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids)).toEqual([["casa", "lote"], ["casa", "lote", "sala"]]);
+  });
+
+  it("offers no yes before what leaves was read, and reads nothing of it to refuse", async () => {
+    let asked = 0;
+    readsItems = () => {
+      asked++;
+      return new HttpResponse(null, { status: 500 });
+    };
+    open();
+    await press("Recusar: pedido de Bia I.");
+    await userEvent.click((await sheet("Recusar o pedido de Bia I.?")).getByRole("button", { name: "Cancelar" }));
+    expect(asked).toBe(0);
+    await press("Apagar dados: pedido de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    expect(await form.findByText("Não foi possível carregar o que será apagado.")).toBeInTheDocument();
+    expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
+    readsItems = () => undefined;
+    await userEvent.click(form.getByRole("button", { name: "Tentar novamente" }));
+    expect(await form.findByLabelText("Senha atual")).toBeInTheDocument();
   });
 
   it("offers only to close when somebody else answered with the sheet open", async () => {
     const { client } = open();
     await press("Apagar dados: pedido de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     rows = [];
     await client.invalidateQueries({ queryKey: ["customers"] });
     const over = await form.findByText("Este pedido não está mais aberto.");

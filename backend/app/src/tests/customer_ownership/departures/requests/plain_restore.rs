@@ -21,7 +21,7 @@ const WAITING: &str = "SELECT concat( \
 
 impl Asked {
     /// The backup of this instant, already restored in another database.
-    async fn backup(&self) -> Asked {
+    pub(super) async fn backup(&self) -> Asked {
         let options = (*self.pool.connect_options()).clone();
         let current = options.get_database().unwrap().to_string();
         let name = format!("restored_{}", Uuid::now_v7().simple());
@@ -84,7 +84,7 @@ impl Asked {
     }
 
     /// Runs what step 4 of the plain restore does about departures, and returns what it shows.
-    async fn checks_who_left(&self, current: &Asked) -> Vec<String> {
+    pub(super) async fn checks_who_left(&self, current: &Asked) -> Vec<String> {
         let commands = command_between("SELECT format('SELECT ''left after the copy''", "\n   SQL");
         let written = run(&current.pool, commands).await;
         let written: Vec<String> = written.iter().map(|row| row.get(0)).collect();
@@ -111,7 +111,7 @@ impl Asked {
         }
     }
 
-    async fn dropped(self, current: &Asked) {
+    pub(super) async fn dropped(self, current: &Asked) {
         let name = self.pool.connect_options();
         let name = name.get_database().unwrap();
         self.app.close().await;
@@ -240,6 +240,9 @@ async fn who_arrived_and_was_erased_after_the_copy_does_not_arrive_again(pool: P
     let once = text(&restored.pool, WAITING).await;
     assert_eq!(restored.checks_who_left(&current).await, ["CHECKED"]);
     assert_eq!(text(&restored.pool, WAITING).await, once, "twice");
+    let erased =
+        "SELECT contact_id::text FROM customers.departure_packages WHERE erased_at IS NOT NULL";
+    assert_eq!(text(&restored.pool, erased).await, first.to_string());
     only_the_other_arrives(&restored, first).await;
     assert_eq!(text(&restored.pool, FOLLOW_UPS_THERE).await, "0");
     restored.dropped(&current).await;
@@ -253,7 +256,7 @@ async fn who_was_erased_while_waiting_takes_what_may_be_of_them_from_the_other_c
     asked.ask_to_erase(number).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(&asked.people[1], done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     asked.arrive().await;
     let arrived: Vec<Uuid> = sqlx::query_scalar(
         "SELECT p.contact_id FROM customers.arrivals a JOIN customers.departure_packages p ON p.id = a.package_id",
@@ -274,7 +277,7 @@ async fn who_was_erased_while_waiting_does_not_arrive_after_going_back(pool: PgP
     current.ask_to_erase(number).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = current.answer(&current.people[1], done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
 
     let expected = [
         format!("erased, asked in the agency {first}"),
@@ -343,7 +346,7 @@ async fn who_was_held_in_the_copy_is_erased_again_among_the_removed(pool: PgPool
     current.copy().await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = current.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     left.agency_settles(1).await;
     assert_eq!(current.copies().await, "agency false, waits 0");
 
@@ -402,7 +405,7 @@ async fn who_was_still_to_be_erased_in_the_agency_is_shown(pool: PgPool) {
     current.ask_to_erase(CPFS[0]).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = current.answer(&current.people[1], done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(current.copies().await, "agency true, waits 0");
 
     let contact = "SELECT contact_id::text FROM customers.departure_contacts";
@@ -430,7 +433,7 @@ async fn who_was_held_in_the_copy_and_still_to_be_erased_is_shown(pool: PgPool) 
     assert_eq!(status, 204, "{answer}");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = current.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(current.copies().await, "agency true, waits 0");
 
     let contact = left.contact;
@@ -483,7 +486,7 @@ async fn a_deal_that_had_arrived_in_the_copy_is_emptied_with_the_last_who_waits(
     current.ask_to_erase(other).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = current.answer(&current.people[1], done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(
         text(&restored.pool, deals).await,
         "1 with content, 1 arrived"

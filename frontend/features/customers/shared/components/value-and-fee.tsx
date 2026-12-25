@@ -77,7 +77,7 @@ export function ValueAndFee({
           <p id={`${id}-help`} className="text-sm text-muted-foreground">
             Preencha um; o outro é calculado. {feeHelp}
           </p>
-          <div className="grid grid-cols-2 items-start gap-3">
+          <div className="grid grid-cols-2 items-start gap-3 large-text:grid-cols-1">
             <FormField
               label="Honorários em reais"
               help={helpOf(typed === "percentage" && amount, errors.fee_amount_cents)}

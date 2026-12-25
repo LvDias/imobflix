@@ -45,7 +45,7 @@ function EntryRows({ entries, ...props }: Props) {
     <ul className="divide-y rounded-xl border bg-card">
       {entries.map((entry) => (
         <li key={entry.id} className="px-4 py-2">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 large-text:flex-wrap">
             <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
             <EntryAmount entry={entry} />
           </div>

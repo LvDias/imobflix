@@ -42,6 +42,7 @@ function serve() {
       return HttpResponse.json({
         data: rows.slice((page - 1) * per_page, page * per_page),
         meta: { page, per_page, total: rows.length },
+        counts: { open: rows.length, closed: 0 },
       });
     }),
     http.post("*/api/deals/:id/place", async ({ request, params }) => {

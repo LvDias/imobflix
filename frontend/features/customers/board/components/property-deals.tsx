@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { LoadMore } from "@/components/shared/load-more";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
@@ -14,12 +14,10 @@ import { RecordSection } from "@/features/customers/shared/components/record-sec
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useCurrentUser } from "@/lib/session";
 import { type DealCard } from "../api/use-deals";
-import { useRecordDeals } from "../api/use-record-deals";
+import { shownAtFirst, useAllRecordDeals, useRecordDeals, type DealRecord } from "../api/use-record-deals";
 import { NewDealForm, type FixedDevelopment, type FixedProperty } from "./new-deal-form";
 
 type DealProperty = FixedProperty & { purpose: "sale" | "rent" | "sale_and_rent"; anonymized_at?: string | null };
-
-const shownAtFirst = 5;
 
 export function DealCounts({
   propertyId,
@@ -77,13 +75,12 @@ export function CreateButton({
 
 export function PropertyDeals({ property, ...section }: { id: string; title: string; property: DealProperty }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const query = useRecordDeals({ property_id: property.id });
   const { seesOnlySome } = usePropertyAccess();
   const canCreate = useCanCreateDeals() && !property.anonymized_at && property.purpose !== "rent";
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <DealsBlock
-        query={query}
+        record={{ property_id: property.id }}
         headingRef={headingRef}
         what="os negócios deste imóvel"
         empty={seesOnlySome ? "Nenhum negócio seu com este imóvel." : "Nenhum negócio com este imóvel."}
@@ -94,14 +91,14 @@ export function PropertyDeals({ property, ...section }: { id: string; title: str
 }
 
 export function DealsBlock({
-  query,
+  record,
   headingRef,
   what,
   empty,
   create,
   noteOf,
 }: {
-  query: ReturnType<typeof useRecordDeals>;
+  record: DealRecord;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   what: string;
   empty: string;
@@ -109,8 +106,25 @@ export function DealsBlock({
   noteOf?: (deal: DealCard) => string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
-  const afterRedraw = useAfterRedraw();
-  const [all, setAll] = useState(false);
+  const [isAsked, setAsked] = useState(false);
+  const query = useRecordDeals(record);
+  const all = useAllRecordDeals(record, isAsked);
+
+  // Until the whole list comes, its button stands for it.
+  const more = (total: number) =>
+    all.data
+      ? all
+      : {
+          hasNextPage: total > shownAtFirst,
+          isFetchingNextPage: all.isFetching,
+          isFetchNextPageError: all.isError,
+          async fetchNextPage() {
+            if (isAsked) return all.refetch();
+            setAsked(true);
+            return { isError: false };
+          },
+        };
+
   return (
     <RecordBlock query={query} headingRef={headingRef} what={what}>
       {({ deals, total }) => (
@@ -119,26 +133,14 @@ export function DealsBlock({
           {total === 0 && create}
           {total > 0 && (
             <ul ref={listRef} className="divide-y">
-              {(all ? deals : deals.slice(0, shownAtFirst)).map((deal) => (
+              {(all.data?.rows ?? deals).map((deal) => (
                 <DealRow key={deal.id} deal={deal} note={noteOf?.(deal)} />
               ))}
             </ul>
           )}
-          {!all && total > shownAtFirst && (
-            <Button
-              variant="outline"
-              className="h-11 w-full md:h-9 md:w-fit"
-              onClick={() => {
-                setAll(true);
-                afterRedraw(() => {
-                  const next = listRef.current?.children[shownAtFirst];
-                  if (next instanceof HTMLElement) next.focus();
-                });
-              }}
-            >
-              Ver todos ({total})
-            </Button>
-          )}
+          <LoadMore query={more(total)} listRef={listRef}>
+            {all.data ? "Carregar mais" : `Ver todos (${total})`}
+          </LoadMore>
         </>
       )}
     </RecordBlock>

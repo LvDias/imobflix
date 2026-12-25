@@ -23,17 +23,24 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
-import { isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { answerSent, isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
 import { UnsureFailure } from "./unsure-failure";
 
 export type RequestAction = "erase" | "contest";
 type Props = { departureId: string; request: CustomerRequest; waitForAnswer: (waits: boolean) => void; onDone: () => void };
+// Whether any property left with this person, never whether this customer is in one.
+type EraseProps = Props & { hasProperties: boolean };
 
 // The page behind is read again: the request changed, or the answer was lost and may have been recorded.
 const mayHaveChanged = (error: unknown) =>
   error instanceof Error && (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status)));
 
-export function RequestSheet({ action, sheet, ...props }: Props & { action: RequestAction; sheet: SheetControl["sheet"] }) {
+export function RequestSheet({
+  action,
+  sheet,
+  hasProperties,
+  ...props
+}: EraseProps & { action: RequestAction; sheet: SheetControl["sheet"] }) {
   const { request } = props;
   // Once it is answered the name is gone, and the title must not change under who is typing.
   const [who] = useState(() => whoAsked(request));
@@ -42,22 +49,22 @@ export function RequestSheet({ action, sheet, ...props }: Props & { action: Requ
   return (
     <FormSheet title={action === "erase" ? erase : "Contestar o pedido"} startsAtTitle {...sheet}>
       {request.answer && <FormAlert>Este pedido não está mais aberto.</FormAlert>}
-      {action === "erase" ? <EraseForm {...props} /> : <ContestForm {...props} what={what} />}
+      {action === "erase" ? <EraseForm {...props} hasProperties={hasProperties} /> : <ContestForm {...props} what={what} />}
     </FormSheet>
   );
 }
 
 function eraseEffect(request: CustomerRequest) {
   if (request.has_arrived) return "Isto só registra a resposta: nada é apagado por aqui.";
-  if (request.was_removed) return "A imobiliária apaga estes dados, menos o que um negócio fechado exige.";
+  if (request.was_removed) return "A imobiliária apaga estes dados, menos os dados que ficam guardados por causa de um negócio fechado.";
   if (request.is_held) {
-    return "A imobiliária também apaga estes dados, menos o que um negócio fechado exige, e eles não vão para a sua conta.";
+    return "A imobiliária também apaga estes dados, menos os dados que ficam guardados por causa de um negócio fechado, e eles não vão para a sua conta.";
   }
   if (isOneItem(request)) return "Este dado não vai chegar à sua conta. O resto do cliente continua esperando por você.";
-  return "Eles não vão chegar à sua conta.";
+  return "Os dados deste cliente não vão chegar à sua conta.";
 }
 
-function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
+function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone }: EraseProps) {
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
   const isLate = useLateFailure(unsureAnswer);
@@ -84,8 +91,9 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
   const submit = form.handleSubmit(async ({ current_password }) => {
     setFailure(undefined);
     waitForAnswer(true);
+    let answered: Awaited<ReturnType<typeof answerRequest>>;
     try {
-      await answerRequest(request.id, { answer: "done", current_password, saw_arrival: request.has_arrived });
+      answered = await answerRequest(request.id, { answer: "done", current_password, saw_arrival: request.has_arrived });
     } catch (error) {
       if (mayHaveChanged(error)) void reload();
       else waitForAnswer(false);
@@ -94,7 +102,8 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
-    toast.success(!erases ? "Resposta enviada." : isInAgency(request) ? "Pedido para apagar enviado." : "Dados apagados.");
+    const erasedNow = isInAgency(request) ? "Pedido para apagar enviado." : "Dados apagados.";
+    toast.success(!erases ? "Resposta enviada." : ((answered && answerSent(answered)) ?? erasedNow));
     await reload();
     // An answer that is late must not close the sheet of another request.
     if (document.getElementById(id)) onDone();
@@ -127,9 +136,25 @@ function EraseForm({ departureId, request, waitForAnswer, onDone }: Props) {
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {arrival}
       {failure && !(arrivedMeanwhile && isConflict) && <UnsureFailure error={failure} unsure={unsureAnswer} />}
-      <p id={`${id}-effect`} className="text-sm">
-        {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
-      </p>
+      <div id={`${id}-effect`} className="space-y-2 text-sm">
+        <p>
+          {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
+        </p>
+        {hasProperties && !isOneItem(request) && (
+          <>
+            <p>
+              Se esta pessoa é a única proprietária de um imóvel que ainda não chegou à sua conta, o imóvel, as fotos
+              e os arquivos também são apagados. Se o imóvel tem outro dono, ele continua. São apagados só os dados desta
+              pessoa, a autorização que só ela deu e os arquivos das locações em que ela está.
+            </p>
+            {/* Always, like the one above: no property of this customer may be told apart here. */}
+            <p>
+              Se houver locação em um destes imóveis, os dados podem ficar guardados por até 5 anos depois que ela
+              acabar, e o imóvel espera até lá, mesmo que tenha outro dono.
+            </p>
+          </>
+        )}
+      </div>
       <FormField label="Senha atual" error={errors.current_password?.message}>
         {(control) => (
           <PasswordField

@@ -41,6 +41,11 @@ pub enum AreaUnit {
     Hectare,
 }
 
+// What became of the authorization that was in force when the property left an agency.
+options!(ArrivedAuthorization {
+    EndedWithDeparture = "ended_with_departure",
+    GivenToCaptor = "given_to_captor",
+});
 options!(Purpose { Sale = "sale", Rent = "rent", SaleAndRent = "sale_and_rent" });
 options!(Status {
     Available = "available",
@@ -90,6 +95,7 @@ options!(HistoryKind {
     StatusChanged = "status_changed",
     Removed = "removed",
     Restored = "restored",
+    Arrived = "arrived",
 });
 options!(Section {
     PurposeAndTitle = "purpose_and_title",

@@ -537,7 +537,7 @@ export function RentalControlForm({
           A partir de qual mês?
         </FieldLegend>
         <p className="text-sm text-muted-foreground">Os meses anteriores não aparecem.</p>
-        <div className="grid grid-cols-2 items-start gap-3">
+        <div className="grid grid-cols-2 items-start gap-3 large-text:grid-cols-1">
           <FormField label="Mês" error={errors.month?.message}>
             {(field) => (
               <NativeSelect {...field} {...register("month")}>

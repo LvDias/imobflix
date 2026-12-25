@@ -41,7 +41,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 - **A property emptied with its owner keeps the rentals of the others,** with their people, history and files. The address leaves the property: the signed contract is the proof of which one it was.
 - **Limit:** with `PROPERTIES_ENABLED` off, who is in a rental in force cannot be anonymized. Turn it on, end the rental and anonymize.
 - **Limit:** who left a rental by "Corrigir" is no longer held by it nor found from it, and may still be named in the reason or in the files. Look at them before anonymizing.
-- **Limit:** the history goes with the rental, so whoever controls the API could erase both. What proves it then is the audit, which has ids and dates.
+- The history goes with the rental. What proves it then is the audit, which has ids and dates.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
@@ -61,6 +61,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `hold_facts` (`customers-ownership.md`) | no | no data of the person | ended, in the deals that are erased |
 | `ownership_requests` (`customers-ownership.md`) | moves; refused while one is open | destination, state, reason and date, without who asked | the open one is cancelled; `reason` erased, also in the merged ones |
 | `erasure_requests` (`customers-ownership.md`) | moves; refused while one is open | item, state, both reasons and date, without who asked or contested | `reason` and `contest_reason` erased; other open ones are cancelled; the written request of the person stays as proof in the applied one |
+| `confirmed_erasures` (`customers-ownership.md`) | nothing: an open request refuses the merge | no | deleted |
 | `erasure_closings` (`customers-ownership.md`) | nothing: the request stays with its customer | no | no data of the person |
 | `erasure_request_emails` | nothing: only when an e-mail went out | no | no |
 | `owner_notices` (`customers-ownership.md`) | moves | the replaced name, WhatsApp and e-mail, and when | `previous_value` erased, also in the merged ones. One about a property names no person and stays |

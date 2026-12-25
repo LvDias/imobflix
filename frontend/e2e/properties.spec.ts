@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -26,6 +28,7 @@ const summary = (index: number, more: Partial<Summary> = {}): Summary => ({
   bedrooms: 3,
   parking_spaces: 2,
   updated_at: "2026-12-20T15:00:00Z",
+  is_new_arrival: false,
   ...more,
 });
 
@@ -97,7 +100,9 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
     const request = route.request();
     asked.push(new URL(request.url()));
     if (request.method() === "GET") {
-      return route.fulfill({ json: { data: list, meta: { page: 1, per_page: 20, total: list.length } } });
+      const isArrival = new URL(request.url()).searchParams.has("arrival");
+      const data = isArrival ? list.filter(({ is_new_arrival }) => is_new_arrival) : list;
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     }
     sent.push(request.postDataJSON());
     return route.fulfill({
@@ -117,7 +122,8 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   );
   const answers: Record<string, unknown> = {
     "": { data: record },
-    "/photos": { data: photos, meta: { version: 3 } },
+    "/photos": { data: photos, meta: { version: 3, photos_waiting: null } },
+    "/arrival": { data: null },
     "/history": {
       data: [
         { kind: "price_changed", price: priceChange, changed_at: "2026-12-20T15:00:00Z", ...by },
@@ -186,6 +192,61 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Filtros" }).click();
         await expect(sheet(page, "Filtros")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("what arrived from an agency, from Início to the last step", async ({ page }) => {
+        const arrived = summary(1, { is_new_arrival: true });
+        let reviewed_at: string | null = null;
+        await serve(page, { list: [arrived, summary(2)] });
+        await page.route(`**/api/properties/${id(1)}/arrival`, (route) =>
+          route.fulfill({
+            json: {
+              data: {
+                arrived_at: "2026-12-23T15:00:00Z",
+                reviewed_at,
+                authorization: "ended_with_departure",
+                missing_files: ["authorization", "contract"],
+                missing_files_count: 2,
+                has_rental_without_party: true,
+              },
+            },
+          }),
+        );
+        await page.route(`**/api/properties/${id(1)}/arrival/reviewed`, (route) => {
+          reviewed_at = "2026-12-24T15:00:00Z";
+          return route.fulfill({ status: 204 });
+        });
+        await page.route(`**/api/properties/${id(1)}/owners`, (route) =>
+          route.fulfill({ json: { data: { property_version: 1, owners: [] } } }),
+        );
+        await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+          route.fulfill({ json: { data: photos, meta: { version: 3, photos_waiting: { count: 3, reason: "no_space" } } } }),
+        );
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: "Imóveis que chegaram (1)" });
+        await expect(block).toBeVisible();
+        await expectAccessible(page, width);
+        await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
+        await expect(page).toHaveURL(/\/imoveis\?chegada=pendentes$/);
+        await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
+        await expectAccessible(page, width);
+        await main(page).getByRole("link", { name: arrived.title }).press("Enter");
+
+        const card = page.getByRole("region", { name: "Este imóvel chegou de uma imobiliária" });
+        // Six to check, and inside one of them the kinds of the two files that did not come.
+        await expect(card.getByRole("listitem")).toHaveCount(8);
+        const files = card.getByRole("listitem").filter({ hasText: /^2 arquivos não vieram\./ });
+        await expect(files.getByRole("listitem")).toHaveText(["Autorização assinada", "Contrato de locação"]);
+        await expect(page.getByText("Faltam 3 fotos deste imóvel. Libere espaço para recebê-las.")).toBeVisible();
+        await expectAccessible(page, width);
+        for (const name of ["Proprietários", "Autorização", "Locação"]) {
+          await card.getByRole("button", { name: `Ir para ${name}` }).press("Enter");
+          await expect(page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) })).toBeFocused();
+        }
+        await card.getByRole("button", { name: "Já conferi" }).press("Enter");
+        await expect(card.getByRole("heading")).toBeFocused();
+        await expect(card.getByRole("button")).toHaveCount(0);
         await expectAccessible(page, width);
       });
 
@@ -797,4 +858,197 @@ for (const width of [320, 360, 1280]) {
       await expect(listed.getByRole("alert").locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
     });
   }
+}
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(async ({ page }) => {
+    await largeText(page);
+    await serve(page);
+  });
+
+  test("nothing of the list, its filters and the form is lost", async ({ page }) => {
+    await open(page, "/imoveis", 320);
+    await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expectNothingLost(page);
+    await page.getByRole("button", { name: "Filtros" }).click();
+    await expect(sheet(page, "Filtros")).toBeVisible();
+    await expectNothingLost(page);
+    await open(page, "/imoveis?novo=1", 320);
+    const form = sheet(page, "Cadastrar imóvel");
+    await form.getByLabel("Categoria").selectOption("Cobertura");
+    await form.getByRole("button", { name: "Mais dados" }).click();
+    await form.getByRole("button", { name: "Salvar" }).click();
+    await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+    await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
+  });
+
+  test("nothing is lost when a photo is refused", async ({ page }) => {
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const add = page.getByRole("button", { name: "Adicionar fotos" });
+    await expect(add).toHaveAttribute("aria-disabled", "false");
+    const chooser = page.waitForEvent("filechooser");
+    await add.click();
+    const name = "foto_da_varanda_com_vista_para_o_parque_no_fim_da_tarde.HEIC";
+    await (await chooser).setFiles({ name, mimeType: "image/heic", buffer: Buffer.from("HEIC") });
+    await expect(page.getByRole("alert").filter({ hasText: `${name}: Fotos HEIC ainda não são aceitas.` })).toBeVisible();
+    await expectNothingLost(page);
+  });
+
+  test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+    await expect(page.getByText("Imóvel cadastrado")).toBeVisible();
+    await expectNothingLost(page);
+    for (const section of ["Preços", "Localização"]) {
+      await page.getByRole("button", { name: `Editar ${section}` }).click();
+      await expectNothingLost(page, sheet(page, `Editar ${section}`).getByRole("button", { name: "Salvar" }));
+      await page.keyboard.press("Escape");
+      await expect(sheet(page, `Editar ${section}`)).toBeHidden();
+    }
+    await page.getByRole("button", { name: "Remover imóvel" }).click();
+    const question = page.getByRole("alertdialog", { name: "Remover IM-0001?" });
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: /^Remover/ }));
+  });
+
+  test("nothing of the removed ones is lost", async ({ page }) => {
+    await open(page, "/imoveis/removidos", 320);
+    await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();
+    await expectNothingLost(page);
+  });
+
+  const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
+  const nobodys: Schemas["PropertyListingDto"] = {
+    belongs_to: "agency",
+    captor,
+    is_captor: false,
+    sees_everything: false,
+    can_edit: false,
+    can_change_captor: false,
+  };
+  async function inAgency(page: Page, role: Schemas["RoleDto"], listing: Schemas["PropertyListingDto"]) {
+    const allowed = role === "broker" ? ["customer:read", "property:read", "property:write"] : permissions;
+    const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: allowed, role };
+    const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role }];
+    await page.route("**/api/me", (route) =>
+      route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } }),
+    );
+    await page.route(new RegExp(`/api/properties/${id(1)}(/overview)?$`), (route) =>
+      route.fulfill({ json: { data: { ...record, listing } } }),
+    );
+  }
+
+  test("nothing of what a colleague and the captor read in an agency is lost", async ({ page }) => {
+    await inAgency(page, "broker", nobodys);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
+    await expectNothingLost(page);
+
+    await inAgency(page, "broker", { ...nobodys, following_captor_id: id(9), is_captor: true, sees_everything: true, can_edit: true });
+    await page.route(new RegExp(`/api/properties/${id(1)}/followed-deals`), (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            { stage: "documentation", since: "2026-12-23T15:00:00Z", customer_name: "Nomepróprioinventadobastantecomprido I." },
+            { stage: "not_advanced", since: null, customer_name: null },
+          ],
+          meta: { page: 1, per_page: 20, total: 2 },
+        },
+      }),
+    );
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Negócios de outras pessoas" }).getByRole("listitem")).toHaveCount(2);
+    await expectNothingLost(page);
+  });
+
+  test("nothing of the change of captor and of whose the property is, is lost", async ({ page }) => {
+    await inAgency(page, "admin", { ...nobodys, sees_everything: true, can_edit: true, can_change_captor: true });
+    await page.route("**/api/members?*", (route) =>
+      route.fulfill({
+        json: {
+          data: [{ id: id(9), name: captor.name, is_current_user: false, email: null, role: "broker", finance_granted: false }],
+          meta: { page: 1, per_page: 100, total: 1 },
+        },
+      }),
+    );
+    let requests: Schemas["PropertySideRequestDto"][] = [];
+    await page.route("**/api/properties/side-requests?*", (route) =>
+      route.fulfill({ json: { data: requests, meta: { page: 1, per_page: 1, total: requests.length } } }),
+    );
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const section = page.getByRole("region", { name: "Captação" });
+    const question = page.getByRole("alertdialog");
+    await section.getByRole("button", { name: "Trocar captador" }).click();
+    await expect(sheet(page, "Trocar captador").getByRole("radio", { name: captor.name })).toBeVisible();
+    await expectNothingLost(page, sheet(page, "Trocar captador").getByRole("button", { name: "Salvar" }));
+    await page.keyboard.press("Escape");
+    await expect(sheet(page, "Trocar captador")).toHaveCount(0);
+    await section.getByRole("button", { name: /^Pedir mudança/ }).click();
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: "Enviar pedido" }));
+
+    requests = [
+      {
+        id: id(90),
+        property: { id: id(1), code: "IM-0001", title: record.title },
+        belongs_to: "captor",
+        captor,
+        requested_by: captor,
+        status: "open",
+        created_at: "2026-12-24T15:00:00Z",
+        can_answer: true,
+        can_cancel: false,
+      },
+    ];
+    await page.reload();
+    await expect(section.getByRole("button", { name: "Aceitar" })).toBeVisible();
+    await expectNothingLost(page);
+    await section.getByRole("button", { name: "Aceitar" }).click();
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: "Aceitar pedido" }));
+  });
+
+  test("nothing of the property that arrived from an agency is lost", async ({ page }) => {
+    await serve(page, { list: [summary(1, { is_new_arrival: true })] });
+    const data: Schemas["PropertyArrivalDto"] = {
+      arrived_at: "2026-12-23T15:00:00Z",
+      reviewed_at: null,
+      authorization: "ended_with_departure",
+      missing_files: ["authorization", "contract"],
+      missing_files_count: 2,
+      has_rental_without_party: true,
+    };
+    await page.route(`**/api/properties/${id(1)}/arrival`, (route) => route.fulfill({ json: { data } }));
+    await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+      route.fulfill({ json: { data: photos, meta: { version: 3, photos_waiting: { count: 3, reason: "no_space" } } } }),
+    );
+    await open(page, "/", 320);
+    await expect(page.getByRole("region", { name: "Imóveis que chegaram (1)" })).toBeVisible();
+    await expectNothingLost(page);
+    await open(page, "/imoveis?chegada=pendentes", 320);
+    await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
+    await expectNothingLost(page);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("button", { name: "Já conferi" })).toBeVisible();
+    await expect(page.getByText(/^Faltam 3 fotos deste imóvel\./)).toBeVisible();
+    await expectNothingLost(page);
+  });
+});
+
+for (const size of middleSizes) {
+  test(`the list, a property and its form are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto("/imoveis");
+    await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expectInPlace(page);
+    await page.goto("/imoveis?novo=1");
+    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Salvar" }));
+    await page.goto(`/imoveis/${id(1)}`);
+    const photo = main(page).getByRole("listitem", { name: /^Foto 1 de/ });
+    await expect(photo).toBeVisible();
+    await expectInPlace(page);
+    expect((await photo.boundingBox())!.width).toBeGreaterThan(200);
+    await expectWholeMenu(page);
+  });
 }

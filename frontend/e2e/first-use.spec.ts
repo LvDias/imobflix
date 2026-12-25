@@ -60,13 +60,15 @@ for (const width of [360, 1280]) {
       );
       let properties = 0;
       await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
-        const total = new URL(route.request().url()).pathname === "/api/properties" ? properties : 0;
+        const { pathname, searchParams } = new URL(route.request().url());
+        const total = pathname === "/api/properties" && !searchParams.has("arrival") ? properties : 0;
         return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total } } });
       });
       await open(page, "/", width, colorScheme);
       const steps = page.getByRole("region", { name: "Próximos passos" });
       await expect(steps.getByRole("link")).toHaveText(["Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
       await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toHaveCount(0);
+      await expect(page.getByRole("main").getByRole("region").last()).toHaveAccessibleName("Próximos passos");
       await expectAccessible(page, width);
       await shot(page, `proximos-passos-${at}`);
 
@@ -76,6 +78,27 @@ for (const width of [360, 1280]) {
       await page.reload();
       await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
       await expect(steps).toHaveCount(0);
+    });
+
+    test(`the next steps wait for the blocks of the day, at ${at}`, async ({ page }) => {
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+      );
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/deals?*", async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await open(page, "/", width, colorScheme);
+      const steps = page.getByRole("region", { name: "Próximos passos" });
+      // In the page and out of sight: what comes above would push it.
+      await expect(page.getByRole("link", { name: "Criar livro", includeHidden: true })).toHaveCount(1);
+      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(steps).toHaveCount(0);
+      release();
+      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expect(steps.getByRole("link")).toHaveText(["Criar livro"]);
     });
 
     test(`registering is always offered in the search, at ${at}`, async ({ page }) => {

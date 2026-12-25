@@ -25,6 +25,7 @@ const request: ErasureRequest = {
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: false,
+  waits_for_property_copy: false,
 };
 const contested = { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" };
 const attached = { attached_at: "2027-01-02T01:00:00Z", attached_by_id: "ana" };
@@ -54,6 +55,25 @@ describe("status of a request to erase", () => {
     await shows({ ...copy, waits_for_answer: true }, false, `${text}.`);
     await shows(copy, true, `${text}.`);
     await shows({ ...copy, kept_by: "deal", retained_until: "2031-02-03" }, false, "Um negócio fechado guarda estes dados.");
+  });
+
+  it("waits for the copy of a property that left, and promises no day", async () => {
+    const waits = { waits_for_property_copy: true };
+    const text =
+      "Este pedido espera. Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados são apagados depois disso. Pode demorar se o imóvel tiver uma locação em vigor.";
+    const nothingToDo = `${text} Você não precisa fazer nada.`;
+    expect(await shows({ ...waits, contest_until: "2027-01-01" }, false, nothingToDo)).not.toHaveTextContent("em breve");
+    const early = await shows(waits, false, `${nothingToDo}Caio Teste pode contestar até o fim do dia 03/01/2027.`);
+    expect(early).not.toHaveTextContent("depois dessa data");
+    // Something is asked of the reader.
+    const asks = await shows({ ...waits, ...contested }, false, "Anexe o pedido escrito da pessoa até o fim do dia 13/01/2027");
+    expect(asks).toHaveTextContent(text);
+    expect(asks).not.toHaveTextContent("Você não precisa fazer nada.");
+    // These say for how long by themselves.
+    const kept = await shows({ ...waits, kept_by: "deal", retained_until: "2031-02-03" }, false, "Um negócio fechado guarda");
+    expect(kept).not.toHaveTextContent("cópia");
+    const rented = await shows({ ...waits, kept_by: "rental_in_force" }, false, "Uma locação em vigor guarda estes dados.");
+    expect(rented).not.toHaveTextContent("cópia");
   });
 
   it("does not announce an erasure while a question waits", async () => {

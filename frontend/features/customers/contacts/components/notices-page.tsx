@@ -188,7 +188,7 @@ function previousValues(previous: Previous) {
 }
 
 function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
-  const { kind, about, left_deal } = notice;
+  const { kind, about, left_deal, waits_in_departures } = notice;
   const previous = previousValues(about?.previous);
   return (
     <li className="space-y-2 p-4 text-sm wrap-anywhere">
@@ -205,7 +205,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
             <span className="text-muted-foreground">Negócio que você não acompanha mais</span>
           )
         )}
-        {kind.startsWith("erasure_") && (
+        {kind.startsWith("erasure_") && !waits_in_departures && (
           <Link
             href={`/clientes/apagamentos${endings[kind] ?? ""}`}
             className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
@@ -217,6 +217,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
       {kind === "erasure_question" && (
         <p>Um negócio foi fechado depois do pedido. Enquanto ninguém responder, nada é apagado.</p>
       )}
+      {kind === "erasure_items" && <p>Enquanto ninguém conferir, nada é apagado.</p>}
       {left_deal && <p>Você não é mais responsável por este negócio.</p>}
       {previous.length > 0 && (
         <dl className="space-y-1">

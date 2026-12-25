@@ -665,7 +665,7 @@ describe("purpose, category and title", () => {
     let dialog = await edit("Finalidade e título");
     const title = within(dialog).getByLabelText("Título");
     expect(title).toHaveAccessibleDescription(
-      "Você escreveu este título. Ele não muda com os dados. Não escreva nome, telefone nem o número do imóvel.",
+      "Você escreveu este título. Ele não muda com os dados. Não escreva nome de pessoa: o título também aparece nos negócios e no Financeiro. Não escreva telefone nem o número do imóvel.",
     );
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Loft");
     expect(title).toHaveValue("Vista para o parque");
@@ -1040,6 +1040,27 @@ describe("a property that the API refuses after it was read", () => {
 });
 
 describe("history", () => {
+  it("says that it arrived, without an author, and what is known of before", async () => {
+    server.use(
+      http.get(`${at}/history`, () =>
+        list([
+          { kind: "arrived", changed_at: "2026-12-23T17:05:00Z", changed_by: null },
+          { kind: "status_changed", changed_at: "2026-12-22T17:05:00Z", changed_by: null },
+          { kind: "price_changed", changed_at: "2026-12-21T17:05:00Z", changed_by: null, price: { kind: "sale" } },
+          { kind: "updated", changed_at: "2026-12-20T17:05:00Z", changed_by: null, sections: [] },
+        ]),
+      ),
+    );
+    open();
+    const rows = within(await screen.findByRole("region", { name: "Histórico" }));
+    expect((await rows.findAllByRole("listitem")).map(({ textContent }) => textContent)).toEqual([
+      "Imóvel chegou de uma imobiliária23/12/2026 14:05",
+      "Situação alteradaAutor não disponível, 22/12/2026 14:05",
+      "Venda: Preço alteradoAutor não disponível, 21/12/2026 14:05",
+      "Imóvel alteradoAutor não disponível, 20/12/2026 14:05",
+    ]);
+  });
+
   it("tells what changed, without the address", async () => {
     const by = { changed_by: { name: "Ana Exemplo" } };
     server.use(

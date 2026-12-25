@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
+use super::departure_package::request::kept_by_rental;
 use super::erasure::{
-    Cause, Closings, ONLY_PERSON, Reach, deals_of, erase, last_closing, lock_deals,
+    Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
     refuse_open_erasure, rented,
 };
 use super::membership;
@@ -662,8 +663,17 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let workspace_id = scope.workspace_id();
-        let kept = self.properties.preview(&mut conn, workspace_id, id);
-        kept.await
+        let came_from = came_from(&mut conn, workspace_id, id).await?;
+        let left_as: Vec<Uuid> = came_from.iter().map(|one| one.contact_id).collect();
+        let properties = self.properties.as_ref();
+        let mut preview = properties
+            .preview(&mut conn, workspace_id, id, &left_as)
+            .await?;
+        for departed in came_from {
+            let kept = kept_by_rental(&mut conn, properties, departed, clock::now()).await?;
+            preview.kept_on_the_way = preview.kept_on_the_way.max(kept);
+        }
+        Ok(preview)
     }
 
     async fn list_shared_deals(

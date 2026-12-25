@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { amountFields, controlFields, recordFields, toControlStart, type MonthControl } from "../api/month-answers";
-import { useMonthChanges, useMonthControl, useMonthWrites, useRentalMonth, useRentalMonths } from "../api/use-rental-months";
+import { monthsUpTo, useMonthChanges, useMonthControl, useMonthWrites, useRentalMonth, useRentalMonths } from "../api/use-rental-months";
 import type { Rental, RentalProperty } from "../api/use-rentals";
 import type { MonthDetail } from "../schemas/month";
 import { AddressNotice, useIsMissing } from "./address-notice";
@@ -224,13 +224,15 @@ function Months({
   onOpen: OpenSheet;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
-  const query = useRentalMonths(property.id, rental.id);
+  const [perPage, setPerPage] = useState(() => monthsUpTo(wanted));
+  const query = useRentalMonths(property.id, rental.id, perPage);
   const [openMonth, setOpenMonth] = useState(wanted);
   const [showsAll, setShowsAll] = useState(false);
   const [lastWanted, setLastWanted] = useState(wanted);
   const afterRedraw = useAfterRedraw();
   if (wanted !== lastWanted) {
     setLastWanted(wanted);
+    setPerPage(Math.max(perPage, monthsUpTo(wanted)));
     if (wanted) setOpenMonth(wanted);
   }
 

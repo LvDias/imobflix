@@ -3,7 +3,6 @@
 import { noPlan, removedPlan } from "@/features/customers/shared/components/development-texts";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useRef } from "react";
-import { useRecordDeals } from "../api/use-record-deals";
 import type { FixedDevelopment } from "./new-deal-form";
 import { CreateButton, DealsBlock, useCanCreateDeals } from "./property-deals";
 
@@ -47,12 +46,11 @@ export function DevelopmentDeals({
   development: DealDevelopment;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const query = useRecordDeals({ development_id: development.id });
   const canCreate = useCanCreateDeals();
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <DealsBlock
-        query={query}
+        record={{ development_id: development.id }}
         headingRef={headingRef}
         what="os negócios deste empreendimento"
         empty="Nenhum negócio com este empreendimento."

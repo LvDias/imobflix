@@ -72,6 +72,7 @@ beforeEach(async () => {
         data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
+    http.get("*/api/contacts/:id/erasure-items", () => HttpResponse.json({ data: { properties: [], ...kept } })),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
       sent.push(await request.text());
       return answer();
@@ -88,7 +89,7 @@ it("lists the files that stay, and the button reads what to do about them", asyn
     ],
     kept_property_photos: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 12 }],
   };
-  open();
+  open({}, "agency", [...owner, "property:read", "property:manage"], true);
   await press("Pedir para apagar");
   const list = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
   expect(list).toHaveTextContent("Autorização assinada: assinada.pdf12 fotos");
@@ -347,4 +348,108 @@ it.each([
   await waitFor(() => expect(reads).toBe(1));
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
+  expect(screen.getByLabelText("Senha atual")).toHaveValue(notices ? "" : "senha inventada");
+  expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveValue("Pediu por e-mail");
+});
+
+const idsOf = (form: string, name: string) =>
+  [...form.matchAll(new RegExp(` name="${name}"\\r\\n\\r\\n([^\\r]*)`, "g"))].map(([, value]) => value);
+const changedOnSending = "O que será apagado mudou. Confira a lista e confirme de novo.";
+const conflict = () => refuse(409, "Mudou.", null, "conflict");
+const leaving = (): typeof kept => ({
+  ...kept,
+  properties: [house, { ...house, id: "i2", is_removed: true }, { ...house, id: "i3", has_other_owners: true }],
+  erased_property_authorizations: [
+    { ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, count: 2, signed_files: 0 },
+    { ids: ["a3"], property_id: "i4", code: "IM-0004", is_removed: false, count: 1, signed_files: 0 },
+  ],
+  erased_rental_files: [
+    { id: "f1", property_id: "i1", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+  ],
+});
+
+it.each([
+  [403, "forbidden", "Acesso não permitido"],
+  [404, "not_found", "Não encontramos este cliente"],
+])("says once that the reason was lost when the reading after a conflict is refused, %i", async (status, code, title) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  answer = () => {
+    server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(status, "x", null, code)));
+    return conflict();
+  };
+  await press("Enviar pedido");
+  expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.getAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+});
+
+it("sends what leaves of the properties, one field for each, and never what stays", async () => {
+  kept = leaving();
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  await press("Enviar pedido");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(idsOf(sent[0], "erased_property_ids")).toEqual(["i1", "i2"]);
+  expect(idsOf(sent[0], "erased_authorization_ids")).toEqual(["a1", "a2", "a3"]);
+  expect(idsOf(sent[0], "erased_rental_file_ids")).toEqual(["f1"]);
+});
+
+it("reads again when something else would leave, and sends the new list only after another click", async () => {
+  kept = { ...kept, properties: [house] };
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  for (const id of ["i2", "i3"]) {
+    answer = () => {
+      kept = { ...kept, properties: [...(kept.properties ?? []), { ...house, id, code: id, title: "Outra" }] };
+      return conflict();
+    };
+    await userEvent.type(screen.getByLabelText("Senha atual"), "x");
+    await press("Enviar pedido");
+    expect(await screen.findByText(`${id}, Outra`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(changedOnSending).closest("[tabindex='-1']")).toHaveFocus());
+    expect(screen.queryByText(/Mudou o prazo/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveValue("Pediu por e-mail");
+  }
+  expect(sent).toHaveLength(2);
+  expect(idsOf(sent[1], "erased_property_ids")).toEqual(["i1", "i2"]);
+  answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
+  await userEvent.type(screen.getByLabelText("Senha atual"), "senha inventada");
+  await press("Enviar pedido");
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(idsOf(sent[2], "erased_property_ids")).toEqual(["i1", "i2", "i3"]);
+});
+
+it("says that the new list did not load, and keeps the one on the screen", async () => {
+  kept = { ...kept, properties: [house] };
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  answer = () => {
+    server.use(http.get("*/api/contacts/:id/erasure-items", () => refuse(422, "x")));
+    return conflict();
+  };
+  await press("Enviar pedido");
+  expect(await screen.findByText(/O que será apagado mudou. Não foi possível carregar a lista nova/)).toBeInTheDocument();
+  expect(screen.getByText("IM-0001, Casa")).toBeInTheDocument();
+  expect(sent).toHaveLength(1);
+});
+
+it("of a single item, neither reads nor sends the lists", async () => {
+  kept = leaving();
+  const read = vi.fn(() => HttpResponse.json({ data: { properties: [], ...kept } }));
+  server.use(http.get("*/api/contacts/:id/erasure-items", read));
+  const control = { sheet: { open: true, onOpenChange: vi.fn() }, landOn: vi.fn() } as unknown as SheetControl;
+  const item = { target: { block: "rg" } as const, name: "RG" };
+  renderSignedIn(<AskErasureSheet contact={{ id: "bia", name: "Bia Inventada" }} item={item} control={control} />, owner, "agency");
+  await fill();
+  await press("Enviar pedido");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0]).not.toContain("erased_");
+  expect(read).not.toHaveBeenCalled();
 });

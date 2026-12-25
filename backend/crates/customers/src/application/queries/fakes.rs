@@ -5,7 +5,7 @@ use shared_kernel::{PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{BoardPage, DealCard, DealDetail, DealFilter, DealQuery, DealSort};
+use super::{BoardPage, DealCard, DealDetail, DealFilter, DealQuery, DealSort, DealTotals};
 use crate::application::scope::Scope;
 use crate::enterprise::value_objects::StageKind;
 
@@ -92,11 +92,16 @@ impl DealQuery for InMemoryDealQuery {
         filter: &DealFilter,
         _sort: DealSort,
         _page: PageRequest,
-    ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
+    ) -> Result<(Vec<DealCard>, DealTotals), UseCaseError> {
         let workspace_id = scope.workspace_id();
         let cards = self.cards_of(workspace_id, filter);
         let total = cards.len() as u64;
-        Ok((cards, total))
+        let totals = DealTotals {
+            total,
+            open: total,
+            closed: 0,
+        };
+        Ok((cards, totals))
     }
 
     async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError> {

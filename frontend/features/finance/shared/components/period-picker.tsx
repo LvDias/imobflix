@@ -45,7 +45,7 @@ export function PeriodPicker({ kind, period }: { kind: PeriodKind; period: Perio
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 md:shrink-0 md:flex-nowrap">
-      <div ref={groupRef} role="group" aria-label="Período" className="flex w-full items-center gap-1.5 md:w-auto md:gap-2">
+      <div ref={groupRef} role="group" aria-label="Período" className="flex w-full items-center gap-1.5 large-text:flex-wrap md:w-auto md:gap-2">
         <Button
           variant="outline"
           size="icon"
@@ -57,7 +57,7 @@ export function PeriodPicker({ kind, period }: { kind: PeriodKind; period: Perio
           <ChevronLeft aria-hidden />
         </Button>
         {kind !== "year" && (
-          <div className="min-w-0 flex-1 md:w-36 md:flex-none">
+          <div className="min-w-0 flex-1 large-text:basis-1/2 md:w-36 md:flex-none">
             <NativeSelect
               aria-label="Mês"
               value={period.wholeYear ? wholeYear : period.month}
@@ -78,7 +78,7 @@ export function PeriodPicker({ kind, period }: { kind: PeriodKind; period: Perio
             </NativeSelect>
           </div>
         )}
-        <div className={kind === "year" ? "min-w-0 flex-1 md:w-24 md:flex-none" : "w-24 shrink-0 md:w-24"}>
+        <div className={kind === "year" ? "min-w-0 flex-1 md:w-24 md:flex-none" : "w-24 shrink-0 large-text:w-auto large-text:min-w-0 large-text:shrink large-text:grow large-text:basis-1/2 md:w-24"}>
           <NativeSelect
             aria-label="Ano"
             value={period.year}

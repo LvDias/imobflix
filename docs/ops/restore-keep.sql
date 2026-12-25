@@ -32,6 +32,8 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+-- One package may have 600 kB, and 100 rows at a time took more than 200 MB.
+ALTER FOREIGN TABLE IF EXISTS was_properties.departure_packages OPTIONS (ADD fetch_size '5');
 
 -- Without the lists, nobody could say any more what each broker who left takes with them.
 DO $$ BEGIN
@@ -56,6 +58,17 @@ DO $$ BEGIN
         AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('properties.properties') AND attname = 'leaving_since') THEN
         IF EXISTS (SELECT 1 FROM was_properties.properties WHERE leaving_since IS NOT NULL) THEN
             RAISE EXCEPTION 'a property left an agency with its broker: restore a version that has properties.properties.leaving_since';
+        END IF;
+    END IF;
+    -- Each copy may be the only one.
+    IF to_regclass('properties.departure_packages') IS NULL AND to_regclass('was_properties.departure_packages') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_properties.departure_packages) THEN
+            RAISE EXCEPTION 'properties were copied for a broker who left: restore a version that has properties.departure_packages';
+        END IF;
+    END IF;
+    IF to_regclass('properties.arrivals') IS NULL AND to_regclass('was_properties.arrivals') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_properties.arrivals) THEN
+            RAISE EXCEPTION 'a property arrived with its broker: restore a version that has properties.arrivals';
         END IF;
     END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
@@ -118,8 +131,9 @@ BEGIN
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
 END $$;
 
--- Leaves in the table only the rows of the current database, in the columns that both versions have.
-CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true')
+-- Leaves in the table only the rows of the current database, in the columns that both versions have. With `adds`,
+-- the rows of the backup stay too.
+CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true', adds boolean DEFAULT false)
 LANGUAGE plpgsql AS $$
 DECLARE
     names text;
@@ -127,7 +141,9 @@ BEGIN
     IF to_regclass(target) IS NULL THEN
         RETURN;
     END IF;
-    EXECUTE format('DELETE FROM %s', target);
+    IF NOT adds THEN
+        EXECUTE format('DELETE FROM %s', target);
+    END IF;
     IF to_regclass('was_' || target) IS NULL THEN
         RETURN;
     END IF;
@@ -135,7 +151,8 @@ BEGIN
       FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
      WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
        AND s.attnum > 0 AND NOT s.attisdropped;
-    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s', target, names, condition);
+    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s %4$s', target, names, condition,
+        CASE WHEN adds THEN 'ON CONFLICT DO NOTHING' ELSE '' END);
 END $$;
 
 -- Answers with the rows of the backup where the current database would answer: what the script copies stays as it was.
@@ -146,7 +163,7 @@ DECLARE
     then_name text := split_part(target, '.', 2) || '_then';
 BEGIN
     EXECUTE format('ALTER FOREIGN TABLE was_%s RENAME TO %I', target, then_name);
-    EXECUTE format('CREATE TABLE was_%s AS SELECT * FROM was_customers.%I', target, then_name);
+    EXECUTE format('CREATE TABLE was_%s AS SELECT * FROM was_%I.%I', target, split_part(target, '.', 1), then_name);
     SELECT string_agg(quote_ident(t.attname), ', ') INTO names
       FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
      WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
@@ -409,9 +426,10 @@ DO $$ BEGIN
           FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
           LEFT JOIN customers.deals d ON d.id = w.deal_id
          -- A version from before what who left passes on refuses its notice.
-         WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
+         WHERE (w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL)
+           AND (w.kind <> 'erasure_items' OR to_regclass('customers.confirmed_erasures') IS NOT NULL);
         -- A version from before the notices about a property has no place for them.
-        IF EXISTS (SELECT FROM information_schema.columns
+        IF to_regclass('properties.properties') IS NOT NULL AND EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
             INSERT INTO customers.owner_notices
                 (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at, seen_at, emailed_on)
@@ -441,6 +459,10 @@ DO $$ BEGIN
          WHERE r.id = open_ones.id;
         DELETE FROM customers.erasure_request_emails;
         INSERT INTO customers.erasure_request_emails SELECT * FROM was_customers.erasure_request_emails;
+    END IF;
+    -- The properties are the ones of the backup: what leaves with the person is confirmed again.
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        DELETE FROM customers.confirmed_erasures;
     END IF;
 END $$;
 CALL pg_temp.copy_rows('customers.follow_ups', '{workspace_id,contact_id,deal_id,action_id,action_user_id}', $$w.action = '' OR w.deleted_at IS NOT NULL$$);
@@ -494,6 +516,7 @@ CALL pg_temp.replace_rows('customers.departure_requests');
 CALL pg_temp.replace_rows('customers.broker_requests');
 -- What the operation decided to go on without, and what it gave up deciding.
 CALL pg_temp.replace_rows('customers.departure_losses');
+CALL pg_temp.replace_rows('properties.departure_losses');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');
@@ -534,6 +557,13 @@ DO $$ BEGIN
             RETURNING p.departure_id, p.contact_id)
             INSERT INTO arriving_again SELECT * FROM again
             UNION ALL SELECT departure_id, contact_id FROM by_the_term WHERE comes_from = 'package';
+            -- With no arrival to say it, only the package tells who was erased there from who was removed: a property
+            -- of theirs that is still to arrive would bring the address.
+            UPDATE customers.departure_packages p SET erased_at = p.arrived_at, arrived_at = NULL
+              FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
+              JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+             WHERE w.package_id = p.id AND p.arrived_at IS NOT NULL AND kept.anonymized_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id);
             -- They had read that there was no term: until the new arrival there is one, and it starts now.
             IF to_regclass('customers.departure_requests') IS NOT NULL THEN
                 UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
@@ -622,11 +652,94 @@ DO $$ BEGIN
     UPDATE properties.developments SET photos_version = photos_version + 1;
     UPDATE properties.floor_plans SET photos_version = photos_version + 1;
 END $$;
+-- A copy for a broker who left is as it is now, as the one of a customer. A property that arrived after the backup is not
+-- in the individual account any more: it comes from the original of the agency, or else from the package of the backup,
+-- or else from the original there. With none, or when somebody of that last one asked to be erased, a person decides.
+-- One erased or removed in the individual account is not here.
+CREATE TEMP TABLE properties_again (package_id uuid, property_id uuid, comes_from text) ON COMMIT DROP;
+CREATE TEMP TABLE property_files_again (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE erased_by_the_term (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE uncopied_properties (id uuid) ON COMMIT DROP;
+DO $$ DECLARE
+    child text;
+BEGIN
+    IF to_regclass('properties.departure_packages') IS NULL OR to_regclass('was_properties.departure_packages') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO properties_again
+    SELECT k.id, k.property_id, CASE
+           WHEN b.id IS NOT NULL AND o.id IS NOT NULL AND o.anonymized_at IS NULL AND d.original_erased_at IS NULL THEN 'original'
+           WHEN d.original_erased_at IS NULL THEN 'nowhere'
+           WHEN EXISTS (SELECT 1 FROM properties.departure_packages p WHERE p.id = k.id AND p.content IS NOT NULL) THEN 'package'
+           WHEN b.anonymized_at IS NULL AND EXISTS (SELECT 1 FROM properties.departure_properties p
+                 WHERE p.property_id = b.id AND p.left_at IS NOT NULL AND p.original_erased_at IS NULL)
+            AND NOT EXISTS (
+                SELECT 1 FROM was_properties.departure_package_people q
+                  LEFT JOIN customers.contacts c ON c.id = q.contact_id
+                  JOIN asked_to_be_erased asked ON asked.contact_id IN (q.contact_id, c.merged_into_id)
+                 WHERE q.package_id = k.id) THEN 'backup'
+           ELSE 'nowhere' END
+      FROM was_properties.departure_packages k
+      JOIN was_properties.properties there ON there.id = k.arrived_as
+      LEFT JOIN was_properties.properties o ON o.id = k.property_id
+      LEFT JOIN was_properties.departure_properties d ON d.property_id = k.property_id
+      LEFT JOIN properties.properties b ON b.id = k.property_id
+     WHERE there.anonymized_at IS NULL AND there.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = k.arrived_as);
+    INSERT INTO erased_by_the_term
+    SELECT property_id FROM was_properties.departure_properties WHERE original_erased_at IS NOT NULL
+       AND property_id NOT IN (SELECT property_id FROM properties_again WHERE comes_from = 'backup');
+    INSERT INTO uncopied_properties
+    SELECT d.property_id FROM was_properties.departure_properties d JOIN was_properties.properties o ON o.id = d.property_id
+     WHERE o.anonymized_at IS NULL AND NOT EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = d.property_id)
+       AND NOT EXISTS (SELECT 1 FROM was_properties.departure_packages k WHERE k.property_id = d.property_id);
+
+    CREATE TEMP TABLE property_packages_again ON COMMIT DROP AS
+    SELECT k.* FROM properties.departure_packages k JOIN properties_again a ON a.package_id = k.id WHERE a.comes_from = 'package';
+    FOREACH child IN ARRAY ARRAY['people', 'files', 'rentals'] LOOP
+        EXECUTE format('CREATE TEMP TABLE %I ON COMMIT DROP AS
+            SELECT t.* FROM properties.%I t WHERE t.package_id IN (SELECT id FROM property_packages_again)',
+            'package_' || child || '_of_properties', 'departure_package_' || child);
+    END LOOP;
+    -- A photo that had not arrived yet is still in the storage.
+    INSERT INTO property_files_again
+    SELECT f.id FROM package_files_of_properties f WHERE f.storage_key IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM was_properties.departure_package_files w WHERE w.id = f.id);
+
+    IF EXISTS (SELECT 1 FROM properties_again WHERE comes_from = 'backup') THEN
+        CREATE TEMP TABLE originals_again ON COMMIT DROP AS SELECT property_id AS id FROM properties_again WHERE comes_from = 'backup';
+        CREATE TEMP TABLE authorizations_again ON COMMIT DROP AS
+        SELECT id FROM properties.authorizations WHERE property_id IN (SELECT id FROM originals_again);
+        CREATE TEMP TABLE rentals_again ON COMMIT DROP AS
+        SELECT id FROM properties.rentals WHERE property_id IN (SELECT id FROM originals_again);
+        INSERT INTO property_files_again
+        SELECT id FROM properties.photos WHERE property_id IN (SELECT id FROM originals_again)
+        UNION ALL SELECT id FROM properties.documents WHERE property_id IN (SELECT id FROM originals_again)
+        UNION ALL SELECT id FROM properties.authorizations WHERE id IN (SELECT id FROM authorizations_again) AND storage_key IS NOT NULL
+        UNION ALL SELECT id FROM properties.rental_files WHERE rental_id IN (SELECT id FROM rentals_again);
+        CALL pg_temp.keep_backup('properties.properties', 'w.id IN (SELECT id FROM originals_again)');
+        FOREACH child IN ARRAY ARRAY['owners', 'price_changes', 'history', 'photos', 'documents', 'authorizations', 'rentals'] LOOP
+            CALL pg_temp.keep_backup('properties.' || child, 'w.property_id IN (SELECT id FROM originals_again)');
+        END LOOP;
+        FOREACH child IN ARRAY ARRAY['authorization_signers', 'authorization_events'] LOOP
+            CALL pg_temp.keep_backup('properties.' || child, 'w.authorization_id IN (SELECT id FROM authorizations_again)');
+        END LOOP;
+        FOREACH child IN ARRAY ARRAY['rental_parties', 'rental_adjustments', 'rental_events', 'rental_files', 'rental_controls',
+                                     'rental_months', 'rental_month_records', 'rental_month_events'] LOOP
+            CALL pg_temp.keep_backup('properties.' || child, 'w.rental_id IN (SELECT id FROM rentals_again)');
+        END LOOP;
+    END IF;
+END $$;
 DO $$ DECLARE
     photo_owner text := 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)';
+    of_a_kept_property text := 'EXISTS (SELECT 1 FROM was_properties.properties o JOIN properties.properties p ON p.id = o.id
+        WHERE o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL OR o.id IN (SELECT id FROM erased_by_the_term)))';
 BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
-        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
+        CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}',
+            'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL OR w.id IN (SELECT id FROM erased_by_the_term)');
+        DELETE FROM properties.price_changes WHERE property_id IN (SELECT id FROM erased_by_the_term);
+        DELETE FROM properties.history WHERE property_id IN (SELECT id FROM erased_by_the_term);
         CALL pg_temp.keep_empty('properties.properties',
             '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
         IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'belongs_to')
@@ -647,12 +760,8 @@ BEGIN
               FROM was_properties.properties w WHERE w.id = t.id;
             CALL pg_temp.replace_rows('properties.departure_properties', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
-        INSERT INTO properties.price_changes
-        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
-          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
-        INSERT INTO properties.history
-        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
-          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        CALL pg_temp.replace_rows('properties.price_changes', of_a_kept_property, true);
+        CALL pg_temp.replace_rows('properties.history', of_a_kept_property, true);
         IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
             -- Without its row, the API erases the image for good in less than an hour.
             IF to_regclass('properties.developments') IS NOT NULL AND to_regclass('was_properties.developments') IS NOT NULL THEN
@@ -810,6 +919,67 @@ BEGIN
             ON CONFLICT (workspace_id) DO UPDATE SET last_number = greatest(t.last_number, excluded.last_number);
     END IF;
 END $$;
+-- The packages, whole, also of a property that the backup does not have.
+DO $$ BEGIN
+    IF to_regclass('properties.departure_packages') IS NULL OR to_regclass('was_properties.departure_packages') IS NULL THEN
+        RETURN;
+    END IF;
+    UPDATE properties.departure_properties SET original_erased_at = NULL
+     WHERE property_id IN (SELECT property_id FROM properties_again WHERE comes_from = 'backup');
+    DELETE FROM properties.departure_package_people;
+    DELETE FROM properties.departure_package_files;
+    DELETE FROM properties.departure_package_rentals;
+    -- Without it, an original is copied again.
+    CALL pg_temp.replace_rows('properties.departure_packages',
+        'w.id NOT IN (SELECT package_id FROM properties_again WHERE comes_from <> ''nowhere'')');
+    INSERT INTO properties.departure_packages SELECT * FROM property_packages_again;
+    CALL pg_temp.replace_rows('properties.departure_package_people', 'w.package_id NOT IN (SELECT package_id FROM properties_again WHERE comes_from <> ''nowhere'')');
+    CALL pg_temp.replace_rows('properties.departure_package_files', 'w.package_id NOT IN (SELECT package_id FROM properties_again WHERE comes_from <> ''nowhere'')');
+    CALL pg_temp.replace_rows('properties.departure_package_rentals', 'w.package_id NOT IN (SELECT package_id FROM properties_again WHERE comes_from <> ''nowhere'')');
+    INSERT INTO properties.departure_package_people SELECT * FROM package_people_of_properties;
+    INSERT INTO properties.departure_package_files SELECT * FROM package_files_of_properties;
+    INSERT INTO properties.departure_package_rentals SELECT * FROM package_rentals_of_properties;
+    CALL pg_temp.replace_rows('properties.arrivals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+    -- The property arrived and does not arrive again: nobody would deliver its photos, and without a line the cleanup
+    -- erases them. The ones with nowhere to come from stay, for who enters the property again.
+    DELETE FROM properties.departure_package_files f USING properties.departure_packages k
+     WHERE k.id = f.package_id AND k.arrived_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM properties.arrivals a WHERE a.package_id = k.id)
+       AND NOT EXISTS (SELECT 1 FROM properties_again g WHERE g.package_id = k.id AND g.comes_from = 'nowhere');
+    -- Of whom every owner was erased since: it would bring the address that they asked to erase. Who was erased only
+    -- because nobody answered does not count, as in was_never_answered: that property still waits.
+    CREATE TEMP TABLE erased_people ON COMMIT DROP AS
+    SELECT k.contact_id FROM was_customers.departure_packages k
+      LEFT JOIN was_customers.arrivals a ON a.package_id = k.id
+      LEFT JOIN was_customers.contacts own ON own.id = a.contact_id
+      LEFT JOIN was_customers.contacts kept ON kept.id = coalesce(own.merged_into_id, own.id)
+     WHERE kept.anonymized_at IS NOT NULL OR (k.erased_at IS NOT NULL AND NOT (
+           EXISTS (SELECT 1 FROM was_customers.departure_requests r
+                    WHERE r.departure_id = k.departure_id AND r.contact_id = k.contact_id AND r.kind = 'erasure'
+                      AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'expired' AND r.answered_at <= k.erased_at)
+           AND NOT EXISTS (SELECT 1 FROM was_customers.departure_requests r
+                    WHERE r.departure_id = k.departure_id AND r.contact_id = k.contact_id AND r.kind = 'erasure'
+                      AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'done')
+           AND NOT EXISTS (SELECT 1 FROM was_customers.erasure_requests yes
+                     JOIN was_customers.departures e ON e.workspace_id = yes.workspace_id AND e.member_id = yes.broker_member_id
+                    WHERE e.id = k.departure_id AND yes.contact_id = k.contact_id AND yes.agreed_at IS NOT NULL
+                      AND yes.status IN ('open', 'applied') AND yes.block IS NULL AND yes.document_id IS NULL)))
+    UNION SELECT contact_id FROM was_customers.departure_requests
+     WHERE kind = 'erasure' AND answer = 'done' AND block IS NULL AND document_id IS NULL;
+    CREATE TEMP TABLE packages_of_nobody ON COMMIT DROP AS
+    SELECT q.package_id AS id FROM properties.departure_package_people q
+      JOIN properties.departure_packages k ON k.id = q.package_id
+      LEFT JOIN customers.contacts c ON c.id = q.contact_id
+     WHERE q.role = 'owner' AND k.content IS NOT NULL
+     GROUP BY q.package_id
+    HAVING bool_and(EXISTS (SELECT 1 FROM erased_people e WHERE e.contact_id IN (q.contact_id, c.merged_into_id)));
+    UPDATE properties.departure_packages SET content = NULL, erased_at = now() WHERE id IN (SELECT id FROM packages_of_nobody);
+    DELETE FROM properties.departure_package_people WHERE package_id IN (SELECT id FROM packages_of_nobody);
+    DELETE FROM property_files_again WHERE id IN (
+        SELECT id FROM properties.departure_package_files WHERE package_id IN (SELECT id FROM packages_of_nobody));
+    DELETE FROM properties.departure_package_files WHERE package_id IN (SELECT id FROM packages_of_nobody);
+    DELETE FROM properties.departure_package_rentals WHERE package_id IN (SELECT id FROM packages_of_nobody);
+END $$;
 -- Also when the version of the backup has properties and no rentals.
 DO $$ BEGIN
     IF to_regclass('was_properties.rentals') IS NULL THEN
@@ -933,7 +1103,13 @@ SELECT 'rental to check who is in it', id FROM guessed_rentals
 UNION ALL
 SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals
 UNION ALL
-SELECT 'development that was lost', id FROM lost_developments;
+SELECT 'development that was lost', id FROM lost_developments
+UNION ALL
+SELECT 'property that arrived in an individual account and has nowhere to come from', property_id FROM properties_again WHERE comes_from = 'nowhere'
+UNION ALL
+SELECT 'file of a property that arrives again, to put back', id FROM property_files_again
+UNION ALL
+SELECT 'property of a broker who left, registered after the backup and not copied', id FROM uncopied_properties;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

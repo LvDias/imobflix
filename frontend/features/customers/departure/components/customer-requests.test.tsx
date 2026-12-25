@@ -28,10 +28,12 @@ const waiting: CustomerRequest = {
   is_attached: false,
   contested_before: false,
   has_own_erasure_request: false,
+  waits_for_rental: false,
 };
 const closed = { customer_name: null, note: null, answer_until: null, answered_on: "2026-12-23" };
 
 let requests: CustomerRequest[];
+let properties: { code: string; has_left: boolean }[];
 let sent: unknown[];
 let respond: () => Response;
 const refused = (code: string, message: string, status = 409, field: string | null = null) =>
@@ -39,6 +41,7 @@ const refused = (code: string, message: string, status = 409, field: string | nu
 
 beforeEach(() => {
   requests = [waiting];
+  properties = [];
   sent = [];
   respond = () => new HttpResponse(null, { status: 204 });
   const departure = {
@@ -52,7 +55,7 @@ beforeEach(() => {
     without_commission: 0,
   };
   server.use(
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties: [] })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: requests })),
     http.post("*/api/departures/:id/requests/:request/answer", async ({ request }) => {
       sent.push(await request.json());
@@ -88,7 +91,7 @@ describe("the requests of customers who left", () => {
     open();
     await press("Apagar dados: os dados de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    expect(form.getByText(/^Eles não vão chegar à sua conta\./)).toHaveTextContent("Não dá para desfazer.");
+    expect(form.getByText(/^Os dados deste cliente não vão chegar à sua conta\./)).toHaveTextContent("Não dá para desfazer.");
     respond = () => refused("validation", "Senha incorreta.", 422, "current_password");
     const password = form.getByLabelText("Senha atual");
     await userEvent.type(password, "errada");
@@ -106,6 +109,21 @@ describe("the requests of customers who left", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Pedido para apagar os dados de um cliente" })).toHaveFocus());
     expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: false });
     expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the whole customer, with properties that left", {}, true, 1],
+    ["the whole customer, without any", {}, false, 0],
+    ["one item, with properties that left", { block: "address" as const }, true, 0],
+  ])("says what it does to a property that waits: %s", async (_, change, hasLeft, times) => {
+    requests = [{ ...waiting, ...change }];
+    if (hasLeft) properties = [{ code: "IM-0002", has_left: true }];
+    open();
+    await press(/^Apagar dados: /);
+    const form = within(await screen.findByRole("dialog"));
+    expect(form.queryAllByText(/^Se esta pessoa é a única proprietária de um imóvel que ainda não chegou à sua conta/)).toHaveLength(times);
+    const button = form.getByRole("button", { name: "Apagar dados" });
+    if (times) expect(button).toHaveAccessibleDescription(/Não dá para desfazer\. Se esta pessoa é a única proprietária.* Se houver locação em um destes imóveis, os dados podem ficar guardados por até 5 anos/);
   });
 
   it("contests what waits without telling the agency", async () => {
@@ -168,6 +186,37 @@ describe("the requests of customers who left", () => {
     expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      { kept_until: "2031-06-01" },
+      "Resposta enviada. Os dados ficam guardados até 01/06/2031.",
+      "Por causa de uma locação encerrada, os dados ficam guardados até 01/06/2031 e depois são apagados. Eles não vão para a sua conta.",
+    ],
+    [
+      { waits_for_rental: true },
+      "Resposta enviada. Os dados são apagados depois que a locação acabar.",
+      "Por causa de uma locação em vigor, os dados só podem ser apagados depois que ela acabar. Eles não vão para a sua conta.",
+    ],
+  ])("does not say that the data was erased while a rental keeps it: %o", async (kept, toast, text) => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => {
+      requests = [
+        { ...waiting, ...closed, ...kept, answer: "done" },
+        { ...waiting, ...closed, ...kept, id: "vencido", answer: "expired" },
+      ];
+      return HttpResponse.json({ data: { kept_until: null, waits_for_rental: false, ...kept } });
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await screen.findByText(toast)).toBeInTheDocument();
+    const [done, expired] = (await section()).getAllByRole("listitem");
+    await waitFor(() => expect(done).toHaveTextContent(`Você mandou apagar em 23/12/2026.${text}`));
+    expect(expired).toHaveTextContent(`Encerrado em 23/12/2026, sem uma resposta sua.${text}`);
+    expect(screen.queryByText(/Dados apagados|Você apagou|foram apagados/)).not.toBeInTheDocument();
+  });
+
   it("says what each situation changes", async () => {
     requests = [
       { ...waiting, id: "1", contested_before: true, document_kind: "cpf" },
@@ -187,12 +236,12 @@ describe("the requests of customers who left", () => {
     says(0, "A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.");
     says(1, "Você tinha removido este cliente. Os dados ficaram na imobiliária, que vê a sua resposta.");
     says(2, "A imobiliária já apagou estes dados. Eles não vão mais para a sua conta.");
-    says(3, "O prazo terminou. Os dados serão apagados em breve.");
+    says(3, "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.");
     says(4, "Encerrado em 23/12/2026. Nada foi apagado por este pedido.");
     says(5, "Encerrado em 23/12/2026, sem uma resposta sua. Os dados foram apagados.");
     says(6, "Você contestou em 23/12/2026.Ainda atendo.A imobiliária já apagou estes dados.");
-    says(7, "A imobiliária apaga em seguida, menos o que um negócio fechado exige.");
-    says(8, "Os dados serão apagados em breve, menos o que um negócio fechado exige.");
+    says(7, "A imobiliária apaga em seguida, menos os dados que ficam guardados por causa de um negócio fechado.");
+    says(8, "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.");
     for (const index of [2, 3, 4, 5, 6, 7, 8]) {
       expect(within(items[index] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     }

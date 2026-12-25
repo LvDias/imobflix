@@ -21,7 +21,7 @@ import { useCanEditProperty, type Property } from "../../shared/api/use-properti
 import { tooLong } from "../../shared/text";
 import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
-import { usePhotos, usePhotoWrites, type Photo } from "../api/use-photos";
+import { usePhotos, usePhotoWrites, type Photo, type PhotosWaiting } from "../api/use-photos";
 import { PhotoUpload } from "./photo-upload";
 import { RecordForm, RecordSheet, type RecordFormProps } from "./record-form";
 import { useEditors, type Editor } from "./use-editors";
@@ -103,29 +103,33 @@ export function AlbumPhotos({
   return (
     <>
       {canWrite && <PhotoUpload album={album} savedCount={query.data && photos.length} />}
+      {query.data?.meta.photos_waiting && <Waiting {...query.data.meta.photos_waiting} max={album.max} />}
       <RecordBlock query={query} headingRef={headingRef} what={`as ${album.many}`}>
         {() =>
           photos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhuma {album.one}.</p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-              {photos.map((photo, index) => (
-                <PhotoCard
-                  key={photo.id}
-                  photo={photo}
-                  position={index + 1}
-                  count={photos.length}
-                  album={album}
-                  canWrite={canWrite}
-                  moving={moving}
-                  editor={editorOf(photo.id)}
-                  onCaption={setCaptioned}
-                  onTyped={setTyped}
-                  headingRef={headingRef}
-                  onMove={(label, to) => void move(photo.id, label, to)}
-                />
-              ))}
-            </ul>
+            // By the room of the section, and not of the screen: at 1024px the column beside it takes half.
+            <div className="@container">
+              <ul className="grid gap-4 @sm:grid-cols-2 @min-[44rem]:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <PhotoCard
+                    key={photo.id}
+                    photo={photo}
+                    position={index + 1}
+                    count={photos.length}
+                    album={album}
+                    canWrite={canWrite}
+                    moving={moving}
+                    editor={editorOf(photo.id)}
+                    onCaption={setCaptioned}
+                    onTyped={setTyped}
+                    headingRef={headingRef}
+                    onMove={(label, to) => void move(photo.id, label, to)}
+                  />
+                ))}
+              </ul>
+            </div>
           )
         }
       </RecordBlock>
@@ -134,6 +138,18 @@ export function AlbumPhotos({
       </p>
     </>
   );
+}
+
+// Of a property that came from an agency. A state, and not a task: it leaves when none is missing.
+function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
+  const one = count === 1;
+  const missing = one ? "Falta 1 foto deste imóvel" : `Faltam ${count} fotos deste imóvel`;
+  const texts: Record<PhotosWaiting["reason"], string> = {
+    arriving: `${missing}. ${one ? "Ela chega sozinha" : "Elas chegam sozinhas"}.`,
+    no_space: `${missing}. Libere espaço para ${one ? "recebê-la" : "recebê-las"}.`,
+    too_many: `${missing}, que já tem ${max}. ${one ? "Remova uma para recebê-la" : "Remova alguma para receber as que faltam"}.`,
+  };
+  return <p className="text-sm">{texts[reason]}</p>;
 }
 
 function PhotoCard({
@@ -212,11 +228,12 @@ function PhotoCard({
       aria-label={`${capitalized(name)} de ${count}`}
       className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-sm"
     >
-      <div className="relative flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
+      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
         <PhotoImage photo={photo} position={position} album={album} />
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>
       {caption && <p className="wrap-anywhere">{caption}</p>}
+      {canWrite && status === "failed" && <p>Se tentar de novo não resolver, remova e envie um print dela.</p>}
       {canWrite && (
         <div className="mt-auto flex flex-wrap gap-2">
           {status === "failed" && (

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +31,11 @@ pub trait MemberDirectory: Send + Sync {
 
     /// The individual account this person owns, never one where they are only a member.
     async fn individual_account_of(&self, user_id: Uuid) -> Result<Option<Uuid>, UseCaseError>;
+
+    async fn individual_account_since(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<OffsetDateTime>, UseCaseError>;
 
     /// By member, of pairs of account and member: the name in the rule they accepted last, and not the one
     /// the agency has now, for who left it.
