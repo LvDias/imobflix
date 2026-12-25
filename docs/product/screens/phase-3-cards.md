@@ -26,7 +26,7 @@ Same route, below a link "← Todos os cartões". `h2`: "Cartão Azul · Fatura 
 
 - Buttons "Fatura anterior" / "Próxima fatura".
 - Status badge, total, "Fecha em 05/01/2027", "Vence em 12/01/2027". Paid: "Paga em 11/01/2027 pela conta Banco Exemplo."
-- **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through and are not in the total. Opening one uses the entry sheet.
+- **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through, with their badge, and are not in the total. The others have a badge only in an invoice paid in part, "Aguardando" on what is still to pay: otherwise the badge of the invoice says it for all. From md, "Parcela" and "Situação" are columns only when some purchase has them. Opening one uses the entry sheet.
 - Each entry can be moved to the invoice before or after, in its sheet (`phase-3-entries.md`).
 - "Lançar no cartão" opens Lançamentos, filtered by the card, with the new entry sheet open and the card chosen. While the list is filtered by a card, "Novo lançamento" starts on it too.
 
@@ -46,7 +46,7 @@ An **Aberta** invoice has no payment button: "Você pode registrar o pagamento d
 
 ### Undo (Paga)
 
-"Desfazer pagamento" (`variant="outline"`). `ConfirmDialog` "Desfazer o pagamento?", "Os {N} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.", "Desfazer pagamento". Toast "Pagamento desfeito."
+"Desfazer pagamento" (`variant="link"`). `ConfirmDialog` "Desfazer o pagamento?", "Os {N} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.", "Desfazer pagamento". Toast "Pagamento desfeito."
 
 ## States
 

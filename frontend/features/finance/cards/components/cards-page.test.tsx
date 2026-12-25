@@ -263,6 +263,30 @@ describe("invoice", () => {
     expect(rowOf("Compra c")).toHaveTextContent("Cancelado");
   });
 
+  it.each([false, true])("marks only the purchases that differ from the invoice (wide: %s)", async (wide) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: wide }) as unknown as MediaQueryList,
+    );
+    const statusOf = (name: string) =>
+      within(screen.getByRole("button", { name }).closest<HTMLElement>("li, tr")!).queryByText(/^(Aguardando|Efetivado)$/);
+    invoice.entries = [entry("a", { status: "settled" }), entry("b", { status: "pending", installment: null })];
+    open(view);
+    await screen.findByRole("button", { name: "Compra b" });
+    expect(statusOf("Compra b")).not.toHaveClass("sr-only");
+    if (wide) expect(statusOf("Compra a")).toHaveClass("sr-only");
+    else expect(statusOf("Compra a")).not.toBeInTheDocument();
+  });
+
+  it("has no column that says the same of every purchase", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList,
+    );
+    invoice.entries = [entry("a", { status: "pending", installment: null })];
+    open(view);
+    expect(await screen.findByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Situação|Parcela/ })).not.toBeInTheDocument();
+  });
+
   it("opens the invoice to pay first when the address has none or a wrong one", async () => {
     open("?livro=empresa&cartao=azul&fatura=2026-01");
     expect(await title("janeiro de 2026")).toBeInTheDocument();
