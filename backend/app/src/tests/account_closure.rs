@@ -190,6 +190,18 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     let (ana, _, _) = two_accounts(&pool, &router).await;
     // The command of the guide that makes the preview, and the one line it changes.
     assert!(GUIDE.contains("sed 's/^COMMIT;$/ROLLBACK;/' erase-account.sql"));
+    // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
+    let sent: Vec<&str> = GUIDE
+        .lines()
+        .filter(|line| line.contains("docker exec -i"))
+        .collect();
+    assert_eq!(sent.len(), 2);
+    for command in sent {
+        assert!(
+            command.starts_with("grep -qx 'COMMIT;' erase-account.sql && "),
+            "{command}"
+        );
+    }
     assert_eq!(SCRIPT.matches("\nCOMMIT;\n").count(), 1);
     let ending = |sql: String, end: &str| sql.replace("\nCOMMIT;\n", end);
 
@@ -229,7 +241,6 @@ async fn each_reason_to_refuse_changes_nothing(pool: PgPool) {
     refused("close", &broker, "now", "is or was in an agency").await;
     change(&pool, left).await;
     refused("close", &broker, "now", "is or was in an agency").await;
-    refused("close", &broker, "now", "no individual account").await;
     refused("close", &dora, "2999-01-01", "in the future").await;
     refused("erase", &dora, "now", "the step is close or reopen").await;
     refused("reopen", &dora, "now", "no account waiting").await;
@@ -443,4 +454,128 @@ async fn two_withdrawals_at_once_give_the_account_back_once(pool: PgPool) {
     );
     assert_eq!(member_of(&pool, &ana).await, member_id);
     assert_eq!(members_in(&pool, ana.workspace_id).await, 1);
+}
+
+/// Somebody who signed up and has no account of their own.
+async fn without_an_account(pool: &PgPool) -> Person {
+    let email = "dora@example.com";
+    let dora = Person::insert(pool, email, "+5562900000009", "52998224725", "owner").await;
+    change(
+        pool,
+        &format!(
+            "DELETE FROM auth.members WHERE user_id = '{}'; DELETE FROM auth.workspaces WHERE id = '{}'",
+            dora.user_id, dora.workspace_id
+        ),
+    )
+    .await;
+    dora
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_only_takes_part_in_accounts_of_others_closes_only_the_login(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let dora = without_an_account(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &dora, bia.workspace_id).await;
+    let of_bia = bia.sign_in(&router).await;
+    create_form(&router, &of_bia).await;
+    let session = dora.sign_in(&router).await;
+    let before = everything(&pool).await;
+
+    // The count of the accounts of others is the one shown, also without an account to compare with.
+    let counted = script("close", &dora, "now").replace(
+        "SELECT what, how_many FROM done;",
+        "DO $$ BEGIN ASSERT (SELECT how_many FROM done WHERE what LIKE 'accounts of others%') = 1; \
+         ASSERT (SELECT min(how_many) FROM done) = 0; END $$;",
+    );
+    assert!(counted.contains("ASSERT"));
+    run(&pool, counted).await.unwrap();
+
+    assert_eq!(get_as(&router, &session, "/api/me").await.0, 401);
+    assert_eq!(sign_in_status(&router, &dora).await, 401);
+    let closed = everything(&pool).await;
+    // Bia, the forms and the place of Dora there stay as they were.
+    for table in [
+        "auth.workspaces",
+        "auth.members",
+        "auth.invitations",
+        "customers.lead_forms",
+    ] {
+        assert_eq!(closed[table], before[table], "{table}");
+    }
+    let row = &closed["auth.account_closures"][0];
+    assert_eq!(
+        (&row["workspace_id"], &row["member_ids"], &row["form_ids"]),
+        (&Value::Null, &json!([]), &json!([]))
+    );
+
+    step(&pool, "reopen", &dora).await.unwrap();
+    let session = dora.sign_in(&router).await;
+    let (status, me) = get_as(&router, &session, "/api/me").await;
+    assert_eq!(status, 200);
+    assert_eq!(me["data"]["workspace"]["id"], json!(bia.workspace_id));
+    app.close().await;
+}
+
+/// Whichever comes first, no account is left with a closed login as its owner.
+#[sqlx::test(migrations = false)]
+async fn an_account_created_while_the_login_closes_is_refused_or_closed_too(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let dora = without_an_account(&pool).await;
+    let body = json!({
+        "name": "Conta da Dora", "kind": "individual", "document_type": "cpf", "document": "529.982.247-25",
+    });
+
+    for script_first in [true, false] {
+        let session = dora.sign_in(&router).await;
+        let request = call(&router, &session, "POST", "/api/workspaces", body.clone());
+        // The last row that both of them write, so that the other one arrives in the middle.
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM auth.sessions FOR UPDATE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let release = async {
+            wait_for_locks(&pool, 2).await;
+            held.rollback().await.unwrap();
+        };
+        let (closed, (status, answer)) = if script_first {
+            let request = async {
+                wait_for_locks(&pool, 1).await;
+                request.await
+            };
+            let (closed, answer, ()) = tokio::join!(step(&pool, "close", &dora), request, release);
+            (closed, answer)
+        } else {
+            let closing = async {
+                wait_for_locks(&pool, 1).await;
+                step(&pool, "close", &dora).await
+            };
+            let (answer, closed, ()) = tokio::join!(request, closing, release);
+            (closed, answer)
+        };
+
+        closed.unwrap();
+        assert_eq!(status, if script_first { 401 } else { 201 }, "{answer}");
+        let (accounts, open): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM auth.workspaces), \
+             (SELECT count(*) FROM auth.members WHERE deleted_at IS NULL)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((accounts, open), (i64::from(!script_first), 0));
+        let known: bool = sqlx::query_scalar(
+            "SELECT workspace_id IS NOT DISTINCT FROM (SELECT id FROM auth.workspaces) \
+             FROM auth.account_closures WHERE withdrawn_at IS NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(known, "script first {script_first}");
+        step(&pool, "reopen", &dora).await.unwrap();
+    }
+    app.close().await;
 }

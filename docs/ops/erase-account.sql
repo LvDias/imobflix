@@ -24,12 +24,10 @@ BEGIN
         IF NOT FOUND THEN
             RAISE EXCEPTION 'nothing changed: nobody has this id, or the account is already closed';
         END IF;
+        -- Null for who only takes part in accounts of others: then only the login closes.
         SELECT m.workspace_id INTO account FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id
          WHERE m.user_id = request.person AND m.role = 'owner' AND m.kind = 'individual'
            AND m.deleted_at IS NULL AND w.deleted_at IS NULL;
-        IF account IS NULL THEN
-            blocks := blocks || 'the person has no individual account of their own'::text;
-        END IF;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
         END IF;
@@ -56,7 +54,7 @@ BEGIN
             UPDATE auth.members SET deleted_at = now(), updated_at = now()
              WHERE workspace_id = account AND deleted_at IS NULL RETURNING id
         ) SELECT coalesce(array_agg(id), '{}') INTO members FROM closed;
-        INSERT INTO done VALUES ('other people who lose the account', cardinality(members) - 1);
+        INSERT INTO done VALUES ('other people who lose the account', greatest(cardinality(members) - 1, 0));
 
         UPDATE auth.users SET deleted_at = now(), updated_at = now() WHERE id = request.person;
         UPDATE auth.sessions SET ended_at = now() WHERE user_id = request.person AND ended_at IS NULL;
@@ -70,7 +68,7 @@ BEGIN
         INSERT INTO done VALUES ('forms turned off', cardinality(forms));
 
         INSERT INTO done SELECT 'accounts of others the person takes part in, left as they are', count(*)
-          FROM auth.members WHERE user_id = request.person AND workspace_id <> account AND deleted_at IS NULL;
+          FROM auth.members WHERE user_id = request.person AND workspace_id IS DISTINCT FROM account AND deleted_at IS NULL;
         INSERT INTO auth.account_closures (id, workspace_id, user_id, asked_at, erase_from, member_ids, form_ids)
         VALUES (gen_random_uuid(), account, request.person, request.asked_at,
                 request.asked_at + interval '30 days', members, forms);
