@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { focusNext } from "@/components/shared/focus-next";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
+import { textLossWasSaid } from "@/components/shared/text-loss";
 import type { OnTyped } from "@/components/shared/use-lost-reading";
 import { useCanSeeDocuments } from "./identity-fields";
 import { useSheet } from "./use-sheet";
@@ -27,6 +28,7 @@ function useCloseWithoutDocuments(sheet: OpenSheet, isTyped: boolean) {
     if (!sheet.open) return;
     const lost = "Você não tem mais acesso aos documentos.";
     toast.warning(isTyped ? `${lost} O que você digitou não foi salvo.` : lost, lastingNotice);
+    if (isTyped) textLossWasSaid();
     sheet.onOpenChange(false);
   });
   useEffect(() => {
