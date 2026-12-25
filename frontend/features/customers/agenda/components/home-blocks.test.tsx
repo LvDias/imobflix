@@ -200,6 +200,7 @@ describe("Início", () => {
       kind: "contact_edited",
       actor_id: ana,
       left_deal: false,
+      waits_in_departures: false,
       is_seen: false,
       occurred_at: "2026-12-23T17:32:00Z",
       about: {

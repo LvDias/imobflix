@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { erasuresToConfirmKey } from "@/features/customers/shared/api/use-erasures";
 
 type Schemas = components["schemas"];
 
@@ -13,6 +14,7 @@ export type FoundCustomer = Schemas["FoundCustomerDto"];
 export type CustomerRequest = Schemas["CustomerRequestDto"];
 
 export type BrokerRequest = Schemas["BrokerRequestDto"];
+export type ErasureToConfirm = Schemas["ErasureToConfirmDto"];
 export type SearchedCustomer = { number: string; name: string };
 export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
@@ -97,6 +99,15 @@ export function useBrokerRequests(enabled: boolean) {
     queryKey: [...recordKey, "members", "broker-requests"],
     enabled,
     queryFn: async ({ signal }) => (await whole(api.GET("/api/broker-requests", { signal }))).data,
+  });
+}
+
+// Who left and is not erased until what leaves of the properties is confirmed again.
+export function useErasuresToConfirm(enabled: boolean) {
+  return useQuery({
+    queryKey: erasuresToConfirmKey,
+    enabled,
+    queryFn: async ({ signal }) => (await whole(api.GET("/api/member-departures/erasures-to-confirm", { signal }))).data,
   });
 }
 

@@ -56,7 +56,7 @@ export function noticeMoment({ occurred_at }: OwnerNotice) {
 }
 
 // The customer or the property.
-export function NoticeSubject({ notice: { kind, about, property } }: { notice: OwnerNotice }) {
+export function NoticeSubject({ notice: { kind, about, property, waits_in_departures } }: { notice: OwnerNotice }) {
   if (property) {
     const name = `${property.code} · ${property.title}`;
     if (property.is_property_removed) return <span className="wrap-anywhere">{name}</span>;
@@ -83,19 +83,22 @@ export function NoticeSubject({ notice: { kind, about, property } }: { notice: O
       </Link>
     );
   }
-  // The customer left: the request is in no other list.
-  if (!about && kind === "erasure_items") {
+  // The customer left: the request is in no other list, and the record is not where to answer.
+  if (waits_in_departures) {
     return (
-      <Link
-        href="/configuracoes/membros/saidas"
-        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
-      >
-        Ver em Quem saiu
-      </Link>
+      <span className="flex flex-col gap-x-4 gap-y-1 lg:flex-row lg:flex-wrap">
+        <span className="wrap-anywhere">{about?.contact_name ?? "Cliente que saiu com um corretor"}</span>
+        <Link
+          href="/configuracoes/membros/saidas"
+          className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+        >
+          Ver em Quem saiu
+        </Link>
+      </span>
     );
   }
-  // The record may no longer exist.
-  if (!about && kind === "erasure_applied") return null;
+  // The record may no longer exist. Who reads erasure_items manages the account, and nobody is out of their sight.
+  if (!about && (kind === "erasure_applied" || kind === "erasure_items")) return null;
   if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;
   if (about.is_contact_removed) return <span className="wrap-anywhere">{about.contact_name}</span>;
   const isAboutWho = kind === "contact_assigned" || kind.startsWith("request_");

@@ -1,3 +1,4 @@
+import { Activity } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -160,10 +161,15 @@ it("reads again when something else would leave, and sends it only after another
 it("says so when the page reads another list by itself", async () => {
   const dialog = await sheet();
   await dialog.findByText("IM-0001, Casa");
+  await userEvent.type(dialog.getByLabelText("Senha atual"), "senha inventada");
   properties = [{ ...house, id: "i2", code: "IM-0002" }];
   act(() => void window.dispatchEvent(new Event("visibilitychange")));
   expect(await dialog.findByText("IM-0002, Casa")).toBeInTheDocument();
   expect(dialog.getByText("O que será apagado mudou. Confira a lista e confirme de novo.")).toBeInTheDocument();
+  expect(dialog.getByLabelText("Senha atual")).toHaveValue("");
+  await press("Confirmar e apagar");
+  expect(await dialog.findByText("Preencha este campo.")).toBeInTheDocument();
+  expect(sent).toEqual([]);
 });
 
 it("keeps the list on the screen when the new one does not load", async () => {
@@ -175,6 +181,31 @@ it("keeps the list on the screen when the new one does not load", async () => {
   await send();
   expect(await dialog.findByText(/Não foi possível carregar a lista nova/)).toBeInTheDocument();
   expect(dialog.getByText("IM-0001, Casa")).toBeInTheDocument();
+});
+
+it("keeps sending, without the password, when the person leaves the page and comes back", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server.use(http.post("*/api/contacts/bia/erasure-items", () => held.then(() => answer())));
+  const page = (mode: "visible" | "hidden") => (
+    <NuqsTestingAdapter hasMemory>
+      <Activity mode={mode}>
+        <ErasuresPage />
+      </Activity>
+      <Toaster />
+    </NuqsTestingAdapter>
+  );
+  const { rerender } = renderSignedIn(page("visible"), ["customer:read", "customer:manage"], "agency");
+  await press("Conferir");
+  await send();
+  expect(await screen.findByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+  rerender(page("hidden"));
+  rerender(page("visible"));
+  expect(await screen.findByRole("button", { name: "Enviando…" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Confirmar e apagar" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+  release();
+  expect(await screen.findByText("Confirmado. Os dados são apagados em seguida.")).toBeInTheDocument();
 });
 
 it("puts a wrong password on its field", async () => {

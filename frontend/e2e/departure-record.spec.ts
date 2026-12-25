@@ -58,7 +58,7 @@ const brokerRequests: Schemas["BrokerRequestDto"][] = [
   { ...broker, id: "apagada", customer_name: `${"Comprido".repeat(9)} B.`, place: "left", kind: "erasure", is_late: false, is_copy_erased: true },
 ];
 const reminder: Schemas["OwnerNoticeDto"] = {
-  id: "lembrete", kind: "customer_request", actor_id: null, about: null, is_seen: true, left_deal: false, occurred_at: "2026-12-26T12:00:00Z",
+  id: "lembrete", kind: "customer_request", actor_id: null, about: null, is_seen: true, left_deal: false, waits_in_departures: false, occurred_at: "2026-12-26T12:00:00Z",
 };
 
 const properties: Schemas["DepartedPropertyDto"][] = [
@@ -88,11 +88,20 @@ async function serve(page: Page) {
     route.fulfill({ json: { data: [{ contact_id: "bia", name: `${"Sobrenome".repeat(8)} T.` }] } }),
   );
   await page.route("**/api/departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
-  await page.route("**/api/contacts/*/erasure-items", (route) => route.fulfill({ json: { data: items } }));
+  await page.route("**/api/contacts/*/erasure-items", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: items } });
+    waiting = waiting.filter(({ contact_id }) => !route.request().url().includes(`/${contact_id}/`));
+    return route.fulfill({ status: 204 });
+  });
+  let waiting = [
+    { contact_id: "ficou", customer_name: longName, departure_id: id, broker_name: longName, left_on: "2026-12-20" },
+    { contact_id: "apagado", customer_name: null, departure_id: id, broker_name: longName, left_on: "2026-12-20" },
+  ] satisfies Schemas["ErasureToConfirmDto"][] as Schemas["ErasureToConfirmDto"][];
+  await page.route("**/api/member-departures/erasures-to-confirm", (route) => route.fulfill({ json: { data: waiting } }));
   let open = brokerRequests;
   await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
-  await page.route("**/api/owner-notices?*", (route) => route.fulfill({ json: list([reminder]) }));
+  await page.route("**/api/owner-notices?*", (route) => route.fulfill({ json: list([reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }]) }));
   await page.route("**/api/broker-requests/*/answer", (route) => {
     open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
     return route.fulfill({ status: 204 });
@@ -198,6 +207,34 @@ for (const width of [320, 360, 1280]) {
           erased_rental_file_ids: [],
         });
         await expect(row).toHaveCount(0);
+      });
+
+      test("from the notice to erasing who left, with the copy still there and after the term", async ({ page }) => {
+        await page.goto("/clientes/avisos");
+        await expect(page.getByText("Cliente que saiu com um corretor")).toBeVisible();
+        await expectAccessible(page, width);
+        await page.getByRole("link", { name: "Ver em Quem saiu" }).click();
+        const list = page.getByRole("region", { name: "Esperam a sua conferência" });
+        await expect(list.getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, width);
+        for (const [name, effect] of [[/^Conferir: Sobrenome/, /^Ao confirmar, a cópia/], [/^Conferir: um cliente/, /^A cópia deste cliente já foi apagada/]] as const) {
+          await list.getByRole("button", { name }).click();
+          const dialog = page.getByRole("dialog");
+          await expect(dialog.getByText(effect)).toBeVisible();
+          await dialog.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+          await expectAccessible(page, width);
+          const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/erasure-items"));
+          await dialog.getByRole("button", { name: "Confirmar e apagar" }).click();
+          expect((await sent).postDataJSON()).toEqual({
+            current_password: "senha inventada",
+            erased_property_ids: ["imovel"],
+            erased_authorization_ids: ["autorizacao"],
+            erased_rental_file_ids: [],
+          });
+          await expect(dialog).toHaveCount(0);
+        }
+        await expect(list).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
       });
 
       test("the agency records what a customer who left asked for", async ({ page }) => {

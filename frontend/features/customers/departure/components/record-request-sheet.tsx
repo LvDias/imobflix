@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -71,6 +71,12 @@ function RecordRequestForm({ contactId, intro, noteHelp, erases: effect, erasure
   const erases = Boolean(effect) && kind === "erasure";
   const { query, shown: items, isEmpty, notice, readWhatChanged } = useShownItems(contactId, erases);
   const said = kind === "erasure" && (effect ?? erasureNotice);
+
+  // Who typed it had read the earlier list: no click confirms the new one before the password is typed again.
+  const { setValue } = form;
+  useLayoutEffect(() => {
+    if (notice) setValue("current_password", "");
+  }, [notice, setValue]);
 
   const submit = form.handleSubmit(async ({ kind, note, current_password }) => {
     if (!kind || (erases && !items)) return;

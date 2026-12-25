@@ -645,22 +645,29 @@ describe("the search of a customer who left", () => {
     expect(await sheet.findByText("IM-0001, Casa")).toBeInTheDocument();
     const send = () => sheet.getByRole("button", { name: "Registrar pedido" });
     expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    items = { ...items, properties: [owned("casa", "IM-0001"), owned("lote", "IM-0003")] };
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await sheet.findByText("IM-0003, Casa")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
     refuse = () => {
       items = { ...items, properties: [...items.properties, owned("sala", "IM-0002")] };
       return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
     };
     await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
     await userEvent.click(send());
-    const notice = await sheet.findByText("O que será apagado mudou. Confira a lista e confirme de novo.");
-    expect(notice.closest("[tabindex='-1']")).toHaveFocus();
-    expect(sheet.getByText("IM-0002, Casa")).toBeInTheDocument();
+    expect(await sheet.findByText("IM-0002, Casa")).toBeInTheDocument();
+    // The notice was there already: it is another one, and takes the focus.
+    await waitFor(() =>
+      expect(sheet.getByText("O que será apagado mudou. Confira a lista e confirme de novo.").closest("[tabindex='-1']")).toHaveFocus(),
+    );
     expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
     refuse = undefined;
     await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
     await userEvent.click(send());
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const ids = sent.slice(1).map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids);
-    expect(ids).toEqual([["casa"], ["casa", "sala"]]);
+    expect(ids).toEqual([["casa", "lote"], ["casa", "lote", "sala"]]);
   });
 
   it("says that nobody has the number, and what is wrong with a part of one", async () => {

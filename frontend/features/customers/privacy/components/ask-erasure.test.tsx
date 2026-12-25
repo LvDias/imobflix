@@ -348,6 +348,8 @@ it.each([
   await waitFor(() => expect(reads).toBe(1));
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(screen.queryAllByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toHaveLength(notices);
+  expect(screen.getByLabelText("Senha atual")).toHaveValue(notices ? "" : "senha inventada");
+  expect(screen.getByRole("textbox", { name: "Motivo" })).toHaveValue("Pediu por e-mail");
 });
 
 const idsOf = (form: string, name: string) =>
@@ -364,6 +366,24 @@ const leaving = (): typeof kept => ({
   erased_rental_files: [
     { id: "f1", property_id: "i1", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
   ],
+});
+
+it.each([
+  [403, "forbidden", "Acesso não permitido"],
+  [404, "not_found", "Não encontramos este cliente"],
+])("says once that the reason was lost when the reading after a conflict is refused, %i", async (status, code, title) => {
+  open();
+  await press("Pedir para apagar");
+  await fill();
+  answer = () => {
+    server.use(http.get("*/api/contacts/:id/anonymize", () => refuse(status, "x", null, code)));
+    return conflict();
+  };
+  await press("Enviar pedido");
+  expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+  expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.getAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
 });
 
 it("sends what leaves of the properties, one field for each, and never what stays", async () => {

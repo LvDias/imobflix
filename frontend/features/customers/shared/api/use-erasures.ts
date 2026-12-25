@@ -16,6 +16,8 @@ type OnProgress = Parameters<typeof sendWithProgress>[0];
 
 export const erasuresPerPage = 20;
 const erasuresKey = ["customers", "erasure-requests"];
+// Of who left, in Quem saiu.
+export const erasuresToConfirmKey = ["customers", "departure-record", "members", "erasures-to-confirm"];
 
 export function useErasures(filters: { status?: ErasureStatus; contact_id?: string }, page = 1) {
   return useQuery({
@@ -107,7 +109,7 @@ export function useErasureWrites() {
   const readAgain = () => {
     // Its rows say whether a request is open.
     void queryClient.invalidateQueries({ queryKey: ["customers", "removed"] });
-    return queryClient.invalidateQueries({ queryKey: erasuresKey });
+    return Promise.all([erasuresKey, erasuresToConfirmKey].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 
   // Also after a refusal: it often means that the request changed meanwhile.

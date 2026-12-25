@@ -159,6 +159,8 @@ function AskSteps(props: AskProps & { openingId: string }) {
   // The API would erase what is not on the screen. Nothing is sent again without another click.
   async function readWhatChanged() {
     setIsRereading(true);
+    // Nothing is on its way any more: if the new reading is refused, the reason is lost with the form.
+    isTyped.current = true;
     const { data, isSuccess } = await preview.refetch();
     if (isSuccess) setSeen(data);
     say(isSuccess ? changedOnSending : unread);
@@ -304,6 +306,12 @@ function AskForm({
     form.resetField("current_password");
   });
   useLayoutEffect(() => () => forgetConfirmation(), []);
+
+  // Who typed it had read the earlier list: no click confirms the new one before the password is typed again.
+  const { setValue } = form;
+  useLayoutEffect(() => {
+    if (notice) setValue("current_password", "");
+  }, [notice, setValue]);
 
   const submit = form.handleSubmit(async ({ reason, file, current_password }) => {
     if (checking) return;
