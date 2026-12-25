@@ -241,6 +241,36 @@ test("the export brings everything of one person and nothing of the others", asy
   expect(JSON.stringify(reveals)).not.toContain(cpf);
 });
 
+test("a file removed on the screen leaves the storage, and the other one of the customer still opens", async ({
+  page,
+  context,
+  request,
+}) => {
+  await signUpOwner(context, "Ana");
+  const bia = await register(context, "Bia Inventada");
+  const names = ["contrato-antigo.pdf", "contrato-novo.pdf"];
+  const [old, current] = [await upload(context, `contact_id=${bia.id}`, names[0]), await upload(context, `contact_id=${bia.id}`, names[1])];
+  const urls = [await fileAddress(context, old), await fileAddress(context, current)];
+  expect(await inStorage(request, urls)).toEqual([200, 200]);
+
+  await page.goto(`/clientes/${bia.id}`);
+  const removeOf = (name: string) => page.getByRole("button", { name: `Remover ${name}` });
+  await removeOf(names[0]).click();
+  await page.getByRole("alertdialog", { name: "Remover este arquivo?" }).getByRole("button", { name: "Remover" }).click();
+  await expect(page.getByText("Arquivo removido.")).toBeVisible();
+  await expect(removeOf(names[0])).toHaveCount(0);
+  await expect(removeOf(names[1])).toBeVisible();
+
+  // The same signed addresses as before.
+  expect(await inStorage(request, urls)).toEqual([404, 200]);
+  expect(await (await request.get(urls[1])).text()).toBe(`%PDF-1.7 ${names[1]}`);
+  expect((await call(context, "POST", `/contact-documents/${old}/reveals`)).status).toBe(404);
+  expect((await get<StoredFile[]>(context, `/contact-documents?contact_id=${bia.id}`)).map(({ id }) => id)).toEqual([current]);
+  const opening = context.waitForEvent("page");
+  await page.getByRole("button", { name: `Abrir ${names[1]}` }).click();
+  await (await opening).close();
+});
+
 test("an anonymized person leaves the screens, the other tabs, the database and the storage", async ({
   page,
   context,
