@@ -518,12 +518,16 @@ for (const name of ["Negócios em lista", "a ficha do negócio"] as const) {
   });
 }
 
-// With the common text too: 40 characters are wider than the card.
+// With the common text too. The name has the 40 characters of the limit, and is wider than the card.
 test("a long stage stays inside its card at 320 px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await load(page, pages["Negócios em lista"], longStage);
-  const badge = page.locator("main [data-slot=badge]").filter({ hasText: stages[1].name, visible: true });
-  const card = page.locator("[data-deal] [data-slot=card]").filter({ has: badge });
+  const name = "Documentação com o comprador, aguardando";
+  await load(page, pages["Negócios em lista"], [
+    ...longStage,
+    [/^stages$/, { data: stages.map((stage, index) => (index === 1 ? { ...stage, name } : stage)) }],
+  ]);
+  const card = page.locator("main [data-deal] [data-slot=card]");
+  const badge = card.locator("[data-slot=badge]").filter({ hasText: name });
   const [inner, outer] = [(await badge.boundingBox())!, (await card.boundingBox())!];
   expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width - 12);
   await expectAccessible(page, 320);

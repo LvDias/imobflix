@@ -76,6 +76,8 @@ CLOSE, COPY = "1. Close the site", "4. Copy the current database"
 BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
 CHECK = "4. Check"
 TEST = "Test a backup"
+TEST_SERVICE = "Test a copy of the backup service"
+WITH_SERVICE = "With a copy of the backup service"
 AGENCIES = "Before turning on the properties of agencies"
 WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person", "3. See what would change", "4. Close", "Erase"
 INTERRUPTED = "If it was interrupted"
@@ -93,6 +95,8 @@ NOT_NEEDED = {
     (PLAIN, RESTORE): [],
     (PLAIN, REQUESTS): [],
     (PLAIN, ONE_FILE): [],
+    (PLAIN, WITH_SERVICE): [],
+    (PLAIN, TEST_SERVICE): [],
     (AFTER, LOST_FILE): [],
     (AFTER, GIVE_BACK): [],
     (AFTER, CLOSE): [],
@@ -136,12 +140,16 @@ USED = {
     ],
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
     (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
-                        "test -s files-to-put-back.txt", "FROM properties.departure_package_files f"],
+                        "test -s files-to-put-back.txt", "restore.py put files-to-put-back.txt", "FROM properties.departure_package_files f"],
+    # restore_service_rehearsal.py runs these.
+    (PLAIN, WITH_SERVICE): ["docker stop <backup container>", "restore.py copies", "restore.py get <id>", "docker start -a <rustfs key container>",
+                            "restore.py put", "roles.sh"],
+    (PLAIN, TEST_SERVICE): ["restore.py copies", "restore.py get latest", "tar xOf", "docker rm -fv restore-pg"],
     (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],
     (AFTER, CLOSE): ["docker stop"],
     (AFTER, COPY): ["pg_dump"],
-    (AFTER, BESIDE): ["./backup.sh restore <id>", "pg_restore -l", "ALTER DATABASE imobflix RENAME TO imobflix_before"],
+    (AFTER, BESIDE): ["./backup.sh restore <id>", "cp /opt/imobflix-backup/restored/imobflix.dump", "pg_restore -l", "ALTER DATABASE imobflix RENAME TO imobflix_before"],
     (AFTER, KEEP): [
         "restore-keep.sql",
         "REVOKE CONNECT ON DATABASE imobflix_before",
@@ -245,6 +253,7 @@ class Terminal:
         names = {
             "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
             "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
+            "backup container": "imobflix-backup", "rustfs key container": "imobflix-rustfs-key",
         }
         for name in set(re.findall(r"<([a-z][a-z0-9_ ]*)>", command)):
             value = values.get(name.replace(" ", "_")) or (container(names[name]) if name in names else None)
@@ -595,6 +604,28 @@ def turn_the_backup_on(terminal, commit):
     os.chmod(f"{BACKUPS}/backup.env", 0o600)
     answer = terminal.run(PLAIN, ON, "./backup.sh init")
     expect_that("backup finished" in answer, "the first copy ended with `backup finished`")
+
+
+# What depends on who makes the copies. restore_service_rehearsal.py has its own of these and of turn_the_backup_on.
+
+def make_a_copy():
+    shell(f"{BACKUPS}/backup.sh")
+
+
+def get_the_copy(terminal, copy):
+    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+
+
+def get_beside(terminal, copy, folder):
+    terminal.run(AFTER, BESIDE, "./backup.sh restore <id>", id=copy, folder_of_step_4=folder)
+
+
+def put_every_file_back(terminal):
+    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+
+
+def put_the_listed_back(terminal):
+    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
 
 
 def newest_copy():
@@ -1419,7 +1450,7 @@ def put_one_file_back(terminal, account):
     expect_that(lost in before, "the guide lists the file of the customer, and only it")
     lose(lost)
     expect(before - bucket(), {lost}, "the file of the customer is lost")
-    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    put_the_listed_back(terminal)
     expect(bucket(), before, "only the file of the customer is back")
 
 
@@ -1477,7 +1508,7 @@ def restore_beside(terminal, copy, name):
     expect_that(the_site_is_closed(), "the site is closed")
     shutil.copy(f"{ROOT}/docs/ops/restore-keep.sql", folder)
     terminal.run(AFTER, COPY, "pg_dump")
-    terminal.run(AFTER, BESIDE, "./backup.sh restore <id>", id=copy, folder_of_step_4=folder)
+    get_beside(terminal, copy, folder)
     terminal.folder = folder
     expect_that("Archive created at" in terminal.run(AFTER, BESIDE, "pg_restore -l"), "the copy says its date")
     terminal.run(AFTER, BESIDE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
@@ -1611,7 +1642,7 @@ def use_this_copy(copy):
 
 def put_the_copy_in_place(terminal, copy):
     """Steps 1 to 4 of the guide, until who was erased is hidden. The answer is who was."""
-    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+    get_the_copy(terminal, copy)
     terminal.run(PLAIN, RESTORE, "docker stop <api container>")
     expect_that("imobflix_before" not in terminal.run(PLAIN, RESTORE, "psql -U imobflix -d postgres -l"), "no restore was started before")
     terminal.run(PLAIN, RESTORE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
@@ -1635,7 +1666,7 @@ def stop_a_restore_after_a_departure(terminal, agency, copy):
 def restore_the_copy(terminal, account, agency, copy, copied_at):
     print("\n=== Restore, with the files lost too", flush=True)
     changed = agency.state()
-    shell(f"{BACKUPS}/backup.sh")
+    make_a_copy()
     storage = container("imobflix-rustfs")
     shell("docker", "run", "--rm", "--network", "none", "--volumes-from", storage, "postgres:18.7", "find", "/data/imobflix-private", "-mindepth", "1", "-delete")
     expect(bucket(), set(), "the files are lost")
@@ -1658,7 +1689,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
-    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    put_every_file_back(terminal)
     open_again(terminal, account)
 
     when = "after the plain restore"
@@ -1704,7 +1735,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
 
 
 def new_copy():
-    shell(f"{BACKUPS}/backup.sh")
+    make_a_copy()
     copy, _ = newest_copy()
     use_this_copy(copy)
     return copy
@@ -1773,7 +1804,7 @@ def go_back_before_the_arrival(terminal, account, delivery, copy, outside):
     with open(f"{terminal.folder}/files-to-put-back.txt", encoding="utf-8") as file:
         expect(file.read().split(), [outside], "the guide finds where it was, and only it")
     before = bucket()
-    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    put_the_listed_back(terminal)
     expect(bucket() - before, {f"/data/imobflix-private/{outside}"}, "only the file of Ugo is back")
 
     open_again(terminal, account)
@@ -1851,7 +1882,7 @@ def restore_with_ana_erased(terminal, closed, copy):
     [account, _] = re.findall(ID, closed.step("close"))
     expect(account, closed.account, "`close` finds the account, which step 4 left without its owner")
     closed.erase()
-    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    put_every_file_back(terminal)
     expect(closed.files(), closed.files_sent, "the copy brought every file of the account back")
 
     when = "after the plain restore"

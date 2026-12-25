@@ -18,7 +18,7 @@ jobs:
   # Which sides this run needs. In doubt, both: see .github/scripts/changes.py.
   changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       backend: ${{ steps.sides.outputs.backend }}
       frontend: ${{ steps.sides.outputs.frontend }}
@@ -42,8 +42,12 @@ jobs:
           EVENT: ${{ github.event_name }}
       # Without this job no side is green, so a problem here holds the merge.
       - run: python3 .github/scripts/volume_owners_test.py
+      - run: python3 .github/scripts/backup_service_test.py
       - run: python3 .github/scripts/proxy_test.py
       - run: python3 .github/scripts/outside_checks_test.py
+      - name: The image of the backup builds
+        if: github.event_name == 'pull_request'
+        run: git diff --quiet HEAD^1 HEAD -- deploy/backup || docker build deploy/backup
       - name: The volumes of production stay with their services
         if: github.event_name == 'pull_request'
         run: |

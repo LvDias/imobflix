@@ -39,7 +39,9 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `S3_PUBLIC_ENDPOINT` | `https://files.example.com`, no final slash |
 | `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name, but not `imobflix-backup`, and another secret |
+| `POSTGRES_BACKUP_PASSWORD` | one more secret, for the role that only reads. It has to be there **before the first Deploy of an empty database**, even with the backup service off: Postgres only creates the role then. Changing it restarts Postgres |
+| `COMPOSE_PROFILES`, and the variables that start with `BACKUP_` | leave out: "The backup service", below |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
 | `DEPARTURES_ENABLED` | leave out until the departure of a broker is ready, with Luan's GO. `true` lets a person leave an agency or be removed from it. Outside development the API does not start with `AGENCY_CREATION_ENABLED=true` and without this one, or people would be in an agency that nobody can remove them from. **The first time, turn it on together with `DEPARTURE_PACKAGES_ENABLED`.** After that it stays on, after a restore too, when `DEPARTURE_PACKAGES_ENABLED` waits: access can always be ended, and the customers wait hidden. A value that is not `true` or `false` stops the API at startup |
 | `DEPARTURE_PACKAGES_ENABLED` | leave out until the departure of a broker is on, with Luan's GO. `true` turns on, once an hour, the copy of the customers who left an agency, their arrival in the individual account and the end of a hold after its term. With any value that is not `true` or `false` the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
@@ -151,13 +153,13 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
 6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Enter once with a wrong password from two networks (home and mobile data), and within an hour restart the API. In the line `settings in force`, `visitor_addresses` must be 2 or more. It is only a number: how many different addresses the limits have seen in the last hour, of who signs up, enters with a wrong password, recovers a password or sends a form. If it is 1, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
-7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. The one of the API is `open_files`, in the line `settings in force`. The site and Caddy are other containers, and the API does not see theirs. This only reads the three:
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. `deploy/compose.prod.yml` sets this number in the three, so there is nothing to do after a Deploy. The one of the API is `open_files`, in the line `settings in force`. The site and Caddy are other containers, and the API does not see theirs. To see the three, on the server; this only reads:
 
    ```
    for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
    ```
 
-   Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
+   Three lines, each with 20000 twice. If one has another number, nothing stops now: write it down and tell the Maestro, before the first real customer.
 8. **One container for each volume, after every Deploy.** A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
 
    ```
@@ -218,6 +220,11 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 ## 7. Go back
 
 **Never to a commit before `343ee25b`.** It would connect the former volumes again (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which no version uses any more. From now on, going back is to `343ee25b` or a newer commit. When the previous one is older, fix the problem in a new version. A copy from before `343ee25b` can still be restored: do it with `343ee25b` or a newer commit on the air, and never choose the older one.
+
+**With the backup service on:**
+
+- **Only the Git ref changes, and no copy comes back:** turn the service off first, with "To turn it off", in "The backup service".
+- **A copy comes back too: do not turn it off.** That empties what opens the copies. Start with "With a copy of the backup service", in `backup.md`, which stops it.
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
@@ -343,10 +350,11 @@ It must answer `0`. Any other number: do not turn it on, and ask for help. Nobod
 | `imobflix` | you, for backup and support | superuser |
 | `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema |
 | `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
+| `imobflix_backup` | the `imobflix-backup` service | reads everything, writes nothing. Without `POSTGRES_BACKUP_PASSWORD` it does not exist |
 
 Limit: the API itself delivers the audit, so whoever controls the API container can stop new records from being stored and insert false ones. What is already stored stays intact.
 
-`deploy/postgres/roles.sh` creates the last two. It may run again at any time.
+`deploy/postgres/roles.sh` creates the last three. It may run again at any time.
 
 - **New database:** nothing to do. Postgres runs it when the volume is empty.
 - **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `imobflix-migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
@@ -363,6 +371,34 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 - `imobflix-caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
 - `imobflix-evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
+
+## The backup service
+
+**Not in use yet:** the backup of today is the script of `backup.md`, and this service was only rehearsed with an invented storage, never with B2 itself. Leave its variables out until this section says otherwise.
+
+`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. A backup that is badly set never stops the site.
+
+| Variable | Value |
+|---|---|
+| `COMPOSE_PROFILES` | `backup`. Without it the service does not exist, and a Deploy downloads nothing of it |
+| `BACKUP_REPOSITORY` | `s3:https://<endpoint>/<bucket>` |
+| `BACKUP_PASSWORD` | the password of the copies. Without it nobody opens them: password manager first, panel after |
+| `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET` | the key that writes and does not erase: password manager first, panel after |
+| `BACKUP_FILES_SECRET` | a new secret: the key that only reads the files of the site, created by the Deploy |
+| `BACKUP_RESEND_KEY` | a key of Resend only for this. The e-mails go from `EMAIL_FROM` to `ALERT_EMAIL` |
+| `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing |
+| `BACKUP_NOW` | optional: any new word asks for one more copy, now. See "A copy before a new version", below |
+
+- **To turn it on,** fill in `COMPOSE_PROFILES` and the six variables, and press **Deploy**. **It is only on when `imobflix-backup` shows up in EasyPanel and its log says `backup finished`.** Without `COMPOSE_PROFILES`, or with another word in it, the service does not exist and nothing warns you. From then on, a Monday without the e-mail "Resumo semanal do backup" means that the backup stopped.
+- **A copy before a new version: ask for it before the PR enters `main`.** A Deploy takes the newest `main`, and the copy waits for the migration: asked for after the merge, it comes out already in the new version, and does not take you back.
+  1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
+  2. Wait for `backup finished`, with that word, in the log.
+  3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
+- **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
+- **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying. **With the backup on, do all of this before going back to an older version only by the Git ref. If a copy comes back too, do not:** it empties what opens the copies, so start with "With a copy of the backup service", in `backup.md`. With neither, the container stays running, no longer finds the database, and sends "O backup falhou" every day, without any copy.
+- **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
+- **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.
+- **It only reaches Postgres and the storage of the files,** in a network of its own, and has no access to Docker.
 
 ## Decisions behind this setup
 

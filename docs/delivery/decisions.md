@@ -1210,3 +1210,12 @@ Decided by the Maestro; the product owner may review it:
 - **What it does not prove:** the server is shared and has another processor and another disk. Who asked was on the same machine, without the internet, HTTPS, a browser or the site. Several people in the same account were not measured, and each stage took about a minute.
 - **Look at it again** when Postgres uses more than half of the processor of the server for long, or when a page of the day passes 1 second.
 - **Left as an option:** a request waits up to 30 seconds for a connection. Waiting 5 would answer sooner if the database stopped, but nobody waited even 2 here, so it stays.
+
+## 2026-12-25 — The backup as a service of the Compose
+
+- **A service, and not a script of the server:** `imobflix-backup` is turned on by variables in the panel, because installing the script asks for root on the server. The script stays until the service passes its rehearsal.
+- **No access to Docker.** It reads the database with a role that only reads, and the files through the API of the storage, with a key that only reads. It shares a network with those two and nothing else.
+- **One stream, no disk:** the database first, then the files, straight into restic. When any part fails, no copy exists. Before, the open copy stayed on the disk for some minutes and the storage was paused.
+- **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
+- **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
+- **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
