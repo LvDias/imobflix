@@ -12,6 +12,7 @@ use super::*;
 use crate::application::usecases::property::{READ, READ_DOCUMENTS, WRITE};
 use crate::enterprise::value_objects::rental_math::plus_months;
 use crate::infra::http::rental::tests::{ASSISTANT, Scene, WHOLE};
+use crate::infra::http::seen_tests::both_waiting;
 
 fn month_in(months: i32) -> RentalMonth {
     let today = clock::business_date(clock::now());
@@ -493,6 +494,41 @@ async fn the_same_action_is_recorded_once_and_two_receipts_never_pass_the_month(
     assert_eq!(answers[0].0, 200);
     assert_eq!(answers[1], (409, Some("conflict"), Some("month_changed")));
     assert_eq!(months.count(RECORDS).await, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn amounts_sent_twice_at_the_same_instant_change_the_month_once(pool: PgPool) {
+    const EVENTS: &str = "SELECT count(*) FROM properties.rental_month_events";
+    let months = Months::on(&pool).await;
+    let month = month_in(-2);
+    let little = json!({ "kind": "receipt", "amount_cents": 1_000 });
+    assert_eq!(months.add(month, 0, little).await.0, 200);
+
+    let twice = async |method: &str, path: String, version: i64, mut amounts: Value| {
+        amounts["action_id"] = json!(Uuid::now_v7());
+        let send = || months.send((method, &path), version, amounts.clone());
+        let (one, other) = both_waiting(&pool, send(), send()).await;
+        for answer in [one, other] {
+            assert_eq!(answer.0, 200, "{path} {}", answer.1);
+            assert_eq!(answer.1["data"]["version"], version + 1, "{path}");
+        }
+    };
+    let amounts = json!({ "rent_cents": 240_000, "condominium_fee_cents": null,
+        "property_tax_cents": null, "fee_cents": 24_000 });
+    twice("PUT", format!("{month}/amounts"), 1, amounts).await;
+    assert_eq!(months.count(EVENTS).await, 1);
+
+    // The contract gives others by now.
+    months
+        .run(
+            "UPDATE properties.rentals SET ended_on = (SELECT min(month) \
+             FROM properties.rental_months WHERE rental_id = $2) WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let shown = months.get(&format!("months/{month}")).await;
+    let amounts = shown["by_contract"]["amounts"].clone();
+    twice("POST", format!("{month}/contract-amounts"), 2, amounts).await;
+    assert_eq!(months.count(EVENTS).await, 2);
 }
 
 #[sqlx::test(migrations = false)]
