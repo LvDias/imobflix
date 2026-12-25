@@ -3,7 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Erased;
+use super::{Erased, ItemsToErase, ShownToErase};
 use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget, ErasureTerms};
@@ -22,6 +22,8 @@ pub struct NewErasureRequest<'a> {
     pub target: ErasureTarget,
     pub reason: &'a str,
     pub attachment: Option<ErasureAttachment>,
+    /// Only counts for the whole customer.
+    pub shown: &'a ShownToErase,
     pub people: &'a AccountPeople,
 }
 
@@ -158,8 +160,27 @@ pub trait ErasureRequestRepository: Send + Sync {
         scope: Scope,
         contact_id: Uuid,
         target: ErasureTarget,
+        shown: &ShownToErase,
         now: OffsetDateTime,
     ) -> Result<Option<KeptFrom>, UseCaseError>;
+
+    /// Also of a customer who is held, was removed or left with the broker.
+    async fn items_to_erase(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ItemsToErase, UseCaseError>;
+
+    /// What was seen for the open request about the whole customer, in place of what was seen before.
+    async fn confirm_items(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        shown: &ShownToErase,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<(), UseCaseError>;
 
     /// Answers as attaching now would, before the file is stored.
     async fn check_attachment(

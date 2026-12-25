@@ -173,6 +173,9 @@ mod tests {
             }
             let expected_count = matrix.iter().filter(|(_, row)| row[index]).count();
             assert_eq!(member.permissions().len(), expected_count, "{role:?}");
+            // Who erases a customer reads every property that goes with them.
+            let manages = |what: &str| actor.require(what).is_ok();
+            assert!(!manages("customer:manage") || manages("property:manage"));
             assert_eq!(actor.agency_member_id(), None);
             assert_eq!(actor.user_id(), member.user_id());
             assert_eq!(actor.workspace_id(), member.workspace_id());

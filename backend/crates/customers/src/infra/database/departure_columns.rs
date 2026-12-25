@@ -39,6 +39,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "closing_id contact_id deal_id recorded_at workspace_id",
     },
+    // Ids of items of the properties, only for the routine of the agency that keeps the request.
+    Decided {
+        table: "confirmed_erasures",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id item_id kind workspace_id",
+    },
     Decided {
         table: "contact_data_facts",
         goes: "",

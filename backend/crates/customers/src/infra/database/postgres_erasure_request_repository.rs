@@ -9,6 +9,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::confirmed_erasures;
 use super::contacts::{self, STILL_STORED};
 use super::departure_package::request::waits_for_a_property;
 use super::departure_requests::{
@@ -29,8 +30,8 @@ use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
     CustomerRequestAnswer, Departed, DueErasure, Erased, ErasureAnswer, ErasureChange,
     ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, ExportedErasureRequest,
-    KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
-    SettledErasure,
+    ItemsToErase, KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure,
+    SettledAudit, SettledErasure, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -48,6 +49,7 @@ const ALREADY_OPEN: &str = "Já existe um pedido aberto para apagar isto.";
 const NEEDS_THE_DOCUMENT: &str =
     "O pedido anterior foi contestado. Anexe o pedido escrito da pessoa para pedir de novo.";
 const NO_LONGER_OPEN: &str = "Este pedido não vale mais.";
+const NOTHING_TO_CONFIRM: &str = "Nenhum pedido aberto espera esta conferência.";
 const TOO_LATE_TO_CONTEST: &str = "O prazo para contestar terminou.";
 const ALREADY_CONTESTED: &str = "Você já contestou este pedido.";
 const ALREADY_ATTACHED: &str = "Este pedido já tem o documento.";
@@ -439,6 +441,23 @@ async fn is_packaged(
     .await?)
 }
 
+async fn require_contact(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?;
+    exists
+        .then_some(())
+        .ok_or(UseCaseError::NotFound("contact"))
+}
+
 fn refuse_attachment(terms: ErasureTerms, now: OffsetDateTime) -> Result<(), UseCaseError> {
     if terms.is_attached {
         return refuse(ALREADY_ATTACHED);
@@ -450,10 +469,11 @@ fn refuse_attachment(terms: ErasureTerms, now: OffsetDateTime) -> Result<(), Use
 }
 
 #[derive(Clone, Copy)]
-struct Asked {
+struct Asked<'a> {
     contact_id: Uuid,
     target: ErasureTarget,
     has_file: bool,
+    shown: &'a ShownToErase,
 }
 
 enum MayOpen {
@@ -461,6 +481,8 @@ enum MayOpen {
     Yes {
         broker: Uuid,
         held_by: Option<Uuid>,
+        /// What leaves of the properties, all of it seen. None for one item.
+        items: Option<ShownToErase>,
     },
     Retained(KeptFrom),
 }
@@ -560,13 +582,14 @@ async fn may_open(
     properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     who: AgencyMember,
-    asked: Asked,
+    asked: Asked<'_>,
     now: OffsetDateTime,
 ) -> Result<MayOpen, UseCaseError> {
     let Asked {
         contact_id,
         target,
         has_file,
+        shown,
     } = asked;
     let owner: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT owner_member_id FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
@@ -667,12 +690,44 @@ async fn may_open(
     .bind(target.as_str())
     .bind(block)
     .bind(document_id)
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
     if is_open {
         return refuse(ALREADY_OPEN);
     }
-    Ok(MayOpen::Yes { broker, held_by })
+    let items = match target {
+        ErasureTarget::Contact => {
+            let now = clock::business_date(now);
+            Some(seen_items(conn, properties, workspace_id, contact_id, shown, now).await?)
+        }
+        ErasureTarget::Block(_) | ErasureTarget::File(_) => None,
+    };
+    Ok(MayOpen::Yes {
+        broker,
+        held_by,
+        items,
+    })
+}
+
+/// What leaves of the properties now. The caller holds them. 409 when who asks did not see all of it.
+async fn seen_items(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    shown: &ShownToErase,
+    today: Date,
+) -> Result<ShownToErase, UseCaseError> {
+    let items =
+        confirmed_erasures::items_to_erase(conn, properties, workspace_id, contact_id, today)
+            .await?
+            .ids();
+    shown.require(
+        &items.property_ids,
+        &items.authorization_ids,
+        &items.rental_file_ids,
+    )?;
+    Ok(items)
 }
 
 pub(super) fn member_of(scope: Scope) -> Result<AgencyMember, UseCaseError> {
@@ -700,6 +755,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             target,
             reason,
             attachment,
+            shown,
             people,
         } = request;
         let workspace_id = scope.workspace_id();
@@ -708,8 +764,9 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             contact_id,
             target,
             has_file: attachment.is_some(),
+            shown,
         };
-        let (broker, held_by) = match may_open(
+        let (broker, held_by, items) = match may_open(
             &mut tx,
             self.properties.as_ref(),
             workspace_id,
@@ -719,7 +776,11 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         )
         .await?
         {
-            MayOpen::Yes { broker, held_by } => (broker, held_by),
+            MayOpen::Yes {
+                broker,
+                held_by,
+                items,
+            } => (broker, held_by, items),
             MayOpen::Retained(from) => return Ok(OpenErasure::Retained(from)),
         };
         let id = Uuid::now_v7();
@@ -753,6 +814,9 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(author_id)
         .execute(&mut *tx)
         .await?;
+        if let Some(items) = items {
+            confirmed_erasures::replace(&mut tx, workspace_id, contact_id, &items).await?;
+        }
         if let Some(departure_id) = held_by {
             let departed = Departed {
                 workspace_id,
@@ -786,6 +850,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         scope: Scope,
         contact_id: Uuid,
         target: ErasureTarget,
+        shown: &ShownToErase,
         now: OffsetDateTime,
     ) -> Result<Option<KeptFrom>, UseCaseError> {
         let who = manager_of(scope)?;
@@ -794,6 +859,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             contact_id,
             target,
             has_file: true,
+            shown,
         };
         let properties = self.properties.as_ref();
         let may = may_open(&mut tx, properties, scope.workspace_id(), who, asked, now).await?;
@@ -801,6 +867,60 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             MayOpen::Yes { .. } => None,
             MayOpen::Retained(from) => Some(from),
         })
+    }
+
+    async fn items_to_erase(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<ItemsToErase, UseCaseError> {
+        manager_of(scope)?;
+        let workspace_id = scope.workspace_id();
+        let mut conn = self.pool.acquire().await?;
+        require_contact(&mut conn, workspace_id, contact_id).await?;
+        let (properties, today) = (self.properties.as_ref(), clock::business_date(now));
+        confirmed_erasures::items_to_erase(&mut conn, properties, workspace_id, contact_id, today)
+            .await
+    }
+
+    async fn confirm_items(
+        &self,
+        scope: Scope,
+        contact_id: Uuid,
+        shown: &ShownToErase,
+        now: OffsetDateTime,
+        audit: ErasureRequestAudit<'_>,
+    ) -> Result<(), UseCaseError> {
+        let who = manager_of(scope)?;
+        let workspace_id = scope.workspace_id();
+        let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        require_contact(&mut tx, workspace_id, contact_id).await?;
+        let open: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM customers.erasure_requests WHERE workspace_id = $1 \
+             AND contact_id = $2 AND target = 'contact' AND status = 'open'",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(id) = open else {
+            return refuse(NOTHING_TO_CONFIRM);
+        };
+        let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
+        let properties = self.properties.as_ref();
+        properties.lock(&mut tx, workspace_id, contact_id).await?;
+        let today = clock::business_date(now);
+        let items = seen_items(&mut tx, properties, workspace_id, contact_id, shown, today).await?;
+        confirmed_erasures::replace(&mut tx, workspace_id, contact_id, &items).await?;
+        let change = ErasureChange {
+            request_id: id,
+            contact_id,
+            target: row.target()?,
+        };
+        outbox::publish(&mut tx, &audit(change)?).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn check_attachment(
@@ -899,6 +1019,9 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 .execute(&mut *tx)
                 .await?;
                 end_with_the_request(&mut tx, id, CustomerRequestAnswer::Cancelled, now).await?;
+                if row.target()? == ErasureTarget::Contact {
+                    confirmed_erasures::delete(&mut tx, workspace_id, row.contact_id).await?;
+                }
                 (row.broker_member_id, OwnerNoticeKind::ErasureCancelled)
             }
         };
@@ -1297,6 +1420,10 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             ErasureStatus::Applied => OwnerNoticeKind::ErasureApplied,
             _ => OwnerNoticeKind::ErasureFallen,
         };
+        // Also of a request that falls, or about somebody already erased.
+        if target == ErasureTarget::Contact {
+            confirmed_erasures::delete(&mut tx, workspace_id, contact_id).await?;
+        }
         for member_id in both_sides {
             let about = (kind, None);
             tell_member(&mut tx, workspace_id, contact_id, member_id, about, now).await?;
