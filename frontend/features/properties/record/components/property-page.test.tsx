@@ -235,6 +235,20 @@ describe("in an agency", () => {
     expect(screen.queryByRole("button", { name: /Editar|Mudar situação|Remover/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["who manages the account", { belongs_to: "captor" as const, is_captor: false }, [...captors, "property:manage"], true],
+    ["the captor", { belongs_to: "captor" as const, is_captor: true }, [...captors, "property:manage"], false],
+    ["who manages, in one of the agency", { is_captor: false }, [...captors, "property:manage"], false],
+    ["who does not manage", { belongs_to: "captor" as const, is_captor: false }, captors, false],
+  ])("says that the captor is told of a change: %s", async (_, over, permissions, said) => {
+    openIn({ ...captor, captor: { name: "Caio Exemplo" }, ...over }, permissions);
+    const listed = await section("Captação");
+    await section("Anotações internas");
+    const text = "Caio Exemplo recebe um aviso quando outra pessoa muda este imóvel.";
+    if (said) expect(listed).toHaveTextContent(text);
+    else expect(listed).not.toHaveTextContent("recebe um aviso");
+  });
+
   it("offers the changes when the API takes them", async () => {
     openIn(captor, captors, true);
     expect(within(await section("Preços")).getByRole("button", { name: "Editar Preços" })).toBeInTheDocument();
@@ -327,15 +341,18 @@ describe("in an agency", () => {
   it.each([
     ["lists it", flat.id, true],
     ["lists only others", "outro", false],
-  ])("forgets the deals followed on Início once somebody else is the captor, when it %s", async (_, property_id, isForgotten) => {
+  ])("forgets the deals followed on Início and the notices once somebody else is the captor, when it %s", async (_, property_id, isForgotten) => {
     const { client } = openIn(captor);
     await section("Anotações internas");
     const followed = ["properties", "followed-deals"];
     client.setQueryData(followed, [{ property_id, customer_name: "Rui I." }]);
+    const told = ["customers", "owner-notices", "list", 1];
+    client.setQueryData(told, { data: [{ property: { property_id, title: flat.title } }], meta: { page: 1, per_page: 20, total: 1 } });
     listing = teamListing;
     await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
     await waitFor(() => expect(others("Remover imóvel")).toBeNull());
     await waitFor(() => expect(client.getQueryData(followed) === undefined).toBe(isForgotten));
+    expect(client.getQueryData(told) === undefined).toBe(isForgotten);
   });
 
   it("links the ones that may be the same, also after a change that does not speak of them", async () => {

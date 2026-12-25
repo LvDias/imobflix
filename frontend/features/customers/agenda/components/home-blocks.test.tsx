@@ -215,7 +215,9 @@ describe("Início", () => {
       http.get("*/api/ownership-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
       http.get("*/api/owner-notices", ({ request }) => {
         asked.push(new URL(request.url).search);
-        const data = total ? [notice, { ...notice, id: "outro", about: null }] : [];
+        const property = { property_id: "imovel", code: "IM-0042", title: "Casa Inventada", is_property_removed: false, sections: ["price"] };
+        const ofProperty = { ...notice, id: "imovel", kind: "property_edited", about: null, property };
+        const data = total ? [notice, { ...notice, id: "outro", about: null }, ofProperty] : [];
         return HttpResponse.json({ data, meta: { page: 1, per_page: 5, total } });
       }),
     );
@@ -230,12 +232,14 @@ describe("Início", () => {
     await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=5"]));
     expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
     none.unmount();
-    total = 2;
+    total = 3;
     home("agency");
-    const block = within(await screen.findByRole("region", { name: "Avisos novos (2)" }));
+    const block = within(await screen.findByRole("region", { name: "Avisos novos (3)" }));
     expect(block.getByText("Cadastro alterado: nome")).toBeInTheDocument();
     expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(2);
+    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(3);
+    expect(block.getByText("Imóvel alterado: preço")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "IM-0042 · Casa Inventada" })).toHaveAttribute("href", "/imoveis/imovel");
     expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
     expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");

@@ -16,6 +16,7 @@ const ofProperties = [
   ["customers", "property-owners", "imovel", 1],
   ["customers", "property-rentals", "imovel", "list"],
   ["customers", "contact-properties", "bia"],
+  ["customers", "owner-notices", "unseen"],
 ];
 const contact = ["customers", "contact", "bia"];
 
@@ -69,7 +70,7 @@ it("keeps it with the same access, or with more", async () => {
   const { change, left } = open();
   await change({ permissions: [...broker] });
   await change({ permissions: [...broker, "property:manage"] });
-  expect(left()).toHaveLength(7);
+  expect(left()).toHaveLength(8);
 });
 
 it("forgets it once a reading of properties is forbidden, and only then", async () => {
@@ -77,7 +78,7 @@ it("forgets it once a reading of properties is forbidden, and only then", async 
   await fail(403, "terms_outdated");
   await fail(404, "not_found");
   await fail(500, "internal");
-  expect(left()).toHaveLength(7);
+  expect(left()).toHaveLength(8);
   await fail(403, "forbidden");
   expect(left()).toEqual([contact]);
 });
