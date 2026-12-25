@@ -351,6 +351,16 @@ async fn the_customers_of_the_numbers_are_the_ones_of_the_list(pool: PgPool) {
     scene
         .contact(stranger, Some("other"), date!(2026 - 12 - 31))
         .await;
+    // Of the agency, and Ana only attends.
+    let attended = scene
+        .contact(owner, Some("organic"), date!(2026 - 06 - 15))
+        .await;
+    sqlx::query("UPDATE customers.contacts SET assignee_member_id = $2 WHERE id = $1")
+        .bind(attended.id())
+        .bind(ana.agency_member_id())
+        .execute(&scene.pool)
+        .await
+        .unwrap();
     for column in ["deleted_at", "transferred_at"] {
         let gone = scene.contact(ana, Some("ad"), date!(2026 - 12 - 31)).await;
         scene.set("contacts", column, gone.id()).await;
@@ -377,20 +387,33 @@ async fn the_customers_of_the_numbers_are_the_ones_of_the_list(pool: PgPool) {
         [
             row("ad", 3, 0, 0),
             row("none", 1, 0, 0),
+            row("organic", 1, 0, 0),
             row("site", 1, 0, 0)
         ]
     );
     assert_eq!(
         scene.found(owner, of_the_year).await,
-        [row("ad", 2, 0, 0), row("none", 1, 0, 0)]
+        [
+            row("ad", 2, 0, 0),
+            row("none", 1, 0, 0),
+            row("organic", 1, 0, 0)
+        ]
     );
     assert_eq!(
         scene.found(owner, months).await,
-        [row("2026-01", 1, 0, 0), row("2026-12", 2, 0, 0)]
+        [
+            row("2026-01", 1, 0, 0),
+            row("2026-06", 1, 0, 0),
+            row("2026-12", 2, 0, 0)
+        ]
     );
     assert_eq!(
         scene.found(ana, sources).await,
-        [row("ad", 1, 0, 0), row("none", 1, 0, 0)]
+        [
+            row("ad", 1, 0, 0),
+            row("none", 1, 0, 0),
+            row("organic", 1, 0, 0)
+        ]
     );
     assert_eq!(scene.found(caio, months).await, [row("2026-12", 1, 0, 0)]);
     assert_eq!(
