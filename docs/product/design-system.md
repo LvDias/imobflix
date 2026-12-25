@@ -166,7 +166,7 @@ Numbers, dates and money: `tabular-nums`. Weights: 400 and 600 only.
 - Tailwind 4 px scale. Page padding `px-4` (16 px) on mobile, `md:px-6`, `lg:px-8`. Gap between sections `space-y-6`; inside cards `p-4`.
 - Content max width `max-w-6xl`.
 - Breakpoints: Tailwind defaults, mobile first. Design and test at 360, 768, 1280. Minimum supported width 360 px with no horizontal page scroll (tables scroll inside their own container only).
-- Large text: at 320 px with the text of the browser at 200% nothing is cut, nothing covers another control and the page does not scroll to the side. Below `20rem` of width (`large-text:`) only the text grows, spacing stays in pixels, and buttons and badges wrap. The exceptions are the names in the bottom bar, which grow with the screen and not with the text, the name of the account in the top bar and the chosen option of a list, which the browser cuts. Check a page with `largeText` and `expectNothingLost` (`frontend/e2e/large-text.ts`).
+- Large text: at 320 px with the text of the browser at 200% nothing is cut, nothing covers another control and the page does not scroll to the side. Below `20rem` of width (`large-text:`) only the text grows, spacing stays in pixels, and buttons and badges wrap. Accepted limits: the names in the bottom bar grow with the screen and not with the text; in the top bar the kind of the account is hidden and its name may be cut; the browser cuts the chosen option of a list; and the text size set in the iPhone does not reach the page. Check a page with `largeText` and `expectNothingLost` (`frontend/e2e/large-text.ts`).
 - Touch targets: 44 × 44 px on mobile (`h-11`), 36 px allowed on desktop (`md:h-9`). WCAG 2.2 minimum is 24 px; we go higher.
 
 ## Links
