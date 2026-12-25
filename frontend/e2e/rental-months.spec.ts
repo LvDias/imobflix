@@ -585,7 +585,7 @@ test("dismissing a month lands on its row, after the question left with its anim
   await expect(row(page)).toBeFocused();
 });
 
-const lateTenant = { contact_id: "davi", name: longName, whatsapp: "+5562999990002" };
+const lateTenant = { contact_id: "davi", contact_type: "person" as const, name: longName, whatsapp: "+5562999990002" };
 const lateTenants = [lateTenant, { ...lateTenant, contact_id: "lia", name: "Lia Modelo" }];
 
 test("asks the tenants of a late month for the payment at 320px", async ({ page }) => {
