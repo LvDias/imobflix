@@ -507,7 +507,7 @@ async fn only_an_awaited_commission_is_read_up_to_60_days_apart(pool: PgPool) {
         (last, Some(this), Pending, commission),
         (first.previous_day().unwrap(), None, Pending, commission),
         (last.next_day().unwrap(), None, Pending, commission),
-        (first, Some(other), Pending, commission),
+        (first, None, Pending, commission),
         (first, None, Settled, commission),
         (first, None, Pending, EntryOrigin::Manual),
     ] {
@@ -521,6 +521,12 @@ async fn only_an_awaited_commission_is_read_up_to_60_days_apart(pool: PgPool) {
         };
         ids.push(scene.store(data).await.id());
     }
+    sqlx::query("UPDATE finance.entries SET account_id = $1 WHERE id = $2")
+        .bind(other)
+        .bind(ids[4])
+        .execute(&scene.pool)
+        .await
+        .unwrap();
     let received = ofx(1).replace("-1.00", "1.00");
     let preview = scene.upload(&received).await;
     let history = scene.repository.history(&preview.statement).await.unwrap();
