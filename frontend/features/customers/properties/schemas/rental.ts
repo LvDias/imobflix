@@ -169,6 +169,7 @@ const customers = (people: Rental["tenants"]): Customer[] =>
   people.map((person) => ({
     id: personId(person),
     name: person.is_removed ? `${person.name} (cliente removido)` : person.name,
+    isUnseen: !person.contact_id,
   }));
 
 export function savedRental(rental: Rental): RentalValues {

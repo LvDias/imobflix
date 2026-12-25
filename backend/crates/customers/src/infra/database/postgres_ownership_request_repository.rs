@@ -54,13 +54,15 @@ impl PostgresOwnershipRequestRepository {
     async fn refuse_named(
         &self,
         conn: &mut PgConnection,
+        who: AgencyMember,
         workspace_id: Uuid,
         contact_id: Uuid,
         change: OwnershipChange,
     ) -> Result<(), UseCaseError> {
         let brought_by = (change.to == Ownership::Broker).then_some(change.broker_member_id);
         let (properties, ids) = (self.properties.as_ref(), [contact_id]);
-        refuse_named_by_another_captor(properties, conn, workspace_id, &ids, brought_by).await
+        let who = Some(who);
+        refuse_named_by_another_captor(properties, conn, workspace_id, &ids, brought_by, who).await
     }
 }
 
@@ -221,7 +223,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         if repeated_there(&mut tx, scope, contact_id, change).await? == Some(true) {
             return Err(repeated(change.to));
         }
-        self.refuse_named(&mut tx, workspace_id, contact_id, change)
+        self.refuse_named(&mut tx, who, workspace_id, contact_id, change)
             .await?;
         let [from, to] = match change.to {
             Ownership::Agency => [Some(change.broker_member_id), None],
@@ -357,7 +359,7 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
                 }
                 None => {
                     let contact_id = request.contact_id;
-                    self.refuse_named(&mut tx, workspace_id, contact_id, change)
+                    self.refuse_named(&mut tx, who, workspace_id, contact_id, change)
                         .await?;
                     change_owner(&mut tx, workspace_id, contact_id, change).await?;
                 }

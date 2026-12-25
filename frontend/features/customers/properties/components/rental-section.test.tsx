@@ -946,6 +946,19 @@ describe("the correction of a rental", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not offer to take out who the captor does not see, and sends them back by the reference", async () => {
+    const eva = { contact_id: null, reference: "ref-eva", name: "Eva Modelo", whatsapp: "+5562999990002", is_removed: false };
+    rentals = [{ ...rental, tenants: [...rental.tenants, eva] }];
+    const sheet = await openCorrection();
+    expect(sheet.getByText("Eva Modelo")).toBeInTheDocument();
+    expect(sheet.getAllByRole("button", { name: /^Tirar/ }).map((button) => button.textContent)).toEqual(["Tirar: Bia Inventada"]);
+    expect(sheet.getAllByText("Só o titular ou um administrador pode tirar quem não é seu cliente.")).toHaveLength(1);
+    await userEvent.click(sheet.getByRole("button", { name: /^Tirar/ }));
+    await saveIt(sheet);
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.body).toMatchObject({ terms: { tenant_ids: ["ref-eva"] } });
+  });
+
   it("takes the refused tick away when the end goes back to the saved day", async () => {
     rentals = [
       { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },

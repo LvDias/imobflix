@@ -149,11 +149,6 @@ impl Scope {
         self.agency_member_id.filter(|_| self.can_be_captor)
     }
 
-    /// The route that changes the captor is closed to the agencies, so what an answer says about it is no.
-    pub fn has_open_writes(&self) -> bool {
-        self.agency_member_id.is_none()
-    }
-
     pub fn is_captor(&self, listing: &Listing) -> bool {
         self.captor_id().is_some() && listing.captor_member_id == self.captor_id()
     }

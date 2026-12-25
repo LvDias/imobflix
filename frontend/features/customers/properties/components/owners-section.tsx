@@ -19,7 +19,7 @@ import { useCurrentUser } from "@/lib/session";
 import { maxOwners, usePropertyOwners, usePropertyWrites, type Property, type PropertyOwner, type PropertyOwners } from "../api/use-property";
 import type { Customer } from "../schemas/property";
 import { NewOwnerForm } from "./new-owner-form";
-import { CaptorsOnly, useNewPersonOrigin } from "./new-person-origin";
+import { CaptorsOnly, NotYoursToRemove, useNewPersonOrigin } from "./new-person-origin";
 import { PropertySheet } from "./property-form";
 import { personId } from "./person-name";
 
@@ -145,11 +145,7 @@ function OwnerList({
           ))}
         </ul>
       )}
-      {canEdit && owners.some(({ contact_id }) => !contact_id) && (
-        <p className="text-sm text-muted-foreground">
-          Só o titular ou um administrador pode tirar quem não é seu cliente.
-        </p>
-      )}
+      {canEdit && owners.some(({ contact_id }) => !contact_id) && <NotYoursToRemove />}
       {canEdit && owners.length >= maxOwners && (
         <p className="text-sm text-muted-foreground">Este imóvel já tem o máximo de proprietários.</p>
       )}

@@ -7,7 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
+use super::owner_lock::{HeldCustomer, OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
 use super::seen_by::{bind_seen, seen as seen_by};
@@ -36,7 +36,8 @@ const GONE: &str = "Um destes clientes não está mais cadastrado. Confira as pe
 /// One text for every reason: the person does not see who it is about.
 const NOT_NOW: &str =
     "Este proprietário não pode entrar na locação agora. Fale com o titular ou um administrador.";
-const OF_ANOTHER: &str = "Este cliente é da imobiliária. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode colocar esta pessoa na locação.";
+const OF_ANOTHER: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
 const NOT_AN_OWNER: &str =
     "Esta pessoa não é mais proprietária deste imóvel. Confira os locadores.";
 
@@ -82,14 +83,23 @@ impl PostgresRentalRepository {
                 false => UseCaseError::validation("tenant_ids", GONE),
             });
         }
+        let lists = RentalRole::ALL.iter().map(|role| {
+            let parties = record.terms.parties().filter(|(theirs, _)| theirs == role);
+            let ids: Vec<Uuid> = parties.map(|(_, id)| id).collect();
+            (list_of(*role), ids)
+        });
+        let lists: Vec<_> = lists.collect();
+        for (field, ids) in &lists {
+            let is_asked = |one: &HeldCustomer| one.is_asked_to_be_erased && ids.contains(&one.id);
+            if held.iter().any(is_asked) {
+                return Err(UseCaseError::validation(field, ASKED_TO_BE_ERASED));
+            }
+        }
         lock_in_agency(conn, writer, record.property_id).await?;
         lock_property(conn, record.workspace_id, record.property_id).await?;
         if !is_undoing_ending {
-            for role in RentalRole::ALL {
-                let parties = record.terms.parties().filter(|(theirs, _)| theirs == role);
-                let ids: Vec<Uuid> = parties.map(|(_, id)| id).collect();
-                let list = (list_of(*role), ids.as_slice());
-                refuse_brought_by_another(writer, &held, list, OF_ANOTHER)?;
+            for (field, ids) in &lists {
+                refuse_brought_by_another(writer, &held, (field, ids), OF_ANOTHER)?;
             }
         }
         Ok(())

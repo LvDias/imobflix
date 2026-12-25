@@ -21,6 +21,9 @@ use self::dto::{
     UpdatePropertyBody, WithCover,
 };
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
+use crate::application::usecases::property::change_captor::{
+    ChangeCaptorRequest, ChangeCaptorUseCase,
+};
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
 use crate::application::usecases::property::get_overview::{
     GetPropertyOverviewRequest, GetPropertyOverviewUseCase,
@@ -69,6 +72,7 @@ use crate::infra::database::PostgresPropertyRepository;
     update_property,
     remove_property,
     set_property_status,
+    change_property_captor,
     list_property_price_changes,
     list_property_history,
     restore_property
@@ -89,6 +93,7 @@ struct PropertyState {
     update: Arc<UpdatePropertyUseCase>,
     remove: Arc<RemovePropertyUseCase>,
     set_status: Arc<SetPropertyStatusUseCase>,
+    change_captor: Arc<ChangeCaptorUseCase>,
     list_price_changes: Arc<ListPriceChangesUseCase>,
     list_history: Arc<ListPropertyHistoryUseCase>,
     restore: Arc<RestorePropertyUseCase>,
@@ -116,6 +121,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         update: Arc::new(UpdatePropertyUseCase::new(desk.clone())),
         remove: Arc::new(RemovePropertyUseCase::new(desk.clone())),
         set_status: Arc::new(SetPropertyStatusUseCase::new(desk.clone())),
+        change_captor: Arc::new(ChangeCaptorUseCase::new(desk.clone())),
         list_price_changes: Arc::new(ListPriceChangesUseCase::new(desk.clone())),
         list_history: Arc::new(ListPropertyHistoryUseCase::new(desk.clone())),
         restore: Arc::new(RestorePropertyUseCase::new(desk)),
@@ -134,6 +140,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         )
         .route("/properties/{id}/overview", get(get_property_overview))
         .route("/properties/{id}/status", put(set_property_status))
+        .route("/properties/{id}/captor", put(change_property_captor))
         .route(
             "/properties/{id}/price-changes",
             get(list_property_price_changes),
@@ -212,8 +219,9 @@ pub async fn with_covers(
     responses(
         (status = 201, description = "Registered", body = PropertyResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet; in an agency also without customer:document, because who registers becomes the captor", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, the account is an agency and they are turned off for it, or in an agency the action_id is of another person", body = ErrorBody),
+        (status = 409, description = "refused, in an agency: what the person may do changed meanwhile, with the message to show. Nothing was saved", body = ErrorBody),
         (status = 422, description = "Invalid field, or one that the category or the purpose does not have", body = ErrorBody),
     )
 )]
@@ -463,6 +471,39 @@ async fn set_property_status(
         status: body.status.into(),
     };
     let response = state.set_status.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    put,
+    path = "/properties/{id}/captor",
+    tag = "property",
+    operation_id = "changePropertyCaptor",
+    params(("id" = Uuid, Path)),
+    request_body = ChangePropertyCaptorBody,
+    responses(
+        (status = 200, description = "Saved, or already of this captor. The one before stops reading the owner, the address and the files at once", body = PropertyResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Only the owner and the admins of an agency, and not in the own property of a broker", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: the property or the person who receives it changed after the page was read. refused: the data of the owner was anonymized, or what the person may do changed meanwhile, with the message to show", body = ErrorBody),
+        (status = 422, description = "member_id: not an owner, an admin or a broker who is active in this account", body = ErrorBody),
+    )
+)]
+async fn change_property_captor(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<ChangePropertyCaptorBody>, JsonRejection>,
+) -> Result<Json<PropertyResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let Json(body) = body?;
+    let request = ChangeCaptorRequest {
+        id,
+        version: body.version,
+        member_id: body.member_id,
+    };
+    let response = state.change_captor.handle(&actor, request).await?;
     Ok(Json(response.data.into()))
 }
 

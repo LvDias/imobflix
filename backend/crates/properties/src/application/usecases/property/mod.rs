@@ -1,3 +1,4 @@
+pub mod change_captor;
 pub mod changes;
 pub mod get;
 pub mod get_overview;
@@ -252,7 +253,7 @@ fn listing_details(
         is_captor: scope.is_captor(listing),
         sees_everything: scope.access(record) == Some(Access::Everything),
         can_edit: scope.can_edit(record),
-        can_change_captor: scope.has_open_writes() && scope.can_change_captor(listing),
+        can_change_captor: scope.can_change_captor(listing),
     })
 }
 

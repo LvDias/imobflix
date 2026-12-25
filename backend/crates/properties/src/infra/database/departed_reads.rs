@@ -67,7 +67,7 @@ const DECIDED: [(&str, &[Decision]); 18] = [
         "ownership/departure.rs",
         &[
             ("list_captured", 14, REFUSES),
-            ("captor_leaves", 3, "is what makes it leave"),
+            ("captor_leaves", 4, "is what makes it leave"),
             (
                 "list_departed",
                 2,
@@ -184,6 +184,7 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("filtered", 1, HIDES),
             ("register", 2, NEW),
             ("save", 1, REFUSES),
+            ("change_captor", 1, HELD),
             ("list_removed", 1, HIDES),
             ("list_repeated", 1, HIDES),
             ("list_captors", 1, HIDES),
@@ -260,7 +261,17 @@ const DECIDED: [(&str, &[Decision]); 18] = [
         "property_row.rs",
         &[("columns", 1, "of a property that the query already chose")],
     ),
-    ("write_door.rs", &[("lock_property", 1, REFUSES)]),
+    (
+        "write_door.rs",
+        &[
+            ("lock_property", 1, REFUSES),
+            (
+                "refuse_own_properties",
+                1,
+                "of who is still in the agency, and theirs did not leave",
+            ),
+        ],
+    ),
 ];
 
 const TABLES: [&str; 11] = [

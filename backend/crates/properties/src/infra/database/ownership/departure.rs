@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::linked_to;
 use crate::application::audit::{captor_left, property_departed};
 use crate::enterprise::entities::property_code;
+use crate::enterprise::value_objects::{HistoryKind, Section};
 
 /// One that the person who leaves captures.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +154,25 @@ pub async fn captor_leaves(
     .fetch_all(&mut *conn)
     .await?;
     without_captor.sort_unstable();
+    if !without_captor.is_empty() {
+        let ids: Vec<Uuid> = without_captor.iter().map(|_| Uuid::now_v7()).collect();
+        let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
+        sqlx::query(
+            "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, \
+             changed_by_member_id, changed_at) \
+             SELECT line.id, $1, line.property_id, $4, ARRAY[$5], $6, $7 \
+             FROM unnest($2::uuid[], $3::uuid[]) AS line (id, property_id)",
+        )
+        .bind(workspace_id)
+        .bind(ids)
+        .bind(&without_captor)
+        .bind(HistoryKind::Updated.as_str())
+        .bind(Section::Captor.as_str())
+        .bind(author)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    }
 
     let mut events = Vec::new();
     for (ids, status) in [(going, "left"), (waiting, "held")] {

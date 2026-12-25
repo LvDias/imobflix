@@ -36,6 +36,11 @@ export function CaptorsOnly({
   );
 }
 
+// Said once under a list with somebody whose record the reader does not open.
+export const NotYoursToRemove = () => (
+  <p className="text-sm text-muted-foreground">Só o titular ou um administrador pode tirar quem não é seu cliente.</p>
+);
+
 export function OriginField<Values extends FieldValues, Output>({
   control,
   origin,
