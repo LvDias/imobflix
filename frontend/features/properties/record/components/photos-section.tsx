@@ -234,6 +234,26 @@ function PhotoCard({
     );
   };
 
+  const removal = (
+    <ConfirmDialog
+      trigger={
+        <Button
+          variant="outline"
+          className={action}
+          aria-label={`Remover ${name}`}
+          aria-disabled={busy}
+        >
+          Remover
+        </Button>
+      }
+      title={`Remover esta ${album.one}?`}
+      description="Ela será apagada de vez. Não é possível restaurar."
+      confirmLabel={`Remover ${album.one}`}
+      onConfirm={confirmRemoval}
+      headingRef={landingRef}
+    />
+  );
+
   return (
     <li
       id={id}
@@ -261,6 +281,8 @@ function PhotoCard({
           Tentar novamente
         </Button>
       )}
+      {/* The sentence above asks for it. */}
+      {canWrite && status === "failed" && removal}
       {canWrite && (
         <Button
           variant="outline"
@@ -294,23 +316,7 @@ function PhotoCard({
           >
             Legenda
           </Button>
-          <ConfirmDialog
-            trigger={
-              <Button
-                variant="outline"
-                className={action}
-                aria-label={`Remover ${name}`}
-                aria-disabled={busy}
-              >
-                Remover
-              </Button>
-            }
-            title={`Remover esta ${album.one}?`}
-            description="Ela será apagada de vez. Não é possível restaurar."
-            confirmLabel={`Remover ${album.one}`}
-            onConfirm={confirmRemoval}
-            headingRef={landingRef}
-          />
+          {status !== "failed" && removal}
           <RecordSheet
             title={`Legenda da ${name}`}
             record={photo}

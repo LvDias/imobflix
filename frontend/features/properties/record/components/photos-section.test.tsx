@@ -271,7 +271,7 @@ describe("photos of a property", () => {
     const names = async (position: number) =>
       within(await card(position)).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
     expect(await names(1)).toEqual(["Mudar foto 1"]);
-    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Mudar foto 2"]);
+    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Remover foto 2", "Mudar foto 2"]);
     const more = within(await card(3)).getByRole("button", { name: "Mudar foto 3" });
     more.focus();
     await userEvent.keyboard("{Enter}");
