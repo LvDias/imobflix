@@ -138,6 +138,7 @@ impl OwnerLock for CustomersOf {
         let held = found.into_iter().map(|contact| HeldCustomer {
             id: contact.id,
             brought_by: self.0.brought_by(contact.id),
+            is_asked_to_be_erased: false,
         });
         Ok(held.collect())
     }

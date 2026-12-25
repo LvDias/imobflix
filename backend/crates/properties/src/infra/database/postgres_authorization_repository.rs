@@ -96,7 +96,7 @@ impl PostgresAuthorizationRepository {
 const GONE: &str = "Este cliente não está mais cadastrado.";
 /// One text for every reason: the person does not see who it is about.
 const NOT_NOW: &str = "Este proprietário não pode entrar na autorização agora. Fale com o titular ou um administrador.";
-const OF_ANOTHER: &str = "Este cliente é da imobiliária. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.";
+const OF_ANOTHER: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.";
 const NOT_AN_OWNER: &str =
     "Esta pessoa não é mais proprietária deste imóvel. Confira quem deu a autorização.";
 

@@ -89,6 +89,7 @@ fn held(contacts: Vec<HeldContact>) -> Vec<HeldCustomer> {
     let held = contacts.into_iter().map(|contact| HeldCustomer {
         id: contact.id,
         brought_by: contact.owner_member_id,
+        is_asked_to_be_erased: contact.is_asked_to_be_erased,
     });
     held.collect()
 }

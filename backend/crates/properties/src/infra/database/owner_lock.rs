@@ -12,6 +12,8 @@ pub struct HeldCustomer {
     pub id: Uuid,
     /// The member, when it was a broker and not the agency.
     pub brought_by: Option<Uuid>,
+    /// Only by `hold_for_rental`.
+    pub is_asked_to_be_erased: bool,
 }
 
 /// Until the transaction ends, none of the answered customers can be removed, merged or anonymized, nor
@@ -26,8 +28,8 @@ pub trait OwnerLock: Send + Sync {
         entering: &Entering,
     ) -> Result<Vec<HeldCustomer>, UseCaseError>;
 
-    /// The same, for who enters a rental: refused while somebody asked to erase their data, unless the
-    /// actor may decide it. Who the actor does not see is then left out, without the reason.
+    /// The same, for who enters a rental: says of whom somebody asked to erase the data, unless the actor may
+    /// decide it. Who the actor does not see is then left out, without the reason.
     async fn hold_for_rental(
         &self,
         conn: &mut PgConnection,

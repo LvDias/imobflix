@@ -227,8 +227,15 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .fetch_one(&mut *tx)
             .await?;
             let (properties, both) = (self.properties.as_ref(), [kept_id, removed_id]);
-            refuse_named_by_another_captor(properties, &mut tx, workspace_id, &both, brought_by)
-                .await?;
+            refuse_named_by_another_captor(
+                properties,
+                &mut tx,
+                workspace_id,
+                &both,
+                brought_by,
+                None,
+            )
+            .await?;
         }
         data_facts::merge(&mut tx, &self.encryption, scope, [before, after, removed]).await?;
         for deal_id in lock_deals(&mut tx, workspace_id, removed_id).await? {

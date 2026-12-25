@@ -1252,7 +1252,7 @@ async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: Pg
         assert_eq!(answer.1["error"]["field"], field);
         assert_eq!(answer.1["error"]["message"], message);
     };
-    const RENTAL: &str = "Este cliente é da imobiliária. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+    const RENTAL: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
     let before = hidden.trace().await;
     refused(
         rent(json!({ "tenant_ids": [otto] })).await,
@@ -1275,7 +1275,7 @@ async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: Pg
     refused(
         hidden.answer(&manager, route, sent, None).await,
         "signer_ids",
-        "Este cliente é da imobiliária. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.",
+        "Este cliente não foi trazido pelo corretor deste imóvel. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.",
     );
     assert_eq!(hidden.trace().await, before);
 

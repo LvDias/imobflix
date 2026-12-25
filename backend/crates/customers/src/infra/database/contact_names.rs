@@ -62,6 +62,9 @@ pub struct HeldContact {
     pub id: Uuid,
     /// Who brought them, when it was a broker.
     pub owner_member_id: Option<Uuid>,
+    /// Only by `hold_for_rental`: a request to erase them is open, and it is not the actor who decides it.
+    #[sqlx(default)]
+    pub is_asked_to_be_erased: bool,
 }
 
 /// Until the transaction ends, none of the answered ones can be removed, merged or anonymized, nor change
@@ -89,12 +92,11 @@ pub async fn hold_contacts(
     .await?)
 }
 
-const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode registrar esta locação.";
-
 /// As `hold_contacts`, for who enters a rental. It keeps their data, so while a request to erase is open
 /// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
-/// these same customers. One of `referred` in that case is left out, because the actor does not see them, and
-/// is not told of the request.
+/// these same customers. One of `seen` in that case is answered with it, and the caller refuses the list
+/// where they are. One of `referred` is left out, because the actor does not see them and is not told of the
+/// request.
 pub async fn hold_for_rental(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -109,13 +111,13 @@ pub async fn hold_for_rental(
          AND contact_id = ANY ($2) AND status = 'open' AND ($3::uuid IS NULL OR broker_member_id = $3)",
     )
     .bind(actor.workspace_id())
-    .bind([seen, referred].concat())
+    .bind(held.iter().map(|contact| contact.id).collect::<Vec<_>>())
     .bind(manager_id)
     .fetch_all(conn)
     .await?;
-    if seen.iter().any(|id| asked.contains(id)) {
-        return Err(UseCaseError::Refused(ASKED_TO_BE_ERASED.into()));
+    for contact in &mut held {
+        contact.is_asked_to_be_erased = asked.contains(&contact.id);
     }
-    held.retain(|contact| !asked.contains(&contact.id));
+    held.retain(|contact| !contact.is_asked_to_be_erased || seen.contains(&contact.id));
     Ok(held)
 }
