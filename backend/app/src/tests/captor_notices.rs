@@ -3,6 +3,7 @@
 use super::agency_property_people::{Team, refused};
 use super::deal_properties::read;
 use super::*;
+use shared_kernel::PROPERTY_CAPTOR_TOLD;
 
 const NOTICES: &str = "/api/owner-notices?per_page=100";
 
@@ -143,6 +144,49 @@ async fn a_customer_and_a_property_are_one_email_of_the_day(pool: PgPool) {
     let sentence =
         "há avisos novos sobre clientes que você trouxe, imóveis seus ou pedidos sobre eles.";
     assert!(sent[0].text.contains(sentence), "{}", sent[0].text);
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_joins_a_notice_already_sent_goes_in_the_email_of_the_next_day(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let emails = Arc::new(InMemoryEmailGateway::default());
+    let whatsapp = Arc::new(InMemoryWhatsAppGateway::default());
+    let auth = auth_context(app.clone(), emails.clone(), whatsapp);
+    let context = customers_context(&app, &auth);
+    let team = Team::new(&pool).await;
+    let mailer = EmailOwnerNoticeMailer {
+        pool: app.clone(),
+        email_gateway: emails.clone(),
+        web_url: "https://imobflix.example".into(),
+        has_properties: true,
+    };
+    let worker = customers::owner_notice_emails(&context, Arc::new(mailer));
+    let consumer = customers::CaptorToldConsumer::new(app.clone());
+    let midnight = shared_kernel::clock::next_business_day_start(shared_kernel::clock::now());
+    let property = Uuid::now_v7();
+    let tell = async |section: &str, hour: u64| {
+        let payload = json!({ "property_id": property, "captor_member_id": team.caio_id,
+            "actor_member_id": team.bia_id, "kind": "property_edited", "sections": [section] });
+        let mut event = OutboxEvent::new(team.agency, PROPERTY_CAPTOR_TOLD, payload);
+        event.occurred_at = midnight + Duration::from_secs(hour * 3600);
+        consumer.handle(&event).await.unwrap();
+    };
+    let before = emails.sent().len();
+    let sent_by = async |hour: u64| {
+        let now = midnight + Duration::from_secs(hour * 3600);
+        worker.handle(now).await.unwrap();
+        emails.sent().len() - before
+    };
+
+    tell("photos", 8).await;
+    assert_eq!(sent_by(9).await, 1);
+    tell("price", 18).await;
+    let notices = "SELECT count(*) FROM customers.owner_notices WHERE property_id IS NOT NULL";
+    let notices: i64 = sqlx::query_scalar(notices).fetch_one(&pool).await.unwrap();
+    assert_eq!(notices, 1);
+    assert_eq!(sent_by(19).await, 1, "one a day");
+    assert_eq!(sent_by(33).await, 2);
+    assert_eq!(sent_by(57).await, 2, "nothing new");
 }
 
 #[sqlx::test(migrations = false)]

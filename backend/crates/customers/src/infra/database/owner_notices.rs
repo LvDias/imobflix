@@ -173,7 +173,7 @@ pub struct CaptorTold {
 }
 
 /// The id of the event is the one of the notice, so the same event told again changes nothing. One that comes
-/// while the notice of the day was not seen adds its sections to it, and its time.
+/// while the notice of the day was not seen adds its sections to it, and its time, and the e-mail of the next day tells of it.
 pub async fn tell_captor(
     conn: &mut PgConnection,
     event: &OutboxEvent,
@@ -190,7 +190,7 @@ pub async fn tell_captor(
          ((occurred_at AT TIME ZONE 'America/Sao_Paulo')::date)) \
          WHERE property_id IS NOT NULL AND seen_at IS NULL DO UPDATE SET fields = \
          ARRAY(SELECT DISTINCT unnest(notice.fields || excluded.fields) ORDER BY 1), \
-         occurred_at = greatest(notice.occurred_at, excluded.occurred_at)",
+         occurred_at = greatest(notice.occurred_at, excluded.occurred_at), emailed_on = NULL",
     )
     .bind(event.id)
     .bind(event.workspace_id)
