@@ -5253,7 +5253,7 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it */
+        /** @description rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it */
         CorrectPropertyRentalBody: {
             confirms_new_ended_on?: boolean;
             /** Format: date */
@@ -7582,7 +7582,7 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
-        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on and penalty_cents with ended. changed_by is null when the person left the account */
+        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account */
         PropertyRentalChangeDto: {
             adjustment?: components["schemas"]["PropertyRentalAdjustmentDto"] | null;
             /** Format: date-time */
@@ -26712,7 +26712,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, or somebody of the rental was */
+            /** @description conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, somebody of the rental was, or a landlord does not own the property any more */
             409: {
                 headers: {
                     [name: string]: unknown;
