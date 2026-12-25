@@ -48,7 +48,7 @@ impl RestorePropertyUseCase {
             after,
             audit,
         };
-        self.desk.property_repository.save(change).await?;
+        self.desk.property_repository.save(actor, change).await?;
         let data = self.desk.details(actor, request.id).await?;
         Ok(RestorePropertyResponse { data })
     }

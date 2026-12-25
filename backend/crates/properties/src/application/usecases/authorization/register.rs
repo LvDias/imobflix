@@ -4,6 +4,7 @@ use uuid::Uuid;
 use super::{AuthorizationDesk, AuthorizationForm, AuthorizationView, SentFile, read_file};
 use crate::application::audit::authorization_event;
 use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
+use crate::application::scope::Writer;
 use crate::application::usecases::document::erase_file;
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::entities::{Authorization, AuthorizationRecord};
@@ -38,10 +39,9 @@ impl RegisterAuthorizationUseCase {
         require_documents(actor)?;
         actor.require(WRITE)?;
 
-        self.desk
-            .property_desk
-            .find(actor, request.property_id)
-            .await?;
+        let property_desk = &self.desk.property_desk;
+        let property = property_desk.find_to_write(actor, request.property_id);
+        let writer = Writer::of(actor, property.await?.property.record());
         let (uploaded, signed) = request.file.map(read_file).transpose()?.unzip();
         let member_id = self.desk.property_desk.member_id(actor).await?;
         let authorization = Authorization::new(AuthorizationRecord {
@@ -61,7 +61,7 @@ impl RegisterAuthorizationUseCase {
         let repository = &self.desk.authorization_repository;
         let kept = match repository.find_repeated(&authorization).await? {
             Some(earlier) => earlier,
-            None => self.register(actor, &authorization, uploaded).await?,
+            None => self.register(&writer, &authorization, uploaded).await?,
         };
         let data = self
             .desk
@@ -72,13 +72,13 @@ impl RegisterAuthorizationUseCase {
 
     async fn register(
         &self,
-        actor: &Actor,
+        writer: &Writer<'_>,
         authorization: &Authorization,
         uploaded: Option<UploadedFile>,
     ) -> Result<Authorization, UseCaseError> {
-        let record = authorization.record();
+        let (actor, record) = (writer.actor, authorization.record());
         let update = AuthorizationUpdate {
-            actor,
+            writer,
             authorization,
             added_signers: &record.signer_ids,
             is_new_purpose: true,

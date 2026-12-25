@@ -3,9 +3,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use auth::AuthContext;
 use customers::CustomersContext;
-use properties::{Member, MemberDirectory, PhotoSpace, PropertiesContext};
-use shared_kernel::UseCaseError;
-use sqlx::PgPool;
+use properties::{Member, MemberDirectory, MemberLock, PhotoSpace, PropertiesContext};
+use shared_kernel::{Actor, UseCaseError};
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
@@ -27,11 +27,34 @@ pub fn properties_context(
         members: Arc::new(AuthPropertyMembers(auth.clone())),
         owners: owners.clone(),
         owner_lock: owners,
+        member_lock: Arc::new(MembersOfAgency),
         reveal_limit: Arc::new(RevealsOfCustomers(customers.limits.clone())),
         encryption: customers.encryption.clone(),
         storage: customers.storage.clone(),
         photo_space,
         agency_properties_enabled: auth.agency_properties_enabled(),
+    }
+}
+
+pub struct MembersOfAgency;
+
+#[async_trait]
+impl MemberLock for MembersOfAgency {
+    async fn hold(&self, conn: &mut PgConnection, actor: &Actor) -> Result<(), UseCaseError> {
+        let Some(member_id) = actor.agency_member_id() else {
+            return Ok(());
+        };
+        let workspace_id = actor.workspace_id();
+        customers::hold_for_write(conn, workspace_id, member_id).await?;
+        let now = auth::current_actor(conn, workspace_id, member_id).await?;
+        let now = now.ok_or(UseCaseError::Forbidden)?;
+        match actor.still_holds(&now) {
+            true => Ok(()),
+            false => Err(UseCaseError::Refused(
+                "O que você pode fazer nesta conta mudou. Copie o que digitou e recarregue a página."
+                    .into(),
+            )),
+        }
     }
 }
 

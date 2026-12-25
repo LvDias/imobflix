@@ -176,6 +176,19 @@ pub fn columns() -> String {
     )
 }
 
+pub(super) fn listing(
+    belongs_to: Option<String>,
+    captor_member_id: Option<Uuid>,
+) -> Result<Option<Listing>, UseCaseError> {
+    let Some(value) = belongs_to else {
+        return Ok(None);
+    };
+    Ok(Some(Listing {
+        belongs_to: stored("properties.belongs_to", BelongsTo::parse(&value))?,
+        captor_member_id,
+    }))
+}
+
 impl TryFrom<PropertyRow> for StoredProperty {
     type Error = UseCaseError;
 
@@ -226,15 +239,7 @@ impl TryFrom<PropertyRow> for StoredProperty {
             description: row.description,
             private_notes: row.private_notes,
         };
-        let listing = row
-            .belongs_to
-            .map(|value| {
-                Ok::<_, UseCaseError>(Listing {
-                    belongs_to: stored("properties.belongs_to", BelongsTo::parse(&value))?,
-                    captor_member_id: row.captor_member_id,
-                })
-            })
-            .transpose()?;
+        let listing = listing(row.belongs_to, row.captor_member_id)?;
         Ok(Self {
             property: Property::restore(PropertyRecord {
                 id: row.id,

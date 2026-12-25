@@ -7,22 +7,29 @@ use uuid::Uuid;
 
 use super::photo_row::{COLUMNS, PhotoRow};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_property};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
 use crate::enterprise::value_objects::{MAX_VERSIONS_BYTES, PhotoKind, PhotoOwner};
 
 pub struct PostgresPhotoRepository {
     pool: PgPool,
+    door: WriteDoor,
     space: PhotoSpace,
 }
 
 impl PostgresPhotoRepository {
-    pub fn new(pool: PgPool, space: PhotoSpace) -> Self {
-        Self { pool, space }
+    pub fn new(door: impl Into<WriteDoor>, space: PhotoSpace) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            space,
+        }
     }
 }
 
@@ -49,6 +56,22 @@ fn takes_no_photos(kind: PhotoKind) -> UseCaseError {
 /// Every write of a photo waits here, and so does the removal of what has it. Gives the version
 /// of the photos.
 async fn lock_owner(
+    conn: &mut PgConnection,
+    writer: &Writer<'_>,
+    owner: PhotoOwner,
+) -> Result<i64, UseCaseError> {
+    let PhotoOwner::Property(id) = owner else {
+        return lock_owner_for_job(conn, writer.actor.workspace_id(), owner).await;
+    };
+    let held = lock_property(conn, writer, id).await?;
+    match held.is_closed {
+        true => Err(takes_no_photos(PhotoKind::Property)),
+        false => Ok(held.photos_version),
+    }
+}
+
+/// Without anybody who writes. A person goes through `lock_owner`, that asks whether they still may.
+async fn lock_owner_for_job(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     owner: PhotoOwner,
@@ -249,11 +272,12 @@ fn no_space(code: &'static str, message: &str) -> UseCaseError {
 
 async fn hold_room(
     conn: &mut PgConnection,
+    writer: &Writer<'_>,
     photo: &Photo,
     space: &PhotoSpace,
 ) -> Result<Registered, UseCaseError> {
     let record = photo.record();
-    lock_owner(conn, record.workspace_id, record.owner).await?;
+    lock_owner(conn, writer, record.owner).await?;
     let kind = record.owner.kind();
     let (_, column) = names(kind);
     let repeated: Option<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
@@ -329,21 +353,26 @@ impl PhotoRepository for PostgresPhotoRepository {
         })
     }
 
-    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
-        let mut tx = self.pool.begin().await?;
-        let room = hold_room(&mut tx, photo, &self.space).await?;
+    async fn check_room(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+    ) -> Result<Registered, UseCaseError> {
+        let mut tx = self.door.open(writer.actor).await?;
+        let room = hold_room(&mut tx, writer, photo, &self.space).await?;
         tx.rollback().await?;
         Ok(room)
     }
 
     async fn register(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         audit: OutboxEvent,
     ) -> Result<Registered, UseCaseError> {
         let record = photo.record();
-        let mut tx = self.pool.begin().await?;
-        if let Registered::Repeated(id) = hold_room(&mut tx, photo, &self.space).await? {
+        let mut tx = self.door.open(writer.actor).await?;
+        if let Registered::Repeated(id) = hold_room(&mut tx, writer, photo, &self.space).await? {
             return Ok(Registered::Repeated(id));
         }
         let places = places(&mut tx, record.workspace_id, record.owner).await?;
@@ -414,13 +443,14 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn reorder(
         &self,
-        workspace_id: Uuid,
+        writer: &Writer<'_>,
         owner: PhotoOwner,
         order: PhotoOrder,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
-        let version = lock_owner(&mut tx, workspace_id, owner).await?;
+        let workspace_id = writer.actor.workspace_id();
+        let mut tx = self.door.open(writer.actor).await?;
+        let version = lock_owner(&mut tx, writer, owner).await?;
         if version != order.version {
             return Err(UseCaseError::Conflict("photos".into()));
         }
@@ -446,13 +476,14 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn set_caption(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         caption: Option<String>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let record = photo.record();
-        let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        lock_owner(&mut tx, writer, record.owner).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET caption = $3, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2",
@@ -470,10 +501,15 @@ impl PhotoRepository for PostgresPhotoRepository {
         Ok(())
     }
 
-    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn prepare_again(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = photo.record();
-        let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        lock_owner(&mut tx, writer, record.owner).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET status = 'preparing', attempts = 0, \
              next_attempt_at = now(), updated_at = now() \
@@ -490,10 +526,15 @@ impl PhotoRepository for PostgresPhotoRepository {
         Ok(())
     }
 
-    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = photo.record();
-        let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        lock_owner(&mut tx, writer, record.owner).await?;
         let removed =
             sqlx::query("DELETE FROM properties.photos WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)
@@ -544,7 +585,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<Recorded, UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        let locked = lock_owner(&mut tx, record.workspace_id, record.owner).await;
+        let locked = lock_owner_for_job(&mut tx, record.workspace_id, record.owner).await;
         let is_there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM properties.photos WHERE workspace_id = $1 AND id = $2)",
         )

@@ -62,7 +62,7 @@ pub fn router(context: &PropertiesContext) -> Router {
             pool.clone(),
             context.owner_lock.clone(),
         )),
-        rental_file_repository: Arc::new(PostgresRentalFileRepository::new(pool.clone())),
+        rental_file_repository: Arc::new(PostgresRentalFileRepository::new(context.write_door())),
         storage: context.storage.clone(),
     };
     let limit = context.reveal_limit.clone();
@@ -137,9 +137,9 @@ async fn list_property_rental_files(
     responses(
         (status = 201, description = "Saved, next to the ones already there: to replace a file, send the new one and then remove the old one. Also for a rental that ended", body = PropertyRentalFileResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: the property was removed or lost the data of its owner, or a customer of the rental was anonymized", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: the property was removed or lost the data of its owner, or a customer of the rental was anonymized. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field kind. Field file: wrong type, too large or already 50 files. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -180,8 +180,9 @@ async fn send_property_rental_file(
     responses(
         (status = 204, description = "Erased. There is no restore, so the page asks first"),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn remove_property_rental_file(

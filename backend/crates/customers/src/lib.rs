@@ -30,7 +30,8 @@ pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
     AccountManagers, LastAnonymized, NamedContact, NamedDeal, OwnedProperties, PropertyLock,
     RecordIds, RecordLock, contact_names, contact_names_in_record, deal_names, hold_contacts,
-    hold_for_rental, lock_records, needs_answer_of, records_seen,
+    hold_for_rental, hold_for_write, hold_member_alone, lock_records, needs_answer_of,
+    records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

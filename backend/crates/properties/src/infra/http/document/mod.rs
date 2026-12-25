@@ -56,7 +56,7 @@ struct DocumentState {
 pub fn router(context: &PropertiesContext) -> Router {
     let desk = DocumentDesk {
         property_desk: desk(context),
-        document_repository: Arc::new(PostgresDocumentRepository::new(context.pool.clone())),
+        document_repository: Arc::new(PostgresDocumentRepository::new(context.write_door())),
         storage: context.storage.clone(),
     };
     let limit = context.reveal_limit.clone();
@@ -140,9 +140,9 @@ async fn list_property_documents(
     responses(
         (status = 201, description = "Saved", body = PropertyDocumentResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large or already 50 files. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -183,8 +183,9 @@ async fn register_property_document(
     responses(
         (status = 204, description = "Erased. There is no restore"),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn remove_property_document(

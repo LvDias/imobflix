@@ -30,11 +30,13 @@ impl RemoveRentalFileUseCase {
         actor.require(WRITE)?;
 
         let ids = [request.property_id, request.rental_id, request.id];
-        let file = self.desk.file(actor, ids).await?;
+        let writer = self.desk.property_desk.writer(actor, request.property_id);
+        let writer = writer.await?;
+        let file = self.desk.find(actor.workspace_id(), ids).await?;
         let audit = rental_file_event(actor, AuditAction::Deleted, &file)?;
         self.desk
             .rental_file_repository
-            .remove(&file, audit)
+            .remove(&writer, &file, audit)
             .await?;
         let record = file.record();
         let storage = self.desk.storage.as_ref();

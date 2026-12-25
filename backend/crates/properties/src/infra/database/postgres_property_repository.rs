@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -8,12 +8,13 @@ use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
     PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
     StoredProperty,
 };
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
@@ -35,11 +36,16 @@ const HISTORY: &str = "SELECT id, kind, from_status, to_status, sections, NULL::
 
 pub struct PostgresPropertyRepository {
     pool: PgPool,
+    door: WriteDoor,
 }
 
 impl PostgresPropertyRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(door: impl Into<WriteDoor>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+        }
     }
 
     async fn find_one(
@@ -449,9 +455,11 @@ impl PropertyRepository for PostgresPropertyRepository {
         ownership::has_pending_money(&mut conn, workspace_id, id).await
     }
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+    async fn save(&self, actor: &Actor, change: PropertyChange) -> Result<(), UseCaseError> {
         let after = change.after.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(actor).await?;
+        let writer = Writer::of(actor, change.before.record());
+        lock_in_agency(&mut tx, &writer, after.id).await?;
         let sql = format!(
             "UPDATE properties.properties SET version = $4, status = $5, updated_at = now(), \
              deleted_at = CASE WHEN $6 THEN now() END, \
