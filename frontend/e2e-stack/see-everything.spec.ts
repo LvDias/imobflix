@@ -144,12 +144,15 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("radio", { name: "Residencial", exact: true }).click();
     await form.getByLabel("Início").fill(firstOfLastMonth);
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("checkbox", { name: olga })).toBeChecked();
     await newCustomer(form, tomas, "62 90000-0002");
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: new RegExp(`^Tirar.*${tomas}$`) })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("25");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Sim", exact: true }).click();
     await form.getByRole("radio", { name: "Passa pela minha conta" }).click();
     await form.getByRole("radio", { name: "Em porcentagem" }).click();

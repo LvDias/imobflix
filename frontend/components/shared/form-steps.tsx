@@ -26,18 +26,18 @@ export function useFormSteps<Values extends FieldValues, Output>(
   const [current, setCurrent] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { clearErrors, getFieldState, subscribe } = form;
+  const { isSubmitted } = form.formState;
 
   // Before the first save, the form does not check again what is typed: a message of "Continuar" would stay there.
-  useEffect(
-    () =>
-      subscribe({
-        formState: { values: true },
-        callback: ({ name }) => {
-          if (name && getFieldState(name as Path<Values>).error) clearErrors(name as Path<Values>);
-        },
-      }),
-    [clearErrors, getFieldState, subscribe],
-  );
+  useEffect(() => {
+    if (isSubmitted) return;
+    return subscribe({
+      formState: { values: true },
+      callback: ({ name }) => {
+        if (name && getFieldState(name as Path<Values>).error) clearErrors(name as Path<Values>);
+      },
+    });
+  }, [clearErrors, getFieldState, isSubmitted, subscribe]);
 
   function show(step: number) {
     flushSync(() => setCurrent(step));
@@ -64,6 +64,8 @@ export function useFormSteps<Values extends FieldValues, Output>(
   };
 }
 
+export type FormStepsControl = ReturnType<typeof useFormSteps>;
+
 // Every step stays in the document, so going back loses nothing.
 export function FormSteps({
   control: { current, headingRef, back },
@@ -73,20 +75,24 @@ export function FormSteps({
   saveLabel = "Salvar",
   pendingLabel = "Salvando…",
   onSave,
+  footer,
 }: {
-  control: Pick<ReturnType<typeof useFormSteps>, "current" | "headingRef" | "back">;
+  control: Pick<FormStepsControl, "current" | "headingRef" | "back">;
   steps: FormStep[];
   dirty: boolean;
   pending: boolean;
   saveLabel?: string;
   pendingLabel?: string;
   onSave: () => void;
+  // In place of the buttons, when nothing more can be saved.
+  footer?: React.ReactNode;
 }) {
   const id = useId();
   const page = useContext(SheetPage);
   useAskBeforeClosing(dirty);
   const isLast = current === steps.length - 1;
   const { title, later } = steps[current];
+  if (footer) return footer;
   return (
     <>
       <div className="space-y-3">
@@ -102,8 +108,8 @@ export function FormSteps({
           )}
         </div>
         <div className="flex gap-1" aria-hidden>
-          {steps.map((step, index) => (
-            <span key={step.title} className={cn("h-1 flex-1 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
+          {steps.map((_, index) => (
+            <span key={index} className={cn("h-1 flex-1 rounded-full", index <= current ? "bg-primary" : "bg-muted")} />
           ))}
         </div>
         <h3
@@ -116,7 +122,7 @@ export function FormSteps({
         </h3>
       </div>
       {steps.map((step, index) => (
-        <div key={step.title} hidden={index !== current} className="space-y-6">
+        <div key={index} hidden={index !== current} className="space-y-6">
           {step.content}
         </div>
       ))}

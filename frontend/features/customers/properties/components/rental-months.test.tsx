@@ -346,6 +346,7 @@ it("says in the correction that the months with a record stay, once something of
   await userEvent.click(await screen.findByRole("button", { name: /^Mais ações ?da locação/ }));
   await userEvent.click(screen.getByRole("button", { name: /^Corrigir/ }));
   const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+  await userEvent.click(sheet.getByRole("button", { name: /^Valores/ }));
   const day = sheet.getByLabelText("Dia do vencimento");
   expect(sheet.queryByText(text)).not.toBeInTheDocument();
   await userEvent.clear(day);

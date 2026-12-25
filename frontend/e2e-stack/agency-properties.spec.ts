@@ -210,6 +210,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await form.getByRole("radio", { name: "Residencial" }).click();
     await form.getByLabel("Início").fill(businessDate(-30));
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     for (const { name } of [owner, second]) await form.getByRole("checkbox", { name }).check();
     await form.getByLabel("Buscar cliente").fill(tenant.name);
     await form.getByRole("button", { name: "Cadastrar novo cliente" }).click();
@@ -217,7 +218,9 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await form.getByRole("radio", { name: "Eu trouxe" }).click();
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: new RegExp(`^Tirar.*${tenant.name}$`) })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
     await save(page, "Registrar locação", "Registrar locação", "Locação registrada.");
     await expect(rental.getByRole("link", { name: tenant.name })).toBeVisible();
@@ -227,6 +230,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
   await test.step("corrects the rental", async () => {
     await rental.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await rental.getByRole("button", { name: /^Corrigir/ }).click();
+    await dialog(page, "Corrigir locação").getByRole("button", { name: /^Valores/ }).click();
     await dialog(page, "Corrigir locação").getByLabel("Dia do vencimento").fill("15");
     await save(page, "Corrigir locação", "Salvar correção", "Locação corrigida.");
     expect((await rentals())[0]).toMatchObject({ due_day: 15, rent_cents: 250_000 });

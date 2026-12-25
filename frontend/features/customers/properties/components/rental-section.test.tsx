@@ -161,12 +161,31 @@ async function pickBia(sheet: Sheet) {
   await userEvent.click(await sheet.findByRole("button", { name: /Bia Inventada/ }));
 }
 
-async function fillRequired(sheet: Sheet) {
-  await choose(sheet, "Residencial");
+const next = async (sheet: Sheet, title: string) => {
+  await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(sheet.getByRole("heading", { level: 3, name: title })).toHaveFocus());
+};
+const lastStep = "Comissão, garantia e reajuste (opcional)";
+const openGroup = (sheet: Sheet, name: RegExp) => userEvent.click(sheet.getByRole("button", { name }));
+
+async function toPeople(sheet: Sheet, kind = "Residencial") {
+  await choose(sheet, kind);
   day("Início", "2026-02-01");
-  await choose(sheet, "Sem prazo");
-  await pickBia(sheet);
+  if (kind === "Temporada") day("Fim", "2026-04-30");
+  else await choose(sheet, "Sem prazo");
+  await next(sheet, "Pessoas");
+}
+// From the people, already chosen.
+async function toManagement(sheet: Sheet) {
+  await next(sheet, "Valores");
   await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "5");
+  await next(sheet, "Administração");
+}
+// Ends in the step of the management, the first one that can register.
+async function fillRequired(sheet: Sheet) {
+  await toPeople(sheet);
+  await pickBia(sheet);
+  await toManagement(sheet);
   await choose(sheet, "Não");
 }
 
@@ -359,23 +378,33 @@ describe("the rental of a property", () => {
   it("registers with only what is required, the charges of the property by month, and lands on the title", async () => {
     open();
     const sheet = await openSheet();
-    expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).toBeChecked();
     expect(sheet.getByLabelText("Comissão da locação (opcional)")).toHaveAccessibleDescription(
       "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.",
     );
+    const refused = async (...texts: string[]) => {
+      await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+      for (const text of texts) expect(await sheet.findByText(text)).toBeVisible();
+      expect(sheet.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
+    };
+    await refused("Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.");
+    await toPeople(sheet);
+    expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).toBeChecked();
+    await refused("Inclua pelo menos um inquilino.");
+    await pickBia(sheet);
+    await next(sheet, "Valores");
+    expect(sheet.getByRole("button", { name: /^Condomínio e IPTU/ })).toHaveAccessibleDescription(
+      "Condomínio: R$ 480,00 por mês · IPTU: R$ 100,00 por mês",
+    );
+    await refused("Informe o dia do vencimento.");
+    await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "5");
+    await next(sheet, "Administração");
     await save(sheet);
-    for (const text of [
-      "Escolha o tipo de locação.",
-      "Informe o início.",
-      "Escolha se tem prazo.",
-      "Inclua pelo menos um inquilino.",
-      "Informe o dia do vencimento.",
-      "Escolha se você administra este aluguel.",
-    ]) {
-      expect(await sheet.findByText(text)).toBeInTheDocument();
-    }
+    expect(await sheet.findByText("Escolha se você administra este aluguel.")).toBeVisible();
+    expect(sheet.getByRole("button", { name: "Registrar locação" })).toHaveAccessibleDescription(
+      "Ainda dá para pôr a comissão da locação, a garantia e o reajuste: toque em Continuar, ou ponha depois, em Corrigir.",
+    );
     expect(sent).toEqual([]);
-    await fillRequired(sheet);
+    await choose(sheet, "Não");
     await save(sheet);
     expect(await screen.findByText("Locação registrada.")).toBeInTheDocument();
     expect(sent).toEqual([
@@ -446,14 +475,17 @@ describe("the rental of a property", () => {
     open();
     const sheet = await openSheet();
     await fillRequired(sheet);
-    await userEvent.click(sheet.getByRole("button", { name: /^Reajuste/ }));
+    await next(sheet, lastStep);
+    await openGroup(sheet, /^Reajuste/);
     await userEvent.type(sheet.getByLabelText("Índice"), "IPCA");
+    for (let step = 0; step < 4; step += 1) await userEvent.click(sheet.getByRole("button", { name: "Voltar" }));
     await choose(sheet, "Temporada");
     expect(sheet.queryByRole("radio", { name: "Sem prazo" })).not.toBeInTheDocument();
-    expect(sheet.queryByRole("button", { name: /^Reajuste/ })).not.toBeInTheDocument();
-    await save(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
     expect(await sheet.findByText("Informe o fim.")).toBeInTheDocument();
     day("Fim", "2026-04-30");
+    for (const title of ["Pessoas", "Valores", "Administração", "Comissão e garantia (opcional)"]) await next(sheet, title);
+    expect(sheet.queryByRole("button", { name: /^Reajuste/ })).not.toBeInTheDocument();
     await save(sheet);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.body).toMatchObject({
@@ -472,16 +504,19 @@ describe("the rental of a property", () => {
     await fillRequired(sheet);
     expect(sheet.queryByLabelText("Próximo reajuste")).not.toBeInTheDocument();
     await save(sheet);
-    expect(await sheet.findByText("Recusado pela API.")).toBeInTheDocument();
+    expect(await sheet.findByText("Recusado pela API.")).toBeVisible();
     expect(sheet.getByLabelText("Próximo reajuste")).toHaveFocus();
+    expect(sheet.getByText("Etapa 5 de 5")).toBeInTheDocument();
   });
 
   it("asks whether the person manages the rent, in sight and with nothing chosen", async () => {
     open();
     const sheet = await openSheet();
+    await toPeople(sheet);
+    await pickBia(sheet);
+    await toManagement(sheet);
     const question = within(sheet.getByRole("radiogroup", { name: "Você administra este aluguel?" }));
     for (const option of question.getAllByRole("radio")) expect(option).not.toBeChecked();
-    await fillRequired(sheet);
     await choose(sheet, "Sim");
     await save(sheet);
     await waitFor(() => expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toHaveFocus());
@@ -495,7 +530,9 @@ describe("the rental of a property", () => {
   ])("says what managing the rent is for: %s", async (_, hasMonths, kind, text) => {
     open(everything, undefined, property.purpose, hasMonths);
     const sheet = await openSheet();
-    await choose(sheet, kind);
+    await toPeople(sheet, kind);
+    await pickBia(sheet);
+    await toManagement(sheet);
     expect(sheet.getByRole("radiogroup", { name: "Você administra este aluguel?" })).toHaveAccessibleDescription(
       `${text} Você pode mudar a resposta depois, em Corrigir.`,
     );
@@ -536,27 +573,41 @@ describe("the rental of a property", () => {
     expect(sheet.getByLabelText("Taxa por mês em reais")).toHaveFocus();
   });
 
-  it("goes to the landlord before a refused group", async () => {
+  it("stays in the step of the people while no landlord is chosen", async () => {
     owners = [caio, { ...caio, contact_id: "davi", name: "Davi Modelo" }];
     open();
     const sheet = await openSheet();
-    await fillRequired(sheet);
-    const group = sheet.getByRole("button", { name: /^Reajuste/ });
-    await userEvent.click(group);
-    await userEvent.type(sheet.getByLabelText("Índice"), "x".repeat(61));
-    await userEvent.click(group);
-    await save(sheet);
-    expect(await sheet.findByText("Use no máximo 60 caracteres.")).toBeInTheDocument();
+    await toPeople(sheet);
+    await pickBia(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
+    expect(await sheet.findByText("Escolha o locador.")).toBeVisible();
     await waitFor(() => expect(sheet.getByRole("group", { name: "Locador" })).toHaveFocus());
+    expect(sheet.getByText("Etapa 2 de 5")).toBeInTheDocument();
+  });
+
+  it("opens the step and the closed group of what was refused, from another step", async () => {
+    open();
+    const sheet = await openSheet();
+    await fillRequired(sheet);
+    await next(sheet, lastStep);
+    await openGroup(sheet, /^Reajuste/);
+    await userEvent.type(sheet.getByLabelText("Índice"), "x".repeat(61));
+    await openGroup(sheet, /^Reajuste/);
+    await userEvent.click(sheet.getByRole("button", { name: "Voltar" }));
+    await save(sheet);
+    expect(await sheet.findByText("Use no máximo 60 caracteres.")).toBeVisible();
+    expect(sheet.getByLabelText("Índice")).toHaveFocus();
+    expect(sent).toEqual([]);
   });
 
   it("does not take the landlord as the tenant", async () => {
     owners = [caio, { ...caio, contact_id: "bia", name: "Bia Inventada" }];
     open();
     const sheet = await openSheet();
+    await toPeople(sheet);
     await pickBia(sheet);
     await userEvent.click(sheet.getByRole("checkbox", { name: "Bia Inventada" }));
-    await save(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
     expect(await sheet.findByText("O locador não pode ser também o inquilino.")).toBeInTheDocument();
   });
 
@@ -571,10 +622,11 @@ describe("the rental of a property", () => {
     );
     open();
     const sheet = await openSheet();
+    await toPeople(sheet);
     await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
     await waitFor(() => expect(sheet.getByLabelText("Nome")).toHaveFocus());
     await userEvent.type(sheet.getByLabelText("Nome"), "Davi Modelo");
-    await save(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: "Continuar" }));
     expect(await sheet.findByText("Termine de cadastrar esta pessoa ou volte para a busca.")).toBeInTheDocument();
     await userEvent.type(sheet.getByLabelText("WhatsApp"), "62999990002{Enter}");
     expect(await sheet.findByRole("button", { name: "Tirar: Davi Modelo" })).toBeInTheDocument();
@@ -596,8 +648,7 @@ describe("the rental of a property", () => {
     );
     open(everything, { belongs_to, is_captor: true, sees_everything: true, can_edit: true, can_change_captor: false });
     const sheet = await openSheet();
-    await userEvent.click(sheet.getByRole("button", { name: /^Garantia/ }));
-    await userEvent.selectOptions(sheet.getByLabelText("Tipo de garantia"), "guarantor");
+    await toPeople(sheet);
     const register = async (list: string, name: string, whatsapp: string) => {
       const group = within(sheet.getByRole("group", { name: list }));
       await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
@@ -619,6 +670,11 @@ describe("the rental of a property", () => {
       expect(await group.findByRole("button", { name: `Tirar: ${name}` })).toBeInTheDocument();
     };
     await register("Inquilinos", "Davi Modelo", "62999990002");
+    await toManagement(sheet);
+    await choose(sheet, "Não");
+    await next(sheet, lastStep);
+    await openGroup(sheet, /^Garantia/);
+    await userEvent.selectOptions(sheet.getByLabelText("Tipo de garantia"), "guarantor");
     await register("Fiadores", "Lia Modelo", "62999990003");
     const ownership = isAsked ? "agency" : "me";
     expect(people).toEqual([
@@ -633,7 +689,9 @@ describe("the rental of a property", () => {
       http.post("*/api/contacts", () => HttpResponse.error()),
     );
     open();
-    const group = within((await openSheet()).getByRole("group", { name: "Inquilinos" }));
+    const sheet = await openSheet();
+    await toPeople(sheet);
+    const group = within(sheet.getByRole("group", { name: "Inquilinos" }));
     await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
     await userEvent.type(group.getByLabelText("Nome"), "Davi Modelo");
     await userEvent.type(group.getByLabelText("WhatsApp"), "62999990002");
@@ -647,7 +705,9 @@ describe("the rental of a property", () => {
     open(everything, {
       belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" }, sees_everything: true, can_edit: true, can_change_captor: false,
     });
-    const tenants = within((await openSheet()).getByRole("group", { name: "Inquilinos" }));
+    const sheet = await openSheet();
+    await toPeople(sheet);
+    const tenants = within(sheet.getByRole("group", { name: "Inquilinos" }));
     expect(tenants.getByLabelText("Buscar cliente")).toBeInTheDocument();
     expect(tenants.getByText(/trazidos por Caio Exemplo\. Para cadastrar alguém novo, peça a essa pessoa\./)).toBeInTheDocument();
     expect(tenants.queryByRole("button", { name: "Cadastrar novo cliente" })).not.toBeInTheDocument();
@@ -656,7 +716,8 @@ describe("the rental of a property", () => {
   it("keeps the person half registered through the search and through closing the group", async () => {
     open();
     const sheet = await openSheet();
-    await pickBia(sheet);
+    await fillRequired(sheet);
+    await next(sheet, lastStep);
     const group = sheet.getByRole("button", { name: /^Garantia/ });
     await userEvent.click(group);
     await userEvent.selectOptions(sheet.getByLabelText("Tipo de garantia"), "guarantor");
@@ -690,6 +751,7 @@ describe("the rental of a property", () => {
     );
     open();
     const sheet = await openSheet();
+    await toPeople(sheet);
     await pickBia(sheet);
     await userEvent.click(sheet.getByRole("button", { name: "Adicionar inquilino" }));
     await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
@@ -957,6 +1019,13 @@ describe("the correction of a rental", () => {
   it("comes filled, keeps a landlord who is no longer an owner, and says that the day of transfer leaves", async () => {
     rentals = [{ ...rental, landlords: [{ contact_id: "davi", name: "Davi Modelo", is_removed: false }] }];
     const sheet = await openCorrection();
+    const has = (name: RegExp, text: string) => expect(sheet.getByRole("button", { name })).toHaveAccessibleDescription(text);
+    has(/^Contrato/, "Residencial · início em 01/01/2026 · sem prazo");
+    has(/^Pessoas/, "Locador: Davi Modelo · Inquilinos: Bia Inventada");
+    has(/^Valores/, "R$ 2.500,00 por mês · vence no dia 5");
+    has(/^Administração/, "Você administra · Passa pela minha conta · taxa de 10% · repasse no dia 10");
+    has(/^Garantia/, "Não informado");
+    for (const name of [/^Pessoas/, /^Valores/, /^Administração/]) await openGroup(sheet, name);
     expect(sheet.getByRole("checkbox", { name: "Davi Modelo" })).toBeChecked();
     expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).not.toBeChecked();
     expect(sheet.getByLabelText("Dia do repasse (opcional)")).toHaveValue("10");
@@ -964,6 +1033,8 @@ describe("the correction of a rental", () => {
     expect(sheet.getByText("Ao salvar, o dia do repasse sai.")).toBeInTheDocument();
     await userEvent.clear(sheet.getByLabelText("Dia do vencimento"));
     await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "7");
+    await openGroup(sheet, /^Valores/);
+    has(/^Valores/, "R$ 2.500,00 por mês · vence no dia 7");
     await saveIt(sheet);
     expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
     expect(written).toEqual([
@@ -1002,6 +1073,7 @@ describe("the correction of a rental", () => {
     rentals = [rental];
     const sheet = await openCorrection();
     expect(sheet.queryByText(/^Sai desta locação/)).not.toBeInTheDocument();
+    await openGroup(sheet, /^Pessoas/);
     await userEvent.click(sheet.getByRole("button", { name: /^Tirar/ }));
     expect(
       await sheet.findByText(
@@ -1014,6 +1086,7 @@ describe("the correction of a rental", () => {
     const eva = { contact_id: null, reference: "ref-eva", name: "Eva Modelo", whatsapp: "+5562999990002", is_removed: false };
     rentals = [{ ...rental, tenants: [...rental.tenants, eva] }];
     const sheet = await openCorrection();
+    await openGroup(sheet, /^Pessoas/);
     expect(sheet.getByText("Eva Modelo")).toBeInTheDocument();
     expect(sheet.getAllByRole("button", { name: /^Tirar/ }).map((button) => button.textContent)).toEqual(["Tirar: Bia Inventada"]);
     expect(sheet.getAllByText("Só o titular ou um administrador pode tirar quem não é seu cliente.")).toHaveLength(1);
@@ -1028,6 +1101,7 @@ describe("the correction of a rental", () => {
       { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },
     ];
     const sheet = await openCorrection();
+    await openGroup(sheet, /^Encerramento/);
     day("Data do encerramento", "2026-10-31");
     await saveIt(sheet);
     expect(await sheet.findByText("Confirme a nova data.")).toBeInTheDocument();
@@ -1039,6 +1113,7 @@ describe("the correction of a rental", () => {
     const last_adjustment = { id: "a", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2099-01-01" };
     rentals = [{ ...rental, last_adjustment, can_undo_adjustment: true }];
     const sheet = await openCorrection();
+    await openGroup(sheet, /^Valores/);
     expect(sheet.getByText(/^Aluguel: /)).toHaveTextContent(
       "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2099. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.",
     );
@@ -1052,6 +1127,7 @@ describe("the correction of a rental", () => {
       },
     ];
     const sheet = await openCorrection();
+    await openGroup(sheet, /^Valores/);
     expect(sheet.queryByLabelText("Aluguel por mês")).not.toBeInTheDocument();
     expect(sheet.getByText(/^Aluguel: /)).toHaveTextContent(/Ele já foi reajustado e não muda por aqui\.$/);
   });
@@ -1061,6 +1137,7 @@ describe("the correction of a rental", () => {
       { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },
     ];
     const sheet = await openCorrection();
+    await openGroup(sheet, /^Encerramento/);
     expect(sheet.queryByRole("checkbox", { name: "Confirmo a nova data" })).not.toBeInTheDocument();
     day("Data do encerramento", "2026-10-31");
     await saveIt(sheet);

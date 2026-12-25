@@ -125,12 +125,15 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await form.getByRole("radio", { name: "Residencial" }).click();
     await form.getByLabel("Início").fill(businessDate());
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
     await registerNew(form, tenant, "Cadastrar e incluir");
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
     await save(page, "Registrar locação", "Locação registrada.", "Registrar locação");
     await expect(section.getByRole("link", { name: tenant.name })).toBeVisible();
