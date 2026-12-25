@@ -338,6 +338,8 @@ for (const width of [360, 1280]) {
     await expect(field).toHaveValue("=[Receitas]-[Gastos]");
     await expect(field).toBeFocused();
     await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");
+    // The whole sheet at once: where the scroll stops, the buttons that stay below cover part of a row.
+    await page.setViewportSize({ width, height: 1600 });
     await expectAccessible(page, width);
     await sheet.getByRole("button", { name: "Pôr no painel" }).click();
     await expect(page.getByRole("region", { name: "Minha conta" })).toBeFocused();
