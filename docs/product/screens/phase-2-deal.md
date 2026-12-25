@@ -78,7 +78,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 ### Comentários e histórico
 
 - "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Toque de novo em Comentar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
-- Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
+- Below, the `Timeline`, with "Mostrar": "Tudo" (default), "Comentários e contatos", "Mudanças". Radios from md; below it a `native-select`, so that the history is not three rows further down.
 
 ### Arquivos (only with `customer:document`)
 

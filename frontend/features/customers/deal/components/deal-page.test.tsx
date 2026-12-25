@@ -1663,7 +1663,14 @@ describe("comments and history", () => {
     expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Segundo");
   });
 
-  it("filters by type and offers to clear the filter", async () => {
+  it.each([
+    ["a list on the phone", false],
+    ["radios from md", true],
+  ])("filters by type and offers to clear the filter, with %s", async (_, matches) => {
+    const width = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(() => Object.assign(new EventTarget(), { matches }) as MediaQueryList);
+    onTestFinished(() => width.mockRestore());
     const asked: (string | null)[] = [];
     server.use(
       http.get("*/api/deals/:id/timeline", ({ request }) => {
@@ -1672,10 +1679,12 @@ describe("comments and history", () => {
       }),
     );
     open(owner, undefined, "?historico=mudancas");
-    expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    if (matches) expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    else expect(await screen.findByRole("combobox", { name: "Mostrar" })).toHaveDisplayValue("Mudanças");
     await press("Limpar filtros");
     expect(await screen.findByText("Nada registrado ainda")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    if (matches) await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    else await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Comentários e contatos");
     await waitFor(() => expect(asked).toEqual(["history", null, "record"]));
   });
 });
