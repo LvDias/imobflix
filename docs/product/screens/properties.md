@@ -72,7 +72,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 | Width | Layout |
 |---|---|
-| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line, title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. The cover, when there is one, above the title |
+| **< lg** | `<ul>` of cards, whole card a target, one link: situation and code on the first line ("Disponível" † only for the screen reader: it is the usual one, and the other four keep the badge; the table always shows it), title (`font-semibold`, 2 lines), "{bairro}, {cidade}", price, features. The cover, when there is one, above the title |
 | **≥ lg** | `Table`: "Imóvel" (the cover, when there is one; title as link, code under it), "Bairro" (city under it), "Preço" (right), "Características", "Situação" |
 
 20 per page, shared pagination. Below the list, also in the empty states: "Imóveis removidos" (section 4), for who can restore something.
