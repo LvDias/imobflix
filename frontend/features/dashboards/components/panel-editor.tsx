@@ -304,38 +304,38 @@ export function PanelEditor({
               onPointerDown={(event) => onPointerDown(event, card)}
               tools={
                 <>
-                {edges.map((edge) => (
-                  <span key={edge} aria-hidden data-edge={edge} className={cn("absolute touch-none", edgeClasses[edge])} />
-                ))}
-                {/* Where the hand may pull: a line on a phone, a corner on a computer. */}
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute bottom-1 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-input md:right-1.5 md:bottom-1.5 md:left-auto md:size-2.5 md:translate-x-0 md:rounded-none md:rounded-br-md md:border-r-2 md:border-b-2 md:border-input md:bg-transparent"
-                />
-                <CardTools
-                  card={card}
-                  place={place}
-                  count={cards.length}
-                  leaving={leavingWith(cards, card.id).filter((each) => each !== card)}
-                  form={(close) => {
-                    const apply = (changed: Card) => {
-                      change(cards.map((each) => (each === card ? changed : each)), `${nameOf(changed)} mudou.`);
-                      close();
-                    };
-                    return card.kind === "formula" ? (
-                      <FormulaForm start={card} isNew={false} cards={cards} engine={engine} isReading={isReading} submitLabel="Aplicar" onApply={apply} />
-                    ) : (
-                      <CardForm start={card} books={books} onApply={apply} />
-                    );
-                  }}
-                  headingRef={headingRef}
-                  onMove={(to, button) => {
-                    move(card.id, to);
-                    // The browser takes the focus from what changes place in the page.
-                    afterRedraw(() => button.focus());
-                  }}
-                  onRemove={() => remove(card)}
-                />
+                  {edges.map((edge) => (
+                    <span key={edge} aria-hidden data-edge={edge} className={cn("absolute touch-none", edgeClasses[edge])} />
+                  ))}
+                  {/* Where the hand may pull: a line on a phone, a corner on a computer. */}
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute bottom-1 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-input md:right-1.5 md:bottom-1.5 md:left-auto md:size-2.5 md:translate-x-0 md:rounded-none md:rounded-br-md md:border-r-2 md:border-b-2 md:border-input md:bg-transparent"
+                  />
+                  <CardTools
+                    card={card}
+                    place={place}
+                    count={cards.length}
+                    leaving={leavingWith(cards, card.id).filter((each) => each !== card)}
+                    form={(close) => {
+                      const apply = (changed: Card) => {
+                        change(cards.map((each) => (each === card ? changed : each)), `${nameOf(changed)} mudou.`);
+                        close();
+                      };
+                      return card.kind === "formula" ? (
+                        <FormulaForm start={card} isNew={false} cards={cards} engine={engine} isReading={isReading} submitLabel="Aplicar" onApply={apply} />
+                      ) : (
+                        <CardForm start={card} books={books} onApply={apply} />
+                      );
+                    }}
+                    headingRef={headingRef}
+                    onMove={(to, button) => {
+                      move(card.id, to);
+                      // The browser takes the focus from what changes place in the page.
+                      afterRedraw(() => button.focus());
+                    }}
+                    onRemove={() => remove(card)}
+                  />
                 </>
               }
             >

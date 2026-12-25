@@ -283,7 +283,7 @@ describe("the editing", () => {
   });
 
   it("brings a new card with the mouse: Escape gives it up, and nothing is sent before it is put", async () => {
-    vi.mocked(window.matchMedia).mockImplementation((query) => ({ matches: query.includes("hover") }) as MediaQueryList);
+    vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
     await edit();
     const take = async () => {
       await press("Pôr cartão");
