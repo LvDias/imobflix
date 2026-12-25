@@ -2,16 +2,17 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, Channel, Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::{PgConnection, PgPool};
-use time::OffsetDateTime;
 use time::macros::date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed, DepartedProperty,
-    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
-    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
-    PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyToCopy,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, Departed,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, OwnedProperty,
+    PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile, PropertyFileArriving,
+    PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -384,6 +385,55 @@ impl OwnedProperties for NoProperties {
         _: &[String],
     ) -> Result<Vec<String>, UseCaseError> {
         Ok(Vec::new())
+    }
+
+    async fn originals_due(
+        &self,
+        _: &mut PgConnection,
+        _: Date,
+        _: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn hold_original(
+        &self,
+        _: &mut PgConnection,
+        _: &PropertyToCopy,
+        _: Date,
+        _: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn property_outside(
+        &self,
+        _: &mut PgConnection,
+        _: &PropertyToCopy,
+        _: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError> {
+        Ok(CopyOutside {
+            files: Vec::new(),
+            arrived_without_a_file: false,
+            lost_originals: Vec::new(),
+        })
+    }
+
+    async fn erase_original(
+        &self,
+        _: &mut PgConnection,
+        _: &PropertyToCopy,
+        _: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn count_kept_originals(
+        &self,
+        _: &mut PgConnection,
+        _: Date,
+    ) -> Result<KeptOriginals, UseCaseError> {
+        Ok(KeptOriginals::default())
     }
 
     async fn last_copies(

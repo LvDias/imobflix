@@ -494,7 +494,7 @@ async fn the_90_days_of_a_customer_count_from_the_copy_of_their_property(pool: P
     assert_eq!((asked.opened().await, asked.files().await), (copied, 1));
 }
 
-const EMPTY: &str = "UPDATE properties.properties SET anonymized_at = now(), status = 'off_market', \
+pub(super) const EMPTY: &str = "UPDATE properties.properties SET anonymized_at = now(), status = 'off_market', \
                      title_is_manual = false, registry_number = NULL";
 
 /// Its owner was erased, and it never gets a copy. Who rented it has their own 90 days.

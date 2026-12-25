@@ -1,19 +1,19 @@
 use async_trait::async_trait;
 use customers::{
-    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
-    PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
-    RentalLink, RentalsOnTheWay,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
+    Departed, DepartedProperty, DepartureProperty, ErasedProperties, Exported,
+    ExportedAuthorization, ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty,
+    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
+    FileOutside, KeptOriginals, KeptPropertyFile, KeptPropertyPhotos, OwnedProperties,
+    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesLeaving,
+    PropertiesOnTheWay, PropertiesPreview, PropertyArrival, PropertyAuthorizations, PropertyFile,
+    PropertyFileArriving, PropertyPackage, PropertyToCopy, RentalLink, RentalsOnTheWay, StoredFile,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
@@ -346,6 +346,71 @@ impl OwnedProperties for PropertiesOfCustomers {
             now: package.now,
         };
         properties::store_package(conn, &self.encryption, package).await
+    }
+
+    async fn originals_due(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        let due = properties::list_originals_due(conn, left_before, checked_until).await?;
+        Ok(due.into_iter().map(waits_to_be_copied).collect())
+    }
+
+    async fn hold_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        properties::hold_original(conn, &to_copy(property), left_before, checked_until).await
+    }
+
+    async fn property_outside(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        decided_until: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError> {
+        let property = to_copy(property);
+        let outside = properties::property_outside(conn, &property, decided_until).await?;
+        let files = outside.files.into_iter().map(|file| FileOutside {
+            stored: Some(StoredFile {
+                storage_key: file.storage_key,
+                sha256: file.sha256,
+            }),
+            is_given_up: file.is_given_up,
+            lost_original: file.lost_original,
+        });
+        Ok(CopyOutside {
+            files: files.collect(),
+            // An arrival never leaves a file behind before somebody decides it.
+            arrived_without_a_file: false,
+            lost_originals: outside.lost_originals,
+        })
+    }
+
+    async fn erase_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        properties::erase_original(conn, &to_copy(property), now).await
+    }
+
+    async fn count_kept_originals(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+    ) -> Result<KeptOriginals, UseCaseError> {
+        let kept = properties::count_kept_originals(conn, left_before).await?;
+        Ok(KeptOriginals {
+            removed: kept.removed,
+            emptied: kept.emptied,
+        })
     }
 
     async fn package_keys_in_use(

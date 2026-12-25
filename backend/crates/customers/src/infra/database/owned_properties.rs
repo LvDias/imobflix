@@ -6,10 +6,11 @@ use uuid::Uuid;
 
 use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed, DepartedProperty,
-    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
-    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
-    PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside, Departed,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, KeptOriginals, OwnedProperty,
+    PersonRental, PropertiesOnTheWay, PropertiesPreview, PropertyFile, PropertyFileArriving,
+    PropertyFileCopy, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
 
@@ -189,6 +190,44 @@ pub trait OwnedProperties: Send + Sync {
         departure_id: Uuid,
         keys: &[String],
     ) -> Result<Vec<String>, UseCaseError>;
+
+    /// The ones that left before this day and whose package was checked until then, by when they left.
+    async fn originals_due(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
+
+    /// With its package, once its people are held. False when it is not due any more.
+    async fn hold_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        left_before: Date,
+        checked_until: OffsetDateTime,
+    ) -> Result<bool, UseCaseError>;
+
+    async fn property_outside(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        decided_until: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError>;
+
+    /// After `hold_original`. The package stays as it is. Answers the files to delete.
+    async fn erase_original(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    async fn count_kept_originals(
+        &self,
+        conn: &mut PgConnection,
+        left_before: Date,
+    ) -> Result<KeptOriginals, UseCaseError>;
 
     /// With content, or with photos left. `user_id` is left empty.
     async fn list_arriving(
