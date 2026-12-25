@@ -105,6 +105,8 @@ pub struct AnonymizeContactBody {
     pub erased_authorization_ids: Vec<Uuid>,
     /// The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict.
     #[serde(default)]
+    // shortcut: read when erasing a person knows the rentals
+    #[allow(dead_code)]
     pub erased_rental_file_ids: Vec<Uuid>,
 }
 

@@ -1,7 +1,7 @@
 use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
-use crate::enterprise::entities::{Authorization, Document, Photo, Property, PropertyData};
+use crate::enterprise::entities::{Authorization, Document, Photo, Property, PropertyData, Rental};
 
 pub fn property_event(
     actor: &Actor,
@@ -51,6 +51,19 @@ pub fn authorization_event(
         changes = changes.changed(field);
     }
     AuditEntry::new(actor, action, "property_authorization", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// Without amounts, the reason of the ending nor names. The ids of the parties only when one is replaced.
+pub fn rental_event(
+    actor: &Actor,
+    action: AuditAction,
+    rental: &Rental,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = rental.record();
+    let changes = changes.value("property_id", json!(record.property_id));
+    AuditEntry::new(actor, action, "property_rental", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

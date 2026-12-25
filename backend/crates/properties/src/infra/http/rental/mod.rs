@@ -1,9 +1,13 @@
-// shortcut: only the contract, the rules come next and take this out
+// shortcut: what is of the routes that still answer 404, and leaves with them
 #[allow(dead_code)]
 mod dto;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{Path, Query};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -19,8 +23,24 @@ use self::dto::{
     PropertyRentalVersionQuery, RegisterPropertyRentalBody, RegisterPropertyRentalQuery,
 };
 use super::property::dto::PropertyPageQuery;
-use super::property::{page, property_id};
+use super::property::{desk, page, property_id};
 use crate::application::usecases::property::{MANAGE, READ, WRITE, require_documents};
+use crate::application::usecases::rental::RentalDesk;
+use crate::application::usecases::rental::get_situation::{
+    GetRentalSituationRequest, GetRentalSituationUseCase,
+};
+use crate::application::usecases::rental::list::{ListRentalsRequest, ListRentalsUseCase};
+use crate::application::usecases::rental::list_notices::{
+    ListRentalNoticesRequest, ListRentalNoticesUseCase,
+};
+use crate::application::usecases::rental::list_of_contact::{
+    ListRentalsOfContactRequest, ListRentalsOfContactUseCase,
+};
+use crate::application::usecases::rental::register::{
+    RegisterRentalRequest, RegisterRentalUseCase,
+};
+use crate::context::PropertiesContext;
+use crate::infra::database::PostgresRentalRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -42,7 +62,31 @@ use crate::application::usecases::property::{MANAGE, READ, WRITE, require_docume
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+#[derive(Clone)]
+struct RentalRoutes {
+    list: Arc<ListRentalsUseCase>,
+    register: Arc<RegisterRentalUseCase>,
+    get_situation: Arc<GetRentalSituationUseCase>,
+    list_notices: Arc<ListRentalNoticesUseCase>,
+    list_of_contact: Arc<ListRentalsOfContactUseCase>,
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = RentalDesk {
+        property_desk: desk(context),
+        rental_repository: Arc::new(PostgresRentalRepository::new(
+            context.pool.clone(),
+            context.owner_lock.clone(),
+        )),
+        owner_directory: context.owners.clone(),
+    };
+    let state = RentalRoutes {
+        list: Arc::new(ListRentalsUseCase::new(desk.clone())),
+        register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
+        get_situation: Arc::new(GetRentalSituationUseCase::new(desk.clone())),
+        list_notices: Arc::new(ListRentalNoticesUseCase::new(desk.clone())),
+        list_of_contact: Arc::new(ListRentalsOfContactUseCase::new(desk)),
+    };
     Router::new()
         .route(
             "/properties/{id}/rentals",
@@ -92,6 +136,7 @@ pub fn router() -> Router {
             "/properties/rentals-of/{contact_id}",
             get(list_rentals_of_contact),
         )
+        .with_state(state)
 }
 
 fn rental_ids(
@@ -106,7 +151,7 @@ fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
     actor.require(WRITE)
 }
 
-/// Until the rules exist, nobody has a rental.
+/// shortcut: until the rules of what changes a rental, their routes find none.
 fn no_rental<T>() -> Result<T, UseCaseError> {
     Err(UseCaseError::NotFound("property rental"))
 }
@@ -118,7 +163,7 @@ fn no_rental<T>() -> Result<T, UseCaseError> {
     operation_id = "listPropertyRentals",
     params(("id" = Uuid, Path), PropertyPageQuery),
     responses(
-        (status = 200, description = "The last to start first, so the one in force is the first of page 1", body = PropertyRentalListResponse),
+        (status = 200, description = "The one in force first, and then the last to start", body = PropertyRentalListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
@@ -126,14 +171,17 @@ fn no_rental<T>() -> Result<T, UseCaseError> {
     )
 )]
 async fn list_property_rentals(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalListResponse>, UseCaseError> {
     require_documents(&actor)?;
-    property_id(id)?;
-    page(query)?;
-    no_rental()
+    let request = ListRentalsRequest {
+        property_id: property_id(id)?,
+        page: page(query)?,
+    };
+    Ok(Json(state.list.handle(&actor, request).await?.into()))
 }
 
 #[utoipa::path(
@@ -153,16 +201,24 @@ async fn list_property_rentals(
     )
 )]
 async fn register_property_rental(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<RegisterPropertyRentalQuery>, QueryRejection>,
     body: Result<Json<RegisterPropertyRentalBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PropertyRentalResponse>), UseCaseError> {
     may_change(&actor)?;
-    property_id(id)?;
-    query?;
-    body?;
-    no_rental()
+    let property_id = property_id(id)?;
+    let Query(query) = query?;
+    let Json(body) = body?;
+    let request = RegisterRentalRequest {
+        property_id,
+        property_version: body.property_version,
+        action_id: query.action_id,
+        terms: body.terms.terms()?,
+    };
+    let registered = state.register.handle(&actor, request).await?;
+    Ok((StatusCode::CREATED, Json(registered.data.into())))
 }
 
 #[utoipa::path(
@@ -179,12 +235,16 @@ async fn register_property_rental(
     )
 )]
 async fn get_property_rental_situation(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PropertyRentalSituationResponse>, UseCaseError> {
     actor.require(READ)?;
-    property_id(id)?;
-    no_rental()
+    let request = GetRentalSituationRequest {
+        property_id: property_id(id)?,
+    };
+    let found = state.get_situation.handle(&actor, request).await?;
+    Ok(Json(found.data.into()))
 }
 
 #[utoipa::path(
@@ -467,12 +527,15 @@ async fn dismiss_property_rental_renewal(
     )
 )]
 async fn list_property_rental_notices(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalNoticeListResponse>, UseCaseError> {
     actor.require(READ)?;
-    page(query)?;
-    no_rental()
+    let request = ListRentalNoticesRequest { page: page(query)? };
+    Ok(Json(
+        state.list_notices.handle(&actor, request).await?.into(),
+    ))
 }
 
 #[utoipa::path(
@@ -490,12 +553,15 @@ async fn list_property_rental_notices(
     )
 )]
 async fn list_rentals_of_contact(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     contact_id: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<ContactRentalListResponse>, UseCaseError> {
     require_documents(&actor)?;
-    contact_id.map_err(|_| UseCaseError::NotFound("contact"))?;
-    page(query)?;
-    no_rental()
+    let Path(contact_id) = contact_id.map_err(|_| UseCaseError::NotFound("contact"))?;
+    let page = page(query)?;
+    let request = ListRentalsOfContactRequest { contact_id, page };
+    let listed = state.list_of_contact.handle(&actor, request).await?;
+    Ok(Json(ContactRentalListResponse::new(listed, contact_id)))
 }

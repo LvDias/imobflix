@@ -6,8 +6,10 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::postgres_property_repository::{insert_event, touch};
+use super::postgres_rental_repository::has_landlord_in_force;
 use super::property_row::{PropertyRow, columns};
 use crate::application::repositories::traits::{OwnerRepository, OwnersUpdate, StoredProperty};
+use crate::application::usecases::property::require_documents;
 use crate::enterprise::value_objects::{HistoryKind, Section};
 
 /// Until the transaction ends, none of these customers can be removed, merged or anonymized
@@ -68,6 +70,16 @@ impl OwnerRepository for PostgresOwnerRepository {
         let held = self.owner_lock.hold(&mut tx, update.actor, &change.added);
         held.await.map_err(gone)?;
         touch(&mut tx, update.before.record().version, record).await?;
+        if has_landlord_in_force(&mut tx, record.workspace_id, record.id, &change.removed).await? {
+            // Whoever does not read the contract does not learn who is in it.
+            let message = match require_documents(update.actor) {
+                Ok(()) => {
+                    "Este proprietário está na locação em vigor deste imóvel. Corrija ou encerre a locação antes."
+                }
+                Err(_) => "Este proprietário não pode sair agora.",
+            };
+            return Err(UseCaseError::Refused(message.into()));
+        }
         sqlx::query(
             "DELETE FROM properties.owners \
              WHERE workspace_id = $1 AND property_id = $2 AND contact_id = ANY ($3)",
