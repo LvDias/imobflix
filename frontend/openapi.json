@@ -37188,6 +37188,17 @@
             ],
             "format": "date"
           },
+          "contact_role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartyRoleDto",
+                "description": "Only in listDeals with contact_id: the role of that customer in this deal."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "customer": {
             "$ref": "#/components/schemas/CardCustomerDto"
           },
