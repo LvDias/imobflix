@@ -55,7 +55,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 ### Access and safety
 
 1. Same module and schema, `properties`. Every read and write is filtered by the `workspace_id` of the `Actor`. Tests for each new record: account B gets 404 by id, 422 inside a body, and nothing in lists, counts and suggestions.
-2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409). Test: edit the deal with it off, turn it on, and the link is there.
+2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409), without the name of the development. Test: edit the deal with it off, turn it on, and the link is there.
 3. Every edit carries the version seen, and a conflict answers 409. Registering twice with the same key, after a lost answer, gives one record.
 
 ### Development and developer
@@ -71,7 +71,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 
 10. A development has up to 100 floor plans. Each one has a name ("2 quartos com suíte"), required and unique in the development, its category and the fields that "Fields by category" of `properties.md` gives to it. Another field answers 422. Only for sale.
 11. **Availability,** changed by hand: "Disponível", "Poucas unidades" or "Indisponível" [B], with the day of the last check: "Conferido em 25/12/2026" †. "Conferi agora" † renews only the day.
-12. "65 a 116 m²", "2 a 4 quartos" and "a partir de R$ 596.000,00" are calculated from the floor plans and never typed [B]. One that is "Indisponível", or without a price in force, does not count for the lowest price.
+12. "65 a 116 m²", "2 a 4 quartos" and "a partir de R$ 596.000,00" are calculated from the floor plans and never typed [B]. One that is "Indisponível", or without a price, does not count for the lowest price. **When the list expired, the lowest price goes on,** with the mark of 16. When there are prices and every floor plan is "Indisponível", the place of the lowest price says "Nenhuma planta disponível" †.
 
 ### Price list
 
@@ -80,7 +80,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 15. **Which one is in force:** the last one that already started, by calendar days in `America/Sao_Paulo`. One with a future day waits, and the screen says "Nova tabela a partir de 01/02/2027." † Two with the same first day are refused (422).
 16. **After its last day, a price list does not disappear:** the prices stay with "Tabela vencida em 31/01/2027. Confirme com a construtora." † on the development, the list and the deal being created. The earlier list does not come back. A floor plan that the new list left without a price shows "Preço não informado", never the old one.
 17. Without a last day there is no expiry, and the screen shows "Tabela de 01/01/2027" †, so that its age is always seen.
-18. **"Corrigir tabela"** † fixes a typing mistake. The history keeps who, when, the old and the new values: they are not personal data. A wrong first day can be corrected, never to the day of another list. A list that did not start yet can be removed.
+18. **"Corrigir tabela"** † fixes a typing mistake, or gives the price of a floor plan added after the list. It serves every list, the earlier ones too. The history keeps who, when, the old and the new values: they are not personal data. A wrong first day can be corrected, never to the day of another list. A list that did not start yet can be removed.
 19. **Who changes:** whoever has `property:write`. In a deal, nobody changes the price list: the value agreed belongs to the deal.
 20. Notice on Início, from 5 days before the last day and after it, only while there is no newer list and some floor plan is not "Indisponível": "A tabela do Residencial Inventado vence em 31/01/2027." † No e-mail. [R]
 
@@ -130,18 +130,18 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 41. **Anonymizing a customer.** No field asks for personal data. Free text may name somebody, and anonymizing does not look there: the screen of the notes says not to write about customers. So nothing in P7a changes. **In P7b, these are conditions, written in ADR 0004 before the code:** the number of a unit leads to its buyer through the registry office.
     - **The deal leaves every reservation, open or closed, and the whole history of the unit,** in the same transaction and under the same condition that erases the deal today. The unit leaves the deal. The unit, its situation and the dates stay.
     - **With another buyer in the deal, the unit stays.** It is a limit, written here. **[confirmar]** While a closed deal is kept for 5 years, its unit is kept with it.
-    - **The audit never has the unit and the deal in the same line,** because it is not erased.
+    - **The audit never leads from a deal to a unit,** because it is not erased: the line of a deal says only that its unit or reservation changed, with no id of either, and the lines of a unit and of a reservation never have the id of the deal. Limit: lines written in the same instant by the same person can still be compared by who reads the audit. **[confirmar]**
     - **The preview brings the ids of the units and reservations that leave, and the request sends the ones that the screen showed.** Anything else to erase answers 409 and erases nothing, as with authorizations and properties.
 42. **Request to erase (T5):** the same path, on its own day, with what exists on that day. The preview says which unit leaves, and that it may change until then.
 43. **Exporting a customer** adds to each deal the development, the developer, the floor plan and, in P7b, the unit and every reservation of that deal, closed ones too, with their dates. Never the private notes, of the development nor of anything else here, and never another customer interested in the same unit.
 44. **Joining two customers** moves nothing here, because no table has the id of a customer. The reservation follows the deal. A test proves both.
-45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. A floor plan or a unit in a deal may be removed in the same way.
+45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. **Removing a floor plan is not undone:** it leaves the development and the price list in force, and also the one that waits; its images are erased as in 46. The earlier lists keep its name and prices, and the deals keep the copied text and lose the link. In P7b, a unit in a deal may be removed and restored as a development, and a floor plan with a unit is not removed (409).
 46. A photo removed is erased for good, as in P 37. Every new table with images enters the cleanup of files that no row points to.
 47. **Coming back from a backup.** The migration only adds. The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal: what was removed after the backup stays removed, erased images do not return, and the unit of a customer anonymized after the backup leaves again.
     - **Complete return** (`docs/ops/restore-after-changes.md`, with the current database read): price lists and prices stay as they are today, not as in the backup. In P7b, so do reservations and the situation of the units, and the unit of whoever was anonymized also leaves the old reservations and the old history that the backup brings.
     - **Simple return** (`docs/ops/backup.md`): what was recorded after the backup is lost, and the guide says to check price lists, and in P7b reservations, with the developer before offering.
     - The rehearsal proves both: an old price never comes back as the one in force after a complete return.
-48. Free text never goes to the audit, the outbox, a log, a database error or a URL. "Auditoria" gains the names Empreendimento, Planta, Tabela de preços, Unidade and Reserva, each line with only one of unit and deal (41).
+48. Free text never goes to the audit, the outbox, a log, a database error or a URL. "Auditoria" gains the names Empreendimento, Planta, Tabela de preços, Unidade and Reserva, with no id that leads from a deal to a unit (41).
 49. Developments stay out of the chat and of the MCP, their ids included, as properties do.
 
 ## Quality
