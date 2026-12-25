@@ -179,10 +179,10 @@ function PriceListForm({
       source: current,
       version: Math.min(development.catalog_version, current?.catalog_version ?? development.catalog_version),
     });
+    // Before the reset, which forgets the fields until they are drawn again.
+    form.setFocus("starts_on");
     form.reset(now);
     form.reset(kept, { keepDefaultValues: true });
-    // Before the notice leaves, with the focus inside.
-    form.setFocus("starts_on");
     return true;
   }
 
@@ -256,7 +256,7 @@ function DayField({ name, label, help }: { name: "starts_on" | "ends_on"; label:
 }
 
 function PlanPrices({ plan, before }: { plan: FloorPlan; before: PriceListValues["prices"][string] }) {
-  const { control, formState, register } = useFormContext<PriceListValues>();
+  const { control, formState } = useFormContext<PriceListValues>();
   const errors = formState.errors.prices?.[plan.id];
   const price = useWatch({ control, name: `prices.${plan.id}.price` });
   const isChanged = before.price !== "" && parseMoney(price) !== parseMoney(before.price);
@@ -270,20 +270,43 @@ function PlanPrices({ plan, before }: { plan: FloorPlan; before: PriceListValues
         )}
       </FieldLegend>
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <FormField label="Preço" help={isChanged ? `Antes: R$ ${before.price}` : undefined} error={errors?.price?.message}>
-          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.price`)} />}
-        </FormField>
-        <FormField label="Entrada (opcional)" error={errors?.down?.message}>
-          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.down`)} />}
-        </FormField>
-        <FormField label="Parcela por mês (opcional)" error={errors?.installment?.message}>
-          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.installment`)} />}
-        </FormField>
+        <PriceField
+          name={`prices.${plan.id}.price`}
+          label="Preço"
+          help={isChanged ? `Antes: R$ ${before.price}` : undefined}
+          error={errors?.price?.message}
+        />
+        <PriceField name={`prices.${plan.id}.down`} label="Entrada (opcional)" error={errors?.down?.message} />
+        <PriceField
+          name={`prices.${plan.id}.installment`}
+          label="Parcela por mês (opcional)"
+          error={errors?.installment?.message}
+        />
       </div>
       <p role="status" className="text-sm text-muted-foreground empty:sr-only">
         {before.price !== "" && !price.trim() && "Esta planta fica sem preço nesta tabela."}
       </p>
     </FieldSet>
+  );
+}
+
+// Not `register`: it forgets the input of a page that is hidden, and leaving the field then would erase what was typed.
+function PriceField({
+  name,
+  ...texts
+}: {
+  name: `prices.${string}.${keyof PriceListValues["prices"][string]}`;
+  label: string;
+  help?: string;
+  error?: string;
+}) {
+  const { control } = useFormContext<PriceListValues>();
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => <FormField {...texts}>{(props) => <MoneyField {...props} {...field} />}</FormField>}
+    />
   );
 }
 

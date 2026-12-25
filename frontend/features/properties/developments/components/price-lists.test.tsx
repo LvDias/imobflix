@@ -263,7 +263,7 @@ describe("a new price list", () => {
     lists = [{ ...january, catalog_version: 8, prices: [{ ...january.prices[0], down_payment_cents: 7_000_000 }] }];
     await userEvent.click(reload);
     expect(await within(dialog).findByRole("group", { name: /^4 quartos/ })).toBeInTheDocument();
-    expect(first).toHaveFocus();
+    await waitFor(() => expect(first).toHaveFocus());
     expect(first).toHaveValue("2027-02-01");
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(plan(dialog, /^2 quartos/).getByLabelText("Preço")).toHaveValue("610.000,00");

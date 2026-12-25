@@ -1088,8 +1088,11 @@ it("leads from the closing to the development, and asks nothing about an owner",
     linked_development: { id: "empreendimento", name: "Residencial Inventado", developer_name: "Construtora Exemplo", is_removed: false },
   };
   open("close", "fechado", [...everything, "property:read"], { properties: true });
-  expect(await screen.findByLabelText("Título do imóvel")).toHaveAccessibleDescription(
-    "Escreva o número da unidade na descrição, não no título.",
+  // The field is there before the deal, which says what is linked.
+  await waitFor(() =>
+    expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
+      "Escreva o número da unidade na descrição, não no título.",
+    ),
   );
   expect(screen.queryByText(/proprietário/)).not.toBeInTheDocument();
   await confirm();

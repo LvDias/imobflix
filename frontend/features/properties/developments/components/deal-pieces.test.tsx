@@ -68,7 +68,7 @@ it("finds a development by its name or developer", async () => {
 
 it("gives what the deal copies from each floor plan", async () => {
   renderSignedIn(<Plans />, undefined, true, true);
-  const plan = await screen.findByRole("radio", { name: twoBedrooms.name });
+  const plan = await screen.findByRole("radio", { name: /^2 quartos com suíte/ });
   expect(plan).toHaveAccessibleDescription("65 m² · 2 quartos · 1 vaga · R$ 596.000,00 · Disponível");
   await userEvent.click(plan);
   expect(plan).toBeChecked();
@@ -79,7 +79,7 @@ it("gives what the deal copies from each floor plan", async () => {
     price: { price_cents: 59_600_000, expired_on: null },
     is_unavailable: false,
   });
-  await userEvent.click(screen.getByRole("radio", { name: "Loja" }));
+  await userEvent.click(screen.getByRole("radio", { name: /^Loja/ }));
   expect(onPick).toHaveBeenLastCalledWith(
     expect.objectContaining({ use: "commercial", price: null, is_unavailable: true }),
   );
@@ -127,7 +127,7 @@ it("says that the price is of an expired list", async () => {
     price_list: { id: "tabela", starts_on: "2027-01-01", ends_on: "2027-01-31", state: "expired", can_remove: false, saved_at: inventado.updated_at },
   };
   renderSignedIn(<Plans />, undefined, true, true);
-  const plan = await screen.findByRole("radio", { name: twoBedrooms.name });
+  const plan = await screen.findByRole("radio", { name: /^2 quartos com suíte/ });
   expect(plan).toHaveAccessibleDescription(/R\$ 596\.000,00 \(tabela vencida em 31\/01\/2027\)/);
   await userEvent.click(plan);
   expect(onPick).toHaveBeenLastCalledWith(
