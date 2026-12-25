@@ -132,7 +132,8 @@ async fn a_departure_and_the_sale_of_its_property_wait_for_each_other(pool: PgPo
     both_orders(&pool, Write::Close, "sold").await;
 }
 
-/// Bia leaves before the write, and Caio after it. Both writes are saved.
+/// Bia leaves before the write, and Caio after it. Both writes are saved. The ones that move the version of the
+/// property ask who leaves to read the preview again.
 async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
     let app = app_role_pool(pool).await;
     let router = router(app.clone());
@@ -177,7 +178,19 @@ async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
         } else {
             one_behind_the_other(pool, writes, leaves).await.1
         };
-        left.unwrap_or_else(|error| panic!("{case}: {error}"));
+        let is_read_again = !leaves_first && !matches!(write, Write::Close);
+        if is_read_again {
+            assert!(
+                matches!(left, Err(UseCaseError::Conflict(_))),
+                "{case}: {left:?}"
+            );
+            let mine = preview(&router, &session, "").await;
+            leave(&app, workspace_id, &leaver, leaver_id, version(&mine))
+                .await
+                .unwrap_or_else(|error| panic!("{case}, read again: {error}"));
+        } else {
+            left.unwrap_or_else(|error| panic!("{case}: {error}"));
+        }
         let saved: String = sqlx::query_scalar(
             "SELECT CASE WHEN p.anonymized_at IS NOT NULL THEN 'emptied' \
              WHEN EXISTS (SELECT 1 FROM properties.owners WHERE contact_id = $2) THEN 'of the one that stays' \

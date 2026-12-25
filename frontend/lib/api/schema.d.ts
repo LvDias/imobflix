@@ -6281,6 +6281,11 @@ export interface components {
             id: string;
             payoff?: components["schemas"]["PayoffDto"] | null;
         };
+        DepartedPropertyDto: {
+            code: string;
+            /** @description False while it waits for a held customer. */
+            has_left: boolean;
+        };
         DepartureAmountDto: {
             customers: number;
             deals: number;
@@ -6350,12 +6355,34 @@ export interface components {
             hold_days?: number | null;
             member?: components["schemas"]["DepartureMemberDto"] | null;
             ownership_reviews?: components["schemas"]["DepartureReviewsDto"] | null;
+            properties: components["schemas"]["DeparturePropertiesDto"];
             removed_customers: number;
             stays: components["schemas"]["DepartureAmountDto"];
             version: string;
         };
         DeparturePreviewResponse: {
             data: components["schemas"]["DeparturePreviewDto"];
+        };
+        /** @description Only the ones this person looks after. goes: of the broker, and nobody of the agency reads them any more. held: of the broker too, and they wait for a held customer. stays: of the agency, without anyone who looks after them. removed: of the broker, already removed: they do not go, and nobody can restore them after the departure. leaves_private_notes: one that goes or is held has internal notes, which stay in the agency */
+        DeparturePropertiesDto: {
+            goes: components["schemas"]["DeparturePropertyListDto"];
+            held: components["schemas"]["DeparturePropertyListDto"];
+            leaves_private_notes: boolean;
+            removed: number;
+            stays: components["schemas"]["DeparturePropertyListDto"];
+        };
+        DeparturePropertyDto: {
+            city: string;
+            code: string;
+            has_rental_in_force: boolean;
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        /** @description The first 100, the rented ones before: total counts all */
+        DeparturePropertyListDto: {
+            data: components["schemas"]["DeparturePropertyDto"][];
+            total: number;
         };
         DepartureReviewsDto: {
             /** Format: int64 */
@@ -7806,6 +7833,8 @@ export interface components {
             data: components["schemas"]["MemberDepartureDto"];
             /** @description The held ones first. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
+            /** @description Of the broker, by code. Nothing else is said of them. */
+            properties: components["schemas"]["DepartedPropertyDto"][];
         };
         MemberDto: {
             email?: string | null;
@@ -7920,6 +7949,8 @@ export interface components {
             data: components["schemas"]["MyDepartureDto"];
             /** @description The held ones first. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
+            /** @description Of the broker, by code. Nothing else is said of them. */
+            properties: components["schemas"]["DepartedPropertyDto"][];
         };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
@@ -8705,7 +8736,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMatchReasonDto: "address";
-        /** @description Without zip_code or number nothing is found. The street tells two apart only when both have it, because a town may have a single postal code: without it here, two streets look the same. except_id is the property being edited */
+        /** @description Without zip_code or number nothing is found. The street tells two apart only when both have it and the postal code ends in 000, which is the single one of a town: without it here, two streets of a town look the same. except_id is the property being edited */
         PropertyMatchesBody: {
             block?: string | null;
             complement?: string | null;
@@ -27602,6 +27633,8 @@ export interface operations {
                 captor?: string;
                 /** @description Only for the owner and the admins of an agency. Another person finds nothing with true. */
                 may_be_repeated?: boolean;
+                /** @description Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true. */
+                without_captor?: boolean;
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
