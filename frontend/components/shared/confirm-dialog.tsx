@@ -45,6 +45,7 @@ export function ConfirmDialog({
         {trigger}
       </AlertDialogTrigger>
       <AlertDialogContent
+        className="max-h-[calc(100dvh-1rem)] overflow-y-auto"
         onCloseAutoFocus={(event) => {
           onClosed?.();
           if (triggerRef.current?.isConnected) return;
@@ -54,7 +55,7 @@ export function ConfirmDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
+          <AlertDialogDescription className="whitespace-pre-line wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>

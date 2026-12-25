@@ -633,6 +633,16 @@ impl Property {
         Ok(Self(PropertyRecord { listing, ..next.0 }))
     }
 
+    /// As `with_captor`. No version is asked: who accepts agrees to the side, and not to the data.
+    pub fn with_side(&self, belongs_to: BelongsTo) -> Result<Self, UseCaseError> {
+        let next = self.touched(self.0.version)?;
+        let listing = self.0.listing.as_ref().map(|listing| Listing {
+            belongs_to,
+            captor_member_id: listing.captor_member_id,
+        });
+        Ok(Self(PropertyRecord { listing, ..next.0 }))
+    }
+
     /// A sold property stays sold, whatever happens to its rental.
     pub fn with_rental(&self, expected_version: i64, status: Status) -> Result<Self, UseCaseError> {
         let next = self.touched(expected_version)?;

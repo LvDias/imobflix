@@ -19,7 +19,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 18] = [
+const DECIDED: [(&str, &[Decision]); 19] = [
     (
         "deal_copies.rs",
         &[
@@ -40,6 +40,11 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("is_named", 4, REACHES),
             ("list_owned", 2, REACHES),
             ("export_owned", 3, REACHES),
+            (
+                "list_named",
+                4,
+                "of a property that the caller saw or holds",
+            ),
             ("linked_to", 7, REACHES),
             ("lock_linked", 1, REACHES),
             ("captors_naming", 1, HIDES),
@@ -255,6 +260,18 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("remove", 2, HELD),
             ("list_changes", 3, DESK),
             ("list_of_contact", 2, HIDES),
+        ],
+    ),
+    (
+        "postgres_side_request_repository.rs",
+        &[
+            (
+                "FROM",
+                1,
+                "by id after PropertyDesk, and by seen in the list",
+            ),
+            ("owners_of", 1, HELD),
+            ("accept", 1, HELD),
         ],
     ),
     (

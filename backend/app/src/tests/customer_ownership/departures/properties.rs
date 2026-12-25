@@ -55,6 +55,7 @@ async fn a_departure_locks_the_properties_at_once_and_by_id(pool: PgPool) {
     let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
     let bia_id = member_of(&pool, &bia).await;
     let caio_id = member_of(&pool, &caio).await;
+    let ana_id = member_of(&pool, &ana).await;
     let [rui, tito] = [
         register(&router, &of_bia, "Rui Inventado", Some("me")).await,
         register(&router, &of_bia, "Tito Removido", Some("me")).await,
@@ -65,16 +66,37 @@ async fn a_departure_locks_the_properties_at_once_and_by_id(pool: PgPool) {
     let of_the_agency = property_of(&pool, workspace_id, &[lia]).await;
     let owned = property_of(&pool, workspace_id, &[rui]).await;
     let removed = property_of(&pool, workspace_id, &[]).await;
+    let of_a_colleague = property_of(&pool, workspace_id, &[lia]).await;
     let of_the_removed = property_of(&pool, workspace_id, &[tito]).await;
     property_of(&pool, workspace_id, &[lia]).await;
     let all = free(&pool).await;
-    assert_eq!(all.len(), 6);
+    assert_eq!(all.len(), 7);
     for property in &all {
         captured(&pool, *property, "agency", caio_id).await;
     }
     captured(&pool, of_the_agency, "agency", bia_id).await;
     captured(&pool, removed, "captor", bia_id).await;
-    assert_eq!(all[1..5], [of_the_agency, owned, removed, of_the_removed]);
+    let locked = [
+        of_the_agency,
+        owned,
+        removed,
+        of_a_colleague,
+        of_the_removed,
+    ];
+    assert_eq!(all[1..6], locked);
+    // Asked by who leaves about the one of a colleague, by who manages about theirs, and about neither.
+    for (property, captor, asks) in [
+        (of_a_colleague, caio_id, bia_id),
+        (of_the_agency, bia_id, ana_id),
+        (all[6], caio_id, ana_id),
+    ] {
+        let asked = "INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, \
+                     captor_member_id, requested_by_member_id, created_at) \
+                     VALUES (gen_random_uuid(), $1, $2, 'captor', $3, $4, now())";
+        let asked = sqlx::query(asked).bind(workspace_id).bind(property);
+        let asked = asked.bind(captor).bind(asks).execute(&pool).await;
+        asked.unwrap();
+    }
     for (sql, id) in [
         (
             "UPDATE properties.properties SET deleted_at = now(), \
@@ -89,7 +111,7 @@ async fn a_departure_locks_the_properties_at_once_and_by_id(pool: PgPool) {
         sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
     }
     let mine = preview(&router, &of_bia, "").await;
-    for (place, property) in all[..5].iter().enumerate() {
+    for (place, property) in all[..6].iter().enumerate() {
         let mut held = pool.begin().await.unwrap();
         sqlx::query("SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE")
             .bind(property)
@@ -111,6 +133,13 @@ async fn a_departure_locks_the_properties_at_once_and_by_id(pool: PgPool) {
     leave(&app, workspace_id, &bia, bia_id, version(&mine))
         .await
         .unwrap();
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT property_id FROM properties.side_requests WHERE status = 'open'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open, vec![all[6]]);
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -349,6 +378,13 @@ async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPo
             "{sql}: {refused:?}"
         );
     }
+    let asked = "INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, \
+                 captor_member_id, requested_by_member_id, created_at) \
+                 SELECT id, workspace_id, id, 'agency', captor_member_id, captor_member_id, now() \
+                 FROM properties.properties WHERE id = $1";
+    for property in [goes, waits, stays, of_caio_only] {
+        run(&pool, asked, property).await;
+    }
     // And what is of a colleague does not.
     let mine = preview(&router, &of_bia, "").await;
     let of_a_colleague = "UPDATE properties.properties SET version = 2 WHERE id = $1";
@@ -359,6 +395,12 @@ async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPo
     assert_eq!(
         text(&pool, FATES).await,
         "1 t t t 3, 2 t t t 2, 3 t f t 2, 4 t f t 2, 5 f f f 2, 6 f f f 2, 7 f f t 2"
+    );
+    let requests = "SELECT string_agg(concat_ws(' ', p.code_number, r.status), ', ' ORDER BY p.code_number) \
+                    FROM properties.side_requests r JOIN properties.properties p ON p.id = r.property_id";
+    assert_eq!(
+        text(&pool, requests).await,
+        "1 cancelled, 3 cancelled, 5 cancelled, 7 open"
     );
     // What stays says when it lost who captured it.
     let lost = "SELECT string_agg(p.code_number::text, ' ' ORDER BY p.code_number) \
@@ -728,6 +770,117 @@ async fn a_departure_and_a_property_given_to_who_leaves_wait_for_each_other(pool
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_property_taken_from_who_leaves_wait_for_each_other(pool: PgPool) {
     captured_meanwhile(&pool, Capturing::GivesUp).await;
+}
+
+/// Who leaves asked, and who manages the agency accepts at that moment.
+async fn changes_side_meanwhile(pool: PgPool, side: &str, to: &str) {
+    let app = app_role_pool(&pool).await;
+    let (router, _) = open_to_agencies(&app);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    for (leaver, leaves_first) in [(bia, true), (caio, false)] {
+        let case = format!("to {to}, departure first: {leaves_first}");
+        let session = leaver.sign_in(&router).await;
+        let leaver_id = member_of(&pool, &leaver).await;
+        let property = property_of(&pool, workspace_id, &[]).await;
+        captured(&pool, property, side, leaver_id).await;
+        let uri = format!("/api/properties/{property}/side-requests");
+        let asked = call(&router, &session, "POST", &uri, json!({ "belongs_to": to })).await;
+        assert_eq!(asked.0, 201, "{case} {}", asked.1);
+        let accept = format!("{uri}/{}/accept", asked.1["data"]["id"].as_str().unwrap());
+        // The side, whether it left, and how the request ended.
+        let result = async || -> String {
+            let result = "SELECT concat_ws(' ', p.belongs_to, p.transferred_at IS NOT NULL, r.status) \
+                          FROM properties.properties p JOIN properties.side_requests r ON r.property_id = p.id \
+                          WHERE p.id = $1";
+            let result = sqlx::query_scalar(result).bind(property);
+            result.fetch_one(&pool).await.unwrap()
+        };
+        let left = |side: &str| if side == "captor" { "t" } else { "f" };
+        let mine = preview(&router, &session, "").await;
+        let accepts = call(&router, &of_ana, "POST", &accept, Value::Null);
+        let leaves = leave(&app, workspace_id, &leaver, leaver_id, version(&mine));
+        if leaves_first {
+            let (gone, accepted) = one_behind_the_other(&pool, leaves, accepts).await;
+            gone.unwrap_or_else(|error| panic!("{case}: {error}"));
+            assert_eq!(accepted.0, 409, "{case} {}", accepted.1);
+            let expected = format!("{side} {} cancelled", left(side));
+            assert_eq!(result().await, expected, "{case}");
+            continue;
+        }
+        let (accepted, gone) = one_behind_the_other(&pool, accepts, leaves).await;
+        assert_eq!(accepted.0, 200, "{case} {}", accepted.1);
+        assert!(
+            matches!(gone, Err(UseCaseError::Conflict(_))),
+            "{case}: {gone:?}"
+        );
+        assert_eq!(result().await, format!("{to} f accepted"), "{case}");
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, &leaver, leaver_id, version(&mine))
+            .await
+            .unwrap();
+        let expected = format!("{to} {} accepted", left(to));
+        assert_eq!(result().await, expected, "{case}");
+    }
+}
+
+/// Who manages the agency asks at that moment: no request stays open about who left.
+async fn asked_meanwhile(pool: PgPool, side: &str, to: &str, refused: u16) {
+    let app = app_role_pool(&pool).await;
+    let (router, _) = open_to_agencies(&app);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    for (leaver, leaves_first) in [(bia, true), (caio, false)] {
+        let case = format!("to {to}, departure first: {leaves_first}");
+        let session = leaver.sign_in(&router).await;
+        let leaver_id = member_of(&pool, &leaver).await;
+        let property = property_of(&pool, workspace_id, &[]).await;
+        captured(&pool, property, side, leaver_id).await;
+        let mine = preview(&router, &session, "").await;
+        let uri = format!("/api/properties/{property}/side-requests");
+        let asks = call(&router, &of_ana, "POST", &uri, json!({ "belongs_to": to }));
+        let leaves = leave(&app, workspace_id, &leaver, leaver_id, version(&mine));
+        let (asked, left) = if leaves_first {
+            let (left, asked) = one_behind_the_other(&pool, leaves, asks).await;
+            (asked, left)
+        } else {
+            one_behind_the_other(&pool, asks, leaves).await
+        };
+        left.unwrap_or_else(|error| panic!("{case}: {error}"));
+        let (status, expected) = if leaves_first {
+            (refused, "")
+        } else {
+            (201, "cancelled")
+        };
+        assert_eq!(asked.0, status, "{case} {}", asked.1);
+        let requests = "SELECT coalesce(string_agg(status, ' '), '') FROM properties.side_requests \
+                        WHERE property_id = $1";
+        let requests = sqlx::query_scalar::<_, String>(requests).bind(property);
+        let requests = requests.fetch_one(&pool).await.unwrap();
+        assert_eq!(requests, expected, "{case}");
+    }
+}
+
+/// It left, so it does not exist any more.
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_request_for_a_property_of_the_broker_wait_for_each_other(pool: PgPool) {
+    asked_meanwhile(pool, "captor", "agency", 404).await;
+}
+
+/// It stays, without who captured it.
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_request_for_a_property_of_the_agency_wait_for_each_other(pool: PgPool) {
+    asked_meanwhile(pool, "agency", "captor", 409).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_property_that_becomes_of_the_agency_wait_for_each_other(pool: PgPool) {
+    changes_side_meanwhile(pool, "captor", "agency").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_property_that_becomes_of_the_broker_wait_for_each_other(pool: PgPool) {
+    changes_side_meanwhile(pool, "agency", "captor").await;
 }
 
 /// Nobody has to confirm again because of a photo that was only waiting for the routine, and the one of a property

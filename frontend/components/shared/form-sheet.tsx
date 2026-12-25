@@ -95,6 +95,11 @@ export function useSheetPlace() {
   };
 }
 
+// For a form that shows a failure by itself, without useLateFailure: it says so as soon as it takes the failure.
+export function useSheetRefused() {
+  return useContext(SheetState).refused;
+}
+
 // For what comes after a success and changes the address, which is of the page on screen. On a page left behind it does
 // not happen: `onReturn` runs when that page is shown again. In a sheet that was closed, nothing is left to do.
 // It has to be called inside the sheet, or it takes the next one for the one that was sent.
@@ -160,7 +165,7 @@ export function useLateDescription(name?: string) {
 export function useLateFailure(unconfirmed?: string, name?: string) {
   const describe = useLateDescription(name);
   const placeOf = useSheetPlace();
-  const { refused } = useContext(SheetState);
+  const refused = useSheetRefused();
   return (error: unknown, unconfirmedNow = unconfirmed) => {
     const place = placeOf();
     if (place === "shown") {

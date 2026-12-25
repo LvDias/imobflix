@@ -184,6 +184,10 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "action_id anonymized_parties created_at id is_renewal_dismissed property_id registered_by_member_id version workspace_id",
     },
+    stays(
+        "side_requests",
+        "answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
+    ),
 ];
 
 #[sqlx::test(migrations = false)]

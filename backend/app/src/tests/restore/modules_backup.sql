@@ -21,6 +21,8 @@ SELECT id('i', n), id('a', 1), id('ia', n), n, id('m', 3), 'sale', 'house', 'ava
 UPDATE properties.properties SET registry_number = 'old', registry_number_hash = 'old';
 -- 3 is given to its broker later.
 UPDATE properties.properties SET belongs_to = 'agency' WHERE id = id('i', 3);
+INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, captor_member_id, requested_by_member_id, created_at)
+VALUES (id('is', 1), id('a', 1), id('i', 3), 'captor', id('m', 3), id('m', 3), '2026-01-01T12:00Z');
 INSERT INTO properties.owners SELECT id('a', 1), id('i', n), id('c', 5), id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 2) n;
 INSERT INTO properties.price_changes
 SELECT id('ip', n), id('a', 1), id('i', n), 'sale', NULL, 100, id('m', 3), '2026-01-01T12:00Z' FROM generate_series(1, 3) n;

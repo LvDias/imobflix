@@ -325,7 +325,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// the last person who gave it.
 ///
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
-/// landlord of a transfer, who leaves it when they are anonymized.
+/// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
+/// the property, and names only members.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -372,6 +373,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "rental_months: condominium_fee_cents contract_condominium_fee_cents contract_fee_cents contract_property_tax_cents contract_rent_cents created_at due_on fee_cents is_dismissed month property_tax_cents rent_cents rent_receiver rental_id transfer_day version workspace_id",
             "rental_parties: contact_id rental_id role workspace_id",
             "rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id",
+            "side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
         ],
         "decide what the anonymization does with it"
     );
