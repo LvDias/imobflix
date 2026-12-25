@@ -90,6 +90,22 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   );
 });
 
+it("says that the files of rentals are erased, also as the only thing of a property", async () => {
+  kept = {
+    ...kept,
+    erased_rental_files: [
+      { id: "f1", property_id: "imovel", code: "IM-0002", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+    ],
+  };
+  open();
+  await press("Pedir para apagar");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
+      /Estes arquivos são apagados, também para as outras pessoas da locação\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
+    ),
+  );
+});
+
 it("asks instead of erasing when someone else brought the customer", async () => {
   open();
   await press("Pedir para apagar");

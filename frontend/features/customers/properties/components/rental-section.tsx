@@ -14,6 +14,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
 import {
   useRentalChanges,
@@ -25,7 +26,7 @@ import {
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
-import { useRentalSheets, type RentalSheet } from "./rental-sheets";
+import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
 type Section = { id: string; title: string; property: RentalProperty };
@@ -34,10 +35,12 @@ type Heading = React.RefObject<HTMLHeadingElement | null>;
 export function RentalSection({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const seesAll = useCanSeeDocuments();
+  const controls = useRentalSheetControls(headingRef);
+  const registering = useDocumentSheet(headingRef);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       {seesAll ? (
-        <Rentals property={property} headingRef={headingRef} />
+        <Rentals property={property} headingRef={headingRef} controls={controls} registering={registering} />
       ) : (
         <Situation property={property} headingRef={headingRef} />
       )}
@@ -54,11 +57,21 @@ function Situation({ property, headingRef }: { property: RentalProperty; heading
   );
 }
 
-function Rentals({ property, headingRef }: { property: RentalProperty; headingRef: Heading }) {
+function Rentals({
+  property,
+  headingRef,
+  controls,
+  registering,
+}: {
+  property: RentalProperty;
+  headingRef: Heading;
+  controls: ReturnType<typeof useRentalSheetControls>;
+  registering: DocumentSheet;
+}) {
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
   const canChange = useCanChangeRentals();
-  const { open, sheets } = useRentalSheets(property, headingRef);
+  const { open, sheets } = useRentalSheets(property, controls);
   const listRef = useRef<HTMLUListElement>(null);
   const [showsEarlier, setShowsEarlier] = useState(false);
 
@@ -94,6 +107,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
               <RegisterRental
                 property={property}
                 variant="outline"
+                control={registering}
                 otherwise={current.length === 0 && <NoOwner property={property} />}
               />
               {earlier.length > 0 && (

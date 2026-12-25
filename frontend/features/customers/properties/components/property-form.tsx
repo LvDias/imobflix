@@ -7,6 +7,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 
 type Landing = Parameters<SheetControl["landOn"]>[0];
@@ -19,7 +20,10 @@ export type PropertyFormProps<Data> = {
   // With `landing`, the focus goes there instead of back to the button that opened the sheet.
   onSaved: (landing?: Landing) => void;
   onReload: () => Promise<unknown>;
+  onTyped?: OnTyped;
 };
+
+const ignore = () => {};
 
 export function PropertySheet<Data>({
   title,
@@ -31,7 +35,7 @@ export function PropertySheet<Data>({
   title: string;
   data: Data;
   reload: () => Promise<Data | undefined>;
-  control: SheetControl;
+  control: SheetControl & { onTyped?: OnTyped };
   children: (props: PropertyFormProps<Data>) => React.ReactNode;
 }) {
   return (
@@ -39,6 +43,7 @@ export function PropertySheet<Data>({
       <Snapshot
         data={data}
         reload={reload}
+        onTyped={control.onTyped}
         onSaved={(landing) => {
           if (landing) control.landOn(landing);
           control.sheet.onOpenChange(false);
@@ -53,11 +58,13 @@ export function PropertySheet<Data>({
 function Snapshot<Data>({
   data,
   reload,
+  onTyped,
   onSaved,
   children,
 }: {
   data: Data;
   reload: () => Promise<Data | undefined>;
+  onTyped: OnTyped | undefined;
   onSaved: PropertyFormProps<Data>["onSaved"];
   children: (props: PropertyFormProps<Data>) => React.ReactNode;
 }) {
@@ -76,7 +83,7 @@ function Snapshot<Data>({
 
   return (
     <div key={start.reloads} id={id}>
-      {children({ start: start.data, onSaved: closeOwn, onReload })}
+      {children({ start: start.data, onSaved: closeOwn, onReload, onTyped })}
     </div>
   );
 }
@@ -93,6 +100,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   pendingLabel,
   onSaved,
   onReload,
+  onTyped = ignore,
   children,
 }: Omit<PropertyFormProps<unknown>, "start"> & {
   form: UseFormReturn<Input, unknown, Output>;
@@ -113,6 +121,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
+  useTyped({ isDirty, isSubmitting }, onTyped);
 
   useLayoutEffect(() => {
     leaving.current = isLeaving;

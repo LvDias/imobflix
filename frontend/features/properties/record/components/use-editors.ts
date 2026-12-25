@@ -10,8 +10,10 @@ export type Editor = {
 
 // One sheet at a time. The focus goes back to the button that opened it, or to the heading with the id `sectionId`, or
 // to the title when the whole property is gone.
-export function useEditors() {
+// Without the record nothing is being edited: read once more, its sheet would open again without what was typed.
+export function useEditors(isShown = true) {
   const [editing, setEditing] = useState<{ sectionId: string; field: string | undefined }>();
+  if (editing && !isShown) setEditing(undefined);
   const opener = useRef<HTMLElement>(null);
   return (sectionId: string): Editor => ({
     field: editing?.sectionId === sectionId ? editing.field : undefined,

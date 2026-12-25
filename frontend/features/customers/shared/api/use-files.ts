@@ -4,7 +4,7 @@ import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
 import type { UploadDocument } from "../components/document-upload";
 import { answer } from "./answer";
-import { keptForReturn } from "./kept-for-return";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 
 export type CustomerFile = components["schemas"]["ContactDocumentDto"];
 type Place = { contact_id?: string; deal_id?: string };

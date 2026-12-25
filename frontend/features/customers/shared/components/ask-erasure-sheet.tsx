@@ -272,12 +272,14 @@ function AskForm({
   const { contest_until } = preview;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
-  const hasProperties = hasAuthorizations || keepsFiles || preview.properties.length > 0;
+  const erasesRentalFiles = preview.erased_rental_files.length > 0;
+  const hasProperties = hasAuthorizations || erasesRentalFiles || keepsFiles || preview.properties.length > 0;
   const described = item
     ? [`${id}-effect`]
     : [
         `${id}-erased`,
         ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
+        ...(erasesRentalFiles ? [`${id}-erased-properties-rentals`] : []),
         ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
         ...(hasProperties ? [`${id}-today`] : []),
         `${id}-effect`,

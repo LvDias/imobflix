@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -36,6 +37,7 @@ export function useRentals(id: string, enabled = true) {
     ...pages,
     select: (loaded) => ({ ...joinPages(loaded), can_register: loaded.pages.at(-1)?.can_register === true }),
     enabled,
+    ...keptForReturn,
   });
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { shownElement } from "@/components/shared/shown-element";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
 import { useRentals, type Rental, type RentalProperty } from "../api/use-rentals";
 import { Gone, PropertySheet } from "./property-form";
@@ -13,14 +13,21 @@ import { RentalForm } from "./rental-form";
 
 export type RentalSheet = "adjusting" | "correcting" | "renewing" | "ending";
 
+type RentalSheetControls = Record<RentalSheet, DocumentSheet>;
+
+// For the component that stays without the documents.
+export const useRentalSheetControls = (headingRef: React.RefObject<HTMLElement | null>): RentalSheetControls => ({
+  adjusting: useDocumentSheet(headingRef),
+  correcting: useDocumentSheet(headingRef),
+  renewing: useDocumentSheet(headingRef),
+  ending: useDocumentSheet(headingRef),
+});
+
 // Out of the list of the rentals: what is typed stays when a new reading takes the button, or the row, away.
-export function useRentalSheets(property: RentalProperty, headingRef: React.RefObject<HTMLElement | null>) {
+export function useRentalSheets(property: RentalProperty, controls: RentalSheetControls) {
+  const { adjusting, correcting, renewing, ending } = controls;
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
-  const adjusting = useSheet(headingRef);
-  const correcting = useSheet(headingRef);
-  const renewing = useSheet(headingRef);
-  const ending = useSheet(headingRef);
   const [chosen, setChosen] = useState<Rental>();
 
   async function reload() {
@@ -32,7 +39,7 @@ export function useRentalSheets(property: RentalProperty, headingRef: React.RefO
 
   function open(sheet: RentalSheet, rental: Rental, opener: HTMLElement) {
     setChosen(rental);
-    ({ adjusting, correcting, renewing, ending })[sheet].show(opener);
+    controls[sheet].show(opener);
   }
 
   const sheets = chosen && (

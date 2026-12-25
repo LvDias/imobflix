@@ -5,6 +5,7 @@ import { focusNext } from "@/components/shared/focus-next";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
 import { useCanSeeDocuments } from "./identity-fields";
+import { useSheet } from "./use-sheet";
 
 export type OnTyped = (isTyped: boolean) => void;
 
@@ -34,6 +35,14 @@ export function useLostDocuments(sheet: { open: boolean; onOpenChange: (open: bo
   }, [canSee]);
   return setTyped;
 }
+
+// The control of a sheet that needs the documents, for the component that stays without them.
+export function useDocumentSheet(headingRef: React.RefObject<HTMLElement | null>) {
+  const control = useSheet(headingRef);
+  return { ...control, onTyped: useLostDocuments(control.sheet) };
+}
+
+export type DocumentSheet = ReturnType<typeof useDocumentSheet>;
 
 // What would be lost if the sheet went away now. What is being sent says by itself what came of it.
 export function useTyped({ isDirty, isSubmitting }: Pick<FormState<object>, "isDirty" | "isSubmitting">, onTyped: OnTyped) {

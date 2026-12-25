@@ -4,6 +4,7 @@ import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
 import { FinanceMenuCount } from "@/features/finance/shared/components/finance-menu-count";
+import { PropertiesWatch } from "@/features/properties/shared/components/properties-watch";
 import { SessionGuard } from "@/features/session/components/session-guard";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         >
           <TermsPageNotice />
           <SessionGuard>
+            <PropertiesWatch />
             <PagePermission>
               <ErasureWatch>{children}</ErasureWatch>
             </PagePermission>

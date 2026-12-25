@@ -1,14 +1,8 @@
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { refusalOf } from "@/components/shared/use-refused-record";
-import { propertiesKey, propertyKey } from "../../shared/api/use-properties";
-
-// The feature of customers reads some of it too: the owners, the registry number, the files and the authorizations, in the
-// families ["customers", "property-…"], and the owners again in a deal, by the id of the property; and the properties of a
-// customer, by the id of the customer.
-const isOfProperties = ([feature, area]: QueryKey) =>
-  feature === propertiesKey[0] ||
-  (feature === "customers" && /^(property-.*|linked-owners|contact-properties)$/.test(String(area)));
+import { isOfProperties } from "../../shared/api/forget-properties";
+import { propertyKey } from "../../shared/api/use-properties";
 
 // What was read of a property that the API refuses leaves the memory: of this one when it is gone, and of all of them for
 // who may not see properties any more.
