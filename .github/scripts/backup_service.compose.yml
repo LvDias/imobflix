@@ -1,0 +1,8 @@
+# On top of the other two, only for backup_service_rehearsal.py: Resend is answered by the rehearsal.
+services:
+  imobflix-backup:
+    environment:
+      SSL_CERT_FILE: /rehearsal/ca.pem
+    volumes:
+      - /opt/imobflix-rehearsal/ca.pem:/rehearsal/ca.pem:ro
+    extra_hosts: ["api.resend.com:host-gateway"]
