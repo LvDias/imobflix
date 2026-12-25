@@ -815,18 +815,293 @@ const accessPages = {
   "a verificação de Criar conta": "/cadastro/verificacao",
   "os Termos de uso": "/termos",
   "a Política de privacidade": "/privacidade",
+  "um link de senha que não vale mais": "/redefinir-senha",
+  "um convite que não vale mais": "/convite",
 };
+async function signOut(page: Page) {
+  for (const address of ["me", "sessions/refresh", "opened-invitation"]) {
+    await page.route(`**/api/${address}`, (route) =>
+      route.fulfill({
+        status: address === "opened-invitation" ? 404 : 401,
+        json: { error: { code: "error", field: null, message: "Erro" } },
+      }),
+    );
+  }
+}
 for (const [name, path] of Object.entries(accessPages)) {
   test(`large text loses nothing in ${name}`, async ({ page }) => {
-    for (const address of ["me", "sessions/refresh", "opened-invitation"]) {
-      await page.route(`**/api/${address}`, (route) =>
-        route.fulfill({
-          status: address === "opened-invitation" ? 404 : 401,
-          json: { error: { code: "error", field: null, message: "Erro" } },
-        }),
-      );
-    }
+    await signOut(page);
     await open(page, path, ofAccess);
     await expectNothingLost(page);
+  });
+}
+
+test("large text loses nothing in Redefinir senha", async ({ page }) => {
+  await signOut(page);
+  await open(page, "/redefinir-senha#token=valido", ofAccess);
+  await expect(page.getByLabel("Nova senha")).toBeEnabled();
+  await expectNothingLost(page, button(page, "Salvar nova senha"));
+});
+
+const invitation: Schemas["OpenedInvitationDto"] = {
+  id: id(130),
+  workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
+  workspace_kind: "individual",
+  role: "assistant",
+  viewer: "signed_out",
+};
+const withoutAccount: Schemas["CurrentUserDto"] = { ...owner, workspace: null, workspaces: [] };
+
+test("large text loses nothing in an invitation, before signing in", async ({ page }) => {
+  await signOut(page);
+  await open(page, "/convite", [[/^opened-invitation$/, { data: invitation }], ...ofAccess]);
+  await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
+for (const [viewer, name] of [["recipient", "Aceitar convite"], ["other_email", "Sair"]] as const) {
+  test(`large text loses nothing in an invitation, signed in: ${name}`, async ({ page }) => {
+    await open(page, "/convite", [
+      [/^me$/, { data: withoutAccount }],
+      [/^opened-invitation$/, { data: { ...invitation, viewer } satisfies Schemas["OpenedInvitationDto"] }],
+      ...ofAccess,
+    ]);
+    await expectNothingLost(page, button(page, name));
+  });
+}
+
+const newTerms = { version: "1.1", effective_on: "2027-01-15", owns_an_account: true };
+const ofTerms: typeof answers = [
+  [/^me\/terms-acceptances$/, listed([
+    { version: "0.1", accepted_at: "2026-12-21T15:00:00Z" },
+  ] satisfies Schemas["TermsAcceptanceDto"][])],
+  [/^assistant\/conversations$/, listed([])],
+];
+
+test("large text loses nothing in the new terms", async ({ page }) => {
+  const user: Schemas["CurrentUserDto"] = {
+    ...owner,
+    workspace: null,
+    workspaces: undefined,
+    pending_terms: { ...newTerms, outdated: true, active_workspace_id: owner.workspace?.id },
+  };
+  await open(page, "/componentes/novos-termos", [[/^me$/, { data: user }], ...ofTerms]);
+  await expectNothingLost(page, button(page, "Aceitar e continuar"));
+});
+
+test("large text loses nothing in Início when the terms change", async ({ page }) => {
+  const user: Schemas["CurrentUserDto"] = { ...owner, pending_terms: { ...newTerms, outdated: false } };
+  await open(page, "/", [[/^me$/, { data: user }], ...ofTerms]);
+  await expect(page.getByRole("link", { name: "Ver o que mudou" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
+const inAgency = (role: Schemas["RoleDto"]): Schemas["CurrentUserDto"] => ({
+  ...owner,
+  departures_enabled: true,
+  workspaces: owner.workspaces?.map((one) => ({ ...one, name: "Imobiliária Exemplo", kind: "agency", role })),
+  workspace: owner.workspace && { ...owner.workspace, role },
+});
+const preview: Schemas["DeparturePreviewDto"] = {
+  version: "marca",
+  goes: { customers: 21, deals: 8 },
+  held: { customers: 1, deals: 2 },
+  stays: { customers: 5, deals: 0 },
+  held_until: "2099-03-23",
+  hold_days: 90,
+  documents_kept_until: null,
+  attended_by_colleagues: 2,
+  removed_customers: 1,
+  held_deals: [
+    {
+      id: id(40),
+      property_title: title,
+      is_seen: true,
+      contact: { id: id(30), name: longName },
+      customer_is_mine: true,
+      reasons: [{ reason: "proposal", recorded_on: "2026-12-10", ended_on: "2026-12-20", ended_as: "withdrawn" }],
+    },
+    {
+      id: id(140),
+      property_title: null,
+      is_seen: false,
+      contact: null,
+      customer_is_mine: false,
+      reasons: [{ reason: "documentation", recorded_on: "2026-12-11", ended_on: null, ended_as: null }],
+    },
+  ],
+  held_customers: [{ id: id(30), name: longName, other_deals: [{ id: id(141), property_title: null }], other_deals_total: 1 }],
+  held_customers_total: 1,
+  contestable_deals: [
+    { id: id(142), property_title: title, is_seen: true, contact: null, reason: "lost", happened_on: "2026-12-18" },
+  ],
+  contestable_total: 1,
+  member: null,
+  ownership_reviews: null,
+};
+const leaving = (role: Schemas["RoleDto"], own: Partial<Schemas["DeparturePreviewDto"]> = {}): typeof answers => [
+  [/^me$/, { data: inAgency(role) }],
+  [/^departure-preview$/, { data: { ...preview, ...own } }],
+  [/^departure-preview\/customers$/, listed([
+    { id: id(30), name: longName, deals: 2, closed_deals: [{ property_title: title, closed_on: "2026-11-05" }], closed_deals_total: 1 },
+  ] satisfies Schemas["DepartureCustomerDto"][])],
+  [/^departure-preview\/customers\/[^/]+$/, {
+    data: {
+      agency_copy_days: 30,
+      goes: [
+        { field: "rg", document: null, changed_on: "2026-12-15", is_my_value: true },
+        { field: null, document: { id: id(143), name: `${"documento-".repeat(8)}.pdf`, kind: "identity" }, changed_on: null, is_my_value: true },
+      ],
+      stays: [{ field: "profession", document: null, reason: "recorded_by_the_agency" }],
+      has_mixed_deal: true,
+    } satisfies Schemas["DepartureCustomerDetailDto"],
+  }],
+  ...ofAgency,
+];
+
+test("large text loses nothing while a person leaves the agency", async ({ page }) => {
+  await open(page, "/configuracoes/membros/sair", leaving("admin"));
+  await expectNothingLost(page);
+  await button(page, /^Ver o que vai e o que fica de/).click();
+  await expect(page.getByRole("dialog").getByText(/^Pode haver outros dados que você não via/)).toBeVisible();
+  await expectNothingLost(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button(page, "Sair da imobiliária").click();
+  await expect(page.getByLabel("Senha atual")).toBeVisible();
+  await expectNothingLost(page, submitOf(page));
+});
+
+test("large text loses nothing while the owner removes a person", async ({ page }) => {
+  const own = { member: caio, ownership_reviews: { total: 3, repeated: 1 } };
+  await open(page, `/configuracoes/membros/${caio.id}/remover`, leaving("owner", own));
+  await expectNothingLost(page);
+  await button(page, `Remover ${caio.name}`).click();
+  await expect(page.getByLabel("Senha atual")).toBeVisible();
+  await expectNothingLost(page, submitOf(page));
+});
+
+const left = { id: id(150), left_on: "2026-12-20", hold_days: 90, held_deals: 1 };
+const mine: Schemas["MyDepartureDto"] = {
+  ...left,
+  agency_name: longName,
+  was_removed: false,
+  commissions_to_answer: 1,
+  without_commission: 0,
+  open_requests: 2,
+  requests_until: "2099-01-02",
+};
+const theirs: Schemas["MemberDepartureDto"] = {
+  ...left,
+  member_name: caio.name,
+  was_removed: true,
+  ended_by_name: ana.name,
+  without_commission: 1,
+  contests_to_answer: 1,
+};
+const heldDeal: Schemas["SettledDealDto"] = {
+  deal_id: id(40),
+  property_title: title,
+  customer_name: "Bia I.",
+  is_seen: true,
+  has_left: false,
+  takes_commission: true,
+  hold: { state: "in_progress", until: "2099-03-20", ended_on: null, reasons: ["proposal"] },
+  in_agency: { can_open: true, has_assignee: false },
+  commission: { id: id(151), value: { amount_cents: most }, recorded_on: "2026-12-21", answer: null, answered_on: null },
+  contest: null,
+  contestable: null,
+};
+const lostDeal: Schemas["SettledDealDto"] = {
+  ...heldDeal,
+  deal_id: id(142),
+  customer_name: "Davi M.",
+  takes_commission: false,
+  hold: null,
+  commission: null,
+  contestable: { reason: "lost", on: "2026-12-10" },
+};
+const contest = { contested_on: "2026-12-22", reason, asked: null, answer: null, answered_on: null };
+const asked: Schemas["CustomerRequestDto"] = {
+  id: id(152),
+  kind: "erasure",
+  customer_name: "Bia I.",
+  note: null,
+  recorded_on: "2026-12-21",
+  answer_until: "2099-01-02",
+  has_arrived: false,
+  arrived_contact_id: null,
+  answer: null,
+  answered_on: null,
+  contest_reason: null,
+  block: null,
+  document_kind: null,
+  is_held: false,
+  was_removed: false,
+  was_applied: false,
+  is_attached: false,
+  contested_before: true,
+  has_own_erasure_request: false,
+};
+const passedOn: Schemas["BrokerRequestDto"] = {
+  id: id(153),
+  departure_id: left.id,
+  broker_name: caio.name,
+  left_on: left.left_on,
+  contact_id: id(30),
+  recorded_on: "2026-12-21",
+  is_copy_erased: false,
+  customer_name: "Bia I.",
+  place: "left",
+  kind: "erasure",
+  is_late: true,
+};
+const ofDepartures: typeof answers = [
+  [/^me$/, { data: inAgency("owner") }],
+  [/^departures$/, listed([mine])],
+  [/^departures\/[^/]+$/, { data: mine, deals: [heldDeal, lostDeal] }],
+  [/^departures\/[^/]+\/requests$/, {
+    data: [
+      asked,
+      { ...asked, id: id(154), kind: "correction", customer_name: "Davi M.", answer_until: null, note: reason },
+    ] satisfies Schemas["CustomerRequestDto"][],
+  }],
+  [/^member-departures$/, listed([theirs])],
+  [/^member-departures\/[^/]+$/, { data: theirs, deals: [{ ...heldDeal, contest }, { ...lostDeal, contest }] }],
+  [/^broker-requests$/, {
+    data: [
+      passedOn,
+      { ...passedOn, id: id(155), customer_name: "Davi M.", place: "held", kind: "correction", note: reason, is_late: false },
+    ] satisfies Schemas["BrokerRequestDto"][],
+  }],
+  ...ofAgency,
+];
+const myDeparture = `/configuracoes/seguranca/saidas/${left.id}`;
+const theirDeparture = `/configuracoes/membros/saidas/${left.id}`;
+const departurePages = {
+  "as suas saídas": "/configuracoes/seguranca/saidas",
+  "uma saída sua": myDeparture,
+  "Quem saiu": "/configuracoes/membros/saidas",
+  "a saída de uma pessoa": theirDeparture,
+};
+for (const [name, path] of Object.entries(departurePages)) {
+  test(`large text loses nothing in ${name}`, async ({ page }) => {
+    await open(page, path, ofDepartures);
+    await expectNothingLost(page);
+  });
+}
+
+const departureSheets: [string, RegExp][] = [
+  [myDeparture, /^Contestar e pedir comissão/],
+  [myDeparture, /^Apagar dados: os dados de Bia/],
+  [theirDeparture, /^Alterar comissão/],
+  ["/configuracoes/membros/saidas", /^Apagar dados: pedido de Bia/],
+];
+for (const [path, name] of departureSheets) {
+  test(`large text loses nothing in the sheet of ${name.source} in ${path}`, async ({ page }) => {
+    await open(page, path, ofDepartures);
+    await button(page, name).click();
+    await expect(submitOf(page)).toBeEnabled();
+    await expectNothingLost(page, submitOf(page));
   });
 }
