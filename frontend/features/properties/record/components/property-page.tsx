@@ -9,13 +9,13 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
+import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
 import { PriceText } from "../../shared/components/price-text";
@@ -23,6 +23,7 @@ import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { refusalOf, useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
@@ -85,8 +86,13 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
   const query = useProperty(id);
   const { canWrite } = usePropertyPermissions();
   const editorOf = useEditors();
-  const gone = query.error instanceof ApiError && query.error.status === 404;
-  const property = gone ? undefined : query.data;
+  const refusal = refusalOf(query.error);
+  const property = refusal ? undefined : query.data;
+  useForgetRefused(id, refusal);
+  const refused = refusal && {
+    title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
+    description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",
+  };
 
   function retry() {
     shownTitle()?.focus();
@@ -96,8 +102,8 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
   return (
     <div className="space-y-6">
       <PageHeader
-        title={gone ? "Não encontramos este imóvel" : (property?.title ?? "Imóvel")}
-        description={gone ? "Ele pode ter sido removido." : undefined}
+        title={refused ? refused.title : (property?.title ?? "Imóvel")}
+        description={refused?.description}
         before={<BackLink href="/imoveis">Imóveis</BackLink>}
         details={property && <PropertyDetails property={property} />}
         actions={
@@ -110,12 +116,12 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
           )
         }
       />
-      {gone && (
+      {refused && (
         <Button asChild className="h-11 md:h-9">
           <Link href="/imoveis">Ver imóveis</Link>
         </Button>
       )}
-      {!property && !gone && query.isError && (
+      {!property && !refused && query.isError && (
         <ErrorState
           description="Não foi possível carregar este imóvel."
           retrying={query.isFetching}
