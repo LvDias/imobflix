@@ -3,6 +3,7 @@
 use shared_kernel::clock;
 
 use super::deal_properties::read;
+use super::property_authorizations::{assert_left, leave};
 use super::property_owners::{contact, set_owners, shown_to_go, takes_the_role};
 use super::property_rentals::{
     Ready, anonymize, ended_rental, long_ago, one_after_the_other, ready, registered,
@@ -226,7 +227,7 @@ async fn the_preview_says_which_rentals_still_have_money_of_somebody(pool: PgPoo
     };
     let line = |is_party: bool, [to_transfer, to_return]: [bool; 2]| {
         json!([{ "is_party": is_party, "property_id": property, "code": "IM-0001",
-            "is_property_removed": false, "has_money_to_transfer": to_transfer,
+            "is_property_removed": false, "has_left": false, "has_money_to_transfer": to_transfer,
             "has_excess_to_return": to_return }])
     };
     stored_month(&pool, &one).await;
@@ -240,6 +241,12 @@ async fn the_preview_says_which_rentals_still_have_money_of_somebody(pool: PgPoo
     for (contact, is_party) in [(&ready.lia, true), (&ready.rui, true), (&caio, false)] {
         assert_eq!(of(contact).await, line(is_party, [true, true]), "{contact}");
     }
+    for has_left in [false, true] {
+        leave(&pool, Some(has_left)).await;
+        let preview = json!({ "rentals_with_money": of(&ready.lia).await });
+        assert_left(&preview, &["rentals_with_money"], has_left);
+    }
+    leave(&pool, None).await;
     record(&pool, &one, ("transfer", 225_000, Some(&ready.rui))).await;
     assert_eq!(of(&ready.lia).await, line(true, [false, true]));
     // It refuses nothing, and nothing more is recorded after the first one.

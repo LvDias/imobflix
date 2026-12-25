@@ -170,17 +170,35 @@ async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(poo
         let listed = list(&router, &session, "to_review").await;
         let expected = json!({
             "id": deal_id, "property_title": "Casa Inventada", "buyer_name": buyer,
+            "can_open": role != "finance",
         });
         assert_eq!(listed["data"][0]["deal"], expected, "{role}");
         for hidden in ["62900000009", "52998224725", "1234567", "Rua das Flores"] {
             assert!(!listed.to_string().contains(hidden), "{role} {hidden}");
         }
     }
+    sqlx::query("UPDATE auth.members SET role = 'owner', finance_granted = false WHERE id = $1")
+        .bind(member_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (change, opens) in [
+        ("transferred_at = now()", false),
+        ("transferred_at = NULL", true),
+        ("deleted_at = now()", false),
+    ] {
+        let sql = format!("UPDATE customers.deals SET {change} WHERE id = $1::uuid");
+        let changed = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(deal_id);
+        assert_eq!(changed.execute(&pool).await.unwrap().rows_affected(), 1);
+        let listed = list(&router, &session, "to_review").await;
+        assert_eq!(listed["data"][0]["deal"]["can_open"], opens, "{change}");
+    }
     let foreign = other.sign_in(&router).await;
     let listed = list(&router, &foreign, "to_review").await;
     assert_eq!(listed["meta"]["total"], 1);
     assert_eq!(listed["data"][0]["deal"]["property_title"], Value::Null);
     assert_eq!(listed["data"][0]["deal"]["buyer_name"], Value::Null);
+    assert_eq!(listed["data"][0]["deal"]["can_open"], false);
 
     sqlx::query("UPDATE auth.members SET role = 'admin', finance_granted = false WHERE id = $1")
         .bind(member_id)

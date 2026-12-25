@@ -177,6 +177,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             id,
             property_title: None,
             is_removed: false,
+            has_left: false,
         }])
     }
 

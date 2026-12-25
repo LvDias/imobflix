@@ -605,6 +605,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             ends_on: rental.ends_on,
             ended_on: rental.ended_on,
         });
@@ -720,6 +721,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             code: property.code,
             title: property.title,
             is_removed: property.is_removed,
+            has_left: property.has_left,
             has_other_owners: property.has_other_owners,
         });
         Ok(owned.collect())
@@ -744,6 +746,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: file.property_id,
             code: file.code,
             is_property_removed: file.is_property_removed,
+            has_left: file.has_left,
             kind: file.kind,
             sent_at: file.sent_at,
             ended_on: file.ended_on,
@@ -754,6 +757,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             has_money_to_transfer: rental.has_money_to_transfer,
             has_excess_to_return: rental.has_excess_to_return,
         });
@@ -761,6 +765,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: file.property_id,
             code: file.code,
             is_removed: file.is_removed,
+            has_left: file.has_left,
             kind: file.kind,
             id: file.id,
             file_name: file.file_name,
@@ -769,6 +774,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             property_id: photos.property_id,
             code: photos.code,
             is_removed: photos.is_removed,
+            has_left: photos.has_left,
             count: photos.count,
         });
         Ok(PropertiesPreview {
@@ -898,6 +904,7 @@ fn authorizations(given: properties::AuthorizationsGiven) -> PropertyAuthorizati
         property_id: given.property_id,
         code: given.code,
         is_removed: given.is_removed,
+        has_left: given.has_left,
         ids: given.ids,
         signed_files: given.signed_files,
     }
