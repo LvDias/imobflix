@@ -1,48 +1,53 @@
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { Plus, SquareFunction } from "lucide-react";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import { MAX_FORMULAS } from "@/lib/formula/panel";
-import { entryOf, type Card, type Entry } from "../catalog";
+import type { useCreditCards } from "../api/use-dashboard";
+import { entryOf, type Card, type Entry, type Offer } from "../catalog";
 import type { Point } from "./hold-card";
 
+const nameOf = ({ title, creditCard }: Offer) => (creditCard ? `${title}: ${creditCard.name}` : title);
 export const maxNumbers = 24;
 const hasMouse = () => window.matchMedia("(min-width: 768px) and (hover: hover) and (pointer: fine)").matches;
 
 export function CardGallery({
   entries,
+  bookId,
+  creditCards,
   cards,
   formula,
   onAdd,
   onCarry,
 }: {
   entries: Entry[];
+  // Of this book are the credit cards, and what is put.
+  bookId?: string;
+  creditCards: ReturnType<typeof useCreditCards>;
   cards: Card[];
   // `done` closes the sheet, and says who gets the focus then.
   formula: (done: (landing: () => void) => void) => React.ReactNode;
-  onAdd: (entry: Entry) => () => void;
+  onAdd: (offer: Offer) => () => void;
   // With the mouse the card is born under it, and the person puts it where they want.
-  onCarry: (entry: Entry, from: Point, by: "loose" | "pressed") => () => void;
+  onCarry: (offer: Offer, from: Point, by: "loose" | "pressed") => () => void;
 }) {
   const [isFormula, setFormula] = useState(false);
   const [open, setOpen] = useState(false);
   // Who gets the focus after it closes.
   const [landing, setLanding] = useState<{ land: () => void }>();
   const areas = [...new Set(entries.map(({ area }) => area))];
-  const there = new Set(cards.map(entryOf));
+  const offers = entries.flatMap((entry): Offer[] =>
+    entry.source === "credit_card" ? (creditCards.data ?? []).map((creditCard) => ({ ...entry, creditCard })) : [entry],
+  );
+  const isThere = ({ title, creditCard }: Offer) =>
+    cards.some((card) => entryOf(card)?.title === title && (!creditCard || card.filter?.card_id === creditCard.id));
   const formulas = cards.filter(({ kind }) => kind === "formula").length;
   const isFull = cards.length - formulas >= maxNumbers;
-  const pull = useRef<Point & { entry: Entry }>(undefined);
   const close = (land: () => void) => {
     setLanding({ land });
     setOpen(false);
   };
-  function onPointerMove({ clientX: x, clientY: y, buttons }: React.PointerEvent) {
-    const from = pull.current;
-    if (!from || Math.hypot(x - from.x, y - from.y) < 8) return;
-    pull.current = undefined;
-    if (buttons === 1) close(onCarry(from.entry, { x, y }, "pressed"));
-  }
   return (
     <FormSheet
       title={isFormula ? "Criar com fórmula" : "Pôr cartão"}
@@ -82,41 +87,91 @@ export function CardGallery({
       {!isFormula && !isFull && areas.map((area) => (
         <section key={area} aria-label={area} className="space-y-1">
           <h3 className="text-sm font-semibold">{area}</h3>
-          <ul className="divide-y" onPointerMove={onPointerMove} onPointerUp={() => (pull.current = undefined)}>
-            {entries
-              .filter((entry) => entry.area === area)
-              .map((entry) => (
-                <li
-                  key={entry.title}
-                  onPointerDown={(event) => {
-                    // The button has its click: a hand that slips on it would bring two cards.
-                    const isButton = event.target instanceof Element && event.target.closest("button");
-                    if (!isButton && hasMouse() && event.button === 0) pull.current = { entry, x: event.clientX, y: event.clientY };
-                  }}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 md:cursor-grab md:select-none"
-                >
-                  <div className="min-w-0 flex-[1_1_12rem] text-sm">
-                    <p className="wrap-anywhere">{entry.title}</p>
-                    <p className="text-muted-foreground">
-                      {entry.about}
-                      {there.has(entry) && " Já está no painel."}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    className="h-11 md:h-9"
-                    onClick={(event) =>
-                      // A click of the keyboard has no place on the screen.
-                      close(event.detail > 0 && hasMouse() ? onCarry(entry, { x: event.clientX, y: event.clientY }, "loose") : onAdd(entry))
-                    }
-                  >
-                    Pôr<span className="sr-only">: {entry.title}</span>
-                  </Button>
-                </li>
-              ))}
-          </ul>
+          {area === "Cartão de crédito" && <NoCreditCard bookId={bookId} creditCards={creditCards} />}
+          <Offers offers={offers.filter((offer) => offer.area === area)} isThere={isThere} onAdd={(offer) => close(onAdd(offer))} onCarry={(...how) => close(onCarry(...how))} />
         </section>
       ))}
     </FormSheet>
+  );
+}
+
+function Offers({
+  offers,
+  isThere,
+  onAdd,
+  onCarry,
+}: {
+  offers: Offer[];
+  isThere: (offer: Offer) => boolean;
+  onAdd: (offer: Offer) => void;
+  onCarry: (offer: Offer, from: Point, by: "loose" | "pressed") => void;
+}) {
+  const pull = useRef<Point & { offer: Offer }>(undefined);
+  function onPointerDown(event: React.PointerEvent, offer: Offer) {
+    // The button has its click: a hand that slips on it would bring two cards.
+    const isButton = event.target instanceof Element && event.target.closest("button");
+    if (!isButton && hasMouse() && event.button === 0) pull.current = { offer, x: event.clientX, y: event.clientY };
+  }
+  function onPointerUp() {
+    pull.current = undefined;
+  }
+  function onPointerMove({ clientX: x, clientY: y, buttons }: React.PointerEvent) {
+    const from = pull.current;
+    if (!from || Math.hypot(x - from.x, y - from.y) < 8) return;
+    pull.current = undefined;
+    if (buttons === 1) onCarry(from.offer, { x, y }, "pressed");
+  }
+  if (offers.length === 0) return null;
+  return (
+    <ul className="divide-y" onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
+      {offers.map((offer) => (
+        <li
+          key={`${offer.title} ${offer.creditCard?.id}`}
+          onPointerDown={(event) => onPointerDown(event, offer)}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 md:cursor-grab md:select-none"
+        >
+          <div className="min-w-0 flex-[1_1_12rem] text-sm">
+            <p className="wrap-anywhere">{nameOf(offer)}</p>
+            <p className="text-muted-foreground">
+              {offer.about}
+              {isThere(offer) && " Já está no painel."}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            onClick={(event) =>
+              // A click of the keyboard has no place on the screen.
+              event.detail > 0 && hasMouse() ? onCarry(offer, { x: event.clientX, y: event.clientY }, "loose") : onAdd(offer)
+            }
+          >
+            Pôr<span className="sr-only">: {nameOf(offer)}</span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NoCreditCard({ bookId = "", creditCards }: { bookId?: string; creditCards: ReturnType<typeof useCreditCards> }) {
+  if (creditCards.data?.length) return null;
+  const button = "h-11 md:h-9";
+  return (
+    <div className="space-y-2 py-2 text-sm">
+      <p role="status" className="text-muted-foreground">
+        {creditCards.data ? "Nenhum cartão neste livro." : creditCards.isFetching ? "Carregando…" : "Não foi possível carregar os cartões."}
+      </p>
+      {creditCards.data ? (
+        <Button asChild variant="outline" className={button}>
+          <Link href={`/financeiro/ajustes?${new URLSearchParams({ livro: bookId, secao: "cartoes" })}`}>Cadastrar cartão</Link>
+        </Button>
+      ) : (
+        !creditCards.isFetching && (
+          <Button variant="outline" className={button} onClick={() => void creditCards.refetch()}>
+            Tentar novamente
+          </Button>
+        )
+      )}
+    </div>
   );
 }

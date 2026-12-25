@@ -8,7 +8,7 @@ type Source = Schemas["DashboardSourceDto"];
 type Measure = Schemas["DashboardMeasureDto"];
 type Grouping = Schemas["DashboardGroupingDto"];
 
-export type Area = "Financeiro" | "Negócios" | "Clientes" | "Imóveis" | "Aluguéis do mês";
+export type Area = "Financeiro" | "Negócios" | "Clientes" | "Imóveis" | "Aluguéis do mês" | "Cartão de crédito";
 
 /** What a card may show. `empty` comes before the period, in a sentence. */
 export type Entry = {
@@ -23,11 +23,15 @@ export type Entry = {
   colors: string[];
   empty: string;
 };
+/** A card that may be put. There is one for each credit card, whose name is only said, and never saved. */
+export type Offer = Entry & { creditCard?: { id: string; name: string } };
 
 const [first, second, third, fourth] = [1, 2, 3, 4].map((place) => `var(--chart-${place})`);
 const finance = { area: "Financeiro", source: "finance_results" } as const;
 const lost = { area: "Negócios", source: "lost_deals", measures: ["count"], chart: "bar", colors: [second], empty: "Nenhum negócio perdido" } satisfies Partial<Entry>;
 const rental = { area: "Aluguéis do mês", source: "rental_month", shows: "number", chart: "number", colors: [], empty: "" } satisfies Partial<Entry>;
+
+const credit = { area: "Cartão de crédito", source: "credit_card", shows: "number", chart: "number", colors: [], empty: "" } satisfies Partial<Entry>;
 
 /** Income and expense keep the colours that they have in Financeiro. */
 export const catalog: Entry[] = [
@@ -48,6 +52,8 @@ export const catalog: Entry[] = [
   { ...rental, title: "Aluguéis em atraso", about: "O que já venceu e não foi pago.", measures: ["late"] },
   { ...rental, title: "A repassar", about: "O que falta passar aos proprietários.", measures: ["to_transfer"] },
   { ...rental, title: "Taxa de administração", about: "A sua parte dos aluguéis.", measures: ["fee"] },
+  { ...credit, title: "Fatura do cartão", about: "Quanto falta pagar, quando fecha e quando vence.", measures: ["to_pay"] },
+  { ...credit, title: "Limite disponível", about: "O que ainda dá para gastar, sem as parcelas que faltam.", measures: ["available"] },
 ];
 
 export function entryOf({ source, measures, group_by }: Card) {
@@ -80,7 +86,7 @@ export const asksPeriod = ({ measures }: Pick<Card, "measures">) => !measures?.s
 
 /** The first one is the period of a new card. The empty one is no period at all. */
 export function periodsOf({ source, group_by }: Pick<Card, "source" | "group_by">) {
-  if (source === "open_deals" || source === "properties") return [];
+  if (source === "open_deals" || source === "properties" || source === "credit_card") return [];
   if (source === "rental_month") return ["this_month", "last_month"];
   if (group_by === "month") return ["this_year", "last_12_months"];
   const all = ["this_month", "last_month", "this_year", "last_12_months"];
@@ -98,20 +104,20 @@ export function withChart(card: Card, entry: Entry, chart: Chart): Card {
   return { ...card, chart, group_by, period, ...size };
 }
 
-export function cardOf(entry: Entry, id: string, bookId?: string): Card {
+export function cardOf(entry: Entry, id: string, bookId?: string, cardId?: string): Card {
+  const isCredit = entry.source === "credit_card";
   const group_by = entry.shows === "number" || entry.shows === "series" ? undefined : entry.shows;
   return {
     id,
     kind: "numbers",
     title: entry.title,
-    width: group_by ? 6 : 3,
-    height: group_by ? 8 : 4,
+    ...(isCredit ? (entry.measures[0] === "to_pay" ? { width: 6, height: 7 } : { width: 3, height: 5 }) : group_by ? { width: 6, height: 8 } : { width: 3, height: 4 }),
     chart: entry.chart,
     source: entry.source,
     measures: entry.measures,
     group_by,
     period: periodsOf({ source: entry.source, group_by })[0] || undefined,
-    filter: entry.area === "Financeiro" ? { book_id: bookId } : undefined,
+    filter: isCredit ? { book_id: bookId, card_id: cardId } : entry.area === "Financeiro" ? { book_id: bookId } : undefined,
   };
 }
 
@@ -142,6 +148,6 @@ export const written = (cards: Card[]) =>
   JSON.stringify(
     cards.map(({ id, kind, title, width, height, chart, source, measures, group_by, period, filter, text, format }) => [
       id, kind, title || null, width, height, chart, source, measures ?? [], group_by, period,
-      filter?.book_id, filter?.category_id, filter?.stage_id, filter?.with_pending || null, text, format,
+      filter?.book_id, filter?.card_id, filter?.category_id, filter?.stage_id, filter?.with_pending || null, text, format,
     ]),
   );

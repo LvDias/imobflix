@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleAlert, CreditCard } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useOwnAddress } from "@/components/shared/use-own-address";
 import { isValidDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusNext } from "@/components/shared/focus-next";
-import { Money } from "@/components/shared/money-text";
+import { InvoiceAmount, InvoiceBadge, invoiceDays, invoiceName, LimitLeft } from "@/components/shared/invoice";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,10 +16,8 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { invoiceDays, invoiceName } from "../../shared/invoice-texts";
 import { capitalize } from "../../shared/periods";
 import { useCardUsage, type CardUsage } from "../api/invoices";
-import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceView } from "./invoice-view";
 
 const cardsPath = "/financeiro/cartoes";
@@ -149,7 +147,6 @@ function Cards({ cards }: { cards: CardUsage[] }) {
 function CardSummary({ card }: { card: CardUsage }) {
   const { href } = useFinanceAddress();
   const { invoice } = card;
-  const exceeded = card.available < 0;
   return (
     <Card className="h-full gap-4 p-4">
       <h2 className="text-base font-semibold wrap-anywhere">{card.name}</h2>
@@ -169,16 +166,8 @@ function CardSummary({ card }: { card: CardUsage }) {
           </Link>
         </Button>
       </div>
-      <div className="mt-auto space-y-2 border-t pt-4 text-sm">
-        {exceeded && (
-          <p className="flex items-center gap-1.5 font-semibold">
-            <CircleAlert className="size-4 text-destructive" aria-hidden />
-            Limite ultrapassado
-          </p>
-        )}
-        <p>
-          Disponível <Money cents={card.available} /> de <Money cents={card.limit} />
-        </p>
+      <div className="mt-auto space-y-2 border-t pt-4">
+        <LimitLeft available={card.available} limit={card.limit} />
       </div>
     </Card>
   );

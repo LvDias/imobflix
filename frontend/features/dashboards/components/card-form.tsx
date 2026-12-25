@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { leastOf, type Size } from "../arrange";
+import { useCreditCards } from "../api/use-dashboard";
 import { asksPeriod, chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
 
 export type Book = { id: string; name: string };
@@ -84,12 +86,17 @@ function SizeSelect({
 
 export function CardForm({ start, books, onApply }: { start: Card; books: Book[]; onApply: (card: Card) => void }) {
   const [card, setCard] = useState(start);
-  const [isMissingBook, setMissingBook] = useState(false);
+  const [isTried, setTried] = useState(false);
   const entry = entryOf(card);
   const charts = entry ? chartsOf(entry) : [];
   const periods = periodsOf(card);
   const bookId = books.find(({ id }) => id === card.filter?.book_id)?.id;
-  const asksBook = card.source === "finance_results" && books.length > 0 && (books.length > 1 || !bookId);
+  const isCredit = card.source === "credit_card";
+  const asksBook = (card.source === "finance_results" || isCredit) && books.length > 0 && (books.length > 1 || !bookId);
+  const creditCards = useCreditCards(isCredit ? bookId : undefined);
+  // While the list does not come, the one that the card has still counts.
+  const cardId = card.filter?.card_id;
+  const creditId = creditCards.data ? creditCards.data.find(({ id }) => id === cardId)?.id : cardId;
   const change = (part: Partial<Card>) => setCard({ ...card, ...part });
 
   return (
@@ -98,7 +105,8 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (asksBook && !bookId) return setMissingBook(true);
+        setTried(true);
+        if ((asksBook && !bookId) || (isCredit && !creditId)) return;
         onApply({ ...card, title: card.title?.replace(/\s+/g, " ").trim() || (entry?.title ?? start.title) });
       }}
     >
@@ -129,9 +137,9 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
         </FormField>
       )}
       {asksBook && (
-        <FormField label="Livro" error={isMissingBook && !bookId ? "Escolha um livro." : undefined}>
+        <FormField label="Livro" error={isTried && !bookId ? "Escolha um livro." : undefined}>
           {(control) => (
-            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value } })}>
+            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value, card_id: undefined } })}>
               {!bookId && <NativeSelectOption value="">Escolha</NativeSelectOption>}
               {books.map(({ id, name }) => (
                 <NativeSelectOption key={id} value={id}>
@@ -141,6 +149,30 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
             </NativeSelect>
           )}
         </FormField>
+      )}
+      {isCredit && bookId && (
+        <FormField
+          label="Qual cartão de crédito"
+          help={creditCards.data?.length === 0 ? "Nenhum cartão neste livro." : undefined}
+          error={isTried && !creditId ? "Escolha um cartão de crédito." : creditCards.isError ? "Não foi possível carregar os cartões." : undefined}
+        >
+          {(control) => (
+            <NativeSelect {...control} value={creditId ?? ""} onChange={(event) => change({ filter: { ...card.filter, card_id: event.target.value || undefined } })}>
+              {!creditId && <NativeSelectOption value="">{creditCards.isPending ? "Carregando…" : "Escolha"}</NativeSelectOption>}
+              {creditId && !creditCards.data && <NativeSelectOption value={creditId}>Como está agora</NativeSelectOption>}
+              {creditCards.data?.map(({ id, name }) => (
+                <NativeSelectOption key={id} value={id}>
+                  {name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
+      {isCredit && creditCards.isError && (
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => void creditCards.refetch()}>
+          Tentar novamente
+        </Button>
       )}
       <SizeFields card={card} onChange={change} />
       <FormSheetFooter dirty={written([card]) !== written([start])} pending={false}>

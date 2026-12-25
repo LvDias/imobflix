@@ -17,7 +17,16 @@ const parts: Record<string, [string, number][]> = {
   stage: [["Novo", 9], ["Em contato", 7], ["Visita", 5], ["Proposta", 3], ["Documentação", 2]],
 };
 
+const creditCard: NonNullable<Numbers["credit_card"]> = {
+  name: "Cartão Azul de um banco com o nome bem comprido",
+  limit: 800_000,
+  available: -35_000,
+  invoice: { closing_on: "2026-12-05", due_on: "2026-12-12", status: "late", total: 134_000, pending: 9_000, pending_count: 1, settled: 125_000 },
+};
+const nothing = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null } as const;
+
 function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
+  if (source === "credit_card") return { ...nothing, id, unit: "cents", columns: [{ label: "Fatura", total: creditCard.invoice.pending, previous_total: null }], credit_card: creditCard };
   const isYear = period === "this_year";
   const values = (month: number) => measures.map((measure) => (measure === "count" ? month % 5 : totals[measure] - month * 90_000));
   return {
@@ -42,14 +51,16 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
     covers_everything: true,
     undated: null,
     counted: null,
+    credit_card: null,
   };
 }
 
-async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers) {
+async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers, creditCards: { id: string; name: string; invoice: { due_on: string } }[] = []) {
   await page.route("**/api/dashboard-numbers", (route) => {
     const { cards } = route.request().postDataJSON() as { cards: Asked[] };
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
+  await page.route("**/api/finance/books/*/cards", (route) => route.fulfill({ json: { data: creditCards } }));
   let panels: Panel[] = [];
   await page.route("**/api/dashboards", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
@@ -387,4 +398,35 @@ test("a card is saved as a spreadsheet", async ({ page }) => {
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" }).click();
   expect((await saving).suggestedFilename()).toBe("imobflix-gastos-por-categoria.csv");
+});
+
+const oneCreditCard = [{ id: "11111111-1111-4111-8111-111111111111", ...creditCard }];
+
+for (const width of [360, 1280]) {
+  test(`the credit card is in the ready panel and is put again at ${width}px, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, undefined, oneCreditCard);
+    await expect(cardsOf(page)).toHaveCount(9);
+    const invoice = cardOf(page, "Fatura do cartão");
+    await expect(invoice).toContainText("Fecha em 05/12/2026");
+    await expect(invoice.getByRole("link", { name: /^Ver faturas de Cartão Azul/ })).toHaveAttribute("href", /cartao=.+&fatura=2026-12-05$/);
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Editar painel" }).click();
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    const sheet = page.getByRole("dialog", { name: "Pôr cartão" });
+    await expect(sheet.getByRole("button", { name: /^Pôr ?: Limite disponível: Cartão Azul/ })).toBeAttached();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Ajustar Fatura do cartão" }).click();
+    await expect(page.getByRole("dialog", { name: "Ajustar cartão" }).getByLabel("Qual cartão de crédito")).toHaveValue(oneCreditCard[0].id);
+    await expectAccessible(page, width);
+  });
+}
+
+test("nothing of the credit card is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, undefined, oneCreditCard);
+  await expect(cardOf(page, "Fatura do cartão")).toContainText("Limite ultrapassado");
+  await expectNothingLost(page, page.getByRole("link", { name: /^Ver faturas de Cartão Azul/ }));
 });

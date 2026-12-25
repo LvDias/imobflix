@@ -10,8 +10,9 @@ import type { Numbers } from "../api/use-dashboard";
 import { leastOf, type Size } from "../arrange";
 import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
-import { failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
+import { creditCardGone, creditCardNotes, failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
 import { Amount } from "./amount";
+import { CreditCardNumbers } from "./credit-card";
 import { MonthChart } from "./month-chart";
 import { NumbersTable } from "./numbers-table";
 import { Donut, PartBars } from "./parts";
@@ -50,15 +51,17 @@ export function PanelCardBox({
   children?: React.ReactNode;
 }) {
   const id = useId();
-  const book = books.length > 1 && books.find((each) => each.id === card.filter?.book_id)?.name;
+  const ownBook = books.find((each) => each.id === card.filter?.book_id)?.name;
+  const book = books.length > 1 && ownBook;
+  const credit = card.source === "credit_card" ? numbers?.credit_card : undefined;
   const least = leastOf(card);
-  const period = numbers?.state === "ok" && periodText(numbers, card);
+  const period = numbers?.state === "ok" && card.source !== "credit_card" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
   const settled = period && card.source === "finance_results" && "efetivado";
   const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
   // Written at the click, from what is on the screen, and kept nowhere.
   function download() {
-    const said = [period && `Período: ${period}.`, settled && "Só o efetivado.", book && `Livro: ${book}`, numbers?.counted && countedText[numbers.counted]].filter(
+    const said = [...(credit ? creditCardNotes(credit, card) : []), period && `Período: ${period}.`, settled && "Só o efetivado.", (credit ? ownBook : book) && `Livro: ${ownBook}`, numbers?.counted && countedText[numbers.counted]].filter(
       (note) => typeof note === "string",
     );
     const file = csvOf(engineCards([card], numbers && [numbers])[0], result, said);
@@ -128,9 +131,12 @@ const bigNumber = "text-2xl font-semibold tabular-nums";
 const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
 
 function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers; isBrief: boolean }) {
-  if (numbers?.state === "no_access") return <Unread icon={Lock}>{noAccess}</Unread>;
+  if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : noAccess}</Unread>;
   const main = numbers?.columns[0];
   if (numbers?.state !== "ok" || !main || !numbers.unit) return <Unread icon={CircleAlert}>{failed}</Unread>;
+  if (card.source === "credit_card") {
+    return numbers.credit_card ? <CreditCardNumbers card={card} credit={numbers.credit_card} isBrief={isBrief} /> : <Unread icon={CircleAlert}>{failed}</Unread>;
+  }
   const { unit, rows, columns, from } = numbers;
   const { colors, empty } = entryOf(card) ?? { colors: ["var(--chart-1)", "var(--chart-2)"], empty: "Nada para mostrar" };
   const note = (

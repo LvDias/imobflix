@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
-import { useBooks, useNumbers } from "../api/use-dashboard";
+import { useBooks, useCreditCards, useNumbers } from "../api/use-dashboard";
 import { useSavedPanel } from "../api/use-saved-panel";
 import { resultsOf } from "../calculation";
 import { askedOf, catalog, type Area } from "../catalog";
@@ -33,20 +33,24 @@ export function DashboardPage() {
   const contentRef = useRef<HTMLDivElement>(null);
   const list = seesFinance ? books.data : undefined;
   const bookId = (list?.find(({ id }) => id === chosen) ?? list?.[0])?.id;
-  const isChoosing = !user || saved.isPending || (seesFinance && books.isPending);
   const failsAtBooks = seesFinance && books.isLoadingError;
-  const isReady = !isChoosing && !failsAtBooks && !saved.isLoadingError;
   const panel = saved.data ?? null;
+  // Only the ready panel chooses one. An arranged panel already says which.
+  const choosesCredit = Boolean(bookId) && saved.isSuccess && !panel;
+  const { data: creditCards, isPending: isReadingCredit } = useCreditCards(choosesCredit ? bookId : undefined);
+  const isChoosing = !user || saved.isPending || (seesFinance && books.isPending) || (choosesCredit && isReadingCredit);
+  const isReady = !isChoosing && !failsAtBooks && !saved.isLoadingError;
   const opens: Record<Area, boolean> = {
     Financeiro: Boolean(bookId),
     Negócios: seesDeals,
     Clientes: seesDeals,
     Imóveis: navItems.some((item) => item.href === "/imoveis" && canOpen(item, user)),
     "Aluguéis do mês": user?.rental_months_enabled === true && can("customer:document"),
+    "Cartão de crédito": Boolean(bookId),
   };
   const entries = catalog.filter(({ area }) => opens[area]);
 
-  const cards = useMemo(() => (isReady ? (panel?.cards ?? readyPanel({ bookId, seesDeals })) : []), [isReady, panel, bookId, seesDeals]);
+  const cards = useMemo(() => (isReady ? (panel?.cards ?? readyPanel({ bookId, seesDeals, creditCards })) : []), [isReady, panel, bookId, seesDeals, creditCards]);
   const asked = useMemo(() => cards.flatMap(askedOf), [cards]);
   const numbers = useNumbers(asked);
   const results = useMemo(() => resultsOf(cards, numbers.data), [cards, numbers.data]);

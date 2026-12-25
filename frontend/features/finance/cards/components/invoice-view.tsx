@@ -15,11 +15,10 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { capitalize, shownDate } from "../../shared/periods";
 import { cardUsageKey, useInvoice, type CardUsage, type Invoice } from "../api/invoices";
-import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
+import { InvoiceAmount, InvoiceBadge, invoiceDays, invoiceName } from "@/components/shared/invoice";
 import { InvoiceEntries } from "./invoice-entries";
 import { PaymentSheet } from "./payment-sheet";
 import { Payments } from "./payments";
-import { invoiceDays, invoiceName } from "../../shared/invoice-texts";
 
 export function InvoiceView({
   book,

@@ -6,8 +6,9 @@ export const tallest = 12;
 export const stepRem = 2.5;
 
 /** Below this something would be cut. What needs more, as a long list of parts, is made taller by the page itself. */
-export function leastOf({ kind, chart, group_by }: Pick<Card, "kind" | "chart" | "group_by">) {
+export function leastOf({ kind, chart, group_by, source, measures }: Pick<Card, "kind" | "chart" | "group_by" | "source" | "measures">) {
   if (kind !== "numbers") return { width: 3, height: 3 };
+  if (source === "credit_card") return { width: measures?.[0] === "to_pay" ? 4 : 3, height: 5 };
   if (chart === "number") return { width: 3, height: 4 };
   return { width: 4, height: group_by === "month" && chart !== "table" ? 7 : 5 };
 }

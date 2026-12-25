@@ -14,11 +14,11 @@ import { SaveFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { toTyped } from "@/lib/formula/panel";
-import type { Asked, Numbers } from "../api/use-dashboard";
+import { useCreditCards, type Asked, type Numbers } from "../api/use-dashboard";
 import { useRemovePanel, useSavePanel, type Panel } from "../api/use-saved-panel";
 import { engineCards } from "../calculation";
 import { columns, tallest } from "../arrange";
-import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry } from "../catalog";
+import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry, type Offer } from "../catalog";
 import { nameOf } from "../texts";
 import { CardForm, type Book } from "./card-form";
 import { CardGallery } from "./card-gallery";
@@ -92,6 +92,14 @@ export function PanelEditor({
     const isRead = (card: Card) => askedOf(card).some((now) => read.has(JSON.stringify(now)));
     return { isRead, engine: engineCards(cards, numbers, (card) => !isRead(card) || isReading) };
   }, [asked, cards, numbers, isReading]);
+  // The book that the panel already uses: the person did not choose another one.
+  const bookInUse = cards.map(({ filter }) => filter?.book_id).find((id) => books.some((book) => book.id === id)) ?? bookId;
+  const creditCards = useCreditCards(entries.some(({ source }) => source === "credit_card") ? bookInUse : undefined);
+  // Two of these have the same title: what tells them apart is this name.
+  const creditNameOf = (card?: Card) =>
+    card?.source === "credit_card"
+      ? (creditCards.data?.find(({ id }) => id === card.filter?.card_id)?.name ?? (isRead(card) ? numbers?.find(({ id }) => id === card.id)?.credit_card?.name : undefined))
+      : undefined;
   useLeaveGuard(dirty, setExit);
   useEffect(() => focusOnMount(headingRef.current), []);
 
@@ -177,14 +185,10 @@ export function PanelEditor({
     afterRedraw(focusCard(after?.id));
   }
 
-  function newCard(entry: Entry) {
-    // The book that the panel already uses: the person did not choose another one.
-    const used = cards.map(({ filter }) => filter?.book_id).find((id) => books.some((book) => book.id === id));
-    return cardOf(entry, freeId(cards), used ?? bookId);
-  }
+  const newCard = (offer: Offer) => cardOf(offer, freeId(cards), bookInUse, offer.creditCard?.id);
 
-  function carry(entry: Entry, from: Point, by: "loose" | "pressed") {
-    const card = newCard(entry);
+  function carry(offer: Offer, from: Point, by: "loose" | "pressed") {
+    const card = newCard(offer);
     const next = [...cards, card];
     flushSync(() => {
       change(next, `${nameOf(card)} está com o mouse. Clique onde quer pôr, ou Esc para desistir.`);
@@ -253,7 +257,9 @@ export function PanelEditor({
             <CardGallery
               entries={entries}
               cards={cards}
-              onAdd={(entry) => put(newCard(entry))}
+              bookId={bookInUse}
+              creditCards={creditCards}
+              onAdd={(offer) => put(newCard(offer))}
               onCarry={carry}
               formula={(done) => (
                 <FormulaForm
@@ -261,6 +267,7 @@ export function PanelEditor({
                   isNew
                   cards={cards}
                   engine={engine}
+                  detailOf={(id) => creditNameOf(cards.find((each) => each.id === id))}
                   isReading={isReading}
                   submitLabel="Pôr no painel"
                   onApply={(card) => done(put(card))}
@@ -327,7 +334,7 @@ export function PanelEditor({
                         close();
                       };
                       return card.kind === "formula" ? (
-                        <FormulaForm start={card} isNew={false} cards={cards} engine={engine} isReading={isReading} submitLabel="Aplicar" onApply={apply} />
+                        <FormulaForm start={card} isNew={false} cards={cards} engine={engine} detailOf={(id) => creditNameOf(cards.find((each) => each.id === id))} isReading={isReading} submitLabel="Aplicar" onApply={apply} />
                       ) : (
                         <CardForm start={card} books={books} onApply={apply} />
                       );
@@ -346,7 +353,13 @@ export function PanelEditor({
               {card.kind === "formula" ? (
                 <code className="line-clamp-2 text-sm wrap-anywhere large-text:line-clamp-none">{toTyped(card.text ?? "", engine)}</code>
               ) : (
-                card.kind === "numbers" && !isKnown && <p className="text-sm text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
+                card.kind === "numbers" &&
+                !isKnown && (
+                  <div className="text-sm">
+                    {creditNameOf(card) && <p className="wrap-anywhere">{creditNameOf(card)}</p>}
+                    <p className="text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
+                  </div>
+                )
               )}
             </PanelCardBox>
           );

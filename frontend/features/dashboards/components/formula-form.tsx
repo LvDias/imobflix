@@ -21,6 +21,7 @@ export function FormulaForm({
   isNew,
   cards,
   engine,
+  detailOf,
   isReading,
   submitLabel,
   onApply,
@@ -30,6 +31,8 @@ export function FormulaForm({
   // Of the panel. A new formula is not there yet.
   cards: Card[];
   engine: EngineCard[];
+  // What tells apart two cards with the same title.
+  detailOf: (cardId: string) => string | undefined;
   isReading: boolean;
   submitLabel: string;
   onApply: (card: Card) => void;
@@ -118,7 +121,10 @@ export function FormulaForm({
             autoCapitalize="none"
             className="font-mono"
             value={typed}
-            options={(suggested?.found ?? []).map((one) => ({ ...one, key: one.text }))}
+            options={(suggested?.found ?? []).map((one) => {
+              const cited = [...names].find(([, name]) => one.text === `[${name}]`)?.[0];
+              return { ...one, about: (cited && detailOf(cited)) || one.about, key: one.text };
+            })}
             onType={(text, field) => {
               write(text);
               setSuggested(suggestionsFor(text.slice(0, field.selectionStart ?? text.length), others));
@@ -149,6 +155,7 @@ export function FormulaForm({
           {[...names].map(([card, name]) => (
             <Button key={card} type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal wrap-anywhere md:min-h-9" onClick={() => insert(`[${name}]`)}>
               {name}
+              {detailOf(card) && ` · ${detailOf(card)}`}
             </Button>
           ))}
         </div>

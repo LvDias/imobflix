@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
 const year = { from: "2026-01-01", to: "2026-12-31" };
-const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null } as const;
+const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null, credit_card: null } as const;
 const column = (label: string, total: number | null, previous_total: number | null = null) => ({ label, total, previous_total });
 const money = (id: string, label: string, total: number | null, previous_total: number | null = null): Numbers => ({
   ...ok, id, unit: "cents", ...month, columns: [column(label, total, previous_total)],
@@ -42,6 +42,13 @@ let removal: () => Response;
 let reread: Promise<void> | undefined;
 let status: number;
 let answered: Promise<void> | undefined;
+type CreditCard = NonNullable<Numbers["credit_card"]>;
+// By book. Undefined: the list fails.
+let creditCards: Record<string, { id: string; name: string; invoice: { due_on: string } }[] | undefined>;
+const invoice: CreditCard["invoice"] = { closing_on: "2027-01-05", due_on: "2027-01-12", status: "open", total: 134_000, pending: 134_000, pending_count: 3, settled: 0 };
+const ofCredit = (id: string, change: Partial<CreditCard> = {}, value = 134_000): Numbers => ({
+  ...ok, id, unit: "cents", columns: [column("Fatura", value)], credit_card: { name: "Cartão Azul", limit: 800_000, available: 480_000, invoice, ...change },
+});
 
 beforeEach(() => {
   // Without a mouse.
@@ -57,6 +64,7 @@ beforeEach(() => {
   role = "owner";
   status = 200;
   answered = undefined;
+  creditCards = { empresa: [], pessoal: [] };
   answers = [
     money("income", "Receitas", 1_000_000, 320_000),
     money("expense", "Gastos", 575_000),
@@ -81,6 +89,10 @@ function open(address = "") {
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
+    http.get("*/api/finance/books/:book/cards", ({ params }) => {
+      const data = creditCards[String(params.book)];
+      return data ? HttpResponse.json({ data }) : HttpResponse.json({ error: { code: "internal", message: "Falhou" } }, { status: 500 });
+    }),
     http.get("*/api/dashboards", async () => {
       await reread;
       return HttpResponse.json({ data: panels });
@@ -396,7 +408,7 @@ describe("the editing", () => {
     await edit();
     expect(await card("Receitas")).toHaveTextContent("Empresa Exemplo");
     await press("Pôr cartão");
-    expect(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getAllByRole("region").map((area) => area.getAttribute("aria-label"))).toEqual(["Financeiro"]);
+    expect(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getAllByRole("region").map((area) => area.getAttribute("aria-label"))).toEqual(["Financeiro", "Cartão de crédito"]);
   });
 
   it("shows a card of a newer version only to be taken out", async () => {
@@ -679,5 +691,129 @@ describe("the editing", () => {
     const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
     expect(name).toBe("imobflix-receitas.csv");
     expect(file.split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Só o efetivado."', '"Livro: =Livro ""novo"""', ""]);
+  });
+});
+
+describe("the credit card", () => {
+  const blue = { id: "azul", name: "Cartão Azul", invoice: { due_on: "2027-01-12" } };
+  const green = { id: "verde", name: "Cartão Verde", invoice: { due_on: "2027-01-08" } };
+  const saidOf = (id: string, title: string, card_id = "azul", measure: "to_pay" | "available" = "to_pay"): Card => ({
+    id, kind: "numbers", title, width: 6, height: 7, chart: "number", source: "credit_card", measures: [measure], filter: { book_id: "empresa", card_id },
+  });
+  const creditCard = async (change: Partial<CreditCard> = {}) => {
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1", change)];
+    open();
+    await screen.findByText("Cartão Azul");
+    return card("Fatura do cartão");
+  };
+
+  it("is in the ready panel, the one that is due first, in one reading", async () => {
+    creditCards.empresa = [blue, green];
+    answers.push(ofCredit("invoice", { name: "Cartão Verde" }));
+    open();
+    const box = await card("Fatura do cartão");
+    await waitFor(() => expect(box).toHaveTextContent("Cartão Verde"));
+    expect(titles().indexOf("Fatura do cartão")).toBe(4);
+    expect(box).toHaveTextContent(/fatura de janeiro de 2027AbertaR\$ 1\.340,00Fecha em 05\/01\/2027 · Vence em 12\/01\/2027Disponível R\$ 4\.800,00 de R\$ 8\.000,00/);
+    expect(within(box).getByRole("link", { name: "Ver faturas de Cartão Verde" })).toHaveAttribute("href", "/financeiro/cartoes?livro=empresa&cartao=verde&fatura=2027-01-05");
+    expect(asked).toHaveLength(1);
+    // The server refuses a period, and a credit card without its book or itself.
+    expect(asked[0].find(({ id }) => id === "invoice")).toEqual({ id: "invoice", source: "credit_card", measures: ["to_pay"], filter: { book_id: "empresa", card_id: "verde" } });
+  });
+
+  it("does not keep the ready panel closed when the list of them fails", async () => {
+    creditCards.empresa = undefined;
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("R$ 10.000,00"));
+    expect(screen.queryByRole("region", { name: "Fatura do cartão" })).not.toBeInTheDocument();
+  });
+
+  it("says what was already paid, and a limit that was exceeded", async () => {
+    const box = await creditCard({ available: -35_000, invoice: { ...invoice, status: "late", total: 134_000, pending: 9_000, settled: 125_000 } });
+    expect(box).toHaveTextContent("AtrasadaR$ 90,00 a pagar de R$ 1.340,00. O restante já foi pago.");
+    expect(box).toHaveTextContent("Limite ultrapassadoDisponível −menos R$ 350,00 de R$ 8.000,00");
+  });
+
+  it("has no state when the invoice closed with nothing in it", async () => {
+    const box = await creditCard({ invoice: { ...invoice, status: null, total: 0, pending: 0, pending_count: 0 } });
+    expect(box).toHaveTextContent("fatura de janeiro de 2027R$ 0,00");
+  });
+
+  it("without access has one sentence, with no name, number or link", async () => {
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [{ ...ok, id: "c1", state: "no_access", unit: null, columns: [] }];
+    open();
+    const box = await card("Fatura do cartão");
+    await waitFor(() => expect(box).toHaveTextContent(/^Fatura do cartãoEste cartão de crédito foi excluído ou você não tem mais acesso a ele\.$/));
+    expect(within(box).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("says in the file which invoice and which book it is of, and nothing of them in its name", async () => {
+    await creditCard();
+    await press("Baixar em planilha: Fatura do cartão");
+    const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
+    expect(name).toBe("imobflix-fatura-do-cartao.csv");
+    expect(file.split("\r\n").slice(1)).toEqual([
+      '"Fatura do cartão";1340,00', "", '"Cartão de crédito: Cartão Azul"',
+      '"Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027."', '"Livro: Empresa Exemplo"', "",
+    ]);
+  });
+
+  it("is put with a touch, one row for each, and the formula tells two of them apart", async () => {
+    creditCards.empresa = [blue, green];
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1")];
+    await edit();
+    await press("Pôr cartão");
+    const sheet = within(screen.getByRole("dialog", { name: "Pôr cartão" }));
+    expect(await sheet.findByText(/Já está no painel/)).toHaveTextContent(/^Quanto falta pagar/);
+    await userEvent.click(sheet.getByRole("button", { name: "Pôr: Fatura do cartão: Cartão Verde" }));
+    await waitFor(() => expect(screen.getAllByRole("region", { name: "Fatura do cartão" })).toHaveLength(2));
+    expect(screen.getAllByRole("region", { name: "Fatura do cartão" })[1]).toHaveTextContent("Cartão VerdeO número aparece quando você tocar em Pronto.");
+    await press("Pôr cartão");
+    await press(/^Criar com fórmula/);
+    expect(screen.getByRole("button", { name: "Fatura do cartão · Cartão Azul" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fatura do cartão (2) · Cartão Verde" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    // The name of the credit card is never saved.
+    expect(saved[0].body.cards[1]).toEqual({ ...saidOf("c2", "Fatura do cartão", "verde") });
+    expect(JSON.stringify(saved)).not.toContain("Cartão Verde");
+  });
+
+  it("asks for another one when the book changes, and saves a change of only the credit card", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    creditCards = { empresa: [blue, green], pessoal: [{ ...blue, id: "roxo", name: "Cartão Roxo" }] };
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1")];
+    await edit();
+    await press("Ajustar Fatura do cartão");
+    const sheet = within(screen.getByRole("dialog", { name: "Ajustar cartão" }));
+    expect(sheet.queryByLabelText("Período")).not.toBeInTheDocument();
+    await userEvent.selectOptions(sheet.getByLabelText("Livro"), "Pessoal");
+    await sheet.findByRole("option", { name: "Cartão Roxo" });
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    expect(sheet.getByText("Escolha um cartão de crédito.")).toBeInTheDocument();
+    await userEvent.selectOptions(sheet.getByLabelText("Livro"), "Empresa Exemplo");
+    await sheet.findByRole("option", { name: "Cartão Verde" });
+    await userEvent.selectOptions(sheet.getByLabelText("Qual cartão de crédito"), "Cartão Verde");
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].body.cards[0].filter).toEqual({ book_id: "empresa", card_id: "verde" });
+  });
+
+  it("without any leads to where one is registered, and a failed list may be asked again", async () => {
+    creditCards.empresa = undefined;
+    await edit();
+    await press("Pôr cartão");
+    const area = within(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getByRole("region", { name: "Cartão de crédito" }));
+    expect(await area.findByText("Não foi possível carregar os cartões.")).toBeInTheDocument();
+    creditCards.empresa = [];
+    await userEvent.click(area.getByRole("button", { name: "Tentar novamente" }));
+    expect(await area.findByText("Nenhum cartão neste livro.")).toBeInTheDocument();
+    expect(area.getByRole("link", { name: "Cadastrar cartão" })).toHaveAttribute("href", "/financeiro/ajustes?livro=empresa&secao=cartoes");
   });
 });

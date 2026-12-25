@@ -14,6 +14,7 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 | "Gastos" † | expenses of the book | this month | number | 3 × 4 |
 | "Resultado" † | income less expenses | this month | number | 3 × 4 |
 | "Quanto sobra de cada receita" † | the formula `=SE([Receitas]=0; 0; [Resultado]/[Receitas])` | | percentage | 3 × 4 |
+| "Fatura do cartão" †, with a credit card in the book | the invoice of one credit card | now | the invoice | 12 × 5 |
 | "Receitas e gastos por mês" † | both | this year | columns | 6 × 8 |
 | "Gastos por categoria" † | expenses | this month | ring | 6 × 8 |
 | "Negócios abertos por etapa" † | how many | now | bars | 6 × 8 |
@@ -22,6 +23,20 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 - Who does not open Financeiro (`finance:access`) or Negócios (`customer:read`) gets the panel **without** those cards, and nothing is asked about them. With neither: "Nada para mostrar no painel." †
 - Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
 - **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
+
+## Credit card
+
+Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
+
+- **"Fatura do cartão"** †: the name of the credit card, the invoice and its state, what is to pay, "Fecha em … · Vence em …", "Disponível R$ 4.800,00 de R$ 8.000,00" or "Limite ultrapassado" and "Ver faturas", which opens that invoice in Cartões. The invoice, the numbers and the words are the ones of that screen (`phase-3-cards.md`, `components/shared/invoice.tsx`): the oldest with something to pay or, with none, the open one. So it is never a paid one.
+- **"Limite disponível"** †: the name, what is available and "de R$ 8.000,00".
+- Neither has a period, and nothing is paid here.
+- **In the ready panel,** below the four numbers: only the invoice, of the credit card that is due first and, on the same day, of the first in the list. Without a credit card, nothing changes. When the list of them fails the panel opens without it.
+- **In "Pôr cartão",** a row for each credit card of the book, "Fatura do cartão: Cartão Azul" †. With none: "Nenhum cartão neste livro." and "Cadastrar cartão". When the list fails, only this area says so, with "Tentar novamente".
+- **In "Ajustar cartão",** "Qual cartão de crédito" †. Another book asks for another one: "Escolha um cartão de crédito." †
+- **The name is never saved:** it comes with the reading and leaves with the access. The title of the card does not have it. In "Usar um cartão" and in the suggestions of a formula it is beside the title, "Fatura do cartão (2) · Cartão Verde" †: two of them have the same title.
+- **Removed, or without access:** "Este cartão de crédito foi excluído ou você não tem mais acesso a ele." † with no name, number or link. The server does not tell the two apart.
+- A purchase is pending until its invoice is paid, so "Gastos", which has only what was settled, does not count it yet.
 
 ## Reading
 
@@ -106,7 +121,7 @@ One panel for each person, although the server keeps up to ten; and the ready ar
 
 ## "Baixar em planilha" †
 
-A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. The name of the book is never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
+A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
 
 ## A part without a value
 
@@ -116,7 +131,7 @@ A month or a part may come without a value, which is not zero: it says "Ainda se
 
 A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has from 3 to 12 of each. From 1280 px the width is the chosen one; from 768 px a card has half of the line, or the whole when it has more than 6; on the phone, the whole. What was chosen for a computer is kept.
 
-- **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5. A smaller size that was saved is shown with the smallest one.
+- **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
