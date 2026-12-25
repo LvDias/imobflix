@@ -64,6 +64,9 @@ export async function openWorkbook(bytes: Uint8Array<ArrayBuffer>, check: Check)
   if (zip.names.some((name) => name.endsWith("vbaproject.bin"))) throw new SpreadsheetError("macros");
   const workbook = await readXml(zip, workbookPath);
   if (!workbook) throw new SpreadsheetError("type");
+  // Before each one is looked up among the links, which a file made for it would turn into hours.
+  const listed = every(workbook, "sheet");
+  if (listed.length > limits.sheets) throw new SpreadsheetError("large");
   const links = await readXml(zip, "xl/_rels/workbook.xml.rels");
   if (!links) throw new SpreadsheetError("damaged");
   const parts = every(links, "Relationship")
@@ -74,7 +77,7 @@ export async function openWorkbook(bytes: Uint8Array<ArrayBuffer>, check: Check)
       // From the folder of the workbook, or from the root when it starts with a slash. It is only a name in the package.
       path: new URL(link.getAttribute("Target") ?? "", `https://package.invalid/${workbookPath}`).pathname.slice(1),
     }));
-  const sheets = every(workbook, "sheet").flatMap((node) => {
+  const sheets = listed.flatMap((node) => {
     const id = [...node.attributes].find((attribute) => attribute.localName === "id")?.value;
     const part = parts.find((link) => link.id === id && link.kind === "worksheet");
     const state = node.getAttribute("state");
@@ -82,7 +85,6 @@ export async function openWorkbook(bytes: Uint8Array<ArrayBuffer>, check: Check)
       ? [{ name: (node.getAttribute("name") ?? "").slice(0, limits.text), isHidden: state !== null && state !== "visible", path: part.path }]
       : [];
   });
-  if (sheets.length > limits.sheets) throw new SpreadsheetError("large");
   if (sheets.length === 0) throw new SpreadsheetError("empty");
   const texts = parts.find((link) => link.kind === "sharedStrings")?.path;
 

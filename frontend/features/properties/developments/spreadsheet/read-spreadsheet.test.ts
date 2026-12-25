@@ -146,6 +146,12 @@ describe("what is refused, and why", () => {
     ["an empty CSV", "", "tabela.csv", problems.empty],
     ["too many rows", "a;b\n".repeat(limits.rows + 1), "tabela.csv", problems.large],
     ["too many columns", Array(limits.columns + 1).fill("a").join(";"), "tabela.csv", problems.large],
+    [
+      "too many sheets, before their links are looked at",
+      zipOf([["xl/workbook.xml", `<workbook xmlns="urn:sheet">${"<sheet/>".repeat(limits.sheets + 1)}</workbook>`]]),
+      "tabela.xlsx",
+      problems.large,
+    ],
     ["too many sheets", xlsxOf(...Array.from({ length: limits.sheets + 1 }, () => ({ rows: [["a"]] }))), "tabela.xlsx", problems.large],
     [
       "too many parts",
