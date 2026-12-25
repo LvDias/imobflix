@@ -91,7 +91,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 - **Every row already imported:** "Tudo deste arquivo já está no livro." and no import button.
 - **Preview expired, or created by someone else:** "Esta prévia não está mais disponível. Envie o arquivo de novo." → step 1.
 - **Something changed since the preview** (criterion 76): nothing is recorded; "{N} linhas mudaram de situação. Confira e importe de novo.", with the filter on those lines and the counts updated. A line whose commission is now another one counts as changed.
-- **A chosen commission changed** (409 `commission_changed`): nothing is recorded, and the message of the API is shown: "Uma comissão escolhida mudou. Confira e importe de novo." It does not say which, so every line of a commission with another amount goes back to unticked, even with a category chosen before, and the filter "Mudaram" shows them. The other choices stay and the list is read again. A 422 on `lines[i].settles_with_other_amount` does the same, only for that line.
+- **A chosen commission changed** (409 `commission_changed`): nothing is recorded, and the message of the API is shown: "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe." It does not say which, so every line of a commission with another amount goes back to unticked, even with a category chosen before, and the filter "Mudaram" shows them. The other choices stay and the list is read again. A 422 on `lines[i].settles_with_other_amount` does the same, only for that line.
 - **Network or 5xx on the last button:** shared copy; trying again never records twice. All rows go in or none.
 - **Error:** shared error state.
 
