@@ -101,7 +101,7 @@ finance.statement_imports: account_id book_id created_at expires_at format id li
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
 finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
-properties.arrivals: arrived_at missing_files package_id property_id workspace_id
+properties.arrivals: arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id
 properties.authorization_events: authorization_id fields has_arrived id kind member_id occurred_at workspace_id
 properties.authorization_signers: authorization_id contact_id workspace_id
 properties.authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id

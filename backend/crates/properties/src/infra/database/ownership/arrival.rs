@@ -480,8 +480,11 @@ async fn insert_authorizations(
     arriving: &ArrivingProperty,
     broker_name: &str,
 ) -> Result<Option<&'static str>, UseCaseError> {
-    let left_on = "(SELECT (left_at AT TIME ZONE 'America/Sao_Paulo')::date FROM properties.departure_properties \
-         WHERE workspace_id = $11 AND property_id = $12)";
+    // A restore may lose the property in the account it left, and only the package says when: it is copied in hours.
+    let left_on = "(SELECT (coalesce(d.left_at, k.checked_at) AT TIME ZONE 'America/Sao_Paulo')::date \
+         FROM properties.departure_packages k LEFT JOIN properties.departure_properties d \
+         ON d.workspace_id = k.workspace_id AND d.property_id = k.property_id \
+         WHERE k.workspace_id = $11 AND k.property_id = $12)";
     let was_in_force =
         format!("r.ended_on IS NULL AND (r.ends_on IS NULL OR r.ends_on >= {left_on})");
     let is_of_broker = "properties.search_key(r.given_to) = properties.search_key($13)";

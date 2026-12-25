@@ -27,10 +27,10 @@ impl PostgresPropertyArrivalRepository {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum There {
-    /// Also after a restore that lost the arrival: nobody knows which record is theirs.
     OnTheWay,
     /// The record they have now, after any merge.
     Linked(Uuid),
+    /// Or lost in a restore, and will not arrive any more.
     Removed,
     Erased,
 }
@@ -38,9 +38,11 @@ enum There {
 #[derive(sqlx::FromRow)]
 struct ThereRow {
     contact_id: Uuid,
+    is_lost: bool,
     was_erased: bool,
     is_packaged: bool,
     has_arrived: bool,
+    has_arrival: bool,
     record_id: Option<Uuid>,
     is_anonymized: Option<bool>,
     is_removed: Option<bool>,
@@ -51,12 +53,16 @@ impl ThereRow {
         if self.was_erased || self.is_anonymized == Some(true) {
             return There::Erased;
         }
+        if self.is_lost && !self.is_packaged {
+            return There::Removed;
+        }
         if !self.is_packaged || !self.has_arrived {
             return There::OnTheWay;
         }
         match (self.record_id, self.is_removed) {
             (Some(id), Some(false)) => There::Linked(id),
             (Some(_), _) => There::Removed,
+            (None, _) if !self.has_arrival => There::Removed,
             (None, _) => There::OnTheWay,
         }
     }
@@ -70,19 +76,22 @@ async fn where_are(
     people: &[Uuid],
 ) -> Result<Vec<(Uuid, There)>, UseCaseError> {
     let rows: Vec<ThereRow> = sqlx::query_as(
-        "SELECT c.id AS contact_id, k.id IS NOT NULL AS is_packaged, k.arrived_at IS NOT NULL AS has_arrived, \
+        "SELECT person.id AS contact_id, c.id IS NULL AS is_lost, k.id IS NOT NULL AS is_packaged, \
+         k.arrived_at IS NOT NULL AS has_arrived, \
+         EXISTS (SELECT FROM customers.arrivals any_account WHERE any_account.package_id = k.id) AS has_arrival, \
          CASE WHEN k.id IS NOT NULL THEN k.erased_at IS NOT NULL ELSE c.anonymized_at IS NOT NULL \
-         OR EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = c.workspace_id \
-         AND r.departure_id = $2 AND r.contact_id = c.id AND r.kind = 'erasure' AND r.block IS NULL \
+         OR EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = $1 \
+         AND r.departure_id = $2 AND r.contact_id = person.id AND r.kind = 'erasure' AND r.block IS NULL \
          AND r.document_id IS NULL AND r.answer = 'done') END AS was_erased, \
          kept.id AS record_id, kept.anonymized_at IS NOT NULL AS is_anonymized, kept.deleted_at IS NOT NULL AS is_removed \
-         FROM customers.contacts c \
+         FROM unnest($3::uuid[]) AS person (id) \
+         LEFT JOIN customers.contacts c ON c.workspace_id = $1 AND c.id = person.id \
          LEFT JOIN LATERAL (SELECT k.id, k.arrived_at, k.erased_at FROM customers.departure_packages k WHERE k.departure_id = $2 \
-         AND k.contact_id IN (c.id, c.merged_into_id) ORDER BY k.contact_id = c.id DESC LIMIT 1) k ON true \
+         AND k.contact_id IN (person.id, c.merged_into_id) ORDER BY k.contact_id = person.id DESC LIMIT 1) k ON true \
          LEFT JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
          LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
          LEFT JOIN customers.contacts kept ON kept.workspace_id = $4 AND kept.id = coalesce(own.merged_into_id, own.id) \
-         WHERE c.workspace_id = $1 AND c.id = ANY ($3) ORDER BY c.id",
+         ORDER BY person.id",
     )
     .bind(property.workspace_id)
     .bind(property.departure_id)

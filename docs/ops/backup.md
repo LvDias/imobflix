@@ -334,6 +334,25 @@ A customer who leaves an agency with a broker has their files copied. When they 
    SQL
    ```
 
+   And from the `id` of each line `file of a property that arrives again, to put back`, into the same list:
+
+   ```
+   docker exec -i <postgres container> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix -At >> files-to-put-back.txt <<'SQL'
+   WITH listed (id) AS (VALUES ('<id>'::uuid), ('<id>'))
+   SELECT k.departure_id || '/' || f.storage_key FROM properties.departure_package_files f
+     JOIN properties.departure_packages k ON k.id = f.package_id WHERE f.id IN (SELECT id FROM listed)
+   UNION ALL
+   SELECT p.workspace_id || '/property-photos/' || p.file_id || '/' || name FROM properties.photos p,
+          unnest(ARRAY['original'] || ARRAY(SELECT width || '.webp' FROM unnest(p.version_widths) AS width)) AS name
+    WHERE p.id IN (SELECT id FROM listed)
+   UNION ALL
+   SELECT workspace_id || '/' || storage_key FROM (
+          SELECT id, workspace_id, storage_key FROM properties.documents
+          UNION ALL SELECT id, workspace_id, storage_key FROM properties.authorizations
+          UNION ALL SELECT id, workspace_id, storage_key FROM properties.rental_files) AS file WHERE id IN (SELECT id FROM listed);
+   SQL
+   ```
+
    If a table does not exist, nobody left by the version in use: skip this section. An empty list has nothing to put back: skip the next step, which would take **everything** out.
 2. Take them out of the `rustfs.tar` of **the same copy** as the database, with the storage stopped:
 

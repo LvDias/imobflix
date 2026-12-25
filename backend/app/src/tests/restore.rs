@@ -1261,6 +1261,97 @@ async fn who_arrived_and_left_the_agency_by_the_term_comes_back_from_what_the_ba
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// Each case is in the seeds: what waits stays, and what arrived after the backup arrives again.
+#[sqlx::test(migrations = false)]
+async fn a_property_that_left_with_its_broker_is_neither_lost_nor_delivered_twice(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/packages_backup.sql")).await;
+    }
+    run(&pool, include_str!("restore/packages_after.sql")).await;
+
+    let mut listed: Vec<(String, Uuid)> = Vec::new();
+    for row in keep_from(&pool, &restored).await {
+        let Ok(lost) = row.try_get::<String, _>("lost") else {
+            continue;
+        };
+        if lost.contains("arrive") || lost.contains("not copied") {
+            listed.push((lost, row.get("id")));
+        }
+    }
+    listed.sort();
+    let mut expected = Vec::new();
+    for (lost, sql) in [
+        (
+            "property that arrived in an individual account and has nowhere to come from",
+            "SELECT id('i', n) FROM unnest(ARRAY[56, 61]) n",
+        ),
+        (
+            "file of a property that arrives again, to put back",
+            "VALUES (id('pf-document', 54)), (id('id', 55))",
+        ),
+        (
+            "property of a broker who left, registered after the backup and not copied",
+            "SELECT id('i', 59)",
+        ),
+    ] {
+        let ids: Vec<Uuid> = sqlx::query_scalar(sql).fetch_all(&pool).await.unwrap();
+        expected.extend(ids.into_iter().map(|id| (lost.to_string(), id)));
+    }
+    expected.sort();
+    assert_eq!(listed, expected);
+
+    let states = run(&restored, include_str!("restore/packages_expected.sql")).await;
+    let states: Vec<String> = states.iter().map(|row| row.get("state")).collect();
+    assert_eq!(
+        states,
+        [
+            "50 waits 2/1 street 50 1/1",
+            "51 arrived 1/1 street 51 1/1 there",
+            "52 to copy 0/0 street 52 1/1",
+            "53 arrived 0/1 emptied 0/0 erased",
+            "54 waits 2/1 emptied 0/0 erased",
+            "55 to copy 0/0 street 55 1/1",
+            "56 arrived 0/1 emptied 0/0 erased",
+            "57 arrived 0/1 emptied 0/0 erased",
+            "58 waits 2/1 lost 0/0",
+            "59 to copy 0/0 lost 0/0",
+            "60 erased 0/0 street 60 1/1",
+            "61 arrived 0/1 emptied 0/0 erased",
+        ]
+    );
+
+    // What the guide takes out of the storage of the backup.
+    let ids: Vec<String> = expected
+        .iter()
+        .map(|(_, id)| format!("('{id}'::uuid)"))
+        .collect();
+    let files = command_between(
+        "WITH listed (id) AS (VALUES ('<id>'::uuid), ('<id>'))\n   SELECT k.",
+        "\n   SQL",
+    );
+    let files = files.replace("('<id>'::uuid), ('<id>')", &ids.join(", "));
+    let mut files: Vec<String> = run(&restored, &files)
+        .await
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    files.sort();
+    let mut paths: Vec<String> = sqlx::query_scalar(
+        "VALUES (id('x', 1) || '/departure-property-packages/document54'), (id('a', 1) || '/property-documents/55')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    paths.sort();
+    assert_eq!(files, paths);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn only_an_answered_request_or_an_erased_package_keeps_a_customer_from_coming_back(
     pool: PgPool,
