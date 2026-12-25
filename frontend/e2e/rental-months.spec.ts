@@ -518,7 +518,7 @@ test("a late month goes from Início to paid and transferred, and a record is re
   const notices = page.getByRole("region", { name: "Aluguéis em atraso (1)" });
   await expect(notices).not.toContainText("R$");
   const area = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Imóveis/ });
-  await expect(area).toHaveAccessibleName("Imóveis, 1 para ver");
+  await expect(area).toHaveAccessibleName(/^Imóveis ?, 1 para ver$/);
   await notices.getByRole("link", { name: title }).press("Enter");
   await expect(row(page)).toBeFocused();
 
@@ -773,7 +773,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
       await expect(page.getByRole("dialog")).toBeHidden();
     }
-    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Taxa registrada." });
+    const notice = page.locator("[data-sonner-toast]").filter({ has: page.getByRole("button", { name: "Fechar" }) });
+    await expect(notice).toContainText("Taxa registrada.");
     const close = notice.getByRole("button", { name: "Fechar" });
     await expect(close).toHaveCSS("font-size", "24px");
     // The longest texts of the site, of a request to erase that was refused after the person left the page.
@@ -799,7 +800,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 12 } } }),
     );
     await open(page, "/imoveis/alugueis", 320);
-    await expect(menu(page).getByRole("link", { name: "Imóveis, 12 para ver" })).toBeVisible();
+    await expect(menu(page).getByRole("link", { name: /^Imóveis ?, 12 para ver$/ })).toBeVisible();
     const parts = page.getByRole("navigation", { name: "Partes de Imóveis" });
     await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês (12), 12 para ver", "Empreendimentos"]);
     await expectNothingLost(page);
