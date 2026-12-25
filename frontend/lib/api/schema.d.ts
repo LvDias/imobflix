@@ -10810,6 +10810,8 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
+            /** @description Not received yet: when the line is it, leave the line out and settle the entry with the day of the line. */
+            is_awaited_commission: boolean;
         };
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
