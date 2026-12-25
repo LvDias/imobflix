@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use customers::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
-    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
-    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesPreview, PropertyAuthorizations, RentalLink,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertiesLeaving, PropertiesPreview, PropertyAuthorizations, RentalLink,
 };
-use shared_kernel::{Encryption, UseCaseError};
+use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -62,6 +62,66 @@ impl OwnedProperties for PropertiesOfCustomers {
         contact_ids: &[Uuid],
     ) -> Result<(), UseCaseError> {
         properties::lock_for_departure(conn, workspace_id, leaver, contact_ids).await
+    }
+
+    async fn list_captured(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaver: Uuid,
+    ) -> Result<Vec<DepartureProperty>, UseCaseError> {
+        let captured = properties::list_captured(conn, workspace_id, leaver).await?;
+        let captured = captured.into_iter().map(|property| DepartureProperty {
+            id: property.id,
+            code: property.code,
+            title: property.title,
+            city: property.city,
+            is_of_the_agency: property.is_of_the_agency,
+            is_removed: property.is_removed,
+            has_rental_in_force: property.has_rental_in_force,
+            has_private_notes: property.has_private_notes,
+            contact_ids: property.contact_ids,
+            mark: property.mark,
+        });
+        Ok(captured.collect())
+    }
+
+    async fn leave(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        leaving: PropertiesLeaving<'_>,
+    ) -> Result<(), UseCaseError> {
+        let leaving = properties::CaptorLeaving {
+            departure_id: leaving.departure_id,
+            captor: leaving.leaver,
+            going: leaving.going,
+            waiting: leaving.waiting,
+            now: leaving.now,
+        };
+        properties::captor_leaves(conn, actor, leaving).await
+    }
+
+    async fn list_departed(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_id: Uuid,
+    ) -> Result<Vec<DepartedProperty>, UseCaseError> {
+        let departed = properties::list_departed(conn, workspace_id, departure_id).await?;
+        let departed = departed.into_iter();
+        Ok(departed
+            .map(|(code, has_left)| DepartedProperty { code, has_left })
+            .collect())
+    }
+
+    async fn is_in_the_only_copy(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        properties::is_in_the_only_copy(conn, workspace_id, contact_id).await
     }
 
     async fn developer_names(

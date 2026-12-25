@@ -50,12 +50,13 @@ pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
 };
 pub use departure_record_repository::{
-    CommissionAnswer, Contest, ContestAnswer, DepartureRecordRepository, DepartureSide,
-    DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold, SettlementKey,
+    CommissionAnswer, Contest, ContestAnswer, DepartedProperty, DepartureRecordRepository,
+    DepartureSide, DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold,
+    SettlementKey,
 };
 pub use departure_repository::{
-    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
-    DepartureSnapshot, Leaver,
+    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureProperty,
+    DepartureRepository, DepartureSnapshot, Leaver,
 };
 pub use departure_request_repository::{
     CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,

@@ -132,6 +132,13 @@ pub struct SettledDeal {
     pub contest: Option<Contest>,
 }
 
+/// Of the broker. Only the code, and the same whatever the agency does with what it kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepartedProperty {
+    pub code: String,
+    pub has_left: bool,
+}
+
 /// One deal of one departure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettlementKey {
@@ -152,7 +159,7 @@ pub trait DepartureRecordRepository: Send + Sync {
         &self,
         side: DepartureSide,
         departure_id: Uuid,
-    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>)>, UseCaseError>;
+    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>, Vec<DepartedProperty>)>, UseCaseError>;
 
     /// The newest one counts, and may be recorded again until the person accepts it.
     /// `replaces`: the newest one the page showed, so two people do not overwrite each other.

@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
-    ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
+    PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -20,7 +21,9 @@ use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
     PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
-use crate::infra::database::{OwnedProperties, activities, contacts, deals, stages};
+use crate::infra::database::{
+    OwnedProperties, PropertiesLeaving, activities, contacts, deals, stages,
+};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     Actor::new(
@@ -243,6 +246,42 @@ impl OwnedProperties for NoProperties {
         _: &[Uuid],
     ) -> Result<(), UseCaseError> {
         Ok(())
+    }
+
+    async fn list_captured(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<DepartureProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn leave(
+        &self,
+        _: &mut PgConnection,
+        _: &Actor,
+        _: PropertiesLeaving<'_>,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn list_departed(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<DepartedProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn is_in_the_only_copy(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
     }
 
     async fn developer_names(

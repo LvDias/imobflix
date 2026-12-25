@@ -9,15 +9,15 @@ pub use application::ports::{
     RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits, WaitingEmail,
     WaitingMailer,
 };
-pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
-    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
-    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesPreview,
-    PropertyAuthorizations, RentalLink,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesPreview, PropertyAuthorizations, RentalLink,
 };
+pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
 pub use application::usecases::departure::lost_files::{
@@ -28,10 +28,10 @@ pub use context::CustomersContext;
 pub use enterprise::value_objects::PropertyUse;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
-    AccountManagers, LastAnonymized, NamedContact, NamedDeal, OwnedProperties, PropertyLock,
-    RecordIds, RecordLock, contact_names, contact_names_in_record, deal_names, hold_contacts,
-    hold_for_rental, hold_for_write, hold_member_alone, lock_records, needs_answer_of,
-    records_seen,
+    AccountManagers, LastAnonymized, NamedContact, NamedDeal, OwnedProperties, PropertiesLeaving,
+    PropertyLock, RecordIds, RecordLock, contact_names, contact_names_in_record, deal_names,
+    hold_contacts, hold_for_rental, hold_for_write, hold_member_alone, lock_records,
+    needs_answer_of, records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{

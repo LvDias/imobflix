@@ -375,6 +375,8 @@ pub struct ListPropertiesQuery {
     captor: Option<Uuid>,
     /// Only for the owner and the admins of an agency. Another person finds nothing with true.
     may_be_repeated: Option<bool>,
+    /// Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true.
+    without_captor: Option<bool>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
@@ -405,6 +407,7 @@ impl ListPropertiesQuery {
             belongs_to: None,
             captor_member_ids: self.captor.into_iter().collect(),
             may_be_repeated: self.may_be_repeated.unwrap_or(false),
+            without_captor: self.without_captor.unwrap_or(false),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }

@@ -113,8 +113,9 @@ impl ListPropertiesUseCase {
 
         let scope = Scope::from(actor);
         let mut filter = checked(request.filter)?;
-        // Who is not told of the repeated ones finds none, whether or not there is one.
-        if filter.may_be_repeated && !scope.sees_repeated() {
+        // Who is not told of these finds none, whether or not there is one.
+        let is_for_managers = filter.may_be_repeated || filter.without_captor;
+        if is_for_managers && !scope.manages() {
             return Ok(ListPropertiesResponse {
                 data: Vec::new(),
                 meta: request.page.meta(0),
@@ -173,6 +174,7 @@ pub(super) mod tests {
             belongs_to: None,
             captor_member_ids: vec![],
             may_be_repeated: false,
+            without_captor: false,
             sort: PropertySort::Updated,
         }
     }

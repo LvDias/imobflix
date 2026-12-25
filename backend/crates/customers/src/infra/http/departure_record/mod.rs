@@ -59,7 +59,10 @@ pub fn router(context: &CustomersContext) -> Router {
             post(answer_contest),
         )
         .with_state(Arc::new(DepartureRecordUseCase {
-            records: Arc::new(PostgresDepartureRecordRepository::new(context.pool.clone())),
+            records: Arc::new(PostgresDepartureRecordRepository::new(
+                context.pool.clone(),
+                context.properties.clone(),
+            )),
             members: context.members.clone(),
         }))
 }

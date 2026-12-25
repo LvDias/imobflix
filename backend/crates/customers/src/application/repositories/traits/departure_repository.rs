@@ -39,11 +39,29 @@ pub struct DepartureDeal {
     pub ended_by_others: Vec<HoldFact>,
 }
 
+/// One that who leaves captures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DepartureProperty {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub city: String,
+    pub is_of_the_agency: bool,
+    pub is_removed: bool,
+    pub has_rental_in_force: bool,
+    pub has_private_notes: bool,
+    /// Who owns it, authorized it, is in a rental of it or was paid by one.
+    pub contact_ids: Vec<Uuid>,
+    /// Changes with its data, files, authorizations and rentals.
+    pub mark: String,
+}
+
 /// Everything read at one instant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepartureSnapshot {
     pub contacts: Vec<DepartureContact>,
     pub deals: Vec<DepartureDeal>,
+    pub properties: Vec<DepartureProperty>,
     pub reviews: (i64, i64),
     /// Changes with any data, file or record of the customers who go.
     pub mark: String,

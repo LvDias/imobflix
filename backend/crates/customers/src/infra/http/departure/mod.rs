@@ -45,6 +45,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let departures = Arc::new(PostgresDepartureRepository::new(
         context.pool.clone(),
         context.encryption.clone(),
+        context.properties.clone(),
     ));
     let members = &context.members;
     let agency_copy_days = context.departures.agency_copy_days();

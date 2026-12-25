@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::owned_properties::OwnedProperties;
+use super::owned_properties::{OwnedProperties, PropertiesLeaving};
 use super::ownership_requests::history;
 use super::postgres_departure_repository::{MINE, deals_of_the_departure, files_of, read_snapshot};
 use super::{
@@ -83,7 +83,7 @@ pub async fn depart(
     let now = clock::now();
     let today = clock::business_date(now);
     let reader = Scope::from(actor);
-    let confirmed = read_snapshot(conn, reader, leaver, None).await?;
+    let confirmed = read_snapshot(conn, properties, reader, leaver, None).await?;
     if version_of(&confirmed, hold_days, today) != version {
         return Err(UseCaseError::Conflict("departure".into()));
     }
@@ -96,7 +96,7 @@ pub async fn depart(
     let seen = if own == reader {
         confirmed
     } else {
-        read_snapshot(conn, own, leaver, None).await?
+        read_snapshot(conn, properties, own, leaver, None).await?
     };
     let plan = Plan::new(seen, today);
     let mine: Vec<Uuid> = plan.mine().map(|contact| contact.id).collect();
@@ -131,6 +131,17 @@ pub async fn depart(
     let held_until = today + Duration::days(hold_days);
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
     insert_settlements(conn, departure, &plan, today).await?;
+
+    let leaving: Vec<Uuid> = plan.going_properties().map(|one| one.id).collect();
+    let waiting: Vec<Uuid> = plan.waiting_properties().map(|one| one.id).collect();
+    let property_leaving = PropertiesLeaving {
+        departure_id,
+        leaver: leaver.member_id,
+        going: &leaving,
+        waiting: &waiting,
+        now,
+    };
+    properties.leave(conn, actor, property_leaving).await?;
 
     // `end_assignments` would write the same rows again to take the person out of them.
     sqlx::query(

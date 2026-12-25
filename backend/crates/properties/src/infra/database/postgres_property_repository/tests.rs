@@ -129,6 +129,7 @@ fn everything() -> PropertyFilter {
         belongs_to: None,
         captor_member_ids: vec![],
         may_be_repeated: false,
+        without_captor: false,
         sort: PropertySort::Updated,
     }
 }

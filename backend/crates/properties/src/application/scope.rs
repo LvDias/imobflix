@@ -140,7 +140,7 @@ impl Scope {
 
     /// Who saves one that may be repeated is never told, because the other may be hidden from them. These
     /// see all of an agency, and read it later.
-    pub fn sees_repeated(&self) -> bool {
+    pub fn manages(&self) -> bool {
         self.agency_member_id.is_some() && self.can_read && self.is_manager
     }
 

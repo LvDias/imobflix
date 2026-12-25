@@ -1,7 +1,31 @@
 //! A departure and the properties of the agency at the same instant (ADR 0004).
 use super::*;
+use crate::property_members::properties_context;
 use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};
+use crate::tests::properties::configured_with;
+use crate::tests::property_files::PDF;
 use crate::tests::property_owners::anonymize;
+use crate::tests::uploads::{JPG, upload};
+
+/// With the properties open to agencies, and the files at hand.
+fn open_to_agencies(app: &PgPool) -> (Router, Arc<InMemoryStorage>) {
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        ..auth_config()
+    };
+    let storage = Arc::new(InMemoryStorage::default());
+    (configured_with(app, config, storage.clone()), storage)
+}
+
+/// Of each property, by code: waits or left, left, has a captor, version.
+const FATES: &str = "SELECT string_agg(concat_ws(' ', code_number, leaving_since IS NOT NULL, \
+    transferred_at IS NOT NULL, captor_member_id IS NOT NULL, version), ', ' ORDER BY code_number) \
+    FROM properties.properties";
+
+async fn run(pool: &PgPool, sql: &'static str, id: Uuid) {
+    let done = sqlx::query(sql).bind(id).execute(pool).await.unwrap();
+    assert_eq!(done.rows_affected(), 1, "{sql}");
+}
 
 async fn captured(pool: &PgPool, property: Uuid, belongs_to: &str, captor: Uuid) {
     let captured =
@@ -175,4 +199,342 @@ async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
                 .unwrap();
         assert_eq!(ended, 1, "{case}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (router, _) = open_to_agencies(&app);
+    let (workspace_id, [ana, bia, caio]) = agency(&pool).await;
+    let [of_ana, of_bia, of_caio] = [
+        ana.sign_in(&router).await,
+        bia.sign_in(&router).await,
+        caio.sign_in(&router).await,
+    ];
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let rui = register(&router, &of_bia, "Rui Inventado", Some("me")).await;
+    let sol = register(&router, &of_bia, "Sol Retida", Some("me")).await;
+    let sale = closing_questions::sale_of(&router, &of_bia, sol).await;
+    let proposal = json!({
+        "deal_id": sale, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+    });
+    create(&router, &of_bia, "/api/activities", proposal).await;
+    // The codes go from 1 to 7 in this order.
+    let goes = property_of(&pool, workspace_id, &[rui]).await;
+    rental_of(&pool, workspace_id, rui).await;
+    let rented = "SELECT property_id FROM properties.rentals";
+    let rented: Uuid = sqlx::query_scalar(rented).fetch_one(&pool).await.unwrap();
+    let waits = property_of(&pool, workspace_id, &[rui, sol]).await;
+    let removed = property_of(&pool, workspace_id, &[]).await;
+    let stays = property_of(&pool, workspace_id, &[sol]).await;
+    let removed_there = property_of(&pool, workspace_id, &[]).await;
+    let of_caio_only = property_of(&pool, workspace_id, &[rui]).await;
+    for (property, side, captor) in [
+        (goes, "captor", bia_id),
+        (rented, "captor", bia_id),
+        (waits, "captor", bia_id),
+        (removed, "captor", bia_id),
+        (stays, "agency", bia_id),
+        (removed_there, "agency", bia_id),
+        (of_caio_only, "captor", caio_id),
+    ] {
+        captured(&pool, property, side, captor).await;
+    }
+    for property in [removed, removed_there] {
+        let remove = "UPDATE properties.properties SET deleted_at = now() WHERE id = $1";
+        run(&pool, remove, property).await;
+    }
+
+    let mine = preview(&router, &of_bia, "").await;
+    let told = &mine["properties"];
+    let ids = |group: &str| {
+        let listed = told[group]["data"].as_array().unwrap().iter();
+        let ids: Vec<Uuid> = listed
+            .map(|one| one["id"].as_str().unwrap().parse().unwrap())
+            .collect();
+        assert_eq!(told[group]["total"], ids.len(), "{group}");
+        ids
+    };
+    assert_eq!(ids("goes"), [rented, goes], "the rented one comes first");
+    assert_eq!(told["goes"]["data"][0]["has_rental_in_force"], true);
+    assert_eq!(ids("held"), [waits]);
+    assert_eq!(ids("stays"), [stays]);
+    assert_eq!(told["removed"], 1);
+    assert_eq!(told["leaves_private_notes"], true);
+
+    // What changed after the preview has to be read again.
+    for (sql, id) in [
+        (
+            "UPDATE properties.properties SET version = 2 WHERE id = $1",
+            goes,
+        ),
+        (
+            "UPDATE properties.rentals SET version = version + 1 WHERE property_id = $1",
+            rented,
+        ),
+        (
+            "INSERT INTO properties.owners SELECT workspace_id, id, registered_by_member_id, id, now() \
+             FROM properties.properties WHERE id = $1",
+            stays,
+        ),
+    ] {
+        let before = preview(&router, &of_bia, "").await;
+        run(&pool, sql, id).await;
+        let refused = leave(&app, workspace_id, &bia, bia_id, version(&before)).await;
+        assert!(
+            matches!(refused, Err(UseCaseError::Conflict(_))),
+            "{sql}: {refused:?}"
+        );
+    }
+    // And what is of a colleague does not.
+    let mine = preview(&router, &of_bia, "").await;
+    let of_a_colleague = "UPDATE properties.properties SET version = 2 WHERE id = $1";
+    run(&pool, of_a_colleague, of_caio_only).await;
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    assert_eq!(
+        text(&pool, FATES).await,
+        "1 t t t 3, 2 t t t 2, 3 t f t 2, 4 t f t 2, 5 f f f 2, 6 f f f 2, 7 f f t 2"
+    );
+
+    // Each side reads the same codes, and nothing else of them.
+    let departure = text(&pool, "SELECT id::text FROM customers.departures").await;
+    let left_with_her = bia.sign_in(&router).await;
+    let mut pages = Vec::new();
+    for (session, side) in [
+        (&left_with_her, "departures"),
+        (&of_ana, "member-departures"),
+    ] {
+        let uri = format!("/api/{side}/{departure}");
+        let (status, page) = get_as(&router, session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        pages.push(page["properties"].clone());
+    }
+    let has_left: Vec<_> = pages[0].as_array().unwrap().iter().collect();
+    assert_eq!(has_left.len(), 3);
+    for (listed, expected) in has_left.iter().zip([true, true, false]) {
+        assert_eq!(listed["has_left"], expected);
+        assert_eq!(listed.as_object().unwrap().len(), 2, "{listed}");
+    }
+    assert_eq!(pages[0], pages[1]);
+
+    // Only who manages is told which ones are without anyone.
+    for (session, expected) in [(&of_ana, vec![stays.to_string()]), (&of_caio, vec![])] {
+        let (_, listed) = get_as(&router, session, "/api/properties?without_captor=true").await;
+        let listed = listed["data"].as_array().unwrap().iter();
+        let listed: Vec<_> = listed.map(|one| one["id"].as_str().unwrap()).collect();
+        assert_eq!(listed, expected);
+    }
+
+    // It would come back without a captor.
+    let restore = format!("/api/properties/{removed}/restoration");
+    let (status, answer) = call(&router, &of_ana, "POST", &restore, Value::Null).await;
+    assert!(status == 404 || status == 409, "{status} {answer}");
+    assert!(text(&pool, FATES).await.contains("4 t f t 2"));
+    let still_removed =
+        "SELECT count(*)::text FROM properties.properties WHERE deleted_at IS NOT NULL";
+    assert_eq!(text(&pool, still_removed).await, "2");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_captures_nothing_leaves_as_before(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let ana_id = member_of(&pool, &ana).await;
+    let bia_id = member_of(&pool, &bia).await;
+    let property = property_of(&pool, workspace_id, &[]).await;
+    captured(&pool, property, "captor", ana_id).await;
+    let mine = preview(&router, &of_bia, "").await;
+    let none = json!({ "data": [], "total": 0 });
+    assert_eq!(
+        mine["properties"],
+        json!({
+            "goes": none, "held": none, "stays": none, "removed": 0, "leaves_private_notes": false,
+        })
+    );
+    leave(&app, workspace_id, &bia, bia_id, version(&mine))
+        .await
+        .unwrap();
+    assert_eq!(text(&pool, FATES).await, "1 f f t 1");
+    let departed = "SELECT count(*)::text FROM properties.departure_properties";
+    assert_eq!(text(&pool, departed).await, "0");
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Sent {
+    Edit,
+    Photo,
+    File,
+}
+
+/// Saved before the departure, it goes only after who leaves reads it. After the departure, nothing is saved.
+async fn sent_meanwhile(pool: &PgPool, sent: Sent) {
+    let app = app_role_pool(pool).await;
+    let (router, storage) = open_to_agencies(&app);
+    let (workspace_id, [ana, bia, caio]) = agency(pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    for (leaver, leaves_first) in [(bia, true), (caio, false)] {
+        let case = format!("{sent:?}, departure first: {leaves_first}");
+        let session = leaver.sign_in(&router).await;
+        let leaver_id = member_of(pool, &leaver).await;
+        let property = property_of(pool, workspace_id, &[]).await;
+        captured(pool, property, "captor", leaver_id).await;
+        let one = format!("/api/properties/{property}");
+        let trace = async || {
+            let trace: (i64, i64, i64) = sqlx::query_as(
+                "SELECT (SELECT count(*) FROM properties.photos), \
+                 (SELECT count(*) FROM properties.documents), \
+                 (SELECT count(*) FROM properties.properties WHERE private_notes = 'Outra chave')",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            let photos = storage.list(workspace_id, "property-photos").await.unwrap();
+            let files = storage
+                .list(workspace_id, "property-documents")
+                .await
+                .unwrap();
+            (trace, photos.len(), files.len())
+        };
+        let before = trace().await;
+        let mine = preview(&router, &session, "").await;
+        let writes = async {
+            let key = Uuid::now_v7();
+            match sent {
+                Sent::Edit => {
+                    let body = json!({ "version": 1, "private_notes": "Outra chave" });
+                    call(&router, &of_ana, "PATCH", &one, body).await
+                }
+                Sent::Photo => {
+                    let uri = format!("{one}/photos?action_id={key}&batch_id={key}&place=1");
+                    let sent = upload(&router, &of_ana, ("POST", &uri), JPG.to_vec()).await;
+                    (sent.0, sent.1)
+                }
+                Sent::File => {
+                    let uri = format!("{one}/documents?kind=other");
+                    let sent = upload(&router, &of_ana, ("POST", &uri), PDF.to_vec()).await;
+                    (sent.0, sent.1)
+                }
+            }
+        };
+        let leaves = leave(&app, workspace_id, &leaver, leaver_id, version(&mine));
+        if leaves_first {
+            let (left, written) = one_behind_the_other(pool, leaves, writes).await;
+            left.unwrap_or_else(|error| panic!("{case}: {error}"));
+            assert_eq!(written.0, 404, "{case} {}", written.1);
+            assert_eq!(trace().await, before, "{case}");
+            continue;
+        }
+        let (written, left) = one_behind_the_other(pool, writes, leaves).await;
+        assert!(written.0 < 300, "{case} {written:?}");
+        assert!(
+            matches!(left, Err(UseCaseError::Conflict(_))),
+            "{case}: {left:?}"
+        );
+        assert_ne!(trace().await, before, "{case}");
+        let saved = trace().await;
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, &leaver, leaver_id, version(&mine))
+            .await
+            .unwrap();
+        assert_eq!(trace().await, saved, "it goes with what was saved: {case}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_an_edit_of_its_property_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::Edit).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_photo_of_its_property_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::Photo).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_file_of_its_property_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::File).await;
+}
+
+/// Nobody has to confirm again because of a photo that was only waiting for the routine, and the one of a property
+/// that already left is finished too.
+#[sqlx::test(migrations = false)]
+async fn a_photo_is_finished_before_and_after_the_departure(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let (router, storage) = open_to_agencies(&app);
+    let (workspace_id, [_, bia, caio]) = agency(&pool).await;
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let mut customers = customers_context(&app, &auth);
+    customers.storage = storage;
+    let finish = async || {
+        let context = properties_context(app.clone(), &auth, &customers, roomy());
+        let routine = tokio::spawn(::properties::prepare_photos(context));
+        let waiting = "SELECT count(*)::text FROM properties.photos WHERE status = 'preparing'";
+        for _ in 0..500 {
+            if text(&pool, waiting).await == "0" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        routine.abort();
+        assert_eq!(
+            text(&pool, waiting).await,
+            "0",
+            "the photo was not finished"
+        );
+    };
+    for (leaver, is_finished_first) in [(bia, true), (caio, false)] {
+        let session = leaver.sign_in(&router).await;
+        let leaver_id = member_of(&pool, &leaver).await;
+        let property = property_of(&pool, workspace_id, &[]).await;
+        captured(&pool, property, "captor", leaver_id).await;
+        let key = Uuid::now_v7();
+        let uri =
+            format!("/api/properties/{property}/photos?action_id={key}&batch_id={key}&place=1");
+        let sent = upload(&router, &session, ("POST", &uri), JPG.to_vec()).await;
+        assert!(sent.0 < 300, "{sent:?}");
+        let mine = preview(&router, &session, "").await;
+        if is_finished_first {
+            finish().await;
+        }
+        leave(&app, workspace_id, &leaver, leaver_id, version(&mine))
+            .await
+            .unwrap();
+        if !is_finished_first {
+            finish().await;
+        }
+    }
+    let photos = "SELECT count(*)::text FROM properties.photos";
+    assert_eq!(text(&pool, photos).await, "2");
+}
+
+/// One captures what a customer of the other owns, so each holds a property of both.
+#[sqlx::test(migrations = false)]
+async fn two_departures_that_share_properties_wait_for_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [_, bia, caio]) = agency(&pool).await;
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let rui = register(&router, &of_bia, "Rui Inventado", Some("me")).await;
+    let lia = register(&router, &of_caio, "Lia Inventada", Some("me")).await;
+    for (owner, captor) in [(lia, bia_id), (rui, caio_id)] {
+        let property = property_of(&pool, workspace_id, &[owner]).await;
+        captured(&pool, property, "captor", captor).await;
+    }
+    let one = preview(&router, &of_bia, "").await;
+    let other = preview(&router, &of_caio, "").await;
+    let (first, second) = one_behind_the_other(
+        &pool,
+        leave(&app, workspace_id, &bia, bia_id, version(&one)),
+        leave(&app, workspace_id, &caio, caio_id, version(&other)),
+    )
+    .await;
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(text(&pool, FATES).await, "1 t t t 2, 2 t t t 2");
 }

@@ -2,11 +2,16 @@
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
 mod authorizations;
+mod departure;
 mod rentals;
 
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,
+};
+pub use departure::{
+    CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,
+    list_departed,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
@@ -224,6 +229,24 @@ pub async fn lock_for_departure(
     lock_linked(conn, workspace_id, contact_ids, Some(leaver)).await
 }
 
+/// Whether one of the people `contact_ids` owns the property `p`, authorized it, is in a rental of it or was paid
+/// by one.
+fn linked_to(contact_ids: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+         AND o.property_id = p.id AND o.contact_id = ANY ({contact_ids})) \
+         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = ANY ({contact_ids})) \
+         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
+         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = ANY ({contact_ids})) \
+         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = ANY ({contact_ids}))"
+    )
+}
+
 /// All in one statement, by id: a second one could wait for who waits for the first.
 async fn lock_linked(
     conn: &mut PgConnection,
@@ -231,27 +254,17 @@ async fn lock_linked(
     contact_ids: &[Uuid],
     captor: Option<Uuid>,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
+    let lock = format!(
         "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (p.captor_member_id = $3 \
-         OR EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = ANY ($2)) \
-         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
-         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
-         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = ANY ($2)) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
-         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = ANY ($2)) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
-         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = ANY ($2))) \
-         ORDER BY p.id FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(contact_ids)
-    .bind(captor)
-    .execute(conn)
-    .await?;
+         AND (p.captor_member_id = $3 OR {}) ORDER BY p.id FOR UPDATE",
+        linked_to("$2")
+    );
+    sqlx::query(AssertSqlSafe(lock))
+        .bind(workspace_id)
+        .bind(contact_ids)
+        .bind(captor)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 

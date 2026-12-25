@@ -506,3 +506,66 @@ async fn a_request_by_the_document_ends_what_was_passed_on(pool: PgPool) {
     assert_eq!(asked.property().await, EMPTIED);
     assert_eq!(audited(&asked).await, "1 1 ana@example.com");
 }
+
+/// The property left with Bia and has no copy outside yet, so the one of the agency is the only one.
+async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
+    let asked = Asked::with_a_property(pool).await;
+    let left = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = e.member_id, \
+                leaving_since = now(), transferred_at = CASE WHEN NOT $1 THEN now() END FROM customers.departures e";
+    let listed = "INSERT INTO properties.departure_properties \
+                  SELECT p.workspace_id, e.id, p.id, p.transferred_at \
+                  FROM properties.properties p, customers.departures e";
+    let left = sqlx::query(left).bind(is_waiting).execute(&asked.pool);
+    assert_eq!(left.await.unwrap().rows_affected(), 1);
+    asked.run(listed).await;
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    asked
+}
+
+/// Every column of the property, of its owners and of its authorization.
+const STORED: &str = "SELECT concat_ws(' ', p::text, \
+    (SELECT string_agg(o::text, ' ') FROM properties.owners o), \
+    (SELECT string_agg(a::text, ' ') FROM properties.authorizations a), \
+    (SELECT string_agg(s::text, ' ') FROM properties.authorization_signers s)) FROM properties.properties p";
+
+async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
+    let asked = with_the_only_copy(pool, is_waiting).await;
+    let before = text(&asked.pool, STORED).await;
+    asked.settle(0).await;
+    asked.settle(11).await;
+    asked.settle(12).await;
+    assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    assert_eq!(asked.property().await, WHOLE);
+    assert_eq!(text(&asked.pool, STORED).await, before);
+
+    // With nothing of a broker in it, the same request goes on by itself.
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    asked.settle(12).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_erased_from_the_only_copy_of_a_property_that_left(pool: PgPool) {
+    waits_for_a_copy_of_the_property(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_erased_from_the_only_copy_of_a_property_that_waits(pool: PgPool) {
+    waits_for_a_copy_of_the_property(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_and_erases_too_lets_go_of_the_only_copy(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(&asked.people[1], done).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(asked.property().await, EMPTIED);
+}

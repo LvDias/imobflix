@@ -17,7 +17,7 @@ const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
 
 /// By file and function, with how many lines name one of the tables.
-const DECIDED: [(&str, &[(&str, usize, &str)]); 17] = [
+const DECIDED: [(&str, &[(&str, usize, &str)]); 18] = [
     (
         "deal_copies.rs",
         &[
@@ -38,7 +38,8 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 17] = [
             ("is_named", 4, REACHES),
             ("list_owned", 2, REACHES),
             ("export_owned", 3, REACHES),
-            ("lock_linked", 5, REACHES),
+            ("linked_to", 4, REACHES),
+            ("lock_linked", 1, REACHES),
             ("advance", 1, REACHES),
             ("move_owner", 2, REACHES),
             ("erase_owner", 4, REACHES),
@@ -57,6 +58,19 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 17] = [
             ("count_given", 2, REACHES),
             ("move_signer", 3, REACHES),
             ("erase_signer", 5, REACHES),
+        ],
+    ),
+    (
+        "ownership/departure.rs",
+        &[
+            ("list_captured", 14, REFUSES),
+            ("captor_leaves", 3, "is what makes it leave"),
+            (
+                "list_departed",
+                2,
+                "says only its code, on the page of the departure",
+            ),
+            ("is_in_the_only_copy", 1, REACHES),
         ],
     ),
     (

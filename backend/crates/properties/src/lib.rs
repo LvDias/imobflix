@@ -10,12 +10,13 @@ pub use application::ports::{
 pub use context::PropertiesContext;
 pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
-    AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
-    KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty,
-    OwnedPropertyData, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData, PartyRentalFile,
-    PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt, count_given,
-    count_kept_photos, erase_owner, export_given, export_owned, export_party_rentals,
-    export_rental_transfers, has_pending_money, is_named, list_kept_files, list_owned,
+    AllAuthorizationsGiven, AuthorizationsGiven, CaptorLeaving, CapturedProperty, ErasedProperties,
+    GivenAuthorization, KeptFile, KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument,
+    OwnedPhoto, OwnedProperty, OwnedPropertyData, PartyAdjustment, PartyMonth, PartyRental,
+    PartyRentalData, PartyRentalFile, PendingRental, RentalLink, RentalTransfer, TenantMonth,
+    TenantReceipt, captor_leaves, count_given, count_kept_photos, erase_owner, export_given,
+    export_owned, export_party_rentals, export_rental_transfers, has_pending_money,
+    is_in_the_only_copy, is_named, list_captured, list_departed, list_kept_files, list_owned,
     list_party_rental_files, list_party_rentals, list_pending_rentals, lock_for_departure,
     lock_owned, move_owner, owns_any,
 };

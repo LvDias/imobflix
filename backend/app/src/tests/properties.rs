@@ -29,7 +29,11 @@ fn configured(pool: &PgPool, config: AuthConfig) -> Router {
     configured_with(pool, config, Arc::new(InMemoryStorage::default()))
 }
 
-fn configured_with(pool: &PgPool, config: AuthConfig, storage: Arc<InMemoryStorage>) -> Router {
+pub(super) fn configured_with(
+    pool: &PgPool,
+    config: AuthConfig,
+    storage: Arc<InMemoryStorage>,
+) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         config,

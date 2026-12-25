@@ -305,7 +305,13 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let kept = |row: &Row| {
             let property = &row.stored.property;
             let is_kept = keeps(property, filter)
-                && (!filter.may_be_repeated || is_repeated(property.record().id));
+                && (!filter.may_be_repeated || is_repeated(property.record().id))
+                && !(filter.without_captor
+                    && property
+                        .record()
+                        .listing
+                        .as_ref()
+                        .is_some_and(|listing| listing.captor_member_id.is_some()));
             is_kept.then(|| row.stored.clone())
         };
         Ok(paged(self.read_seen(seen, false, kept), page))

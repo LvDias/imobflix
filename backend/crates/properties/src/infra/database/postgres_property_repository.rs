@@ -321,7 +321,8 @@ fn filtered() -> String {
          AND NOT ($16 AND p.anonymized_at IS NOT NULL) \
          AND ($19::text IS NULL OR p.belongs_to = $19) \
          AND p.captor_member_id = ALL ($20::uuid[]) \
-         AND (NOT $21 OR p.id IN ({})) AND {}",
+         AND (NOT $21 OR p.id IN ({})) \
+         AND NOT ($22 AND p.captor_member_id IS NOT NULL) AND {}",
         all_repeated(17),
         seen_by("p", 17)
     )
@@ -369,6 +370,7 @@ macro_rules! bind_filter {
             .bind($filter.belongs_to.map(BelongsTo::as_str))
             .bind(&$filter.captor_member_ids)
             .bind($filter.may_be_repeated)
+            .bind($filter.without_captor)
     }};
 }
 
@@ -544,7 +546,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $22 OFFSET $23",
+            "SELECT {} {filtered} {} LIMIT $23 OFFSET $24",
             columns(),
             order(filter.sort)
         );

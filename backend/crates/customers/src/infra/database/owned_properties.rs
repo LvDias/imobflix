@@ -1,13 +1,24 @@
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
-    ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
+    PropertiesPreview,
 };
+
+/// What a departure decided of the properties of the broker, once their people are held or go.
+pub struct PropertiesLeaving<'a> {
+    pub departure_id: Uuid,
+    pub leaver: Uuid,
+    pub going: &'a [Uuid],
+    /// Until the last hold of someone in them ends.
+    pub waiting: &'a [Uuid],
+    pub now: OffsetDateTime,
+}
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
 /// after the contacts and the deals (ADR 0004).
@@ -30,6 +41,38 @@ pub trait OwnedProperties: Send + Sync {
         leaver: Uuid,
         contact_ids: &[Uuid],
     ) -> Result<(), UseCaseError>;
+
+    /// All that `leaver` captures, by code. In a departure, after the lock.
+    async fn list_captured(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaver: Uuid,
+    ) -> Result<Vec<DepartureProperty>, UseCaseError>;
+
+    /// What is of the broker leaves or waits, and what is of the agency stays without a captor.
+    async fn leave(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        leaving: PropertiesLeaving<'_>,
+    ) -> Result<(), UseCaseError>;
+
+    /// The ones of the broker in a departure, by code.
+    async fn list_departed(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_id: Uuid,
+    ) -> Result<Vec<DepartedProperty>, UseCaseError>;
+
+    /// Whether the person is in a property of a broker who left, which has no copy outside yet.
+    async fn is_in_the_only_copy(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
 
     /// Also of removed properties, and of the ones the person does not own.
     async fn list_rentals(

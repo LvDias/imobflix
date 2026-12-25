@@ -18,6 +18,46 @@ pub fn property_event(
     AuditEntry::new(actor, action, "property", id, changes).into_event(actor.workspace_id())
 }
 
+/// Of a broker who left an agency: "left", or "held" while someone in it is held by a deal.
+pub fn property_departed(
+    actor: &Actor,
+    property_id: Uuid,
+    departure_id: Uuid,
+    status: &str,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("departure", status)
+        .value("departure_id", json!(departure_id));
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "property",
+        property_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+/// The ones of the agency, which stay without a captor. One record for all.
+pub fn captor_left(
+    actor: &Actor,
+    departure_id: Uuid,
+    captor: Uuid,
+    property_ids: &[Uuid],
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new()
+        .value("captor_member_id", json!(captor))
+        .value("property_ids", json!(property_ids));
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "departure",
+        departure_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
 /// Without texts: only ids, options and names of sections.
 pub fn development_event(
     actor: &Actor,

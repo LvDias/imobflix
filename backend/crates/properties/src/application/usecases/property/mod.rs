@@ -165,7 +165,7 @@ impl PropertyDesk {
         ids: &[Uuid],
     ) -> Result<Option<HashMap<Uuid, Vec<AddressMatch>>>, UseCaseError> {
         let scope = Scope::from(actor);
-        if !scope.sees_repeated() {
+        if !scope.manages() {
             return Ok(None);
         }
         let seen = scope.seen(Access::Everything);

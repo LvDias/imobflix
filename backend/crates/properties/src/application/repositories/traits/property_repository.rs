@@ -64,6 +64,7 @@ pub struct PropertyFilter {
     /// Each of these has to be the captor, so two different ones find nothing.
     pub captor_member_ids: Vec<Uuid>,
     pub may_be_repeated: bool,
+    pub without_captor: bool,
     pub sort: PropertySort,
 }
 
