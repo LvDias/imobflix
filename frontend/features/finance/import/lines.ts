@@ -83,9 +83,10 @@ export function rowsOf(lines: StatementLine[], { ticks, categories }: Choices, c
     const selectable = Boolean(direction) && (situation === "new" || situation === "similar");
     const held = selectable && situation === "new" && Boolean(days && date && date >= days.first && date <= days.last);
     const asks = selectable && isAwaited(line);
-    // Forgotten when the line changed, or when what looks like it is now another entry.
+    // Forgotten when the line changed, when what looks like it is now another entry, or when that one was settled
+    // meanwhile: the tick would bring in as new what the person said that is already in the book.
     const last = ticks.get(number);
-    const decided = last?.situation === situation && last.similar === similar?.id ? last : undefined;
+    const decided = last?.situation === situation && last.similar === similar?.id && (asks || !last.settles) ? last : undefined;
     const ticked = selectable && (decided ? decided.ticked : situation === "new" && !held);
     const category = categories.get(number) ?? "";
     const group = groups.get(category);
@@ -155,7 +156,10 @@ export function heldText(count: number, { first, last }: { first: string; last: 
 
 export const changedNumbers = (before: StatementLine[], after: StatementLine[]) =>
   after
-    .filter(({ situation, similar }, index) => situation !== before[index]?.situation || similar?.id !== before[index].similar?.id)
+    .filter((line, index) => {
+      const last = before[index];
+      return line.situation !== last?.situation || line.similar?.id !== last.similar?.id || isAwaited(line) !== isAwaited(last);
+    })
     .map(({ number }) => number);
 
 export const commissions = (count: number) => counted(count, "comissão", "comissões");
