@@ -315,7 +315,7 @@ test("an anonymized person leaves the screens, the other tabs, the database and 
 
   await test.step("no tab shows the person, not even the commissions", async () => {
     await expect(page).toHaveURL("/clientes");
-    await expect(page.getByRole("link", { name: davi.name })).toBeVisible();
+    await expect(page.getByRole("link", { name: davi.name, exact: true })).toBeVisible();
     await expect(heading(record, removed)).toBeVisible();
     await expect(record.getByText(`Os dados foram apagados a pedido, em ${formatDay(day())}.`)).toBeVisible();
     // The commissions name the deal only by the property, without the person.

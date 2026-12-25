@@ -75,7 +75,9 @@ describe("list", () => {
     open("?busca=bia&perfil=comprador&origem=lista-da-imobiliaria&pagina=2");
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(within(table).getByText("(62) 99999-0000")).toBeInTheDocument();
+    const number = within(table).getByRole("link", { name: "(62) 99999-0000, escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+    expect(number).toHaveTextContent(/^\(62\) 99999-0000$/);
+    expect(number).toHaveAttribute("href", "https://wa.me/5562999990000");
     expect(within(table).getByText("01/12/2026")).toBeInTheDocument();
     expect(Object.fromEntries(asked[0])).toEqual({
       text: "bia",
