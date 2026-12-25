@@ -116,15 +116,12 @@ ALTER TABLE properties.rental_events
 ALTER TABLE properties.rental_month_records
     ADD COLUMN has_arrived BOOLEAN NOT NULL DEFAULT false,
     ALTER COLUMN recorded_by_member_id DROP NOT NULL,
-    ADD CONSTRAINT rental_month_records_recorded_by_check CHECK (recorded_by_member_id IS NOT NULL OR has_arrived);
+    ADD CONSTRAINT rental_month_records_recorded_by_check CHECK (recorded_by_member_id IS NOT NULL OR has_arrived),
+    DROP CONSTRAINT rental_month_records_check4,
+    ADD CONSTRAINT rental_month_records_removed_by_check CHECK (
+        (removed_at IS NULL) = (removed_by_member_id IS NULL) OR (has_arrived AND removed_by_member_id IS NULL));
 
 ALTER TABLE properties.rental_month_events
     ADD COLUMN has_arrived BOOLEAN NOT NULL DEFAULT false,
     ALTER COLUMN member_id DROP NOT NULL,
-    ADD CONSTRAINT rental_month_events_member_check CHECK (member_id IS NOT NULL OR has_arrived),
-    DROP CONSTRAINT rental_month_events_check,
-    ADD CONSTRAINT rental_month_events_amounts_check CHECK (
-        CASE WHEN kind IN ('amounts_changed', 'contract_amounts_used') AND NOT (has_arrived AND old_rent_cents IS NULL)
-        THEN num_nulls(action_id, old_rent_cents, old_fee_cents, new_rent_cents, new_fee_cents) = 0
-        ELSE num_nonnulls(action_id, old_rent_cents, old_condominium_fee_cents, old_property_tax_cents, old_fee_cents,
-            new_rent_cents, new_condominium_fee_cents, new_property_tax_cents, new_fee_cents) = 0 END);
+    ADD CONSTRAINT rental_month_events_member_check CHECK (member_id IS NOT NULL OR has_arrived);

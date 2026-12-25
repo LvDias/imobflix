@@ -4,7 +4,8 @@ use crate::test_support::migrated;
 
 /// What the copy of a property that left with its broker does with each column. On a condition: a person only when
 /// they are in the list of that departure, a file only when nobody who stays signed it or is in its rental, and the
-/// details of the history and of the prices only when the broker wrote them.
+/// details of the history and of the prices only when the broker wrote them. A rental and an authorization arrive
+/// counting who was already anonymized and who did not come, and the free text of a rental only when nobody is missing.
 /// Ids, versions, authors and dates of the record stay: the copy has its own.
 struct Decided {
     table: &'static str,
@@ -42,8 +43,8 @@ const DECIDED: &[Decided] = &[
     Decided {
         table: "authorizations",
         goes: "ended_on ends_on exclusive_until fee_cents fee_percentage given_to is_exclusive purpose starts_on",
-        goes_on_a_condition: "content_type file_name sent_at size_bytes storage_key",
-        stays: "action_id anonymized_signers created_at id property_id registered_by_member_id version workspace_id",
+        goes_on_a_condition: "anonymized_signers content_type file_name sent_at size_bytes storage_key",
+        stays: "action_id created_at id property_id registered_by_member_id version workspace_id",
     },
     stays("code_counters", "last_number workspace_id"),
     stays(
@@ -180,9 +181,9 @@ const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "rentals",
-        goes: "adjustment_index agreed_penalty_cents brokerage_cents condominium_fee_cents due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on kind next_adjustment_on penalty_cents property_tax_cents rent_cents rent_receiver starts_on term_started_on transfer_day",
-        goes_on_a_condition: "",
-        stays: "action_id anonymized_parties created_at id is_renewal_dismissed property_id registered_by_member_id version workspace_id",
+        goes: "agreed_penalty_cents brokerage_cents condominium_fee_cents due_day ended_on ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on kind next_adjustment_on penalty_cents property_tax_cents rent_cents rent_receiver starts_on term_started_on transfer_day",
+        goes_on_a_condition: "adjustment_index anonymized_parties ending_reason",
+        stays: "action_id created_at id is_renewal_dismissed property_id registered_by_member_id version workspace_id",
     },
     stays(
         "side_requests",
@@ -217,5 +218,81 @@ async fn every_column_was_decided_for_the_copy_of_a_property_that_left(pool: PgP
     assert_eq!(
         columns, decided,
         "a new table or column of properties: decide whether it goes with the broker who leaves"
+    );
+}
+
+/// One row as it arrives in each of the six tables. Without the mark, the database refuses every one.
+#[sqlx::test(migrations = false)]
+async fn only_what_arrived_may_have_no_author(pool: PgPool) {
+    migrated(&pool).await;
+    sqlx::raw_sql(
+        "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, \
+         purpose, category, status, title, title_is_manual, guarantees, state, city, district, reference_points, \
+         version, created_at, updated_at) \
+         VALUES (uuidv7(), uuidv7(), uuidv7(), 1, uuidv7(), 'rent', 'house', 'rented', 'Casa Inventada', false, '{}', \
+         'GO', 'Goiânia', 'Centro', '{}', 1, now(), now()); \
+         INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, \
+         is_exclusive, starts_on, registered_by_member_id, created_at) \
+         SELECT id, workspace_id, id, id, 'rent', 'broker', false, '2026-01-01', id, now() FROM properties.properties; \
+         INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, kind, starts_on, term_started_on, \
+         rent_cents, due_day, registered_by_member_id, created_at) \
+         SELECT id, workspace_id, id, id, 'residential', '2026-01-01', '2026-01-01', 250000, 5, id, now() \
+         FROM properties.properties; \
+         INSERT INTO properties.rental_months (workspace_id, rental_id, month, rent_cents, fee_cents, \
+         contract_rent_cents, contract_fee_cents, rent_receiver, due_on, created_at) \
+         SELECT workspace_id, id, '2026-01-01', 250000, 0, 250000, 0, 'landlord', '2026-01-05', now() \
+         FROM properties.properties; \
+         INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_at, has_arrived) \
+         SELECT id, workspace_id, id, 'updated', '{}', now(), true FROM properties.properties; \
+         INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, from_cents, to_cents, changed_at, \
+         has_arrived) SELECT id, workspace_id, id, 'rent', 1, 2, now(), true FROM properties.properties; \
+         INSERT INTO properties.authorization_events (id, workspace_id, authorization_id, kind, occurred_at, has_arrived) \
+         SELECT id, workspace_id, id, 'registered', now(), true FROM properties.properties; \
+         INSERT INTO properties.rental_events (id, workspace_id, rental_id, kind, occurred_at, has_arrived) \
+         SELECT id, workspace_id, id, 'registered', now(), true FROM properties.properties; \
+         INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, action_id, kind, \
+         happened_on, amount_cents, created_at, removed_at, has_arrived) \
+         SELECT id, workspace_id, id, '2026-01-01', id, 'receipt', '2026-01-05', 250000, now(), now(), true \
+         FROM properties.properties; \
+         INSERT INTO properties.rental_month_events (id, workspace_id, rental_id, month, action_id, kind, \
+         old_rent_cents, old_fee_cents, new_rent_cents, new_fee_cents, occurred_at, has_arrived) \
+         SELECT id, workspace_id, id, '2026-01-01', id, 'amounts_changed', 250000, 0, 240000, 0, now(), true \
+         FROM properties.properties",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    for (table, constraint) in [
+        ("history", "history_changed_by_check"),
+        ("price_changes", "price_changes_changed_by_check"),
+        ("authorization_events", "authorization_events_member_check"),
+        ("rental_events", "rental_events_member_check"),
+        (
+            "rental_month_records",
+            "rental_month_records_recorded_by_check",
+        ),
+        ("rental_month_events", "rental_month_events_member_check"),
+    ] {
+        let sql = format!("UPDATE properties.{table} SET has_arrived = false");
+        let refused = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await;
+        let error = refused.unwrap_err();
+        let error = error.as_database_error().unwrap();
+        assert_eq!(error.code().as_deref(), Some("23514"), "{table}");
+        assert_eq!(error.constraint(), Some(constraint));
+    }
+    // Of another author, only the kind and the date come.
+    let bare = "INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, changed_at, has_arrived) \
+                SELECT uuidv7(), workspace_id, id, 'rent', now(), $1 FROM properties.properties";
+    let bare = |has_arrived: bool| sqlx::query(bare).bind(has_arrived).execute(&pool);
+    bare(true).await.unwrap();
+    assert!(bare(false).await.is_err());
+    let unsigned = "UPDATE properties.rental_month_records \
+                    SET has_arrived = false, recorded_by_member_id = id";
+    let refused = sqlx::query(unsigned).execute(&pool).await.unwrap_err();
+    let refused = refused.as_database_error().unwrap();
+    assert_eq!(
+        refused.constraint(),
+        Some("rental_month_records_removed_by_check")
     );
 }
