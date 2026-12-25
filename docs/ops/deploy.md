@@ -95,7 +95,7 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 ```
 
 - `sign_up`: `open` or `closed`. `terms`: `none`, or the number and the day of each version.
-- Each switch is `on` or `off`, already with what it depends on: `rental_months` is `off` while `properties` is.
+- Each switch is `on` or `off`. The ones of Imóveis already count what they depend on: `developments`, `rental_months` and `agency_properties` are `off` while `properties` is. The ones of the departure of a broker show each its own variable.
 - `person_events_kept_days`: `all`, or the days. `photos_gb_per_account` and `photos_gb_total`: the limits of the photos.
 
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.

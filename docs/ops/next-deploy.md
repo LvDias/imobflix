@@ -24,7 +24,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 | Subject | What to do |
 |---|---|
-| Variables | None renamed. **One has to be there before the Deploy: `SIGN_UP_OPEN`,** in the next row but one. **Every other new one stays out: the row "What stays off" has the list.** The others that are not in EasyPanel today stay out too: each has a default (`deploy.md`, section 2). Only with Luan's GO to turn Imóveis on in this deploy: `PROPERTIES_ENABLED=true`, `API_MEMORY_LIMIT=3g` and `PROPERTY_PHOTOS_TOTAL_GB=5`, all in the same change, after "Before turning on the photos of properties" (`deploy.md`). It turns on Locação, the rental contract inside each property, too: there is no variable for only one of them |
+| Variables | None renamed. **One has to be there before the Deploy: `SIGN_UP_OPEN`,** row "Sign-ups". **Every other new one stays out: the row "What stays off" has the list.** The others that are not in EasyPanel today stay out too: each has a default (`deploy.md`, section 2). Only with Luan's GO to turn Imóveis on in this deploy: `PROPERTIES_ENABLED=true`, `API_MEMORY_LIMIT=3g` and `PROPERTY_PHOTOS_TOTAL_GB=5`, all in the same change, after "Before turning on the photos of properties" (`deploy.md`). It turns on Locação, the rental contract inside each property, too: there is no variable for only one of them |
 | Memory | The same limits. **From `07fa991c`:** the API, the site and Caddy have a limit from now on. In both cases **the server must have room for them:** step 6 of part 1 |
 | Sign-ups | **`SIGN_UP_OPEN` is mandatory from this version on.** `true`: anyone who finds the site can create an account. `false`: only whoever opens an invitation sent to that same e-mail can. Luan decides which one, and it is set before pressing **Deploy**. Without it, or with its name misspelled, the Deploy stops and says `required variable SIGN_UP_OPEN is missing a value`: what to do is in `deploy.md`, section 6. Write exactly `true` or `false`: with any other value the API does not start, and the site stays down |
 | Service names | `imobflix-<name>`, the same as in both. Only a version from before #42 has others: step 5 of part 1 |
@@ -193,7 +193,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
    1. Create the domain `app.` (`deploy.md`, section 2).
    2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
-   3. Change it to `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the sign-ups are still open: check that the line `SIGN_UP_OPEN` itself says `false`, because a misspelled name is ignored, and deploy again.
+   3. Change it to `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the value is still `true` or the Deploy did not end: check both. It is the line `SIGN_UP_OPEN` itself that has to say `false`: another one next to it, with the name misspelled, is ignored.
    4. Only now see who signed up. Before that Deploy somebody could still enter after you looked:
 
       ```
@@ -202,9 +202,9 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 
       One line, with your e-mail and `t` at the end. Who started and did not finish is there too, with `f`, and can still finish. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
 
-   5. If `TERMS_VERSIONS` is on your list, see that it is on. From its day on, `/termos` shows that version as the one in force. Before its day, your account says "Os Termos de uso e a Política de privacidade mudam em" and the day; `/termos` alone proves nothing then, because it announces the version with or without the variable. If it is missing, write the variable again and deploy.
+   5. If `TERMS_VERSIONS` is on your list, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
 
-   If you closed the sign-ups before having an account, remove the variable, deploy and go back to item 2.
+   If you closed the sign-ups before having an account, change it back to `SIGN_UP_OPEN=true`, deploy and go back to item 2.
 7. Do sections 4 and 5 of `deploy.md`. The real sign-up that check 5 asks for is the one you just made.
 8. Turn on the daily backup ("Turn it on", in `backup.md`), with a bucket and a `RESTIC_PASSWORD` that the test never used. The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
 9. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
