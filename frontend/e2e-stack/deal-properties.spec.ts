@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
 import { newCpf } from "./stack";
-import { address, call, expect, get, newPhone, send, signUpOwner, test, type Schemas } from "./test";
+import { address, button, call, expect, get, heading, newPhone, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Contact = Schemas["ContactDto"];
 type Deal = Schemas["DealDto"];
@@ -77,6 +77,56 @@ test("closing a deal keeps who owned its property that day, and nobody else", as
     await send(context, "POST", `/deals/${id}/lose`, { version, reason: "no_answer" });
     expect((await anonymize(context, other)).status).toBe(204);
   });
+});
+
+test("a deal created from the property is closed on the screen, and the property is marked as sold", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const complete = () => ({ document: { type: "cpf", value: newCpf() }, rg: "1234567", ...address });
+  const buyer = await register(context, "Bia Inventada", complete());
+  const owner = await register(context, "Rui Inventado", complete());
+  const flat = await flatOf(context, owner);
+  const { version } = await get<Property>(context, `/properties/${flat}`);
+  await send(context, "PATCH", `/properties/${flat}`, { version, sale_price_cents: 65_000_000 });
+  const sheet = page.getByRole("dialog");
+
+  await test.step("the deal starts with the price of the property", async () => {
+    await page.goto(`/imoveis/${flat}`);
+    await expect(region(page, "Proprietários")).toContainText(owner.name);
+    await button(page, "Criar negócio").first().click();
+    await sheet.getByRole("searchbox").fill("Bia");
+    await sheet.getByRole("button", { name: /^Bia Inventada/ }).click();
+    await expect(sheet.getByLabel("Valor em reais (opcional)")).toHaveValue("650.000,00");
+    await sheet.getByRole("button", { name: "Salvar" }).click();
+    await expect(page).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);
+    await expect(heading(page, buyer.name)).toBeVisible();
+  });
+  const id = page.url().split("/").at(-1);
+
+  await test.step("it is closed with the owner in it", async () => {
+    await button(page, /^Fechar negócio/).first().click();
+    await sheet.getByRole("button", { name: "Incluir proprietário" }).click();
+    await expect(sheet.getByText("não está neste negócio.")).toHaveCount(0);
+    await sheet.getByLabel("Honorários em %").fill("2,6");
+    await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+    await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  await test.step("the notice leads to the property, which does not change by itself", async () => {
+    await button(page, "Ver imóvel").click();
+    await expect(page).toHaveURL(new RegExp(`/imoveis/${flat}$`));
+    await expect(page.getByText("Este imóvel tem um negócio fechado.")).toBeVisible();
+    expect((await get<Property>(context, `/properties/${flat}`)).status).toBe("available");
+    await button(page, "Marcar como vendido").click();
+    await expect(page.getByText("Situação alterada para Vendido.")).toBeVisible();
+    await expect(page.getByText("Este imóvel tem um negócio fechado.")).toHaveCount(0);
+  });
+
+  expect((await get<Property>(context, `/properties/${flat}`)).status).toBe("sold");
+  const deal = await get<Deal>(context, `/deals/${id}`);
+  expect(deal).toMatchObject({ value_cents: 65_000_000, closed_on: today(), linked_property: { id: flat, lacks_owner_in_deal: false } });
+  expect(deal.parties.map(({ contact_id }) => contact_id).sort()).toEqual([buyer.id, owner.id].sort());
 });
 
 test("the properties of an owner do not exist for another account", async ({ context, newContext }) => {

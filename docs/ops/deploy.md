@@ -227,7 +227,7 @@ The API also has a limit of processor cores, `API_CPUS`, and leaving it out give
 
 Required before `PROPERTIES_ENABLED`, in this order:
 
-1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it.
+1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it. With only test data, the sum of step 2 is enough. The new measure is required before the first real customer.
 2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
 3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 646 MB in the worst case found, and one is prepared at a time.
 4. See that the limit is in use. It must answer `3221225472 3221225472`:
