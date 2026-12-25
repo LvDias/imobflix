@@ -1,8 +1,8 @@
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import type { components, paths } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
-import { expect, test } from "./test";
+import { expect, financeBooks, owner, test } from "./test";
 
 type Reading = paths["/api/dashboard-numbers"]["post"];
 type Asked = Reading["requestBody"]["content"]["application/json"]["cards"][number];
@@ -184,3 +184,46 @@ for (const [name, mark] of [
     await expectAccessible(page, 360);
   });
 }
+
+type Touch = (type: "start" | "move" | "end", x: number, y: number) => Promise<unknown>;
+
+// Chromium takes a real touch, and then the page only scrolls if the handle lets it. WebKit has no such thing for a test:
+// there the page gets the same events from a script, which prove the dragging but not that the finger does not scroll.
+async function touchOf(context: BrowserContext, page: Page, browserName: string): Promise<Touch> {
+  if (browserName === "chromium") {
+    const client = await context.newCDPSession(page);
+    const names = { start: "touchStart", move: "touchMove", end: "touchEnd" } as const;
+    return (type, x, y) => client.send("Input.dispatchTouchEvent", { type: names[type], touchPoints: type === "end" ? [] : [{ x, y }] });
+  }
+  return (type, x, y) =>
+    page.evaluate(
+      ([name, clientX, clientY]) => {
+        const event = { bubbles: true, isPrimary: true, pointerId: 1, pointerType: "touch", button: 0, clientX, clientY };
+        document.elementFromPoint(clientX, clientY)?.dispatchEvent(new PointerEvent(name, event));
+      },
+      [{ start: "pointerdown", move: "pointermove", end: "pointerup" }[type], x, y] as const,
+    );
+}
+
+test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
+  await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
+  await edit(page);
+  const touch = await touchOf(context, page, browserName);
+  const handle = await handleOf(page, "Gastos").boundingBox();
+  const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+  if (!handle || !above) throw new Error("The cards are not on the screen");
+  const x = handle.x + handle.width / 2;
+  const from = handle.y + handle.height / 2;
+  const to = above.y + above.height / 2;
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await touch("start", x, from);
+  for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
+  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await touch("end", x, to);
+  await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  await context.close();
+});

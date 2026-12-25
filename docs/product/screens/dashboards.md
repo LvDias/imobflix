@@ -62,6 +62,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - **Numbers while editing:** the ones already read stay. A card that is new, or that asks for something else, says "O número aparece quando você tocar em Pronto." †: each reading counts for the limit of a minute, and an arrangement half done would spend them.
 - **A formula is written, not calculated**, so that a heavy one can always be changed. A card that a formula uses leaves with the formula, after a question that names it: the server refuses a formula that cites a card that is not there.
 - Without a change, "Pronto" sends nothing.
+- **"Voltar ao painel pronto"** †, below the cards and only for who already saved one, erases the panel of the person after a question. It does not wait for "Pronto". A second try after a lost answer finds nothing to erase, and that is a success.
 
 ### Saving
 
@@ -73,7 +74,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 ### Not here
 
-One panel for each person, although the server keeps up to ten; the ready arrangements to choose from; and going back to the ready panel after the first saving.
+One panel for each person, although the server keeps up to ten; and the ready arrangements to choose from.
 
 ## Layout
 

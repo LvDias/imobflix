@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutDashboard } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { useAfterRedraw } from "@/components/shared/focus-next";
@@ -12,7 +13,7 @@ import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { toTyped } from "@/lib/formula/panel";
 import type { Asked, Numbers } from "../api/use-dashboard";
-import { useSavePanel, type Panel } from "../api/use-saved-panel";
+import { useRemovePanel, useSavePanel, type Panel } from "../api/use-saved-panel";
 import { engineCards } from "../calculation";
 import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry } from "../catalog";
 import { nameOf } from "../texts";
@@ -59,6 +60,7 @@ export function PanelEditor({
   const listRef = useRef<HTMLDivElement>(null);
   const afterRedraw = useAfterRedraw();
   const saving = useSavePanel();
+  const removing = useRemovePanel();
   const sent = useRef<string>(undefined);
   const lateFailure = useLateFailure(undefined, { name: "Painel" });
   const dirty = written(cards) !== written(start);
@@ -107,7 +109,7 @@ export function PanelEditor({
   }
 
   async function save() {
-    if (saving.isPending) return;
+    if (saving.isPending || removing.isPending) return;
     if (!dirty) return onEnd();
     const text = written(cards);
     // Not the callbacks of the mutation: they do not run on a page left behind.
@@ -118,6 +120,17 @@ export function PanelEditor({
       return void lateFailure(error);
     }
     toast.success("Painel salvo.");
+    onEnd();
+  }
+
+  async function goBack(id: string) {
+    if (saving.isPending || removing.isPending) return;
+    try {
+      await removing.mutateAsync(id);
+    } catch (error) {
+      return void lateFailure(error);
+    }
+    toast.success("O painel pronto voltou.");
     onEnd();
   }
 
@@ -203,6 +216,29 @@ export function PanelEditor({
           );
         })}
       </div>
+      {base && (
+        <div className="space-y-3 border-t pt-4">
+          <ConfirmDialog
+            trigger={
+              <Button variant="outline" className="h-11 md:h-9" aria-disabled={removing.isPending}>
+                {removing.isPending ? "Voltando…" : "Voltar ao painel pronto"}
+              </Button>
+            }
+            title="Voltar ao painel pronto?"
+            description="Os cartões e as fórmulas que você montou são apagados, e não dá para desfazer. Os números do Financeiro e dos negócios continuam como estão."
+            confirmLabel="Apagar o meu e voltar"
+            onConfirm={() => void goBack(base.id)}
+            headingRef={headingRef}
+          />
+          {removing.error && (
+            <SaveFailure
+              key={removing.submittedAt}
+              error={removing.error}
+              unconfirmed={maybeDone(removing.error, "o painel pronto voltou", "toque de novo em Voltar ao painel pronto")}
+            />
+          )}
+        </div>
+      )}
       <LeaveDialog
         open={asking || exit !== undefined}
         onStay={() => {

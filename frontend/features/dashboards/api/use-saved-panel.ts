@@ -47,3 +47,21 @@ export function useSavePanel() {
       queryClient.setQueryData<Panel[]>(panelsKey, (panels = []) => [panel, ...panels.filter(({ id }) => id !== panel.id)]),
   });
 }
+
+async function remove(id: string) {
+  try {
+    await answer(api.DELETE("/api/dashboards/{id}", { params: { path: { id } } }));
+  } catch (error) {
+    // Already gone, perhaps by a first try whose answer was lost.
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
+}
+
+export function useRemovePanel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: remove,
+    onSuccess: (_, removed) =>
+      queryClient.setQueryData<Panel[]>(panelsKey, (panels = []) => panels.filter(({ id }) => id !== removed)),
+  });
+}

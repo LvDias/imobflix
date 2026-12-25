@@ -35,6 +35,7 @@ let panels: Panel[];
 let saved: { method: string; body: { version?: number; name: string; cards: Card[] } }[];
 // The answer of a saving, when it is not the panel.
 let refusal: (() => Response) | undefined;
+let removal: () => Response;
 let status: number;
 let answered: Promise<void> | undefined;
 
@@ -45,6 +46,7 @@ beforeEach(() => {
   panels = [];
   saved = [];
   refusal = undefined;
+  removal = () => new HttpResponse(null, { status: 204 });
   role = "owner";
   status = 200;
   answered = undefined;
@@ -75,6 +77,10 @@ function open(address = "") {
     http.get("*/api/dashboards", () => HttpResponse.json({ data: panels })),
     http.post("*/api/dashboards", ({ request }) => save("POST", request)),
     http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
+    http.delete("*/api/dashboards/painel", () => {
+      panels = [];
+      return removal();
+    }),
     http.post("*/api/dashboard-numbers", async ({ request }) => {
       const { cards } = (await request.json()) as { cards: Asked[] };
       asked.push(cards);
@@ -362,5 +368,25 @@ describe("the editing", () => {
     expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /Marketing/ })).toHaveTextContent("MarketingR$ 6,00");
     expect(within(await card("Gastos por categoria")).queryByRole("button", { name: /^Ver em/ })).not.toBeInTheDocument();
+  });
+
+  it("goes back to the ready panel, after asking, also when the answer of the first try is lost", async () => {
+    panels = [panelOf([])];
+    await edit();
+    removal = () => HttpResponse.error();
+    await press("Voltar ao painel pronto");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("são apagados, e não dá para desfazer");
+    await press("Apagar o meu e voltar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel pronto voltou.");
+    removal = () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 });
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("has no way back while the ready panel is the one being changed", async () => {
+    await edit();
+    expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();
   });
 });
