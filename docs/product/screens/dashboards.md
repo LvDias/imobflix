@@ -120,7 +120,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
-At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs, and with large text the months are written every second or third, never one over the other.
+At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs. With large text on a phone it is not there: the amounts are in "Ver em tabela" and at the touch of a month, and the months are written every second or third, never one over the other.
 
 ## Limits
 

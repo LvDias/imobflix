@@ -15,6 +15,8 @@ export function MonthChart({ title, ...props }: MonthProps & { title: string }) 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { loaded: Drawing, failed, retrying, retry } = useLateFile(loadDrawing);
   const wide = useMediaQuery("(min-width: 768px)");
+  // The same as the variant `large-text` of globals.css.
+  const isLargeText = useMediaQuery("(width < 20rem)");
   return (
     <div className="flex flex-1 flex-col gap-3">
       {asTable ? (
@@ -22,7 +24,7 @@ export function MonthChart({ title, ...props }: MonthProps & { title: string }) 
       ) : (
         <div className="relative flex min-h-28 flex-1 flex-col">
           {Drawing ? (
-            <Drawing {...props} wide={wide} />
+            <Drawing {...props} wide={wide} isLargeText={isLargeText} />
           ) : failed ? (
             <LoadFailure
               retrying={retrying}
