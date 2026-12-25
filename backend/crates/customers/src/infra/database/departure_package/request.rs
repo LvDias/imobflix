@@ -105,7 +105,9 @@ pub async fn take_copy(
 }
 
 /// A property of the broker names the person, and the one of the agency is its only copy: erasing them now would
-/// destroy what is not of the agency. Unless who left said that they erase the person too.
+/// destroy what is not of the agency. Unless who left said that they erase the person too. It is safe only because a
+/// property of the broker has nobody but customers they brought: with one of the agency in it, the broker would keep
+/// the agency from erasing its own customer.
 pub async fn waits_for_a_property(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,

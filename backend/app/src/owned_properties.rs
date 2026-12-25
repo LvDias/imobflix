@@ -102,6 +102,37 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::captor_leaves(conn, actor, leaving).await
     }
 
+    async fn lock_waiting(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_ids: &[Uuid],
+        sold: Option<Uuid>,
+    ) -> Result<(), UseCaseError> {
+        properties::lock_waiting(conn, workspace_id, departure_ids, sold).await
+    }
+
+    async fn would_waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_id: Uuid,
+        held: &[Uuid],
+    ) -> Result<bool, UseCaseError> {
+        properties::would_waiting_leave(conn, workspace_id, departure_id, held).await
+    }
+
+    async fn waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        departure_id: Uuid,
+        held: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        properties::waiting_leave(conn, actor, departure_id, held, now).await
+    }
+
     async fn list_departed(
         &self,
         conn: &mut PgConnection,

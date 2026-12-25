@@ -468,6 +468,8 @@ pub struct ReleaseDealBody {
     confirms_customer_leaves: Option<bool>,
     /// hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes.
     confirms_deal_leaves: Option<bool>,
+    /// hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes.
+    confirms_property_leaves: Option<bool>,
 }
 
 impl ReleaseDealBody {
@@ -478,6 +480,7 @@ impl ReleaseDealBody {
             confirmed: HoldTakes {
                 deal: self.confirms_deal_leaves.unwrap_or_default(),
                 customer: self.confirms_customer_leaves.unwrap_or_default(),
+                property: self.confirms_property_leaves.unwrap_or_default(),
             },
         }
     }

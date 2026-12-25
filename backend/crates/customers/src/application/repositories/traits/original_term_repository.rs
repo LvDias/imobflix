@@ -54,13 +54,17 @@ pub trait OriginalTermRepository: Send + Sync {
     /// The first who left first. Who was asked to be erased is not here: the request decides.
     async fn due(&self, now: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError>;
 
+    /// Who is an owner, gave an authorization or is in a rental, also of a removed property, stays until the
+    /// properties have a rule of their own.
+    async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError>;
+
     async fn copy_outside(
         &self,
         departed: Departed,
         now: OffsetDateTime,
     ) -> Result<CopyOutside, UseCaseError>;
 
-    /// None: something changed since `due`, a closed deal keeps it, or `checked` is not what is outside
+    /// None: something changed since `due`, a closed deal or a property keeps it, or `checked` is not what is outside
     /// any more. Answers the files to delete.
     async fn erase(
         &self,

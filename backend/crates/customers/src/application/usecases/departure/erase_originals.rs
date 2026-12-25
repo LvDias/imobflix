@@ -28,6 +28,7 @@ pub struct EraseOriginalsUseCase {
 
 enum Fate {
     Erased,
+    InAProperty,
     Waits,
     /// Nobody could prove that there is a copy outside.
     Incomplete,
@@ -53,6 +54,7 @@ impl EraseOriginalsUseCase {
         let today = clock::business_date(now);
         let mut incomplete = self.told_on(today);
         let (mut erased, mut unread, mut must_tell) = (0, 0, false);
+        let mut in_a_property = 0;
         for departed in self.originals.due(now).await? {
             if erased == MAX_IN_A_RUN || unread == MAX_UNREAD_IN_A_ROW {
                 break;
@@ -63,6 +65,11 @@ impl EraseOriginalsUseCase {
             let departure_id = departed.departure_id;
             let contact_id = departed.contact_id;
             let fate = self.erase(departed, now).await;
+            // The storage was not asked, so it says nothing of the ones before.
+            if matches!(fate, Ok(Fate::InAProperty)) {
+                in_a_property += 1;
+                continue;
+            }
             unread = if matches!(fate, Ok(Fate::Unread)) {
                 unread + 1
             } else {
@@ -70,7 +77,7 @@ impl EraseOriginalsUseCase {
             };
             match fate {
                 Ok(Fate::Erased) => erased += 1,
-                Ok(Fate::Waits) => {}
+                Ok(Fate::Waits | Fate::InAProperty) => {}
                 Ok(Fate::Unread) => {
                     must_tell = true;
                     tracing::error!(%departure_id, %contact_id, "the copy of the agency was kept: a file outside it could not be read");
@@ -84,6 +91,12 @@ impl EraseOriginalsUseCase {
                     tracing::error!(%departure_id, %error, "the copy of the agency was not erased, will run again");
                 }
             }
+        }
+        if in_a_property > 0 {
+            tracing::info!(
+                in_a_property,
+                "the copy of the agency was kept for who is in a property"
+            );
         }
         if unread == MAX_UNREAD_IN_A_ROW {
             tracing::error!(
@@ -149,6 +162,10 @@ impl EraseOriginalsUseCase {
     }
 
     async fn erase(&self, departed: Departed, now: OffsetDateTime) -> Result<Fate, UseCaseError> {
+        // Before any file is read: they would be read again each hour, for as long as the property is there.
+        if self.originals.is_in_a_property(departed).await? {
+            return Ok(Fate::InAProperty);
+        }
         let outside = self.originals.copy_outside(departed, now).await?;
         let is_whole = match self.is_whole(departed, &outside).await {
             Ok(is_whole) => is_whole,
@@ -246,6 +263,11 @@ mod tests {
     impl OriginalTermRepository for World {
         async fn due(&self, _: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError> {
             Ok(self.due.lock().unwrap().iter().map(|(of, _)| *of).collect())
+        }
+
+        async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError> {
+            let due = self.due.lock().unwrap();
+            Ok(due.contains(&(departed, "in a property")))
         }
 
         async fn copy_outside(
@@ -401,6 +423,22 @@ mod tests {
         let today = clock::business_date(now);
         let days = [today, today, today + time::Duration::DAY];
         assert_eq!(*world.alerts.lock().unwrap(), days);
+    }
+
+    /// And between two that could not be read, they do not hide a storage that does not answer.
+    #[tokio::test]
+    async fn no_file_is_read_of_who_is_in_a_property_and_the_others_go_on() {
+        let mut keys = vec!["in a property"; 300];
+        keys.push("whole");
+        let (world, originals) = of(&keys);
+        originals.handle(clock::now()).await.unwrap();
+        assert_eq!(world.due.lock().unwrap().len(), 300);
+        assert_eq!(*world.reads.lock().unwrap(), 1);
+        assert_eq!(world.alerts.lock().unwrap().len(), 0, "nobody is missing");
+
+        let (world, originals) = of(&["unread", "in a property"].repeat(4));
+        originals.handle(clock::now()).await.unwrap();
+        assert_eq!(*world.reads.lock().unwrap(), MAX_UNREAD_IN_A_ROW);
     }
 
     #[tokio::test]

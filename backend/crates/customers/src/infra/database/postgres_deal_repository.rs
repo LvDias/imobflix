@@ -15,6 +15,7 @@ use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
 use crate::infra::database::departure_hold::{self, Held, HoldEnd};
+use crate::infra::database::owned_properties::OwnedProperties;
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
 use crate::infra::database::{closing_owners, contacts, erasure_closings, leads, places};
 
@@ -59,14 +60,21 @@ pub struct PostgresDealRepository {
     pool: PgPool,
     encryption: Encryption,
     property_lock: Arc<dyn PropertyLock>,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDealRepository {
-    pub fn new(pool: PgPool, encryption: Encryption, property_lock: Arc<dyn PropertyLock>) -> Self {
+    pub fn new(
+        pool: PgPool,
+        encryption: Encryption,
+        property_lock: Arc<dyn PropertyLock>,
+        properties: Arc<dyn OwnedProperties>,
+    ) -> Self {
         Self {
             pool,
             encryption,
             property_lock,
+            properties,
         }
     }
 
@@ -270,6 +278,11 @@ impl DealRepository for PostgresDealRepository {
             author_id,
         )
         .await?;
+        let properties = self.properties.as_ref();
+        if ends_as.is_some() {
+            let sold = sold.map(|(_, property_id)| property_id);
+            departure_hold::lock_properties(&mut tx, properties, deal, sold).await?;
+        }
         if let Some((closing, property_id)) = sold {
             let lock = &self.property_lock;
             let current = lock.hold_owners(&mut tx, workspace_id, property_id).await?;
@@ -310,8 +323,9 @@ impl DealRepository for PostgresDealRepository {
             }
         }
         if let Some(how) = ends_as {
+            let by = (actor, properties);
             let takes =
-                departure_hold::end(&mut tx, actor, before.id(), None, how, clock::now()).await?;
+                departure_hold::end(&mut tx, by, before.id(), None, how, clock::now()).await?;
             departure_hold::refuse_unconfirmed(takes, confirmed)?;
         }
         tx.commit().await?;

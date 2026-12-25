@@ -58,6 +58,34 @@ pub trait OwnedProperties: Send + Sync {
         leaving: PropertiesLeaving<'_>,
     ) -> Result<(), UseCaseError>;
 
+    /// At the end of a hold, once: the property the deal sells and all that wait in these departures.
+    async fn lock_waiting(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_ids: &[Uuid],
+        sold: Option<Uuid>,
+    ) -> Result<(), UseCaseError>;
+
+    /// Whether one that waits in this departure would leave, once only `held` are held.
+    async fn would_waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_id: Uuid,
+        held: &[Uuid],
+    ) -> Result<bool, UseCaseError>;
+
+    /// They leave, after `lock_waiting`. Answers whether any did.
+    async fn waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        departure_id: Uuid,
+        held: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError>;
+
     /// The ones of the broker in a departure, by code.
     async fn list_departed(
         &self,

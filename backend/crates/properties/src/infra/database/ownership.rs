@@ -11,7 +11,7 @@ pub use authorizations::{
 };
 pub use departure::{
     CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,
-    list_departed,
+    list_departed, lock_waiting, waiting_leave, would_waiting_leave,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,

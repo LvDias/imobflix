@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -8,6 +9,7 @@ use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::owned_properties::OwnedProperties;
 use super::scope::{names_who_left, push_assigned_to, push_sees_deal, sees_contact, shown_name};
 use super::stored;
 use crate::application::queries::{
@@ -28,11 +30,12 @@ const LAST_MOVEMENT: &str = "greatest(d.created_at, \
 
 pub struct PostgresDealQuery {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDealQuery {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
     }
 }
 
@@ -492,7 +495,8 @@ impl DealQuery for PostgresDealQuery {
             leads,
             created_at,
             erasure_request_ids,
-            hold: departure_hold::of_deal(&mut conn, workspace_id, id).await?,
+            hold: departure_hold::of_deal(&mut conn, self.properties.as_ref(), workspace_id, id)
+                .await?,
         }))
     }
 }

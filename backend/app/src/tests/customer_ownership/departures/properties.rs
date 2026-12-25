@@ -74,7 +74,8 @@ async fn a_departure_locks_the_properties_at_once_and_by_id(pool: PgPool) {
     assert_eq!(all[1..5], [of_the_agency, owned, removed, of_the_removed]);
     for (sql, id) in [
         (
-            "UPDATE properties.properties SET deleted_at = now() WHERE id = $1",
+            "UPDATE properties.properties SET deleted_at = now(), \
+         removed_by_member_id = registered_by_member_id WHERE id = $1",
             removed,
         ),
         (
@@ -119,34 +120,55 @@ enum Write {
 /// Each one takes customers, deals and then the property, as the departure does.
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_write_that_reaches_its_properties_wait_for_each_other(pool: PgPool) {
-    both_orders(&pool, Write::Anonymize, "emptied").await;
+    both_orders(&pool, Write::Anonymize, "agency", "emptied").await;
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_merge_of_an_owner_wait_for_each_other(pool: PgPool) {
-    both_orders(&pool, Write::Merge, "of the one that stays").await;
+    both_orders(&pool, Write::Merge, "agency", "of the one that stays").await;
 }
 
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_the_sale_of_its_property_wait_for_each_other(pool: PgPool) {
-    both_orders(&pool, Write::Close, "sold").await;
+    both_orders(&pool, Write::Close, "agency", "sold").await;
 }
 
-/// Bia leaves before the write, and Caio after it. Both writes are saved. The ones that move the version of the
-/// property ask who leaves to read the preview again.
-async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
+#[sqlx::test(migrations = false)]
+async fn a_departure_takes_its_property_before_or_after_the_owner_is_erased(pool: PgPool) {
+    both_orders(&pool, Write::Anonymize, "captor", "emptied").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_takes_its_property_before_or_after_a_merge_of_the_owner(pool: PgPool) {
+    both_orders(&pool, Write::Merge, "captor", "of the one that stays").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_takes_its_property_before_or_after_the_sale(pool: PgPool) {
+    both_orders(&pool, Write::Close, "captor", "sold").await;
+}
+
+/// Bia leaves before the write, and Caio after it. A write that comes first is saved, and so is one after it when the
+/// property is of the agency. When it is of the broker, it left with the owner, and the write finds neither. The ones
+/// that move the version of the property ask who leaves to read the preview again.
+async fn both_orders(pool: &PgPool, write: Write, side: &str, expected: &str) {
     let app = app_role_pool(pool).await;
     let router = router(app.clone());
     let (workspace_id, [ana, bia, caio]) = agency(pool).await;
     let of_ana = ana.sign_in(&router).await;
     for (leaver, leaves_first) in [(bia, true), (caio, false)] {
-        let case = format!("{write:?}, departure first: {leaves_first}");
+        let case = format!("{write:?}, {side}, departure first: {leaves_first}");
+        let is_gone = leaves_first && side == "captor";
         let session = leaver.sign_in(&router).await;
         let leaver_id = member_of(pool, &leaver).await;
-        let rui = register(&router, &of_ana, "Rui Inventado", Some("agency")).await;
-        let kept = register(&router, &of_ana, "Rui Repetido", Some("agency")).await;
+        let (author, brought) = match side {
+            "captor" => (&session, "me"),
+            _ => (&of_ana, "agency"),
+        };
+        let rui = register(&router, author, "Rui Inventado", Some(brought)).await;
+        let kept = register(&router, author, "Rui Repetido", Some(brought)).await;
         let property = property_of(pool, workspace_id, &[rui]).await;
-        captured(pool, property, "agency", leaver_id).await;
+        captured(pool, property, side, leaver_id).await;
         let buyer = register(&router, &of_ana, "Lia Inventada", Some("agency")).await;
         let sale = closing_questions::sale_of(&router, &of_ana, buyer).await;
         sqlx::query("UPDATE customers.deals SET property_id = $1 WHERE id = $2")
@@ -155,9 +177,21 @@ async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
             .execute(pool)
             .await
             .unwrap();
+        // The customer of a broker is only erased by a request, that the routine applies.
+        let is_by_request = side == "captor" && matches!(write, Write::Anonymize);
+        if is_by_request {
+            let fields: [(&str, &[u8]); 2] = [
+                ("reason", b"A pessoa pediu"),
+                ("current_password", PASSWORD.as_bytes()),
+            ];
+            let (status, answer) =
+                erasure_requests::ask_to_erase(&router, &of_ana, rui, &fields).await;
+            assert_eq!(status, 201, "{case} {answer}");
+        }
         let mine = preview(&router, &session, "").await;
         let writes = async {
             match write {
+                Write::Anonymize if is_by_request => erasure_requests::days_later(&app, 11).await,
                 Write::Anonymize => {
                     let rui = rui.to_string();
                     let status = anonymize(&router, &of_ana, &rui, "Rui Inventado").await;
@@ -167,7 +201,15 @@ async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
                     let uri = format!("/api/contacts/{kept}/merge");
                     let body = json!({ "version": 1, "other_id": rui, "other_version": 1 });
                     let (status, answer) = call(&router, &of_ana, "POST", &uri, body).await;
-                    assert_eq!(status, 200, "{case} {answer}");
+                    let expected = if is_gone { 409 } else { 200 };
+                    assert_eq!(status, expected, "{case} {answer}");
+                }
+                Write::Close if is_gone => {
+                    let uri = format!("/api/deals/{sale}");
+                    let body = with_version(&router, &of_ana, &uri, closed_in_time()).await;
+                    let (status, answer) =
+                        call(&router, &of_ana, "POST", &format!("{uri}/close"), body).await;
+                    assert_eq!(status, 409, "{case} {answer}");
                 }
                 Write::Close => closing_questions::close(&router, &of_ana, sale).await,
             }
@@ -203,7 +245,11 @@ async fn both_orders(pool: &PgPool, write: Write, expected: &str) {
         .fetch_one(pool)
         .await
         .unwrap();
-        assert_eq!(saved, expected, "{case}");
+        assert_eq!(
+            saved,
+            if is_gone { "as before" } else { expected },
+            "{case}"
+        );
         let ended: i64 =
             sqlx::query_scalar("SELECT count(*) FROM customers.departures WHERE member_id = $1")
                 .bind(leaver_id)
@@ -254,7 +300,8 @@ async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPo
         captured(&pool, property, side, captor).await;
     }
     for property in [removed, removed_there] {
-        let remove = "UPDATE properties.properties SET deleted_at = now() WHERE id = $1";
+        let remove = "UPDATE properties.properties SET deleted_at = now(), \
+         removed_by_member_id = registered_by_member_id WHERE id = $1";
         run(&pool, remove, property).await;
     }
 
@@ -550,4 +597,324 @@ async fn two_departures_that_share_properties_wait_for_each_other(pool: PgPool) 
     first.unwrap();
     second.unwrap();
     assert_eq!(text(&pool, FATES).await, "1 t t t 2, 2 t t t 2");
+}
+
+/// Bia left with one held customer in each sale, and with a property of hers that they own.
+struct Waiting {
+    pool: PgPool,
+    app: PgPool,
+    router: Router,
+    workspace_id: Uuid,
+    bia: Person,
+    of_ana: String,
+    owners: Vec<Uuid>,
+    sales: Vec<Uuid>,
+    property: Uuid,
+}
+
+impl Waiting {
+    async fn begin(pool: PgPool, how_many: usize) -> Self {
+        let app = app_role_pool(&pool).await;
+        let router = router(app.clone());
+        let (workspace_id, people) = agency(&pool).await;
+        let of_bia = people[1].sign_in(&router).await;
+        let (mut owners, mut sales) = (Vec::new(), Vec::new());
+        for number in ["52998224725", "11144477735"].into_iter().take(how_many) {
+            let owner = closing_questions::complete(&router, &of_bia, number).await;
+            sales.push(closing_questions::sale_of(&router, &of_bia, owner).await);
+            owners.push(owner);
+        }
+        // Nobody holds this one, and the property waits for the others.
+        let free = register(&router, &of_bia, "Rui Livre", Some("me")).await;
+        let property = property_of(&pool, workspace_id, &[&owners[..], &[free]].concat()).await;
+        captured(
+            &pool,
+            property,
+            "captor",
+            member_of(&pool, &people[1]).await,
+        )
+        .await;
+        let account = (workspace_id, &people);
+        let of_ana = leave_holding(&pool, (&router, &app), account, &sales).await;
+        assert_eq!(text(&pool, FATES).await, "1 t f t 2");
+        let [_, bia, _] = people;
+        Self {
+            pool,
+            app,
+            router,
+            workspace_id,
+            bia,
+            of_ana,
+            owners,
+            sales,
+            property,
+        }
+    }
+
+    async fn ends(&self, sale: Uuid, how: &str, confirms: bool) -> (u16, Value) {
+        let uri = format!("/api/deals/{sale}");
+        let mut body = match how {
+            "close" => closed_in_time(),
+            "lose" => json!({ "reason": "gave_up" }),
+            _ => json!({}),
+        };
+        body["confirms_customer_leaves"] = json!(true);
+        body["confirms_deal_leaves"] = json!(true);
+        body["confirms_property_leaves"] = json!(confirms);
+        let body = with_version(&self.router, &self.of_ana, &uri, body).await;
+        call(
+            &self.router,
+            &self.of_ana,
+            "POST",
+            &format!("{uri}/{how}"),
+            body,
+        )
+        .await
+    }
+
+    async fn told(&self, sale: Uuid) -> Value {
+        let (_, read) = get_as(&self.router, &self.of_ana, &format!("/api/deals/{sale}")).await;
+        read["data"]["hold"]["property_leaves"].clone()
+    }
+
+    /// The last end takes the property, and nothing is saved before the reader confirms it.
+    async fn takes_the_property(&self, sale: Uuid, how: &str) {
+        assert_eq!(self.told(sale).await, json!(true));
+        let before = snapshot(&self.pool).await;
+        let (status, answer) = self.ends(sale, how, false).await;
+        assert_eq!(
+            (status, &answer["error"]["field"]),
+            (422, &json!("confirms_property_leaves")),
+            "{answer}"
+        );
+        assert!(!answer.to_string().contains("Casa Inventada"), "{answer}");
+        assert_eq!(snapshot(&self.pool).await, before);
+        assert_eq!(text(&self.pool, FATES).await, "1 t f t 2");
+        let (status, answer) = self.ends(sale, how, true).await;
+        assert!(status < 300, "{how} {answer}");
+        assert_eq!(text(&self.pool, FATES).await, "1 t t t 3");
+    }
+
+    async fn sells(&self, sale: Uuid, property: Uuid) {
+        let sold = sqlx::query("UPDATE customers.deals SET property_id = $1 WHERE id = $2");
+        let sold = sold.bind(property).bind(sale).execute(&self.pool);
+        assert_eq!(sold.await.unwrap().rows_affected(), 1);
+    }
+
+    async fn recorded(&self) -> String {
+        let recorded = "SELECT count(*)::text FROM customers.closing_owners";
+        text(&self.pool, recorded).await
+    }
+
+    async fn page(&self) -> Value {
+        let departure = text(&self.pool, "SELECT id::text FROM customers.departures").await;
+        let session = self.bia.sign_in(&self.router).await;
+        let (_, page) = get_as(
+            &self.router,
+            &session,
+            &format!("/api/departures/{departure}"),
+        )
+        .await;
+        page["properties"].clone()
+    }
+}
+
+async fn waits_for_the_last_owner(pool: PgPool, how: &str) {
+    let waiting = Waiting::begin(pool, 2).await;
+    let [one, last] = waiting.sales[..] else {
+        panic!("two sales")
+    };
+    assert_eq!(waiting.told(one).await, json!(false));
+    let (status, answer) = waiting.ends(one, how, false).await;
+    assert!(status < 300, "{how} {answer}");
+    assert_eq!(text(&waiting.pool, FATES).await, "1 t f t 2");
+    assert_eq!(waiting.page().await[0]["has_left"], false);
+    waiting.takes_the_property(last, how).await;
+    assert_eq!(waiting.page().await[0]["has_left"], true);
+    let audited = "SELECT count(*)::text FROM kernel.outbox \
+        WHERE payload ->> 'entity' = 'property' AND payload::text LIKE '%\"left\"%'";
+    assert_eq!(text(&waiting.pool, audited).await, "1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_leaves_when_the_last_of_its_held_owners_closes(pool: PgPool) {
+    waits_for_the_last_owner(pool, "close").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_leaves_when_the_last_of_its_held_owners_loses(pool: PgPool) {
+    waits_for_the_last_owner(pool, "lose").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_leaves_when_the_last_of_its_held_owners_is_released(pool: PgPool) {
+    waits_for_the_last_owner(pool, "release").await;
+}
+
+/// Nobody is there to confirm, and the two terms end in the same run.
+#[sqlx::test(migrations = false)]
+async fn a_property_leaves_with_the_end_of_the_term(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 2).await;
+    let departure = "SELECT id::text FROM customers.departures";
+    let departure = text(&waiting.pool, departure).await.parse().unwrap();
+    let auth = auth_context(waiting.app.clone(), Arc::default(), Arc::default());
+    let holds = customers::departure_holds(&customers_context(&waiting.app, &auth));
+    let tomorrow = clock::now() + Duration::from_secs(24 * 3600);
+    for (sale, expected) in waiting.sales.iter().zip(["1 t f t 2", "1 t t t 3"]) {
+        hold_until(&waiting.pool, departure, *sale, 0).await;
+        holds.handle(tomorrow).await.unwrap();
+        assert_eq!(text(&waiting.pool, FATES).await, expected);
+    }
+}
+
+/// Erased while the property waited, the only one held is nobody who could leave: the property still goes.
+#[sqlx::test(migrations = false)]
+async fn a_property_whose_only_held_owner_was_erased_still_leaves(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 1).await;
+    let erase =
+        "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = $1";
+    run(&waiting.pool, erase, waiting.owners[0]).await;
+    waiting
+        .takes_the_property(waiting.sales[0], "release")
+        .await;
+    let left = "SELECT count(left_at)::text FROM customers.departure_contacts WHERE contact_id IN \
+        (SELECT id FROM customers.contacts WHERE anonymized_at IS NOT NULL)";
+    assert_eq!(text(&waiting.pool, left).await, "0", "and no customer did");
+}
+
+/// Emptied, it has nobody in it, and would wait for ever.
+#[sqlx::test(migrations = false)]
+async fn a_property_emptied_while_it_waited_leaves_too(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 1).await;
+    for sql in [
+        "DELETE FROM properties.owners WHERE property_id = $1 AND contact_id IN \
+         (SELECT contact_id FROM customers.departure_contacts WHERE left_at IS NOT NULL)",
+        "DELETE FROM properties.owners WHERE property_id = $1",
+    ] {
+        run(&waiting.pool, sql, waiting.property).await;
+    }
+    waiting
+        .takes_the_property(waiting.sales[0], "release")
+        .await;
+}
+
+/// The owners are recorded for the 5 years, and then it goes. Of one that already left there is nobody to record.
+#[sqlx::test(migrations = false)]
+async fn a_sale_of_the_property_that_waits_records_its_owners_and_then_it_leaves(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 1).await;
+    waiting.sells(waiting.sales[0], waiting.property).await;
+    waiting.takes_the_property(waiting.sales[0], "close").await;
+    assert_eq!(waiting.recorded().await, "2");
+
+    let Waiting { router, of_ana, .. } = &waiting;
+    let buyer = register(router, of_ana, "Lia Inventada", Some("agency")).await;
+    let later = closing_questions::sale_of(router, of_ana, buyer).await;
+    waiting.sells(later, waiting.property).await;
+    closing_questions::close(router, of_ana, later).await;
+    assert_eq!(waiting.recorded().await, "2");
+}
+
+/// In two statements it would hold one that waits and then ask for the one it sells, which comes before.
+#[sqlx::test(migrations = false)]
+async fn a_closing_locks_the_one_it_sells_and_the_ones_that_wait_at_once_and_by_id(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 1).await;
+    let Waiting { pool, .. } = &waiting;
+    let sold = property_of(pool, waiting.workspace_id, &[]).await;
+    waiting.sells(waiting.sales[0], sold).await;
+    let last = property_of(pool, waiting.workspace_id, &[waiting.owners[0]]).await;
+    let bia_id = member_of(pool, &waiting.bia).await;
+    captured(pool, last, "captor", bia_id).await;
+    for sql in [
+        "UPDATE properties.properties SET leaving_since = now() WHERE id = $1",
+        "INSERT INTO properties.departure_properties SELECT p.workspace_id, e.id, p.id, NULL \
+         FROM properties.properties p, customers.departures e WHERE p.id = $1",
+    ] {
+        run(pool, sql, last).await;
+    }
+    let all = [waiting.property, sold, last];
+    for (place, property) in all.iter().enumerate() {
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE")
+            .bind(property)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let look = async {
+            wait_for_a_lock(pool).await;
+            let free = free(pool).await;
+            held.commit().await.unwrap();
+            free
+        };
+        // Without the confirmation nothing is saved, so the next place finds the same.
+        let (ended, free) = tokio::join!(waiting.ends(waiting.sales[0], "close", false), look);
+        assert_eq!(ended.0, 422, "{}", ended.1);
+        assert_eq!(free, all[place + 1..], "{place}");
+    }
+}
+
+/// Each one held an owner of the property, and neither leaves it to the other.
+#[sqlx::test(migrations = false)]
+async fn a_property_leaves_when_the_deals_of_its_two_held_owners_end_at_once(pool: PgPool) {
+    let waiting = Waiting::begin(pool, 2).await;
+    let [one, other] = waiting.sales[..] else {
+        panic!("two sales")
+    };
+    let (first, second) = one_behind_the_other(
+        &waiting.pool,
+        waiting.ends(one, "release", true),
+        waiting.ends(other, "release", true),
+    )
+    .await;
+    assert_eq!((first.0, second.0), (204, 204), "{} {}", first.1, second.1);
+    assert_eq!(text(&waiting.pool, FATES).await, "1 t t t 3");
+}
+
+/// Bia and Caio left. The deal that holds the owner of a property of one sells the property of the other.
+#[sqlx::test(migrations = false)]
+async fn two_closings_that_sell_what_the_other_lets_go_wait_for_each_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let of_ana = people[0].sign_in(&router).await;
+    let (mut sales, mut properties) = (Vec::new(), Vec::new());
+    for (person, number) in people[1..].iter().zip(["52998224725", "11144477735"]) {
+        let session = person.sign_in(&router).await;
+        let owner = closing_questions::complete(&router, &session, number).await;
+        let sale = closing_questions::sale_of(&router, &session, owner).await;
+        let proposal = json!({
+            "deal_id": sale, "kind": "proposal", "occurred_at": "2026-12-20T12:00:00Z", "text": "x",
+        });
+        create(&router, &session, "/api/activities", proposal).await;
+        let property = property_of(&pool, workspace_id, &[owner]).await;
+        let member_id = member_of(&pool, person).await;
+        captured(&pool, property, "captor", member_id).await;
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, person, member_id, version(&mine))
+            .await
+            .unwrap();
+        sales.push(sale);
+        properties.push(property);
+    }
+    for (sale, property) in sales.iter().zip(properties.iter().rev()) {
+        sqlx::query("UPDATE customers.deals SET property_id = $1 WHERE id = $2")
+            .bind(property)
+            .bind(sale)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let close = async |sale: Uuid| {
+        let uri = format!("/api/deals/{sale}");
+        let mut body = closed_in_time();
+        body["confirms_property_leaves"] = json!(true);
+        let body = with_version(&router, &of_ana, &uri, body).await;
+        call(&router, &of_ana, "POST", &format!("{uri}/close"), body).await
+    };
+    let (first, second) = one_behind_the_other(&pool, close(sales[0]), close(sales[1])).await;
+    assert_eq!(first.0, 200, "{}", first.1);
+    // The property it sells left with the first one, after it had read who owned it.
+    assert_eq!(second.0, 409, "{}", second.1);
+    let (status, answer) = close(sales[1]).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(text(&pool, FATES).await, "1 t t t 3, 2 t t t 3");
 }

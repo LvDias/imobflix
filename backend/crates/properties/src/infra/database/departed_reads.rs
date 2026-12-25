@@ -72,6 +72,17 @@ const DECIDED: [(&str, &[Decision]); 18] = [
                 2,
                 "says only its code, on the page of the departure",
             ),
+            (
+                "lock_waiting",
+                2,
+                "locks the one a deal sells and the ones that wait",
+            ),
+            (
+                "would_waiting_leave",
+                1,
+                "says whether one that waits would leave, and not which",
+            ),
+            ("waiting_leave", 2, "is what makes one that waits leave"),
             ("is_in_the_only_copy", 1, REACHES),
         ],
     ),
