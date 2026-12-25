@@ -5,6 +5,7 @@ use sqlx::PgConnection;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use super::owned_properties::OwnedProperties;
 use super::ownership_requests::history;
 use super::postgres_departure_repository::{MINE, deals_of_the_departure, files_of, read_snapshot};
 use super::{
@@ -32,6 +33,7 @@ pub struct Leaving<'a> {
     pub hold_days: Option<i64>,
     /// Of the preview the actor confirmed.
     pub version: &'a str,
+    pub properties: &'a dyn OwnedProperties,
 }
 
 struct Field {
@@ -68,6 +70,7 @@ pub async fn depart(
         member,
         hold_days,
         version,
+        properties,
     } = leaving;
     let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     let workspace_id = actor.workspace_id();
@@ -153,6 +156,7 @@ pub async fn depart(
         member_id: leaver.member_id,
         held: &held,
         going: &going,
+        properties,
     };
     departure_requests::pass_on(conn, encryption, requests, now).await?;
 

@@ -620,6 +620,53 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
     app.close().await;
 }
 
+/// One item of a tenant, and everything about the only owner, who is not in the contract.
+#[sqlx::test(migrations = false)]
+async fn a_rental_keeps_one_item_and_who_only_owns_the_property(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let tenant = register(&router, &of_bia, "Inquilina Inventada", Some("me")).await;
+    let whole = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let one_item = [whole[0], whole[1], ("block", b"address".as_slice())];
+    for (number, is_owner, fields) in [
+        ("52998224725", false, &one_item[..]),
+        ("15350946056", true, &whole[..]),
+    ] {
+        let contact = closing_questions::complete(&router, &of_bia, number).await;
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, fields).await;
+        assert_eq!(status, 201, "{answer}");
+        if is_owner {
+            let property = property_of(&pool, workspace_id, &[contact]).await;
+            rent(&pool, workspace_id, property, tenant).await;
+        } else {
+            rental_of(&pool, workspace_id, contact).await;
+        }
+        let has_address = async || -> bool {
+            sqlx::query_scalar("SELECT street IS NOT NULL FROM customers.contacts WHERE id = $1")
+                .bind(contact)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        days_later(&app, 6).await;
+        assert!(has_address().await, "{number}");
+        let seen = closing_questions::read(&router, &of_ana).await;
+        assert_eq!(seen["kept_by"], "rental_in_force", "{number}");
+        assert_eq!(seen["retained_until"], Value::Null, "{number}");
+        sqlx::query("DELETE FROM properties.rentals")
+            .execute(&pool)
+            .await
+            .unwrap();
+        days_later(&app, 6).await;
+        assert!(!has_address().await, "{number}");
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn the_routine_that_applies_a_request_empties_the_property_nobody_else_owns(pool: PgPool) {
     type Kept = (String, Option<String>, Option<String>, bool);
