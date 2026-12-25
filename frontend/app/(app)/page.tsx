@@ -51,6 +51,7 @@ export default function Page() {
       <RequestsBlock />
       <NoticesBlock />
       <FirstCustomer>
+        <FirstStepsProperties />
         <FirstStepsBook />
         <FirstStepsProfile />
       </FirstCustomer>

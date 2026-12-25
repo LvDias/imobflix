@@ -224,9 +224,13 @@ export function RentalForm({
             name="manages"
             legend="Você administra este aluguel?"
             help={
-              !rental && hasMonths && kind !== "vacation"
-                ? "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir."
-                : undefined
+              rental
+                ? undefined
+                : `${
+                    hasMonths && kind !== "vacation"
+                      ? "Com Sim, dá para controlar os pagamentos mês a mês."
+                      : "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa."
+                  } Você pode mudar a resposta depois, em Corrigir.`
             }
             options={[
               { value: "yes", label: "Sim" },
