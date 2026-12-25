@@ -1,0 +1,58 @@
+import type { MonthDetail, MonthRecord } from "../schemas/month";
+
+// January of 2027 of a rental of R$ 2.500,00, with a fee of 10%, still to be paid.
+export const january = (changes: Partial<MonthDetail> = {}): MonthDetail => ({
+  month: "2027-01",
+  situation: "due",
+  way: "account",
+  total: 250_000,
+  dueOn: "2027-02-10",
+  daysLate: 0,
+  missing: 250_000,
+  toTransfer: 0,
+  transferOn: null,
+  feeToReceive: 0,
+  advanced: 0,
+  paidInExcess: 0,
+  amounts: { rent: 250_000, condominium: null, propertyTax: null, fee: 25_000 },
+  parts: [],
+  received: 0,
+  lateCharges: 0,
+  returned: 0,
+  earnedFee: 0,
+  receivedFee: 0,
+  deducted: 0,
+  transferred: 0,
+  byContract: null,
+  landlords: [{ id: "bia", name: "Bia Inventada", transferred: 0 }],
+  brokerage: null,
+  actions: ["receipt", "transfer", "deduction", "amounts", "dismissal"],
+  ...changes,
+});
+
+// Paid whole, with the transfer still to be done.
+export const paid = (changes: Partial<MonthDetail> = {}) =>
+  january({
+    situation: "paid",
+    missing: 0,
+    received: 250_000,
+    earnedFee: 25_000,
+    toTransfer: 225_000,
+    transferOn: "2027-02-15",
+    actions: ["receipt", "transfer", "deduction", "amounts"],
+    ...changes,
+  });
+
+export const receipt = (changes: Partial<MonthRecord> = {}): MonthRecord => ({
+  id: "recebimento",
+  kind: "receipt",
+  on: "2027-02-10",
+  amount: 150_000,
+  lateCharges: 0,
+  landlord: null,
+  reason: null,
+  isRemoved: false,
+  author: "Ana Exemplo",
+  at: "2027-02-11T17:32:00Z",
+  ...changes,
+});

@@ -1,0 +1,108 @@
+// What the screens of the month show. The names are of the screen, in camelCase on purpose: none is a field of the API.
+// When its types exist, one function reads the answer into these, and nothing else changes. Amounts are in cents.
+
+// "account": the money goes through the account of the broker. "direct": the tenant pays the owner.
+export type MoneyWay = "account" | "direct";
+
+export type MonthAmounts = {
+  rent: number;
+  // Null when it is not part of the month.
+  condominium: number | null;
+  propertyTax: number | null;
+  fee: number;
+};
+
+export type MonthSummary = {
+  // "2027-01"
+  month: string;
+  situation: "due" | "late" | "paid" | "dismissed";
+  way: MoneyWay;
+  total: number;
+  dueOn: string;
+  daysLate: number;
+  missing: number;
+  toTransfer: number;
+  transferOn: string | null;
+  feeToReceive: number;
+  advanced: number;
+  paidInExcess: number;
+};
+
+export type MonthAction =
+  | "receipt"
+  | "transfer"
+  | "deduction"
+  | "return"
+  | "fee"
+  | "amounts"
+  | "dismissal"
+  | "undoDismissal";
+
+export type MonthDetail = MonthSummary & {
+  amounts: MonthAmounts;
+  // Only in a month that is not whole, or that has an adjustment.
+  parts: { days: number; daysOfMonth: number; rent: number }[];
+  received: number;
+  lateCharges: number;
+  returned: number;
+  earnedFee: number;
+  receivedFee: number;
+  deducted: number;
+  transferred: number;
+  // Only when the contract changed after something was recorded.
+  byContract: (MonthAmounts & { total: number }) | null;
+  landlords: { id: string; name: string; transferred: number }[];
+  // Of the whole rental, and what fits in this month.
+  brokerage: { missing: number; fits: number } | null;
+  // What the API lets this person do now.
+  actions: MonthAction[];
+};
+
+export type RecordKind = "receipt" | "transfer" | "deduction" | "return" | "fee";
+export type DeductionReason = "condominium" | "propertyTax" | "repair" | "brokerage" | "other";
+export type FeeKind = "administration" | "brokerage";
+
+type Signed = { id: string; author: string | null; at: string };
+export type MonthRecord = Signed & {
+  kind: RecordKind;
+  on: string;
+  amount: number;
+  lateCharges: number;
+  // Null also when it was removed, or the person was anonymized.
+  landlord: string | null;
+  reason: DeductionReason | FeeKind | null;
+  isRemoved: boolean;
+};
+export type MonthChange =
+  | MonthRecord
+  | (Signed & { kind: "amounts"; before: MonthAmounts; after: MonthAmounts })
+  | (Signed & { kind: "dismissed" | "restored" });
+
+export type ControlChoices = {
+  firstMonth: string;
+  charges: "previous" | "current" | null;
+  // Null when the contract has no such amount, or while nobody chose.
+  condominium: "tenant" | "withRent" | null;
+  propertyTax: "tenant" | "withRent" | null;
+};
+export type ControlStart = ControlChoices & {
+  isOn: boolean;
+  way: MoneyWay;
+  // The first month that may be chosen.
+  startsIn: string;
+  hasCondominium: boolean;
+  hasPropertyTax: boolean;
+  // Something was recorded, so the month that the due date charges is only text.
+  isChargeFixed: boolean;
+};
+
+export type MonthRental = { propertyId: string; title: string; code: string; month: MonthSummary };
+export type RentalFilter = "all" | "late" | "toTransfer";
+export type MonthSums = {
+  toReceive: number;
+  late: number;
+  // Null when no rental goes through the account.
+  ofOwners: number | null;
+  advanced: number;
+  paidInExcess: number;
+};
