@@ -719,7 +719,8 @@ async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool
         .await
         .unwrap();
     run(&pool, include_str!("restore/backup.sql")).await;
-    let (name, restored) = restored_database(&pool).await;
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
     run(
         &restored,
         "ALTER TABLE auth.invitations DROP CONSTRAINT invitations_accepted_role_check, ALTER COLUMN role SET NOT NULL",
