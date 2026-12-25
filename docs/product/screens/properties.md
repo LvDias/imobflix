@@ -385,9 +385,9 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 From P4a, when any rental of the export has `has_adjustment_index` or `has_ending_reason`, the sheet stays open after the download and says, with the focus, beside the notice of the files of removed deals: "O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de outra pessoa. Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa." † The code of each property comes once, without a link. For a removed one, also: "O imóvel IM-0050 foi removido: restaure antes de conferir." † or "Os imóveis IM-0042 e IM-0050 foram removidos: restaure antes de conferir." †
 
-**"Pedir para apagar",** in an agency (P3), to who has no `property:manage`: "Outros imóveis desta conta também podem mudar." † always, whether or not there is another one (with no property in the lists above it, "Imóveis desta conta que não aparecem aqui também podem mudar." †), also read with the button that sends.
+**"Pedir para apagar",** in an agency (P3), to who has no `property:manage`: "Se for aplicado, tudo o que a conta guarda só desta pessoa também é apagado." † always and with the same words, whether or not there is a property they do not see, so that it never tells that there is one; also read with the button that sends.
 
-**"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
+**"Unir":** what comes together gains "imóveis". Two records that are landlord and tenant of the same rental in force are refused (409) with the message of the API, in every account: "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel {código}. Corrija a locação antes." †; to a broker who does not see the property, "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador." †, as every other refusal that would tell of it. **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 
 ## Keyboard and screen readers
 

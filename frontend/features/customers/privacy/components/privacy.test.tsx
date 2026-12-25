@@ -341,8 +341,11 @@ describe("merging", () => {
     expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
   });
 
-  it("says why the API refused, and keeps the choice", async () => {
-    const message = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
+  it.each([
+    "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.",
+    "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0042. Corrija a locação antes.",
+    "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador.",
+  ])("says why the API refused, and keeps the choice: %s", async (message) => {
     server.use(http.post("*/api/contacts/:id/merge", () => refuse(409, { code: "refused", message })));
     open(beatriz);
     await userEvent.click(await screen.findByRole("radio", { name: /Beatriz/ }));
