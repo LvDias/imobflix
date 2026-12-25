@@ -98,7 +98,7 @@ pub struct FloorPlanLink {
 
 #[async_trait]
 pub trait PropertyDirectory: Send + Sync {
-    /// Removed ones too. None when it is of another account or properties are turned off.
+    /// Removed ones too. None when it is of another account, properties are turned off or the person does not see it.
     async fn find(
         &self,
         actor: &Actor,

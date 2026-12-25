@@ -148,6 +148,7 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 28. Linking never adds the owner to the deal by itself. The screen offers "Incluir proprietário como vendedor". [R]
 29. A property shows its deals: stage, main customer and people in charge, only those the person may already see.
 30. A property may have several open deals. When one closes, the property shows "Este imóvel tem um negócio fechado." with "Marcar como vendido". It never changes by itself. [R] Reopening the deal does not change it either.
+    **In an agency,** only a property that the person sees at least in the overview can be linked. One they do not see gets the same answer as one that was removed or never existed: "Este imóvel não está mais cadastrado." The deal copies nothing outside the overview. When the property was removed, or the person does not see it any more, the deal keeps the copied text and says only that the link is not available, without the code or the reason, and they may take the link away.
 31. A property only for rent cannot be linked before P4: 422, with the explanation on screen.
 32. The property of interest of a lead stays as text; a link in it waits for the public form to know the properties (later).
 

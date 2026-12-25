@@ -20,7 +20,7 @@ impl Team {
     }
 
     /// The address of the request, to answer it.
-    async fn asked(&self, session: &str, property: Uuid, to: &str) -> String {
+    pub(super) async fn asked(&self, session: &str, property: Uuid, to: &str) -> String {
         let asked = self.ask(session, property, to).await;
         assert_eq!(asked.0, 201, "{}", asked.1);
         let id = asked.1["data"]["id"].as_str().unwrap();
@@ -189,11 +189,11 @@ async fn a_tenant_of_another_origin_keeps_the_property_in_the_agency(pool: PgPoo
     assert_eq!(asked.1["error"]["message"], NOT_NOW);
 }
 
-const PROPERTY: &str = "SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE";
+pub(super) const PROPERTY: &str = "SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE";
 const CUSTOMER: &str = "SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE";
 
 /// Both wait for the same row, the first one first.
-async fn in_order(
+pub(super) async fn in_order(
     pool: &PgPool,
     held: &'static str,
     id: Uuid,
