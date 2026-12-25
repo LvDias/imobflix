@@ -188,7 +188,9 @@ describe("registering", () => {
       if (count === 3) await userEvent.type(within(dialog).getByLabelText("Bairro"), " 2");
       await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
       await waitFor(() => expect(sent).toHaveLength(count));
-      await within(dialog).findByRole("alert");
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Confira em Empreendimentos antes de salvar de novo.",
+      );
     }
     const ids = sent.map(({ action_id }) => action_id);
     expect(ids[1]).toBe(ids[0]);

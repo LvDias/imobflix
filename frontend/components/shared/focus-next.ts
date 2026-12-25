@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+// Nobody went somewhere else: the focus is in the place, or in what is around it. A sheet takes it when the element inside
+// that had it is gone.
+export function isFocusAround(place: Element | null) {
+  return document.activeElement?.contains(place) ?? false;
+}
+
 export function focusNext(row: HTMLElement, target: HTMLElement | null) {
   const { activeElement } = document;
   if (activeElement === document.body || row.contains(activeElement)) target?.focus();
@@ -36,8 +42,8 @@ export function useRemovalLanding() {
 }
 
 function landAfter(row: HTMLElement, next: HTMLElement | null, headingRef: React.RefObject<HTMLElement | null>) {
-  if (row.isConnected || document.activeElement !== document.body) return;
-  (next?.isConnected ? next : headingRef.current)?.focus();
+  const target = next?.isConnected ? next : headingRef.current;
+  if (!row.isConnected && isFocusAround(target)) target?.focus();
 }
 
 // When a row leaves with the focus inside, for example because someone else removed it, goes to the next row or to the heading.

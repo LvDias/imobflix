@@ -93,6 +93,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
   keepsTyped = false,
   unconfirmed,
   goneText,
+  savesOnlyOnButton = false,
   children,
 }: Omit<RecordFormProps<unknown>, "record"> & {
   form: UseFormReturn<Values>;
@@ -113,6 +114,8 @@ export function RecordForm<Values extends FieldValues, Saved>({
   unconfirmed?: string;
   // Said when "Recarregar" does not find it. The sheet stays open, so that the text can be copied.
   goneText?: string;
+  // Enter in a field would save a long form halfway.
+  savesOnlyOnButton?: boolean;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
@@ -163,6 +166,9 @@ export function RecordForm<Values extends FieldValues, Saved>({
       <form
         noValidate
         className="space-y-6"
+        onKeyDown={(event) => {
+          if (savesOnlyOnButton && event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (!isSubmitting) void form.handleSubmit(submit)();

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { Activity } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -122,6 +123,13 @@ describe("the line of the price list", () => {
     expect(screen.queryByRole("button", { name: "Nova tabela" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Todas as tabelas (1)" })).toBeInTheDocument();
   });
+
+  it("does not offer a new one from the notice while there is no floor plan", async () => {
+    open({ price_list: { ...january, state: "expired" }, floor_plans: [] });
+    await section();
+    expect(await screen.findAllByText(/^Tabela vencida em/)).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Nova tabela" })).not.toBeInTheDocument();
+  });
 });
 
 describe("a new price list", () => {
@@ -172,6 +180,37 @@ describe("a new price list", () => {
       },
     ]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Corrigir tabela" })).toHaveFocus());
+  });
+
+  it("is saved only on the button, never with Enter in a field", async () => {
+    open();
+    await press("Nova tabela");
+    const dialog = await screen.findByRole("dialog", { name: "Nova tabela" });
+    await userEvent.type(await within(dialog).findByLabelText("Vale a partir de"), "2027-02-01");
+    await userEvent.type(plan(dialog, /^3 quartos/).getByLabelText("Preço"), "800000{Enter}");
+    expect(sent).toEqual([]);
+    within(dialog).getByRole("button", { name: "Salvar tabela" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("keeps what was typed when the person leaves the page and comes back", async () => {
+    saved = { ...inventado, floor_plans: [twoBedrooms, three], price_list: january, price_lists_count: 1 };
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <DevelopmentPage id={inventado.id} />
+      </Activity>
+    );
+    const { rerender } = renderSignedIn(page("visible"), broker, true, true);
+    await press("Nova tabela");
+    const field = async () =>
+      plan(await screen.findByRole("dialog", { name: "Nova tabela" }), /^3 quartos/).getByLabelText("Preço");
+    await screen.findByRole("group", { name: /^3 quartos/ });
+    await userEvent.type(await field(), "800000");
+    rerender(page("hidden"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    rerender(page("visible"));
+    expect(await field()).toHaveValue("800.000,00");
   });
 
   it("comes from the one that waits, when there is one", async () => {
@@ -300,5 +339,26 @@ describe("every price list", () => {
     await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
     expect(await screen.findByText("Tabela removida.")).toBeInTheDocument();
     await waitFor(() => expect(within(sheet).getByRole("listitem")).toHaveFocus());
+  });
+
+  it("keeps the sheet open when the last one leaves, with the focus on its title, and then on the section", async () => {
+    server.use(
+      http.delete(`${at}/price-lists/${february.id}`, () => {
+        lists = [];
+        saved = { ...saved, next_price_list: null, price_lists_count: 0 };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    lists = [february];
+    open({ price_list: null, next_price_list: february });
+    await press("Ver a tabela de 01/02/2027");
+    const sheet = await screen.findByRole("dialog", { name: "Todas as tabelas" });
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Remover da tabela de 01/02/2027" }));
+    const question = await screen.findByRole("alertdialog", { name: "Remover a tabela de 01/02/2027?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
+    expect(await within(sheet).findByText("Nenhuma tabela de preços.")).toBeInTheDocument();
+    await waitFor(() => expect(within(sheet).getByRole("heading", { name: "Todas as tabelas" })).toHaveFocus());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toHaveFocus());
   });
 });

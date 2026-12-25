@@ -69,6 +69,7 @@ export function FormSheet({
   roomy = false,
   onOpenChange,
   onCloseAutoFocus,
+  titleRef: givenRef,
   children,
 }: {
   trigger?: React.ReactElement;
@@ -82,10 +83,13 @@ export function FormSheet({
   roomy?: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  // For who takes the focus there.
+  titleRef?: React.RefObject<HTMLHeadingElement | null>;
   children: React.ReactNode;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const ownRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.

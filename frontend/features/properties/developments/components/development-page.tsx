@@ -123,6 +123,8 @@ function Sections({ development }: { development: Development }) {
 
   const planEditor = usePlanEditor(sections.plans.id);
   const listEditor = usePriceListEditor(sections.plans.id);
+  // The prices are of the plans: the first plan comes before the first list.
+  const canPrice = canWrite && development.floor_plans.length > 0;
 
   function fill(name: MissingField, opener: HTMLElement) {
     const place = missingFields[name];
@@ -134,8 +136,7 @@ function Sections({ development }: { development: Development }) {
     const label = missingFields[name]?.label;
     return label && fields.includes(name) ? [{ name, label, solve: (opener: HTMLElement) => fill(name, opener) }] : [];
   });
-  // The prices are of the plans: the first plan comes before the first list.
-  if (fields.includes("price_list") && development.floor_plans.length > 0) {
+  if (fields.includes("price_list") && canPrice) {
     missing.unshift({ name: "price_list", label: "Tabela de preços", solve: (opener) => listEditor.show(opener) });
   }
   if (fields.includes("floor_plans")) {
@@ -150,7 +151,7 @@ function Sections({ development }: { development: Development }) {
   return (
     <>
       {development.price_list?.state === "expired" && development.price_list.ends_on && (
-        <HeaderNotice action="Nova tabela" onAction={canWrite ? (opener) => listEditor.show(opener) : undefined}>
+        <HeaderNotice action="Nova tabela" onAction={canPrice ? (opener) => listEditor.show(opener) : undefined}>
           {expiredText(development.price_list.ends_on)}
         </HeaderNotice>
       )}

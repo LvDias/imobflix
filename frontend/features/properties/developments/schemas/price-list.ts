@@ -60,7 +60,7 @@ export function keepTyped(now: PriceListValues, before: PriceListValues, current
 export const isSamePrice = (one: PriceValues, other: PriceValues) =>
   priceFields.every((field) => centsOf(one[field]) === centsOf(other[field]));
 
-export const priceListSchema = (planIds: string[]) =>
+export const priceListSchema = (planIds: string[], needsPrice = true) =>
   z.custom<PriceListValues>().superRefine(({ starts_on, ends_on, prices }, context) => {
     const report = (path: string[], message: string) => context.addIssue({ code: "custom", path, message });
     if (!starts_on) report(["starts_on"], "Informe a partir de quando a tabela vale.");
@@ -85,7 +85,7 @@ export const priceListSchema = (planIds: string[]) =>
       if (centsOf(installment) === undefined) report(["prices", id, "installment"], invalidMoney);
     }
     const isEmpty = planIds.every((id) => priceFields.every((field) => !prices[id][field].trim()));
-    if (isEmpty && planIds[0]) report(["prices", planIds[0], "price"], "Informe o preço de pelo menos uma planta.");
+    if (needsPrice && isEmpty && planIds[0]) report(["prices", planIds[0], "price"], "Informe o preço de pelo menos uma planta.");
   });
 
 export const toPriceListTerms = ({ starts_on, ends_on, prices }: PriceListValues, planIds: string[]): PriceListTerms => ({

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { formatDay } from "@/components/shared/dates";
 import { Button } from "@/components/ui/button";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
@@ -8,10 +9,24 @@ import { daysText, expiredText } from "../format";
 import { AllPriceLists } from "./all-price-lists";
 import { correctButtonId, nextListButtonId, PriceListSheet, type PriceListEditor } from "./price-list-form";
 
-export function PriceListSummary({ development, editor }: { development: Development; editor: PriceListEditor }) {
+export function PriceListSummary({
+  development,
+  editor,
+  sectionRef,
+}: {
+  development: Development;
+  editor: PriceListEditor;
+  sectionRef: React.RefObject<HTMLElement | null>;
+}) {
+  const [showsAll, setShowsAll] = useState(false);
+  const opener = useRef<HTMLElement>(null);
   const { canWrite } = usePropertyPermissions();
   const { floor_plans, next_price_list: next, price_list: list, price_lists_count: count } = development;
   const canPrice = canWrite && floor_plans.length > 0;
+  function showAll(event: React.MouseEvent<HTMLElement>) {
+    opener.current = event.currentTarget;
+    setShowsAll(true);
+  }
 
   return (
     <div className="space-y-3 rounded-lg border p-4 text-sm">
@@ -25,14 +40,9 @@ export function PriceListSummary({ development, editor }: { development: Develop
           <p className="tabular-nums">
             {list ? "Nova tabela a partir de" : "A primeira tabela vale a partir de"} {formatDay(next.starts_on)}.
           </p>
-          <AllPriceLists
-            development={development}
-            trigger={
-              <Button id={nextListButtonId} variant="outline" className="h-11 md:h-9">
-                Ver<span className="sr-only"> a tabela de {formatDay(next.starts_on)}</span>
-              </Button>
-            }
-          />
+          <Button id={nextListButtonId} variant="outline" className="h-11 md:h-9" onClick={showAll}>
+            Ver<span className="sr-only"> a tabela de {formatDay(next.starts_on)}</span>
+          </Button>
         </div>
       )}
       {!list && !next && (
@@ -56,21 +66,26 @@ export function PriceListSummary({ development, editor }: { development: Develop
             </Button>
           )}
           {count > 0 && (
-            <AllPriceLists
-              development={development}
-              trigger={
-                <Button variant="outline" className="h-11 md:h-9">
-                  Todas as tabelas ({count})
-                </Button>
-              }
-            />
+            <Button variant="outline" className="h-11 md:h-9" onClick={showAll}>
+              Todas as tabelas ({count})
+            </Button>
           )}
         </div>
       )}
       <p className="text-muted-foreground">
         São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega.
       </p>
-      {canPrice && <PriceListSheet development={development} editor={editor} />}
+      {/* Outside of the conditions: a list or a floor plan that leaves must not take the open sheet away. */}
+      <AllPriceLists
+        development={development}
+        open={showsAll}
+        onOpenChange={setShowsAll}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          (opener.current?.isConnected ? opener.current : sectionRef.current)?.focus();
+        }}
+      />
+      {canWrite && <PriceListSheet development={development} editor={editor} />}
     </div>
   );
 }

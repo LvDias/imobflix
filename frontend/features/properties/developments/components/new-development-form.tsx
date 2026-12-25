@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Input } from "@/components/ui/input";
@@ -54,7 +54,11 @@ export function NewDevelopmentForm({ onCreated }: { onCreated: (development: Dev
           if (!isSubmitting) void submit();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure error={failure}>
+            {isUnconfirmed(failure) && <p>Confira em Empreendimentos antes de salvar de novo.</p>}
+          </SaveFailure>
+        )}
         <FormField label="Nome do empreendimento" error={errors.name?.message}>
           {(field) => <Input {...field} {...register("name")} autoComplete="off" />}
         </FormField>

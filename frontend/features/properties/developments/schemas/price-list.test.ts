@@ -50,6 +50,11 @@ describe("a price list", () => {
     expect(problems(more)).toEqual([[field, message]]);
   });
 
+  it("needs no price when the ones it has are of removed floor plans", () => {
+    const empty = values({ prices: { a: noPrice, b: noPrice } });
+    expect(priceListSchema(ids, false).safeParse(empty).success).toBe(true);
+  });
+
   it("ends on the first day at the earliest", () => {
     expect(problems({ ends_on: "2027-01-01" })).toBeUndefined();
   });

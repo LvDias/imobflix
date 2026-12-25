@@ -185,3 +185,19 @@ test("a floor plan is added and removed with the keyboard alone", async ({ page 
   await expect(page.getByText("Nenhuma planta ainda.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeFocused();
 });
+
+test("the new price list fits beside the page at 768 px", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await page
+    .getByRole("region", { name: "Plantas e preços" })
+    .getByRole("button", { name: "Nova tabela" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Nova tabela" });
+  const [price, down] = [sheet.getByLabel("Preço").first(), sheet.getByLabel("Entrada (opcional)").first()];
+  await expect(price).toHaveValue("999.999.999,99");
+  await expectAccessible(page, 768);
+  const [above, below] = [await price.boundingBox(), await down.boundingBox()];
+  expect(below!.y).toBeGreaterThan(above!.y + above!.height);
+});

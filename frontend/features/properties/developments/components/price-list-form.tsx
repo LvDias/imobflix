@@ -114,8 +114,11 @@ const sourceOf = ({ next_price_list, price_list }: Development, listId: string |
 
 function PriceListToEdit(props: FormProps) {
   const { record, listId } = props;
-  const query = usePriceListToEdit(record.id, sourceOf(record, listId));
-  if (query.data !== undefined) return <PriceListForm {...props} source={query.data} />;
+  // Kept here: the page that the person leaves and comes back to has what was typed, and must still have the form.
+  const [read, setRead] = useState<PriceListDetail | null>();
+  const query = usePriceListToEdit(record.id, sourceOf(record, listId), read === undefined);
+  if (read === undefined && query.data !== undefined) setRead(query.data);
+  if (read !== undefined) return <PriceListForm {...props} source={read} />;
   if (query.isPending) return <LoadingRows rows={6} />;
   return (
     <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
@@ -149,7 +152,13 @@ function PriceListForm({
   }));
   const planIds = useMemo(() => plans.map((plan) => plan.id), [plans]);
   const before = useMemo(() => toPriceList(plans, source, Boolean(listId)), [listId, plans, source]);
-  const resolver = useMemo(() => zodResolver(priceListSchema(planIds)), [planIds]);
+  // They stay in the list, and the API keeps their prices.
+  const removed = useMemo(
+    () => (listId ? (source?.prices.filter((price) => price.is_floor_plan_removed) ?? []) : []),
+    [listId, source],
+  );
+  const needsPrice = removed.length === 0;
+  const resolver = useMemo(() => zodResolver(priceListSchema(planIds, needsPrice)), [needsPrice, planIds]);
   const form = useForm<PriceListValues>({ resolver, defaultValues: before });
 
   async function readAgain() {
@@ -184,12 +193,12 @@ function PriceListForm({
     return field !== undefined;
   }
 
-  const removed = listId ? (source?.prices.filter((price) => price.is_floor_plan_removed) ?? []) : [];
   return (
     <RecordForm
       {...props}
       form={form}
       keepsTyped
+      savesOnlyOnButton
       onReload={readAgain}
       goneText="Esta tabela não existe mais. O que você digitou não foi salvo."
       onGone={() => void refresh(id)}
@@ -260,7 +269,7 @@ function PlanPrices({ plan, before }: { plan: FloorPlan; before: PriceListValues
           <span className="font-normal text-muted-foreground tabular-nums"> {features.join(" · ")}</span>
         )}
       </FieldLegend>
-      <div className="grid items-start gap-4 sm:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <FormField label="Preço" help={isChanged ? `Antes: R$ ${before.price}` : undefined} error={errors?.price?.message}>
           {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.price`)} />}
         </FormField>

@@ -106,7 +106,7 @@ export function FloorPlansSection({
         )
       }
     >
-      <PriceListSummary development={development} editor={listEditor} />
+      <PriceListSummary development={development} editor={listEditor} sectionRef={headingRef} />
       {plans.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma planta ainda.</p>}
       {plans.length > 0 && (
         <ul className="divide-y">

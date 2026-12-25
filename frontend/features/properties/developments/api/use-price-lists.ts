@@ -38,11 +38,12 @@ export function usePriceList(id: string, listId: string) {
   });
 }
 
-// For the form, which starts from what the API has now and then keeps it: nothing is left in the memory for the next one.
-export function usePriceListToEdit(id: string, listId: string | undefined) {
+// For the form, which starts from what the API has now and keeps it: nothing is left in the memory for the next one.
+export function usePriceListToEdit(id: string, listId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: [...listsKey(id), listId, "to-edit"],
     queryFn: ({ signal }) => (listId ? readPriceList(id, listId, signal) : null),
+    enabled,
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

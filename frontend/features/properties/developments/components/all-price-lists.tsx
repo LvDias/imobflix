@@ -23,25 +23,38 @@ import { daysText, termsText } from "../format";
 import { expiredList } from "./development-cards";
 import { PriceListSheet, usePriceListEditor, type PriceListEditor } from "./price-list-form";
 
-export function AllPriceLists({ development, trigger }: { development: Development; trigger: React.ReactElement }) {
-  const [open, setOpen] = useState(false);
+export function AllPriceLists({
+  development,
+  ...sheet
+}: {
+  development: Development;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+}) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <FormSheet title="Todas as tabelas" open={open} onOpenChange={setOpen} startsAtTitle readOnly trigger={trigger}>
-      <Lists development={development} />
+    <FormSheet title="Todas as tabelas" {...sheet} startsAtTitle readOnly titleRef={titleRef}>
+      <Lists development={development} titleRef={titleRef} />
     </FormSheet>
   );
 }
 
-function Lists({ development }: { development: Development }) {
+function Lists({
+  development,
+  titleRef,
+}: {
+  development: Development;
+  titleRef: React.RefObject<HTMLElement | null>;
+}) {
   const query = usePriceLists(development.id);
   const { canWrite } = usePropertyPermissions();
   const editor = usePriceListEditor();
-  const contentRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const canPrice = canWrite && development.floor_plans.length > 0;
   return (
-    <div ref={contentRef} tabIndex={-1} className="space-y-4">
-      <RecordBlock query={query} headingRef={contentRef} what="as tabelas">
+    <div className="space-y-4">
+      <RecordBlock query={query} headingRef={titleRef} what="as tabelas">
         {({ rows }) => (
           <>
             {rows.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma tabela de preços.</p>}
@@ -53,7 +66,7 @@ function Lists({ development }: { development: Development }) {
                   list={list}
                   canRemove={canWrite}
                   editor={canPrice ? editor : undefined}
-                  contentRef={contentRef}
+                  titleRef={titleRef}
                 />
               ))}
             </ul>
@@ -63,7 +76,7 @@ function Lists({ development }: { development: Development }) {
           </>
         )}
       </RecordBlock>
-      {canPrice && <PriceListSheet development={development} editor={editor} />}
+      {canWrite && <PriceListSheet development={development} editor={editor} />}
     </div>
   );
 }
@@ -73,13 +86,13 @@ function ListRow({
   list,
   canRemove,
   editor,
-  contentRef,
+  titleRef,
 }: {
   development: Development;
   list: PriceList;
   canRemove: boolean;
   editor: PriceListEditor | undefined;
-  contentRef: React.RefObject<HTMLElement | null>;
+  titleRef: React.RefObject<HTMLElement | null>;
 }) {
   const { refresh } = useDevelopmentWrites();
   const { remove } = usePriceListWrites(developmentId);
@@ -87,7 +100,7 @@ function ListRow({
   const [removing, setRemoving] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
   const pricesId = useId();
-  useLandingAfterRow(rowRef, contentRef);
+  useLandingAfterRow(rowRef, titleRef);
   const { id, saved_at, saved_by, starts_on, state } = list;
   const ofList = <span className="sr-only"> da tabela de {formatDay(starts_on)}</span>;
 
@@ -151,7 +164,7 @@ function ListRow({
             description={`Ela ainda não começou.${price_list ? " A atual continua." : ""}`}
             confirmLabel="Remover"
             onConfirm={() => void confirmRemoval()}
-            headingRef={contentRef}
+            headingRef={titleRef}
           />
         )}
       </div>
