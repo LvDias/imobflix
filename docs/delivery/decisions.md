@@ -640,6 +640,7 @@ Taken by the developer of the task; all reversible.
 ## 2026-12-23 — Backend job in parallel parts in CI
 
 - **`backend` is now the result of `backend-checks` (format, clippy, cargo-deny) and three `backend-tests` parts:** `app`, `customers` with `finance`, and every other crate. Maestro. The single job took 7 to 10 minutes. A new crate falls into the last part by itself.
+- **2026-12-25: the tests of `app` run in two halves,** `app-departures` (`tests::customer_ownership::departures`) and `app` (all the others). Maestro. Compiling took about 1 minute and running about 10, with no test over 60 s, so no few tests explain it. The same text is the filter of one half and the `--skip` of the other, and `app` checks on each run that the two lists together are the whole list.
 - **The CI also runs on push to `main` when the backend changes,** which replaces "pull requests only" (2026-12-21): the repository is public, so the minutes are free. Only `main` saves the Rust cache. Before, each pull request saved its own 520 MB, which no other could read, and its first run compiled everything.
 - **The Postgres of the CI does not wait for the disk** (`fsync=off`), because its data is thrown away. Never copy this to another environment.
 

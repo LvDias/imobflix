@@ -85,8 +85,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The same text chooses one half and leaves it out of the other: a new test is always in one of them.
           - part: app
-            packages: -p app
+            packages: -p app -- --skip "$APP_HALF"
+          - part: app-departures
+            packages: -p app -- "$APP_HALF"
+            cache: app
           - part: business
             packages: -p customers -p finance
           # Everything not named above, so a new crate is never left out.
@@ -112,6 +116,7 @@ jobs:
     env:
       DATABASE_URL: postgres://imobflix:imobflix-ci@127.0.0.1:5432/imobflix
       CARGO_PROFILE_DEV_DEBUG: "0"
+      APP_HALF: "tests::customer_ownership::departures::"
     defaults:
       run:
         working-directory: backend
@@ -126,8 +131,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
-          shared-key: backend-${{ matrix.part }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: backend-${{ matrix.cache || matrix.part }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !matrix.cache }}
+      - name: The two halves of the app have every test
+        if: matrix.part == 'app'
+        run: |
+          names() { cargo test --locked -p app -- --list "$@" | sed -n 's/: test$//p' | sort; }
+          names > "$RUNNER_TEMP/all"
+          names "$APP_HALF" > "$RUNNER_TEMP/departures"
+          names --skip "$APP_HALF" > "$RUNNER_TEMP/others"
+          wc -l "$RUNNER_TEMP"/{all,departures,others}
+          test -s "$RUNNER_TEMP/departures"
+          test -s "$RUNNER_TEMP/others"
+          sort "$RUNNER_TEMP"/{departures,others} | diff "$RUNNER_TEMP/all" -
       - run: cargo test --locked ${{ matrix.packages }}
       - name: OpenAPI is up to date
         if: matrix.part == 'app'
