@@ -6,7 +6,7 @@ import { propertiesKey, propertyKey } from "../../shared/api/use-properties";
 // Without the code of the API it is another question, as the one of new terms, and says nothing about the property.
 export function refusalOf(error: unknown) {
   if (!(error instanceof ApiError)) return;
-  if (error.status === 404) return "gone";
+  if (error.status === 404 && error.detail?.code === "not_found") return "gone";
   if (error.status === 403 && error.detail?.code === "forbidden") return "forbidden";
 }
 

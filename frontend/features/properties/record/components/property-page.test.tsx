@@ -104,7 +104,7 @@ describe("record", () => {
   });
 
   it("says that it is gone, or offers to try again", async () => {
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
     const { unmount } = open();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
@@ -553,7 +553,7 @@ describe("removed by somebody else while a sheet is open", () => {
     open();
     const dialog = await edit("Preços");
     await retype(within(dialog).getByLabelText("Preço de venda"), "1");
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
     await save(dialog);
     await landsOnTitle();
   });
@@ -563,7 +563,7 @@ describe("removed by somebody else while a sheet is open", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Reservado" }));
-    server.use(http.get(at, () => refuse(404)));
+    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
     await save(dialog);
     await landsOnTitle();
   });
@@ -608,10 +608,13 @@ describe("a property that the API refuses after it was read", () => {
     expect(document.body).not.toHaveTextContent(flat.title);
   });
 
-  it("goes on after new terms, which are only a question", async () => {
+  it.each([
+    ["new terms, which are only a question", () => refuse(403, "Aceite os termos", null, "terms_outdated")],
+    ["a 404 that is not from the API", () => new HttpResponse("Not found", { status: 404 })],
+  ])("goes on after %s", async (_, answer) => {
     const { client } = open();
     await section("Preços");
-    server.use(http.get(at, () => refuse(403, "Aceite os termos", null, "terms_outdated")));
+    server.use(http.get(at, answer));
     await reread(client);
     expect(screen.getByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(client.getQueryData(propertyKey(flat.id))).toBeDefined();
