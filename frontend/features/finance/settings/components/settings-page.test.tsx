@@ -272,6 +272,27 @@ describe("books", () => {
   });
 });
 
+it.each([
+  ["livros", "Gerenciar Empresa Exemplo", "Empresa Exemplo", "Livro"],
+  ["contas", "Conta Exemplo", "Conta Exemplo", "Conta bancária"],
+  ["cartoes", "Cartão Azul", "Cartão Azul", "Cartão"],
+  ["categorias", "Aluguel", "Aluguel", "Categoria"],
+  ["categorias", "Sala comercial", "Sala comercial", "Subcategoria"],
+])("keeps the written name out of the notice of a lost answer: %s, %s", async (section, button, title, name) => {
+  const fail = () => refuse(500, "internal");
+  server.use(http.put(`${base}*`, fail), http.patch(`${base}*`, fail));
+  open(`?livro=empresa&secao=${section}`);
+  await press(button);
+  const dialog = await sheet(title);
+  await userEvent.type(within(dialog).getAllByRole("textbox")[0], " de Fulano");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await within(dialog).findByRole("alert");
+  expect(dialog.querySelector("[data-unconfirmed]")).toHaveAttribute(
+    "data-unconfirmed",
+    `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`,
+  );
+});
+
 describe("accounts and cards", () => {
   it("never sends a full account number and points at a repeated name", async () => {
     open("?secao=contas&livro=empresa");
