@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 
@@ -137,6 +137,7 @@ async function serve(
   {
     isOn = true,
     hasRental = true,
+    hasDevelopments = false,
     receiver = "broker" as Schemas["PropertyRentReceiverDto"],
     month = {} as Partial<Detail>,
     // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
@@ -156,6 +157,7 @@ async function serve(
     properties_enabled: true,
     can_register_properties: true,
     rental_months_enabled: true,
+    developments_enabled: hasDevelopments,
     workspace: { ...owner.workspace, permissions },
   };
   const has = (kind: string) => changes.some(({ content }) => content.type === "record" && !content.is_removed && content.kind === kind);
@@ -353,6 +355,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 }
 const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
 const row = (page: Page) => page.getByRole("button", { name: /^Novembro de 2026/ });
+const menu = (page: Page) => page.getByRole("navigation", { name: "Principal" });
 const month = (page: Page) => page.getByRole("region", { name: "Novembro de 2026", exact: true });
 
 for (const width of [320, 360, 768, 1280]) {
@@ -724,6 +727,63 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
     await expectNothingLost(page);
+  });
+
+  for (const { receiver, steps, text } of [
+    {
+      receiver: "broker",
+      steps: [["Registrar recebimento", "Salvar recebimento"], ["Registrar repasse", "Salvar repasse"]],
+      text: "Repasse registrado.A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.",
+    },
+    {
+      receiver: "landlord",
+      steps: [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]],
+      text: "Taxa registrada.Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.",
+    },
+  ] as const) {
+    test(`the notice of the fee is read whole and holds nobody, when the rent goes to the ${receiver}`, async ({ page }) => {
+      await serve(page, receiver === "landlord" ? { receiver, month: { landlords: [], actions: ["receipt"] } } : {});
+      await open(page, address, 320);
+      for (const [action, submit] of steps) {
+        await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+        await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+        await expect(page.getByRole("dialog")).toBeHidden();
+      }
+      const notice = page.locator("[data-sonner-toast]").filter({ hasText: "não vai sozinha" });
+      await expect(notice.locator("[data-content]")).toHaveText(text);
+      await expect(notice).toBeInViewport({ ratio: 0.99 });
+      await expectNothingLost(page);
+      const close = notice.getByRole("button", { name: "Fechar" });
+      await expectInReach(close);
+      // The page goes on with the notice open.
+      await row(page).click({ trial: true });
+      await menu(page).getByRole("link", { name: "Início" }).click({ trial: true });
+      await close.press("Enter");
+      await expect(notice).toHaveCount(0);
+    });
+  }
+
+  test("the number of late rents and the three parts of Imóveis fit", async ({ page }) => {
+    await serve(page, { hasDevelopments: true });
+    await page.route("**/api/properties/rental-month-notices?*", (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 12 } } }),
+    );
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(menu(page).getByRole("link", { name: "Imóveis, 12 para ver" })).toBeVisible();
+    const parts = page.getByRole("navigation", { name: "Partes de Imóveis" });
+    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês (12), 12 para ver", "Empreendimentos"]);
+    await expectNothingLost(page);
+    // They scroll in their own place: the text of each one has to fit in it, and to be reached.
+    const room = (await parts.boundingBox())!.width;
+    for (const part of await parts.getByRole("link").all()) {
+      const text = await part.evaluate((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        return range.getBoundingClientRect().width;
+      });
+      expect(text).toBeLessThanOrEqual(room);
+      await part.click({ trial: true });
+    }
   });
 
   test("nothing of turning the control on is lost", async ({ page }) => {
