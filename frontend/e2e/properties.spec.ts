@@ -98,7 +98,9 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
     const request = route.request();
     asked.push(new URL(request.url()));
     if (request.method() === "GET") {
-      return route.fulfill({ json: { data: list, meta: { page: 1, per_page: 20, total: list.length } } });
+      const isArrival = new URL(request.url()).searchParams.has("arrival");
+      const data = isArrival ? list.filter(({ is_new_arrival }) => is_new_arrival) : list;
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     }
     sent.push(request.postDataJSON());
     return route.fulfill({
@@ -118,7 +120,8 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   );
   const answers: Record<string, unknown> = {
     "": { data: record },
-    "/photos": { data: photos, meta: { version: 3 } },
+    "/photos": { data: photos, meta: { version: 3, photos_waiting: null } },
+    "/arrival": { data: null },
     "/history": {
       data: [
         { kind: "price_changed", price: priceChange, changed_at: "2026-12-20T15:00:00Z", ...by },
@@ -187,6 +190,57 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Filtros" }).click();
         await expect(sheet(page, "Filtros")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("what arrived from an agency, from Início to the last step", async ({ page }) => {
+        const arrived = summary(1, { is_new_arrival: true });
+        let reviewed_at: string | null = null;
+        await serve(page, { list: [arrived, summary(2)] });
+        await page.route(`**/api/properties/${id(1)}/arrival`, (route) =>
+          route.fulfill({
+            json: {
+              data: {
+                arrived_at: "2026-12-23T15:00:00Z",
+                reviewed_at,
+                authorization: "ended_with_departure",
+                missing_files_count: 2,
+                has_rental_without_party: true,
+              },
+            },
+          }),
+        );
+        await page.route(`**/api/properties/${id(1)}/arrival/reviewed`, (route) => {
+          reviewed_at = "2026-12-24T15:00:00Z";
+          return route.fulfill({ status: 204 });
+        });
+        await page.route(`**/api/properties/${id(1)}/owners`, (route) =>
+          route.fulfill({ json: { data: { property_version: 1, owners: [] } } }),
+        );
+        await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+          route.fulfill({ json: { data: photos, meta: { version: 3, photos_waiting: { count: 3, reason: "no_space" } } } }),
+        );
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: "Imóveis que chegaram (1)" });
+        await expect(block).toBeVisible();
+        await expectAccessible(page, width);
+        await block.getByRole("link", { name: "Ver imóveis" }).press("Enter");
+        await expect(page).toHaveURL(/\/imoveis\?chegada=pendentes$/);
+        await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
+        await expectAccessible(page, width);
+        await main(page).getByRole("link", { name: arrived.title }).press("Enter");
+
+        const card = page.getByRole("region", { name: "Este imóvel chegou de uma imobiliária" });
+        await expect(card.getByRole("listitem")).toHaveCount(6);
+        await expect(page.getByText("Faltam 3 fotos deste imóvel. Libere espaço para recebê-las.")).toBeVisible();
+        await expectAccessible(page, width);
+        for (const name of ["Proprietários", "Autorização", "Locação"]) {
+          await card.getByRole("button", { name: `Ir para ${name}` }).press("Enter");
+          await expect(page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) })).toBeFocused();
+        }
+        await card.getByRole("button", { name: "Já conferi" }).press("Enter");
+        await expect(card.getByRole("heading")).toBeFocused();
+        await expect(card.getByRole("button")).toHaveCount(0);
         await expectAccessible(page, width);
       });
 

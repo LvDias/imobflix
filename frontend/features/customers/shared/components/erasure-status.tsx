@@ -41,12 +41,36 @@ const keepers = { deal: "Um negócio fechado", ended_rental: "Uma locação ence
 
 // What happens to an open request, and until when. Every date comes from the API.
 export function ErasureStatus(props: Props) {
-  if (!isRented(props.request)) return <Term {...props} />;
+  const { request } = props;
+  if (!isRented(request)) {
+    return (
+      <>
+        {/* A closed deal or rental says until when it keeps them. */}
+        {request.waits_for_property_copy && !request.retained_until && <WaitsForCopy request={request} />}
+        <Term {...props} />
+      </>
+    );
+  }
   return (
     <>
       <p>{whileRented}</p>
       <Term {...props} />
     </>
+  );
+}
+
+export const copyMayTake = "Pode demorar se o imóvel tiver uma locação em vigor.";
+
+// Without a name: the property may have left with another broker, and not with the one of this customer.
+function WaitsForCopy({ request }: Pick<Props, "request">) {
+  const { waits_for_answer, items_waiting_since, contested_at, attached_at } = request;
+  const asksSomething = waits_for_answer || items_waiting_since || (contested_at && !attached_at);
+  return (
+    <p>
+      Este pedido espera. A imobiliária guarda a única cópia de um imóvel que saiu com um corretor. Os dados são apagados
+      depois que a cópia para o corretor for feita. {copyMayTake}
+      {!asksSomething && " Você não precisa fazer nada."}
+    </p>
   );
 }
 
@@ -58,6 +82,8 @@ function Term({ request, isBroker }: Props) {
   const contestDay = formatDay(contest_until);
 
   const rented = isRented(request);
+  // It has no date: nothing here may promise when.
+  const waits = rented || request.waits_for_property_copy;
   const manages = useCurrentUser().data?.workspace?.permissions.includes("customer:manage");
   // The API does not tell the others what keeps the data, not even that something does: no text may promise the erasure.
   const isToldWhy = manages && !isBroker;
@@ -73,7 +99,6 @@ function Term({ request, isBroker }: Props) {
   }
   // The customer left with the broker: nobody contests or attaches any more. A closing still waits for its answer.
   if (request.is_only_agency_copy) {
-    // Never "em breve": it may wait for the copy of a property that went with the broker, and the API does not say so.
     return (
       <p>
         O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária.
@@ -102,7 +127,7 @@ function Term({ request, isBroker }: Props) {
     );
   }
   if (contest_until < today && !can_contest) {
-    if (waits_for_answer || items_waiting_since || rented) return null;
+    if (waits_for_answer || items_waiting_since || waits) return null;
     return (
       <p>
         O prazo terminou. Os dados{" "}
@@ -116,7 +141,7 @@ function Term({ request, isBroker }: Props) {
     return (
       <p>
         {contested} O pedido escrito foi anexado{attacher} em {day(attached_at)}.
-        {!rented && ` Os dados são apagados depois de ${contestDay}, e não dá para desfazer.`}
+        {!waits && ` Os dados são apagados depois de ${contestDay}, e não dá para desfazer.`}
       </p>
     );
   }
@@ -138,13 +163,13 @@ function Term({ request, isBroker }: Props) {
   ) : (
     <>
       <p>
-        {broker} pode contestar até o fim do dia {contestDay}.{!rented && " Nada é apagado antes disso."}
-        {!rented && !attached_at && " Sem contestação, os dados são apagados depois dessa data."}
+        {broker} pode contestar até o fim do dia {contestDay}.{!waits && " Nada é apagado antes disso."}
+        {!waits && !attached_at && " Sem contestação, os dados são apagados depois dessa data."}
       </p>
       {attached_at && (
         <p>
           Pedido escrito anexado{attacher} em {day(attached_at)}.
-          {!rented && ` Os dados são apagados depois de ${contestDay}, mesmo com contestação.`}
+          {!waits && ` Os dados são apagados depois de ${contestDay}, mesmo com contestação.`}
         </p>
       )}
     </>

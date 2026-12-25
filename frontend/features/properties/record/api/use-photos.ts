@@ -7,6 +7,7 @@ import type { PhotoAlbum } from "./photo-album";
 
 export type Photo = components["schemas"]["PropertyPhotoDto"];
 type Loaded = components["schemas"]["PropertyPhotoListResponse"] & { signedAt: Record<string, number> };
+export type PhotosWaiting = components["schemas"]["PhotosWaitingDto"];
 export type PhotoKeys = { action_id: string; batch_id: string; place: number };
 
 const preparingInterval = 3_000;
@@ -43,6 +44,8 @@ export function usePhotos(album: PhotoAlbum) {
     },
     refetchInterval: ({ state: { data } }) => {
       if (data?.data.some(({ status }) => status === "preparing")) return preparingInterval;
+      // The ones that come from an agency enter by themselves.
+      if (data?.meta.photos_waiting?.reason === "arriving") return shortestWait;
       const oldest = Math.min(Date.now(), ...Object.values(data?.signedAt ?? {}));
       return Math.max(oldest + addressLasts - Date.now(), shortestWait);
     },
