@@ -151,6 +151,8 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 - After "Taxa registrada.", of the administration fee: "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá." Of the brokerage, nothing more: it may already be in Comissões, and the sheet said so.
 - After "Repasse registrado.", when the month is paid and that transfer leaves nothing to pass on: "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão." It is the fee of the whole month, said once: at each part, the same money would be entered twice. Not in a month to check, whose fee may still change, nor with no fee.
+- Who has `finance:access` can enter it: access to a book means writing in it, and no role only reads. **Limit:** the screen does not ask whether that person has a book yet.
+- **Limit:** losing only this property, or only one book, with the same permissions and role, does not take the toast away.
 - **Limit,** until P4c2: a month that ends without a last transfer, because it was advanced or a deduction took the rest, does not say it.
 
 **"Remover",** `ConfirmDialog`: "Remover este recebimento?" (or "pagamento", "repasse", "desconto", "taxa", "devolução"), "R$ 1.500,00, de 10/02/2027. O histórico mostra que foi removido. Isso não mexe no dinheiro.", "Remover". With late charges, both amounts: "R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027." For a receipt, also "A taxa e o repasse são calculados de novo." The question stays open until the answer. Toast "Registro removido." Focus on the row of that record. A receipt already returned to the tenant (409): "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.", inside the dialog, which keeps only "Fechar".

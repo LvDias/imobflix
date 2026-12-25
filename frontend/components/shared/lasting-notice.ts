@@ -49,6 +49,8 @@ let last: { notice: ArrivalNotice; isShown: () => boolean } | undefined;
 // Returns whether the notice is still on the screen.
 export function showNotice(notice: ArrivalNotice) {
   const id = show(notice);
+  // It may say who left with a broker. A warning stays: it is what says that a text was lost.
+  if (typeof notice === "string" || "text" in notice) leavesWithAccess(id);
   const isShown = () => toast.getToasts().some((shown) => shown.id === id);
   last = { notice, isShown };
   return isShown;
