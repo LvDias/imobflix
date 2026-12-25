@@ -87,7 +87,8 @@ def fill_ana():
     sold, going = deal(ana, lia, "Casa Inventada"), deal(ana, rui, "Apartamento Inventado")
     ana.ok("POST", f"/deals/{going}/checklist", {"text": "Pedir a matrícula"})
     ana.ok("POST", "/activities", {"deal_id": going, "kind": "proposal", "text": "Proposta inventada", "occurred_at": "2026-12-01T12:00:00Z"})
-    ana.ok("POST", "/follow-ups", {"action": "Ligar", "due_on": "2027-06-01", "contact_id": rui, "deal_id": going, "action_id": key()})
+    [member] = [one["id"] for one in ana.ok("GET", "/members") if one["is_current_user"]]
+    ana.ok("POST", "/follow-ups", {"action": "Ligar", "assignee_id": member, "due_on": "2027-06-01", "contact_id": rui, "deal_id": going, "action_id": key()})
     ana.ok("POST", f"/deals/{going}/place", {"version": ana.ok("GET", f"/deals/{going}")["version"],
                                              "stage_id": stages["Vistoria marcada"], "place": "first"})
 
