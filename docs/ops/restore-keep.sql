@@ -589,6 +589,7 @@ CREATE TEMP TABLE guessed_owners (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_signers (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE partyless_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE brokerless_properties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
@@ -644,6 +645,13 @@ BEGIN
             AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'belongs_to') THEN
             UPDATE properties.properties t SET belongs_to = w.belongs_to, captor_member_id = w.captor_member_id
               FROM was_properties.properties w WHERE w.id = t.id;
+            -- Of who entered the team after the backup. One of the broker does not go to the agency by itself.
+            UPDATE properties.properties t SET captor_member_id = NULL
+             WHERE t.belongs_to = 'agency' AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = t.captor_member_id);
+            INSERT INTO brokerless_properties
+            SELECT t.id FROM properties.properties t JOIN was_properties.properties w ON w.id = t.id
+             WHERE t.belongs_to = 'captor' AND t.deleted_at IS NULL AND to_jsonb(w) ->> 'leaving_since' IS NULL
+               AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = t.captor_member_id);
         END IF;
         IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'leaving_since')
             AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'leaving_since') THEN
@@ -910,6 +918,8 @@ UNION ALL
 SELECT 'authorization left without who gave it', id FROM signerless_authorizations
 UNION ALL
 SELECT 'property to check who owns it', id FROM guessed_owners
+UNION ALL
+SELECT 'property of a broker whose membership was lost', id FROM brokerless_properties
 UNION ALL
 SELECT 'authorization to check who gave it', id FROM guessed_signers
 UNION ALL

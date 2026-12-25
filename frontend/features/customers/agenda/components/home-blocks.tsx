@@ -21,7 +21,7 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
-import { NoticeCustomer, noticeMoment, noticeTitle } from "@/features/customers/shared/components/owner-notice";
+import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -202,7 +202,7 @@ export function NoticesBlock() {
         {query.data.data.map((notice) => (
           <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">{noticeTitle(notice)}</p>
-            <p><NoticeCustomer notice={notice} /></p>
+            <p><NoticeSubject notice={notice} /></p>
             <p className="text-muted-foreground">{noticeMoment(notice)}</p>
           </li>
         ))}
