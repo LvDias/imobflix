@@ -1,9 +1,11 @@
 use async_trait::async_trait;
 use customers::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordTerms, ExportedProperty,
-    ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
-    KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental,
-    PersonRental, PersonRentalFile, PropertiesPreview, PropertyAuthorizations, RentalLink,
+    ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
+    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
+    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesPreview, PropertyAuthorizations, RentalLink,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -13,6 +15,32 @@ use uuid::Uuid;
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
 pub struct PropertiesOfCustomers {
     pub encryption: Encryption,
+}
+
+fn exported_month(month: properties::PartyMonth) -> ExportedRentalMonth {
+    let receipt = |one: properties::TenantReceipt| ExportedTenantReceipt {
+        received_on: one.received_on,
+        amount_cents: one.amount_cents,
+        late_charges_cents: one.late_charges_cents,
+    };
+    ExportedRentalMonth {
+        month: month.month,
+        due_on: month.due_on,
+        rent_cents: month.rent_cents,
+        condominium_fee_cents: month.condominium_fee_cents,
+        property_tax_cents: month.property_tax_cents,
+        is_dismissed: month.is_dismissed,
+        tenant: month.tenant.map(|tenant| ExportedTenantMonth {
+            receipts: tenant.receipts.into_iter().map(receipt).collect(),
+            returned_cents: tenant.returned_cents,
+        }),
+        landlord: month.landlord.map(|landlord| ExportedLandlordMonth {
+            received_cents: landlord.received_cents,
+            late_charges_cents: landlord.late_charges_cents,
+            earned_fee_cents: landlord.earned_fee_cents,
+            deducted_cents: landlord.deducted_cents,
+        }),
+    }
 }
 
 #[async_trait]
@@ -93,6 +121,26 @@ impl OwnedProperties for PropertiesOfCustomers {
                     transfer_day: terms.transfer_day,
                     brokerage_cents: terms.brokerage_cents,
                 }),
+                months: rental.months.into_iter().map(exported_month).collect(),
+            },
+        });
+        Ok(exported.collect())
+    }
+
+    async fn export_rental_transfers(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<Exported<ExportedRentalTransfer>>, UseCaseError> {
+        let made = properties::export_rental_transfers(conn, workspace_id, contact_id).await?;
+        let exported = made.into_iter().map(|transfer| Exported {
+            is_removed: transfer.is_property_removed,
+            item: ExportedRentalTransfer {
+                property_code: transfer.property_code,
+                month: transfer.month,
+                transferred_on: transfer.transferred_on,
+                amount_cents: transfer.amount_cents,
             },
         });
         Ok(exported.collect())

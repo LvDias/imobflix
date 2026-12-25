@@ -317,6 +317,46 @@ pub struct ExportedRental {
     pub has_ending_reason: bool,
     /// Only when the person is a landlord.
     pub landlord: Option<ExportedLandlordTerms>,
+    pub months: Vec<ExportedRentalMonth>,
+}
+
+pub struct ExportedTenantReceipt {
+    pub received_on: Date,
+    pub amount_cents: i64,
+    pub late_charges_cents: i64,
+}
+
+/// What a landlord does not read.
+pub struct ExportedTenantMonth {
+    pub receipts: Vec<ExportedTenantReceipt>,
+    pub returned_cents: i64,
+}
+
+/// What a tenant does not read. Of the whole rental, which may have another landlord.
+pub struct ExportedLandlordMonth {
+    pub received_cents: i64,
+    pub late_charges_cents: i64,
+    pub earned_fee_cents: i64,
+    pub deducted_cents: i64,
+}
+
+pub struct ExportedRentalMonth {
+    pub month: String,
+    pub due_on: Date,
+    pub rent_cents: i64,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub is_dismissed: bool,
+    pub tenant: Option<ExportedTenantMonth>,
+    pub landlord: Option<ExportedLandlordMonth>,
+}
+
+/// Made to the person, who may be out of the contract.
+pub struct ExportedRentalTransfer {
+    pub property_code: String,
+    pub month: String,
+    pub transferred_on: Date,
+    pub amount_cents: i64,
 }
 
 /// The options come as `properties` stores them.
@@ -436,6 +476,7 @@ pub struct ContactExport {
     /// Also of properties that the person does not own any more.
     pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
     pub rentals: Vec<Exported<ExportedRental>>,
+    pub rental_transfers: Vec<Exported<ExportedRentalTransfer>>,
 }
 
 pub struct RemovedContact {

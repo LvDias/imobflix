@@ -186,6 +186,10 @@ impl PropertyRepository for InMemoryPropertyRepository {
         Ok(false)
     }
 
+    async fn has_pending_money(&self, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
         let now = clock::now();
         let mut rows = self.rows.lock().unwrap();

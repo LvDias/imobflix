@@ -1,11 +1,11 @@
 //! What the customers need of the rentals that a person is in.
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::{AssertSqlSafe, PgConnection};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Rental, RentalFee, property_code};
+use crate::enterprise::entities::{MonthSheet, Rental, RentalFee, RentalMonth, property_code};
 use crate::enterprise::value_objects::RentalRole;
 use crate::infra::database::postgres_rental_month_repository::read_ledger;
 use crate::infra::database::postgres_rental_repository::{read, select};
@@ -71,6 +71,53 @@ pub struct LandlordTerms {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TenantReceipt {
+    pub received_on: Date,
+    pub amount_cents: i64,
+    pub late_charges_cents: i64,
+}
+
+/// What only a tenant reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TenantMonth {
+    pub receipts: Vec<TenantReceipt>,
+    pub returned_cents: i64,
+}
+
+/// What only a landlord reads. Without the days, nor what is still to be transferred: of the whole rental,
+/// it would say what another landlord has or has not received.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LandlordMonth {
+    /// Without what was returned to the tenant.
+    pub received_cents: i64,
+    pub late_charges_cents: i64,
+    pub earned_fee_cents: i64,
+    pub deducted_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PartyMonth {
+    pub month: String,
+    pub due_on: Date,
+    pub rent_cents: i64,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub is_dismissed: bool,
+    pub tenant: Option<TenantMonth>,
+    pub landlord: Option<LandlordMonth>,
+}
+
+/// Made to the person, who may be out of the contract.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RentalTransfer {
+    pub property_code: String,
+    pub is_property_removed: bool,
+    pub month: String,
+    pub transferred_on: Date,
+    pub amount_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartyRentalData {
     pub property_code: String,
     pub is_property_removed: bool,
@@ -95,6 +142,8 @@ pub struct PartyRentalData {
     /// The text may speak of another party.
     pub has_ending_reason: bool,
     pub landlord: Option<LandlordTerms>,
+    /// Empty for who is only a guarantor.
+    pub months: Vec<PartyMonth>,
 }
 
 /// A rental where nothing more can be recorded once the person is erased, and that still has money of
@@ -131,6 +180,15 @@ struct PartyRentalRow {
 }
 
 #[derive(sqlx::FromRow)]
+struct TransferRow {
+    code_number: i32,
+    is_property_removed: bool,
+    month: Date,
+    happened_on: Date,
+    amount_cents: i64,
+}
+
+#[derive(sqlx::FromRow)]
 struct PartyRentalFileRow {
     id: Uuid,
     property_id: Uuid,
@@ -160,6 +218,43 @@ fn landlord_terms(rental: &Rental) -> LandlordTerms {
         fee_base,
         transfer_day: management.and_then(|one| one.transfer_day),
         brokerage_cents: terms.brokerage_cents,
+    }
+}
+
+fn month_of(sheet: MonthSheet, roles: &[RentalRole]) -> PartyMonth {
+    let account = sheet.account;
+    let records = &account.records;
+    let tenant = roles.contains(&RentalRole::Tenant).then(|| TenantMonth {
+        receipts: records
+            .receipts
+            .iter()
+            .map(|one| TenantReceipt {
+                received_on: one.received_on,
+                amount_cents: one.amount_cents,
+                late_charges_cents: one.late_charges_cents,
+            })
+            .collect(),
+        returned_cents: records.returned_cents,
+    });
+    let received: i64 = records.receipts.iter().map(|one| one.amount_cents).sum();
+    let late_charges = records.receipts.iter().map(|one| one.late_charges_cents);
+    let landlord = roles
+        .contains(&RentalRole::Landlord)
+        .then(|| LandlordMonth {
+            received_cents: received - records.returned_cents,
+            late_charges_cents: late_charges.sum(),
+            earned_fee_cents: account.balance().earned_fee_cents,
+            deducted_cents: records.deducted_cents,
+        });
+    PartyMonth {
+        month: sheet.month.to_string(),
+        due_on: sheet.due_on,
+        rent_cents: account.amounts.rent_cents,
+        condominium_fee_cents: account.amounts.condominium_fee_cents,
+        property_tax_cents: account.amounts.property_tax_cents,
+        is_dismissed: account.is_dismissed,
+        tenant,
+        landlord,
     }
 }
 
@@ -215,6 +310,31 @@ async fn pending_money(
         balances.iter().any(|one| one.to_transfer_cents > 0),
         balances.iter().any(|one| one.excess_cents > 0),
     ])
+}
+
+/// Also of a rental that ended. One that lost somebody takes nothing more, so it stops nothing.
+pub async fn has_pending_money(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let rental_ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT r.id FROM properties.rentals r \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND r.anonymized_parties = 0 \
+         AND EXISTS (SELECT 1 FROM properties.rental_months m \
+         WHERE m.workspace_id = r.workspace_id AND m.rental_id = r.id)",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for rental_id in rental_ids {
+        let pending = pending_money(conn, workspace_id, rental_id).await?;
+        if pending.contains(&true) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Without the rentals that already lost somebody, which take nothing more.
@@ -303,7 +423,10 @@ pub async fn export_party_rentals(
         .fetch_all(&mut *conn)
         .await?;
     let rentals = read(conn, workspace_id, rows).await?;
-    let exported = rentals.into_iter().map(|(property, rental)| {
+    let today = clock::business_date(clock::now());
+    let mut exported = Vec::with_capacity(rentals.len());
+    for (property, rental) in rentals {
+        let ledger = read_ledger(conn, workspace_id, rental.record().id).await?;
         let record = rental.record();
         let terms = &record.terms;
         let ending = record.ending.as_ref();
@@ -318,7 +441,11 @@ pub async fn export_party_rentals(
             new_rent_cents: one.new_rent_cents,
             percentage: one.percentage.map(|percentage| percentage.to_string()),
         });
-        PartyRentalData {
+        let has_months = roles.iter().any(|role| *role != RentalRole::Guarantor);
+        let ledger = ledger.filter(|_| has_months);
+        let sheets = ledger.map(|ledger| ledger.sheets(&rental, today));
+        let months = sheets.unwrap_or_default().into_iter();
+        exported.push(PartyRentalData {
             property_code: property.code,
             is_property_removed: property.is_removed,
             kind: terms.kind.as_str().to_owned(),
@@ -340,10 +467,38 @@ pub async fn export_party_rentals(
             landlord: roles
                 .contains(&RentalRole::Landlord)
                 .then(|| landlord_terms(&rental)),
+            months: months.map(|sheet| month_of(sheet, &roles)).collect(),
             roles: roles.iter().map(|role| role.as_str().to_owned()).collect(),
-        }
+        });
+    }
+    Ok(exported)
+}
+
+/// Without the removed ones, which have nobody.
+pub async fn export_rental_transfers(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<RentalTransfer>, UseCaseError> {
+    let rows: Vec<TransferRow> = sqlx::query_as(
+        "SELECT p.code_number, p.deleted_at IS NOT NULL AS is_property_removed, t.month, \
+         t.happened_on, t.amount_cents FROM properties.rental_month_records t \
+         JOIN properties.rentals r ON r.workspace_id = t.workspace_id AND r.id = t.rental_id \
+         JOIN properties.properties p ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
+         WHERE t.workspace_id = $1 AND t.contact_id = $2 ORDER BY t.happened_on, t.id",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let transfers = rows.into_iter().map(|row| RentalTransfer {
+        property_code: property_code(row.code_number),
+        is_property_removed: row.is_property_removed,
+        month: RentalMonth::of(row.month).to_string(),
+        transferred_on: row.happened_on,
+        amount_cents: row.amount_cents,
     });
-    Ok(exported.collect())
+    Ok(transfers.collect())
 }
 
 /// The transfers go too, also the ones of who already left the contract. The answer is the properties

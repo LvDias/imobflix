@@ -3,7 +3,7 @@
 use shared_kernel::clock;
 
 use super::deal_properties::read;
-use super::property_owners::{contact, set_owners};
+use super::property_owners::{contact, set_owners, takes_the_role};
 use super::property_rentals::{Ready, anonymize, ended_rental, long_ago, ready, registered};
 use super::uploads::{JPG, upload};
 use super::*;
@@ -243,5 +243,151 @@ async fn the_preview_says_which_rentals_still_have_money_of_somebody(pool: PgPoo
     let erased = anonymize(&router, &session, &ready.lia, "Lia Inventada").await;
     assert_eq!(erased.0, 204, "{}", erased.1);
     assert_eq!(of(&ready.rui).await, json!([]));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_is_not_removed_while_a_rental_of_it_has_money_of_somebody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (ana, bia) = (Person::ana(&pool).await, Person::bia(&pool, "broker").await);
+    let session = ana.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let (one, _) = ended_rental(&router, &session, &ready, managed(), "2020-06-01").await;
+    stored_month(&pool, &one).await;
+    // The assistant registered it, and may not know about the money.
+    sqlx::query(
+        "UPDATE properties.properties SET registered_by_member_id = \
+         (SELECT id FROM auth.members WHERE user_id = $1)",
+    )
+    .bind(bia.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    takes_the_role(&pool, &bia, &ana, "assistant").await;
+    let assistant = bia.sign_in(&router).await;
+    let property = ready.rentals.trim_end_matches("/rentals");
+    let version = read(&router, &session, property).await["data"]["version"].clone();
+    let uri = format!("{property}?version={version}");
+    let remove = async |session: &str| {
+        let (status, answer) = call(&router, session, "DELETE", &uri, Value::Null).await;
+        (status, answer["error"]["message"].clone())
+    };
+
+    // Each one stops it alone: what is to be transferred, and then what is to be returned.
+    record(&pool, &one, ("receipt", 250_000, None)).await;
+    let reason = json!(
+        "Este imóvel tem dinheiro de uma locação a repassar ou a devolver. Registre isso na locação antes de remover."
+    );
+    assert_eq!(remove(&session).await, (409, reason.clone()));
+    let neutral = json!("Este imóvel não pode ser removido agora.");
+    assert_eq!(remove(&assistant).await, (409, neutral));
+    record(&pool, &one, ("transfer", 225_000, Some(&ready.rui))).await;
+    let excess = record(&pool, &one, ("receipt", 1, None)).await;
+    assert_eq!(remove(&session).await, (409, reason));
+
+    // Of another account it is nobody's money, and a removed record does not count.
+    let mut conn = pool.acquire().await.unwrap();
+    let id = Uuid::parse_str(property.rsplit('/').next().unwrap()).unwrap();
+    for (account, expected) in [(ana.workspace_id, true), (Uuid::now_v7(), false)] {
+        let pending = ::properties::has_pending_money(&mut conn, account, id).await;
+        assert_eq!(pending.unwrap(), expected);
+    }
+    drop(conn);
+    sqlx::query("UPDATE properties.rental_month_records SET removed_at = now(), removed_by_member_id = id WHERE id = $1")
+        .bind(excess)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(remove(&session).await, (204, Value::Null));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let bia = new_contact(&router, &session, "Bia Fiadora").await;
+    let caio = new_contact(&router, &session, "Caio Inventado").await;
+    let mut changes = managed();
+    changes["guarantee"] = json!("guarantor");
+    changes["guarantor_ids"] = json!([&bia]);
+    let (one, _) = ended_rental(&router, &session, &ready, changes, "2018-03-31").await;
+    stored_month(&pool, &one).await;
+    for paid in [
+        ("receipt", 260_000, None),
+        ("return", 10_000, None),
+        ("transfer", 100_000, Some(ready.rui.as_str())),
+        ("transfer", 50_000, Some(caio.as_str())),
+    ] {
+        record(&pool, &one, paid).await;
+    }
+    let export = async |id: &str| {
+        let uri = format!("/api/contacts/{id}/exports");
+        let (status, export) = call(&router, &session, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{export}");
+        export["data"].clone()
+    };
+
+    let of_lia = export(&ready.lia).await;
+    let rental = &of_lia["rentals"][0];
+    let months: Vec<_> = rental["months"].as_array().unwrap().iter().collect();
+    let names: Vec<_> = months.iter().map(|month| &month["month"]).collect();
+    assert_eq!(names, ["2018-01", "2018-02", "2018-03"]);
+    assert_eq!(rental["months_note"], "Recebido nesta locação.");
+    assert_eq!(
+        *months[2],
+        json!({ "month": "2018-03", "due_on": "2018-03-05", "rent_cents": 250_000,
+            "condominium_fee_cents": null, "property_tax_cents": null, "is_dismissed": false,
+            "tenant": { "returned_cents": 10_000, "receipts": [
+                { "received_on": "2018-03-10", "amount_cents": 260_000, "late_charges_cents": 0 }] } })
+    );
+    assert_eq!(of_lia.get("rental_transfers"), None);
+
+    let of_rui = export(&ready.rui).await;
+    let rental = &of_rui["rentals"][0];
+    assert_eq!(
+        rental["months_note"],
+        "Recebido nesta locação. Estes valores são da locação inteira e podem não ser só a sua parte."
+    );
+    let march = &rental["months"][2];
+    assert_eq!(
+        (march.get("tenant"), &march["landlord"]),
+        (
+            None,
+            &json!({ "received_cents": 250_000, "late_charges_cents": 0, "earned_fee_cents": 25_000,
+                "deducted_cents": 0 })
+        )
+    );
+    let transfer = |amount: i64| {
+        json!([{ "property_code": "IM-0001", "month": "2018-03", "transferred_on": "2018-03-10",
+            "amount_cents": amount, "is_removed": false }])
+    };
+    assert_eq!(of_rui["rental_transfers"], transfer(100_000));
+
+    // Out of the contract, only what they received. The guarantor, nothing.
+    let of_caio = export(&caio).await;
+    assert_eq!(of_caio.get("rentals"), None);
+    assert_eq!(of_caio["rental_transfers"], transfer(50_000));
+    let of_bia = export(&bia).await;
+    assert_eq!(
+        (
+            &of_bia["rentals"][0]["months"],
+            &of_bia["rentals"][0]["months_note"]
+        ),
+        (&json!([]), &Value::Null)
+    );
+    assert_eq!(of_bia.get("rental_transfers"), None);
+
+    let mut conn = pool.acquire().await.unwrap();
+    let id = Uuid::parse_str(&caio).unwrap();
+    for (account, expected) in [(ana.workspace_id, 1), (Uuid::now_v7(), 0)] {
+        let made = ::properties::export_rental_transfers(&mut conn, account, id).await;
+        assert_eq!(made.unwrap().len(), expected);
+    }
+    drop(conn);
     app.close().await;
 }
