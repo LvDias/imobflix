@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { onTextLossSaid } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -107,6 +108,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   unconfirmed,
   explain,
   notice,
+  whatIsLeft,
   submitLabel,
   pendingLabel,
   onSaved,
@@ -125,6 +127,8 @@ export function PropertyForm<Input extends FieldValues, Output>({
   // What to show in place of the common failure while the sheet is open, after reading again what it needs.
   explain?: (error: Error) => Promise<React.ReactNode>;
   notice: string;
+  // What is still to be done elsewhere, under the notice, which then stays until it is closed.
+  whatIsLeft?: (values: Output) => string | undefined;
   submitLabel?: string;
   pendingLabel?: string;
   children: React.ReactNode;
@@ -175,7 +179,8 @@ export function PropertyForm<Input extends FieldValues, Output>({
       else if (!saidLate(error, unconfirmed?.(error, true))) setExplained(explanation);
       return;
     }
-    toast.success(notice);
+    const description = whatIsLeft?.(values);
+    toast.success(notice, description ? { ...lastingNotice, description } : undefined);
     onSaved();
   }
 

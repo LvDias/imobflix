@@ -103,6 +103,8 @@ test("the control is turned on, and a month is received in parts, transferred, r
       await expect(form.getByLabel("Valor", { exact: true })).toHaveValue("2.250,00");
     });
     await expect(sheet).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
     await expect(row).not.toContainText("A repassar");
     await expect(month.getByText(new RegExp(`^Repassado para ${owner.name} · R\\$ 2\\.250,00`))).toBeVisible();
     expect(await detail()).toMatchObject({ transferred_cents: 225_000, to_transfer_cents: 0 });
@@ -321,6 +323,8 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await save(/^Registrar repasse/, "Registrar repasse", "Salvar repasse", (sheet) =>
       expect(amount(sheet)).toHaveValue("1.250,00"),
     );
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
     await expect(row).not.toContainText("A repassar");
     expect(await detail(mine)).toMatchObject({ deducted_cents: 100_000, transferred_cents: 125_000, to_transfer_cents: 0 });
     expect(await get(context, `${mine.path}/month-control`)).toMatchObject({ brokerage_missing_cents: 0 });
