@@ -20,6 +20,9 @@ export type SameDevelopment = Schemas["SameNameDevelopmentDto"];
 export type Developer = Schemas["DeveloperDto"];
 export type FloorPlan = Schemas["FloorPlanDto"];
 export type FloorPlanTerms = Schemas["FloorPlanTerms"];
+export type PriceList = Schemas["PriceListDto"];
+export type PriceListDetail = Schemas["PriceListDetailDto"];
+export type PriceListChange = Schemas["PriceListChangeDto"];
 export type DevelopmentHistoryEntry = Schemas["DevelopmentHistoryDto"];
 
 export const developmentsPerPage = 20;

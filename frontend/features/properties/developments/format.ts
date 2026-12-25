@@ -1,5 +1,6 @@
+import { formatDay } from "@/components/shared/dates";
 import { formatMoney } from "@/components/shared/money";
-import type { Development, DevelopmentSummary } from "./api/use-developments";
+import type { Development, DevelopmentSummary, FloorPlan, PriceList } from "./api/use-developments";
 import { counted, formatArea, formatNumber } from "../shared/format";
 
 export type Works = NonNullable<Development["works"]>;
@@ -36,3 +37,18 @@ export function lowestPriceText({
   if (has_only_unavailable_plans) return "Nenhuma planta disponível";
   return typeof cents === "number" ? `a partir de R$ ${formatMoney(cents)}` : "Preço não informado";
 }
+
+export function termsText(price: Omit<NonNullable<FloorPlan["price"]>, "price_cents">) {
+  const { down_payment_cents: down, installment_cents: installment } = price;
+  return [
+    typeof down === "number" && `Entrada R$ ${formatMoney(down)}`,
+    typeof installment === "number" && `Parcela R$ ${formatMoney(installment)} por mês`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export const expiredText = (day: string) => `Tabela vencida em ${formatDay(day)}. Confirme com a construtora.`;
+
+export const daysText = ({ starts_on, ends_on }: Pick<PriceList, "starts_on" | "ends_on">) =>
+  ends_on ? `${formatDay(starts_on)} a ${formatDay(ends_on)}` : `${formatDay(starts_on)}, sem data para acabar`;

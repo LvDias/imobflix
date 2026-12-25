@@ -10,6 +10,7 @@ import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownTitle } from "@/components/shared/shown-element";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { refusalOf, useForgetRefused } from "../../record/api/use-forget-refused";
@@ -18,11 +19,13 @@ import { useEditors } from "../../record/components/use-editors";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
 import { formatPlace } from "../../shared/format";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
-import { lowestPriceText, worksText } from "../format";
+import { expiredText, lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
+import { expiredList } from "./development-cards";
 import { FloorPlansSection, usePlanEditor } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
+import { usePriceListEditor } from "./price-list-form";
 import { RemovalSection } from "./removal-section";
 import { DescriptionSection, NotesSection } from "./text-sections";
 
@@ -103,7 +106,12 @@ function Details({ development }: { development: Development }) {
         {development.developer.name} · {formatPlace(development)}
       </p>
       {works && <p className="text-sm tabular-nums">{works}</p>}
-      <p className="text-xl font-semibold tabular-nums">{lowestPriceText(development)}</p>
+      <p className="flex flex-wrap items-center gap-2 text-xl font-semibold tabular-nums">
+        {lowestPriceText(development)}
+        {development.price_list?.state === "expired" && typeof development.lowest_price_cents === "number" && (
+          <StatusBadge status={expiredList} />
+        )}
+      </p>
     </div>
   );
 }
@@ -114,6 +122,7 @@ function Sections({ development }: { development: Development }) {
   const { can_manage, id, is_delivery_overdue, missing: fields, zip_code } = development;
 
   const planEditor = usePlanEditor(sections.plans.id);
+  const listEditor = usePriceListEditor(sections.plans.id);
 
   function fill(name: MissingField, opener: HTMLElement) {
     const place = missingFields[name];
@@ -125,6 +134,10 @@ function Sections({ development }: { development: Development }) {
     const label = missingFields[name]?.label;
     return label && fields.includes(name) ? [{ name, label, solve: (opener: HTMLElement) => fill(name, opener) }] : [];
   });
+  // The prices are of the plans: the first plan comes before the first list.
+  if (fields.includes("price_list") && development.floor_plans.length > 0) {
+    missing.unshift({ name: "price_list", label: "Tabela de preços", solve: (opener) => listEditor.show(opener) });
+  }
   if (fields.includes("floor_plans")) {
     missing.unshift({ name: "floor_plans", label: "Plantas", solve: (opener) => planEditor.show(opener) });
   }
@@ -136,6 +149,11 @@ function Sections({ development }: { development: Development }) {
 
   return (
     <>
+      {development.price_list?.state === "expired" && development.price_list.ends_on && (
+        <HeaderNotice action="Nova tabela" onAction={canWrite ? (opener) => listEditor.show(opener) : undefined}>
+          {expiredText(development.price_list.ends_on)}
+        </HeaderNotice>
+      )}
       {canWrite && fields.includes("registration") && (
         <HeaderNotice action="Preencher" onAction={(opener) => fill("registration", opener)}>
           Falta o registro de incorporação. Confirme com a construtora antes de oferecer.
@@ -148,7 +166,7 @@ function Sections({ development }: { development: Development }) {
       )}
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
-      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} />
+      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />
@@ -165,7 +183,7 @@ function HeaderNotice({
   children,
 }: {
   action: string;
-  onAction: (opener: HTMLElement) => void;
+  onAction: ((opener: HTMLElement) => void) | undefined;
   children: React.ReactNode;
 }) {
   return (
@@ -173,13 +191,15 @@ function HeaderNotice({
       <CircleAlert aria-hidden />
       <AlertDescription className="text-foreground">
         <p>{children}</p>
-        <Button
-          variant="outline"
-          className="mt-2 h-11 w-fit md:h-9"
-          onClick={(event) => onAction(event.currentTarget)}
-        >
-          {action}
-        </Button>
+        {onAction && (
+          <Button
+            variant="outline"
+            className="mt-2 h-11 w-fit md:h-9"
+            onClick={(event) => onAction(event.currentTarget)}
+          >
+            {action}
+          </Button>
+        )}
       </AlertDescription>
     </Alert>
   );

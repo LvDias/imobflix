@@ -28,7 +28,7 @@ export function PropertySheet({
 export function PropertyForm<Values extends FieldValues>({
   property,
   ...props
-}: Omit<React.ComponentProps<typeof RecordForm<Values>>, "onGone"> & { property: Property }) {
+}: Omit<React.ComponentProps<typeof RecordForm<Values, unknown>>, "onGone"> & { property: Property }) {
   const { reload } = usePropertyWrites();
   return <RecordForm {...props} onGone={() => void reload(property.id).catch(() => {})} />;
 }

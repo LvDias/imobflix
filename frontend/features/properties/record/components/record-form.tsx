@@ -22,16 +22,18 @@ export function RecordSheet<Item extends { id: string }>({
   record,
   reload,
   editor,
+  roomy,
   children,
 }: {
   title: string;
   record: Item;
   reload: Reload<Item>;
   editor: Editor;
+  roomy?: boolean;
   children: (props: RecordFormProps<Item>) => React.ReactNode;
 }) {
   return (
-    <FormSheet title={title} {...editor.sheet}>
+    <FormSheet title={title} roomy={roomy} {...editor.sheet}>
       <Snapshot record={record} reload={reload} field={editor.field} onSaved={() => editor.sheet.onOpenChange(false)}>
         {children}
       </Snapshot>
@@ -70,7 +72,7 @@ function Snapshot<Item extends { id: string }>({
   );
 }
 
-export function RecordForm<Values extends FieldValues>({
+export function RecordForm<Values extends FieldValues, Saved>({
   form,
   onGone,
   field,
@@ -83,24 +85,30 @@ export function RecordForm<Values extends FieldValues>({
   notice,
   onSaved,
   onReload,
+  keepsTyped = false,
+  unconfirmed,
   children,
 }: Omit<RecordFormProps<unknown>, "record"> & {
   form: UseFormReturn<Values>;
   // The API says that the record is not there any more.
   onGone: () => void;
-  save: (values: Values) => Promise<unknown>;
+  save: (values: Values) => Promise<Saved>;
   // False stops the save without a failure: the form has something to ask first.
   isReady?: (values: Values) => Promise<boolean>;
   // True when the form itself shows this refusal.
   isHandled?: (error: unknown) => boolean;
   fieldNames?: Record<string, string>;
-  done?: string | ((values: Values) => string);
+  done?: string | ((values: Values, saved: Saved) => string);
   saveLabel?: string;
   notice?: React.ReactNode;
+  // `onReload` puts what was typed back.
+  keepsTyped?: boolean;
+  // Said when the answer was lost with the sheet already closed.
+  unconfirmed?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(unconfirmed);
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
@@ -124,18 +132,19 @@ export function RecordForm<Values extends FieldValues>({
 
   async function submit(values: Values) {
     setFailure(undefined);
+    let saved: Saved;
     try {
       if (isReady && !(await isReady(values))) return;
       // Discarded, or being asked whether to discard, while `isReady` waited: nothing was sent yet, and nothing is.
       if (leaving.current) return;
-      await save(values);
+      saved = await save(values);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) onGone();
       if (saidLate(error) || isHandled?.(error) || showFieldFailure(form, error, fieldNames)) return;
       if (error instanceof Error) setFailure(error);
       return;
     }
-    toast.success(typeof done === "string" ? done : done(values));
+    toast.success(typeof done === "string" ? done : done(values, saved));
     onSaved();
   }
 
@@ -149,7 +158,16 @@ export function RecordForm<Values extends FieldValues>({
           if (!isSubmitting) void form.handleSubmit(submit)();
         }}
       >
-        {failure && <SaveFailure error={failure} onReload={onReload} />}
+        {failure && (
+          <SaveFailure
+            error={failure}
+            keepsTyped={keepsTyped}
+            onReload={async () => {
+              await onReload();
+              if (keepsTyped) setFailure(undefined);
+            }}
+          />
+        )}
         {children}
         {notice}
         <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
