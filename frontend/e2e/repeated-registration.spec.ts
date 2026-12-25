@@ -36,7 +36,7 @@ const forms = [
     name: "follow-up",
     path: "follow-ups",
     button: "Novo follow-up",
-    saved: "Follow-up salvo.",
+    saved: /^Follow-up salvo\. Ele aparece no Início em /,
     list: { path: "follow-ups", block: "Follow-ups" },
     fill: async (sheet: Locator) => {
       await sheet.getByLabel("O que fazer?").fill("Ligar");

@@ -170,8 +170,8 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={{ ...step.start, ...fixed }}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
           />
@@ -184,8 +184,8 @@ export function FollowUpProvider({
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
             onSave={(values) => source.update(step.followUp.id, values)}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
             onGone={async (error) => {

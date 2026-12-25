@@ -79,7 +79,7 @@ Access layout. Opening the link accepts nothing.
 | Expired, cancelled, used by someone else or invalid | "Este convite não vale mais", "Peça um novo a quem convidou você." One text for all |
 | Loading / error | skeleton / shared error state |
 
-After accepting: a Corretor goes to the profile (`/configuracoes/perfil?etapa=identificacao`); the other roles go to `/`, toast "Agora você participa da conta {conta}." Who already had an account keeps it active and gets the result of "Another account" in `workspace-creation.md`, with "Convite aceito", "Você já participa da conta, e ela aparece na sua lista." and "Conta do convite".
+After accepting, every role goes to `/`, toast "Agora você participa da conta {conta}." While the person sees no customer there, Início has "Complete seu perfil quando puder". Limit: where they already see customers, as in an individual account in use, Início does not invite to the profile; what is missing shows in Configurações. Nor does it for Financeiro, a role that sees no customers. Who already had an account keeps it active and gets the result of "Another account" in `workspace-creation.md`, with "Convite aceito", "Você já participa da conta, e ela aparece na sua lista." and "Conta do convite".
 
 ## Keyboard and screen readers
 

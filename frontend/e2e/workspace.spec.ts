@@ -111,9 +111,12 @@ for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`workspace creation has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
+      await page.route("**/api/sign-ups", (route) => route.fulfill({ json: { data: { open: true } } }));
       await view(page, width, colorScheme);
       await page.goto("/criar-conta");
       await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
+      await expect(page.getByText(/^Recebeu um convite\?/)).toHaveText(/^Recebeu um convite\? Não crie outra conta/);
+      await expect(page.getByText(/^Recebeu um convite\?/)).toBeInViewport({ ratio: 1 });
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Criar conta" }).click();
       await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
