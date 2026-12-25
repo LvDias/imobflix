@@ -28,7 +28,7 @@ function open(start = {}, props: { fields?: AddressField[]; suggestions?: React.
 }
 const state = () => screen.getByRole("combobox", { name: "Estado (UF)" });
 const city = () => screen.getByRole("combobox", { name: "Cidade" });
-const options = () => screen.queryAllByRole("option").map((option) => option.getAttribute("aria-label"));
+const options = () => screen.queryAllByRole("option").map((option) => option.textContent?.trim());
 const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar" }));
 const { type, keyboard, click, tab, clear } = userEvent;
 
@@ -99,8 +99,8 @@ test("the first Escape closes only the list", async () => {
 test("a city brings its state, and says which when the name is of many", async () => {
   open();
   await type(city(), "bom jesus");
-  await waitFor(() => expect(options().slice(0, 5)).toEqual(expect.arrayContaining(["Bom Jesus, PI", "Bom Jesus, RS"])));
-  await click(screen.getByRole("option", { name: "Bom Jesus, PI" }));
+  await waitFor(() => expect(options().slice(0, 5)).toEqual(expect.arrayContaining(["Bom Jesus PI", "Bom Jesus RS"])));
+  await click(screen.getByRole("option", { name: "Bom Jesus PI" }));
   expect(city()).toHaveValue("Bom Jesus");
   expect(state()).toHaveValue("PI");
 });
@@ -156,7 +156,7 @@ test("the cities of the account come first, once, and as the list writes them", 
 test("a form without the state is not given one", async () => {
   const onSave = open({}, { fields: ["city"] });
   await type(city(), "ji parana");
-  await waitFor(() => expect(options()).toEqual(["Ji-Paraná, RO"]));
+  await waitFor(() => expect(options()).toEqual(["Ji-Paraná RO"]));
   await keyboard("{Enter}");
   expect(options()).toEqual([]);
   // Nothing is left to choose, so this one is of the form.

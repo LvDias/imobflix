@@ -541,7 +541,7 @@ describe("the editing", () => {
       await create();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       await userEvent.keyboard("rec");
-      expect(screen.getByRole("option", { name: /^Receitas, cart/, selected: true })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: /^Receitas cart/, selected: true })).toBeInTheDocument();
       expect(field()).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
       await userEvent.keyboard("{Enter}-ga{Enter}");
       expect(field()).toHaveValue("=[Receitas]-[Gastos]");

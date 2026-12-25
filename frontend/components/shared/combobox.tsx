@@ -132,7 +132,6 @@ export function Combobox<Option extends ComboboxOption>({
               id={`${listId}-${index}`}
               ref={index === place ? (item) => item?.scrollIntoView?.({ block: "nearest" }) : undefined}
               role="option"
-              aria-label={option.about ? `${option.name}, ${option.about}` : option.name}
               aria-selected={index === place}
               className={cn(
                 "flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 rounded-sm px-2 py-1 text-sm md:min-h-9",
@@ -140,7 +139,8 @@ export function Combobox<Option extends ComboboxOption>({
               )}
               onClick={() => pick(option)}
             >
-              <span className="min-w-0 font-medium wrap-anywhere">{option.name}</span>
+              {/* The space is for the name of the option, which is what it shows. */}
+              <span className="min-w-0 font-medium wrap-anywhere">{option.name}</span>{" "}
               {option.about && <span className="text-xs">{option.about}</span>}
             </li>
           ))}
