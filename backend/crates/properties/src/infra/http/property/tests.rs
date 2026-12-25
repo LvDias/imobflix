@@ -30,6 +30,7 @@ impl Api {
             storage: Arc::new(InMemoryStorage::default()),
             photo_space: ample_space(),
             agency_properties_enabled: false,
+            is_delivery_paused: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(NoCustomers),

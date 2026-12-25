@@ -71,6 +71,7 @@ pub fn router(context: &CustomersContext) -> Router {
                 departures.clone(),
                 members.clone(),
                 agency_copy_days,
+                context.departures.is_delivery_paused(),
             )),
             list: Arc::new(ListDepartureCustomersUseCase::new(
                 departures.clone(),

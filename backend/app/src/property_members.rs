@@ -35,6 +35,7 @@ pub fn properties_context(
         storage: customers.storage.clone(),
         photo_space,
         agency_properties_enabled: auth.agency_properties_enabled(),
+        is_delivery_paused: customers.departures.is_delivery_paused(),
     }
 }
 

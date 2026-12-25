@@ -165,6 +165,7 @@ fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
         )),
         storage: context.storage.clone(),
         photo_limits: Arc::new(WebpPreparer),
+        is_delivery_paused: context.is_delivery_paused,
     }
 }
 

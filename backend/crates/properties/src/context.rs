@@ -21,6 +21,8 @@ pub struct PropertiesContext {
     pub reveal_limit: Arc<dyn RevealLimit>,
     pub encryption: Encryption,
     pub agency_properties_enabled: bool,
+    /// Nothing arrives from an agency for now.
+    pub is_delivery_paused: bool,
 }
 
 impl PropertiesContext {

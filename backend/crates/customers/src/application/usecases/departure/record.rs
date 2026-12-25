@@ -24,6 +24,7 @@ pub struct DepartureView {
     pub ended_by: Option<String>,
     /// Only for the person.
     pub arrival: Option<ArrivalView>,
+    pub is_delivery_paused: bool,
 }
 
 pub struct ArrivalView {
@@ -92,6 +93,7 @@ pub struct DepartureRecordUseCase {
     pub members: Arc<dyn MemberDirectory>,
     /// Whether the documents have a term to wait.
     pub waits: bool,
+    pub is_delivery_paused: bool,
 }
 
 impl DepartureRecordUseCase {
@@ -240,6 +242,7 @@ impl DepartureRecordUseCase {
                     .ended_by_member_id
                     .and_then(|id| name_of(&|one| one.id == id)),
                 arrival: arrivals.remove(&summary.id),
+                is_delivery_paused: self.is_delivery_paused,
                 summary,
             })
             .collect())
