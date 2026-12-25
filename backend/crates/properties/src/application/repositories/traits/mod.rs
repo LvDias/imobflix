@@ -22,7 +22,9 @@ pub use property_repository::{
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
 pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};
-pub use rental_month_repository::{MonthControlUpdate, RentalMonthRepository};
+pub use rental_month_repository::{
+    MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalMonthRepository,
+};
 pub use rental_repository::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,

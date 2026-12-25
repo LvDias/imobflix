@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::{Found, MonthDesk};
 use crate::application::ports::OwnerContact;
-use crate::enterprise::entities::{MonthLedger, MonthSheet, Rental, RentalMonth};
+use crate::enterprise::entities::{MonthAction, MonthLedger, MonthSheet, Rental, RentalMonth};
 use crate::enterprise::value_objects::RentReceiver;
 
 pub struct GetMonthRequest {
@@ -14,6 +14,8 @@ pub struct GetMonthRequest {
 }
 
 pub struct MonthView {
+    /// What this person may do in it now.
+    pub actions: Vec<MonthAction>,
     pub sheet: MonthSheet,
     pub rental: Rental,
     pub ledger: MonthLedger,
@@ -38,21 +40,22 @@ impl GetMonthUseCase {
         request: GetMonthRequest,
     ) -> Result<MonthView, UseCaseError> {
         let desk = &self.desk;
+        let found = desk
+            .found(actor, request.property_id, request.rental_id)
+            .await?;
+        let sheet = found.sheet(request.month)?;
+        let can_change = found.can_change(actor);
         let Found {
             rental,
             ledger,
             today,
             ..
-        } = desk
-            .found(actor, request.property_id, request.rental_id)
-            .await?;
-        let no_month = || UseCaseError::NotFound("property rental month");
-        let ledger = ledger.ok_or_else(no_month)?;
-        let sheets = ledger.sheets(&rental, today);
-        let sheet = sheets
-            .into_iter()
-            .find(|sheet| sheet.month == request.month)
-            .ok_or_else(no_month)?;
+        } = found;
+        let ledger = ledger.ok_or(UseCaseError::NotFound("property rental month"))?;
+        let actions = match can_change {
+            true => sheet.actions(&rental, &ledger.control),
+            false => vec![],
+        };
         let mut ids = match sheet.account.rent_receiver {
             RentReceiver::Broker => rental.record().terms.landlord_ids.clone(),
             RentReceiver::Landlord => vec![],
@@ -62,6 +65,7 @@ impl GetMonthUseCase {
         ids.dedup();
         let landlords = desk.rental_desk.owner_directory.list(actor, &ids).await?;
         Ok(MonthView {
+            actions,
             sheet,
             rental,
             ledger,
