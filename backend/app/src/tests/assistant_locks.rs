@@ -339,6 +339,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             json!({ "action": "Ligar", "contact_id": id, "due_on": "2026-01-10" }),
         ),
         ("anonymize", json!({ "name": "Cliente Inventado" })),
+        ("erasure-items", json!({ "current_password": "Senha" })),
         ("assignee", json!({ "assignee_id": id, "version": 1 })),
         (
             "merge",

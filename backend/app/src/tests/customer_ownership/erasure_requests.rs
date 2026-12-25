@@ -695,13 +695,16 @@ async fn a_rental_keeps_one_item_and_who_only_owns_the_property(pool: PgPool) {
         ("15350946056", true, &whole[..]),
     ] {
         let contact = closing_questions::complete(&router, &of_bia, number).await;
+        // Before the request, which confirms what leaves with them.
+        let property = match is_owner {
+            true => Some(property_of(&pool, workspace_id, &[contact]).await),
+            false => None,
+        };
         let (status, answer) = ask_to_erase(&router, &of_ana, contact, fields).await;
         assert_eq!(status, 201, "{answer}");
-        if is_owner {
-            let property = property_of(&pool, workspace_id, &[contact]).await;
-            rent(&pool, workspace_id, property, tenant).await;
-        } else {
-            rental_of(&pool, workspace_id, contact).await;
+        match property {
+            Some(property) => rent(&pool, workspace_id, property, tenant).await,
+            None => rental_of(&pool, workspace_id, contact).await,
         }
         let has_address = async || -> bool {
             sqlx::query_scalar("SELECT street IS NOT NULL FROM customers.contacts WHERE id = $1")

@@ -127,7 +127,8 @@ async fn a_request_opens_only_when_everything_that_leaves_was_shown(pool: PgPool
 #[sqlx::test(migrations = false)]
 async fn what_leaves_is_confirmed_again_only_by_who_answers_an_open_request(pool: PgPool) {
     let team = Team::new(&pool).await;
-    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    // With an address, which one of the requests is about.
+    let rui = closing_questions::complete(&team.router, &team.of_bia, "52998224725").await;
     let first = team.property("agency", team.caio_id, &[rui]).await;
     let ana = &team.of_ana;
 
