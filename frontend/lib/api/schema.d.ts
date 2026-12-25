@@ -6604,7 +6604,7 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
         DeparturePreviewDto: {
             /** Format: int64 */
             agency_copy_days?: number | null;
@@ -6622,6 +6622,7 @@ export interface components {
             held_until?: string | null;
             /** Format: int64 */
             hold_days?: number | null;
+            is_delivery_paused: boolean;
             member?: components["schemas"]["DepartureMemberDto"] | null;
             ownership_reviews?: components["schemas"]["DepartureReviewsDto"] | null;
             properties: components["schemas"]["DeparturePropertiesDto"];
@@ -8277,6 +8278,8 @@ export interface components {
             hold_days?: number | null;
             /** Format: uuid */
             id: string;
+            /** @description Nothing is copied nor arrives for now, in any departure. While true, `is_late` does not mean that it is tried again. */
+            is_delivery_paused: boolean;
             /** @description There is an individual account, and a customer or a property that was ready is still not there after a day. */
             is_late: boolean;
             /** Format: date */
@@ -8660,10 +8663,10 @@ export interface components {
             reason: components["schemas"]["PhotosWaitingReasonDto"];
         };
         /**
-         * @description arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.
+         * @description arriving: they come by themselves. paused: they come by themselves later, and nothing arrives for now. no_space: of the account. too_many: the property already has all it can have.
          * @enum {string}
          */
-        PhotosWaitingReasonDto: "arriving" | "no_space" | "too_many";
+        PhotosWaitingReasonDto: "arriving" | "paused" | "no_space" | "too_many";
         /** @description after_deal_id is the card right above, sent only when place is after; first and last count the whole stage */
         PlaceDealBody: {
             /** Format: uuid */
