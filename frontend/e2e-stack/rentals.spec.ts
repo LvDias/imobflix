@@ -138,7 +138,7 @@ test("a rental whose end passed is renewed, holds its tenant, is exported withou
     kind: "residential", starts_on: firstOf(-12), ends_on: businessDate(-1), landlord_ids: [owner.id], tenant_ids: [tenant.id],
     rent_cents: 250_000, due_day: 10, adjustment_index: index,
   } satisfies Schemas["PropertyRentalTerms"];
-  await send(context, "POST", path, { property_version: property.version, terms });
+  await send(context, "POST", `${path}?action_id=${randomUUID()}`, { property_version: property.version, terms });
   const section = region(page, "Locação");
   const contract = picture("contrato-inventado.png");
   await page.goto(`/imoveis/${property.id}`);
