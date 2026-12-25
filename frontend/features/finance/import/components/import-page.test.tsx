@@ -47,6 +47,7 @@ const scene = {
   accounts: [] as Schemas["AccountDto"][],
   categories: [] as Schemas["CategoryDto"][],
   lines: [] as Line[],
+  hasRentalMonths: false,
   gone: false,
   reading: undefined as Promise<void> | undefined,
   uploads: [] as URLSearchParams[],
@@ -68,6 +69,7 @@ beforeEach(() => {
       { id: marketing, name: "Marketing", group: "expense", version: 1 },
     ],
     lines: someLines,
+    hasRentalMonths: false,
     gone: false,
     reading: undefined,
     uploads: [],
@@ -104,7 +106,13 @@ function open(search = "?livro=empresa") {
   const base = "*/api/finance";
   server.use(
     http.get("*/api/me", () =>
-      HttpResponse.json({ data: { id: "ana", workspace: { id: "w", role: "owner", permissions: ["finance:access"] } } }),
+      HttpResponse.json({
+        data: {
+          id: "ana",
+          rental_months_enabled: scene.hasRentalMonths,
+          workspace: { id: "w", role: "owner", permissions: ["finance:access"] },
+        },
+      }),
     ),
     http.get(`${base}/books`, () =>
       HttpResponse.json({
@@ -296,6 +304,17 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
+  expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
+});
+
+test("says that the rents of others are not of the person, only with the control of the months", async () => {
+  scene.hasRentalMonths = true;
+  openPreview();
+  expect(
+    await screen.findByText(
+      "Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do aluguel, entram no livro só a sua taxa e a comissão da locação.",
+    ),
+  ).toBeInTheDocument();
 });
 
 test.each([

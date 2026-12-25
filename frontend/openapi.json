@@ -41695,6 +41695,7 @@
       },
       "FollowUpContactDto": {
         "type": "object",
+        "description": "whatsapp is null when the person may not write to this customer any more, and the answer does not say why",
         "required": [
           "id",
           "name"
@@ -41716,6 +41717,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -46634,6 +46641,14 @@
           "farm"
         ]
       },
+      "PropertyContactTypeDto": {
+        "type": "string",
+        "description": "The `contact_type` of the customer.",
+        "enum": [
+          "person",
+          "company"
+        ]
+      },
       "PropertyDocumentDto": {
         "type": "object",
         "required": [
@@ -49182,6 +49197,7 @@
         "type": "object",
         "required": [
           "contact_id",
+          "contact_type",
           "name",
           "whatsapp"
         ],
@@ -49189,6 +49205,9 @@
           "contact_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "contact_type": {
+            "$ref": "#/components/schemas/PropertyContactTypeDto"
           },
           "name": {
             "type": "string"

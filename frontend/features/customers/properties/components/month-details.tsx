@@ -179,25 +179,42 @@ export function MonthDetails({
   );
 }
 
-// Asks, and never says that the rent is late nor how much it is: somebody else may read it. The first name is not used,
-// because the API does not say who is a company.
+// An initial alone, as in "J. Modelo", is not a name to call somebody by.
+function greeting(type: "person" | "company", name: string) {
+  const first = name.trim().split(/\s+/)[0]!;
+  const isName = type === "person" && (first.match(/\p{L}/gu)?.length ?? 0) > 1;
+  return isName ? `Olá, ${first}!` : "Olá!";
+}
+
+// Asks, and never says that the rent is late nor how much it is: somebody else may read it. It also has to be true for
+// who paid only a part.
 function LateTenants({ month: { lateTenants, month } }: { month: MonthDetail }) {
+  const noticeId = useId();
   const broker = useCurrentUser().data?.name;
   if (!broker || lateTenants.length === 0) return null;
-  const text = `Olá! Aqui é ${broker}. Pode me confirmar o pagamento do aluguel de ${monthText(month)}? Se já pagou, me mande o comprovante, por favor.`;
+  const rest = `Aqui é ${broker}. Podemos conferir o pagamento do aluguel de ${monthText(month)}? Se já pagou, me mande o comprovante, por favor.`;
   return (
     <div className="space-y-3 text-sm">
       <ul className="space-y-3">
-        {lateTenants.map(({ id, name, phone }) => (
+        {lateTenants.map(({ id, type, name, phone }) => (
           <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <p className="min-w-0 wrap-anywhere">
               {name} <span className="block text-muted-foreground tabular-nums">{formatInternationalPhone(phone)}</span>
             </p>
-            <WhatsappLink phone={phone} name={name} text={text} variant="outline" className="h-11 md:h-9" />
+            <WhatsappLink
+              phone={phone}
+              name={name}
+              text={`${greeting(type, name)} ${rest}`}
+              aria-describedby={noticeId}
+              variant="outline"
+              className="h-11 md:h-9"
+            />
           </li>
         ))}
       </ul>
-      <p className="text-muted-foreground">Evite mandar à noite, aos domingos e em feriados.</p>
+      <p id={noticeId} className="text-muted-foreground">
+        A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados.
+      </p>
     </div>
   );
 }

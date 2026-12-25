@@ -941,6 +941,8 @@ test("large text loses nothing while two records are merged", async ({ page }) =
 
 // Not the step of the columns: its table scrolls to the side, inside a region of its own.
 test("large text loses nothing while a statement is imported", async ({ page }) => {
+  // With the longest warning: the one of the rents too.
+  await signIn(page, "individual", true, { rental_months_enabled: true });
   await open(page, "/financeiro/importar?livro=empresa");
   const line = (number: number, more: Partial<Schemas["StatementLineDto"]> = {}): Schemas["StatementLineDto"] => ({
     number,
@@ -971,6 +973,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await expectNothingLost(page, button(page, "Continuar"));
   await button(page, "Continuar").click();
   await expect(step(page, "Confira o que vai entrar")).toBeVisible();
+  await expect(page.getByText(/^Desmarque os aluguéis que você administra/)).toBeVisible();
   await expectNothingLost(page, button(page, "Importar 1 lançamento"));
   await button(page, "Importar 1 lançamento").click();
   await button(page, "Definir categoria").click();

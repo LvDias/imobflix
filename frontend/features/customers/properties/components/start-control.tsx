@@ -19,6 +19,10 @@ export function StartControl({
   const { data } = useMonthControl(propertyId, rentalId);
   const canStart = Boolean(data?.can_change && data.is_managed && !data.is_on);
   const wasOffered = useRef(false);
+  const followed =
+    data?.rent_receiver === "landlord"
+      ? "cada mês e o que está atrasado"
+      : "o que recebeu, o que está atrasado e o que falta repassar";
   const landing = () => monthsHeading(rentalId).find() ?? rentalSection();
   const offer = useEffectEvent(() => {
     const section = rentalSection();
@@ -35,7 +39,7 @@ export function StartControl({
     <ControlSheet
       propertyId={propertyId}
       rentalId={rentalId}
-      description="A locação já está salva. Se preferir, feche e ligue o controle depois, em Meses."
+      description={`A locação já está salva. Com o controle, você acompanha ${followed}. Se preferir, feche e ligue depois, em Meses.`}
       control={control}
       landing={landing}
     />

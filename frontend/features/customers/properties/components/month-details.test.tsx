@@ -59,8 +59,8 @@ describe("writing to the tenant of a late month", () => {
       january({
         ...late,
         lateTenants: [
-          { id: "davi", name: "Davi Modelo", phone: "+5562999990002" },
-          { id: "loja", name: "Loja Inventada", phone: "+5562999990003" },
+          { id: "davi", type: "person", name: "Davi Modelo", phone: "+5562999990002" },
+          { id: "loja", type: "company", name: "Loja Inventada", phone: "+5562999990003" },
         ],
       }),
     );
@@ -68,11 +68,24 @@ describe("writing to the tenant of a late month", () => {
     const address = new URL(link.getAttribute("href")!);
     expect(address.origin + address.pathname).toBe("https://wa.me/5562999990002");
     expect(address.searchParams.get("text")).toBe(
-      `Olá! Aqui é ${ana.name}. Pode me confirmar o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor.`,
+      `Olá, Davi! Aqui é ${ana.name}. Podemos conferir o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor.`,
     );
     expect(link.closest("li")).toHaveTextContent("Davi Modelo (62) 99999-0002");
     expect(within(region()).getAllByRole("link")).toHaveLength(2);
-    expect(within(region()).getByText("Evite mandar à noite, aos domingos e em feriados.")).toBeInTheDocument();
+    expect(link).toHaveAccessibleDescription(
+      "A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados.",
+    );
+  });
+
+  it.each([
+    ["company", "Loja Inventada"],
+    ["person", "   "],
+    ["person", "D"],
+    ["person", "D. Modelo"],
+  ] as const)("calls nobody by a name that is not a first name (%s, %j)", async (type, name) => {
+    open(january({ ...late, lateTenants: [{ id: "davi", type, name, phone: "+5562999990002" }] }));
+    const link = await screen.findByRole("link", { name: /^Escrever no WhatsApp/ });
+    expect(new URL(link.getAttribute("href")!).searchParams.get("text")).toMatch(/^Olá! Aqui é /);
   });
 
   it("is not there without somebody to write to", async () => {

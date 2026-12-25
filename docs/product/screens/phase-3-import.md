@@ -41,6 +41,8 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
 
+  Then, only with `rental_months_enabled`: "Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do aluguel, entram no livro só a sua taxa e a comissão da locação." † It is the same for everybody and looks at no rental: these lines come as Nova, already ticked.
+
   The system recognizes only some of these lines, so the person unticks the others. An entry in Aguardando already counts in the totals. The line of the bank becomes "Parece repetida" only with the same amount and up to 3 days apart, 10 for the payment of a charge or of a loan and 60 for a commission. The payment of an invoice is recognized only when it is already recorded in Cartões. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
