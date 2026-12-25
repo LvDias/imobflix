@@ -32,6 +32,8 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+-- One package may have 600 kB, and 100 rows at a time took more than 200 MB.
+ALTER FOREIGN TABLE IF EXISTS was_properties.departure_packages OPTIONS (ADD fetch_size '5');
 
 -- Without the lists, nobody could say any more what each broker who left takes with them.
 DO $$ BEGIN
