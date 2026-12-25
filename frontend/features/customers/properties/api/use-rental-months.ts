@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { businessDate } from "@/components/shared/business-date";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { useActionId } from "@/components/shared/use-action-id";
 import { answer } from "@/features/customers/shared/api/answer";
@@ -30,12 +31,21 @@ export function useMonthControl(id: string, rental_id: string) {
   });
 }
 
-export function useRentalMonths(id: string, rental_id: string) {
+// The list starts at the next month, at most, and goes back: these rows reach the month in one reading.
+export function monthsUpTo(month = "") {
+  const [year, number] = month.split("-").map(Number);
+  const [thisYear, thisMonth] = businessDate().split("-").map(Number);
+  const rows = (thisYear - year) * 12 + thisMonth - number + 2;
+  // The most that the API gives at once: an older one is looked for in the next pages.
+  return rows > 12 ? Math.min(rows, 100) : 12;
+}
+
+export function useRentalMonths(id: string, rental_id: string, per_page: number) {
   return useInfiniteQuery({
-    queryKey: [...monthsKey(id, rental_id), "list"],
+    queryKey: [...monthsKey(id, rental_id), "list", per_page],
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/months", {
-        params: { path: { id, rental_id }, query: { page: pageParam, per_page: 12 } },
+        params: { path: { id, rental_id }, query: { page: pageParam, per_page } },
         signal,
       });
       if (!data) throw new ApiError(response, error);

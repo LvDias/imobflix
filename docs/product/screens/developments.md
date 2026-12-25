@@ -255,6 +255,11 @@ The sheet of the property, with development and floor plan fixed at the top. "Va
 | 5 | Installment with intermediate payments and keys | Out of P7a; whoever needs it writes in "Anotações internas" | Maestro |
 | 6 | "Construtora" for who sells and who builds | One field; two only if somebody needs both | Product owner |
 
+**Known limits,** to be measured on a phone before anything changes:
+
+- A development with 100 floor plans, the most there may be, draws them all at once, each with its buttons.
+- "Nova tabela" and "Corrigir tabela" draw every plan too, three fields each, and count the filled ones again at each key.
+
 ## Checks
 
 - 320, 360, 768, 1024 and 1280 px, light and dark, axe: list (full, empty, filtered), record almost empty and full, 1 and 100 plans, each case of the price list (also only one waiting, already expired when saved, and every plan "Indisponível"), new list with 30 plans, images, removed ones, deal linked with and without a plan.
