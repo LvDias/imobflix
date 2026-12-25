@@ -902,7 +902,7 @@ describe("a rental registered by mistake", () => {
     await press(/^Excluir registro/);
     const dialog = within(await screen.findByRole("alertdialog"));
     expect(await dialog.findByText("Contrato: contrato-inventado.pdf")).toBeInTheDocument();
-    expect(dialog.getByText("Arquivos que serão apagados (1):")).toBeInTheDocument();
+    expect(dialog.getByRole("status")).toHaveTextContent(/^Arquivos que serão apagados \(1\):$/);
     await userEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
     answer = () => new HttpResponse(null, { status: 400 });
     await press(/^Excluir registro/);

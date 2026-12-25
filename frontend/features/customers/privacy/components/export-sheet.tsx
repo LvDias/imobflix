@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { exportContact } from "../api/use-privacy";
 import { customers, goneText, type CustomerList } from "./use-final-write";
 
+const listed = (codes: string[]) => new Intl.ListFormat("pt-BR").format(codes);
 const revokeAfterMs = 40_000;
 
 function download(content: unknown) {
@@ -89,6 +90,7 @@ function ExportForm({
   const [unopenable, setUnopenable] = useState(0);
   // The codes of the properties whose rental has a text that the file leaves out.
   const [unread, setUnread] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
 
   useEffect(
     () => () => {
@@ -113,8 +115,10 @@ function ExportForm({
         download(content);
         toast.success("Arquivo baixado.");
         setUnopenable(content.files_of_removed_deals);
-        const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index);
-        setUnread([...new Set(rentals?.map(({ property_code }) => property_code))]);
+        const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
+        const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
+        setUnread(codesOf(rentals));
+        setRemoved(codesOf(rentals.filter(({ is_removed }) => is_removed)));
       }
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
@@ -156,8 +160,9 @@ function ExportForm({
               <TriangleAlert className="text-warning!" aria-hidden />
               <AlertDescription className="text-foreground">
                 O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de
-                outra pessoa. Confira em {new Intl.ListFormat("pt-BR").format(unread)} e entregue à parte o que for desta
-                pessoa.
+                outra pessoa. Confira em {listed(unread)} e entregue à parte o que for desta pessoa.
+                {removed.length === 1 && ` O imóvel ${removed[0]} foi removido: restaure antes de conferir.`}
+                {removed.length > 1 && ` Os imóveis ${listed(removed)} foram removidos: restaure antes de conferir.`}
               </AlertDescription>
             </Alert>
           )}
@@ -174,6 +179,12 @@ function ExportForm({
             imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes
             de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel. Quando o imóvel tem outro
             proprietário, a descrição e as anotações podem citar essa pessoa: revise antes de entregar.
+          </p>
+        )}
+        {readsProperties && (
+          <p>
+            Vão também as locações em que esta pessoa é ou foi proprietária, inquilina ou fiadora, sem os dados das outras
+            partes.
           </p>
         )}
         <p>A exportação fica registrada na auditoria.</p>

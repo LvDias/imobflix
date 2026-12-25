@@ -567,10 +567,11 @@ describe("exporting", () => {
   });
 
   it("says in which rentals a text was left out of the file, and nothing when there is none", async () => {
-    const rental = (property_code: string, has_ending_reason: boolean, has_adjustment_index: boolean) => ({
+    const rental = (property_code: string, has_ending_reason: boolean, has_adjustment_index: boolean, is_removed = false) => ({
       property_code,
       has_ending_reason,
       has_adjustment_index,
+      is_removed,
     });
     let rentals = [
       rental("IM-0042", true, false),
@@ -587,9 +588,17 @@ describe("exporting", () => {
     const notice = await screen.findByText(/Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa\.$/);
     expect(notice.closest("[tabindex]")).toHaveFocus();
     expect(notice.closest("[tabindex]")).toHaveTextContent("1 arquivo de negócio removido");
+    rentals = [rental("IM-0042", true, false), rental("IM-0050", false, true, true), rental("IM-0061", false, false, true)];
+    await press("Baixar arquivo");
+    expect(
+      await screen.findByText(/desta pessoa\. O imóvel IM-0050 foi removido: restaure antes de conferir\.$/),
+    ).toBeInTheDocument();
+    rentals = [rental("IM-0042", true, true, true), rental("IM-0050", false, true, true)];
+    await press("Baixar arquivo");
+    expect(await screen.findByText(/Os imóveis IM-0042 e IM-0050 foram removidos: restaure antes de conferir\.$/)).toBeInTheDocument();
     rentals = [rental("IM-0061", false, false)];
     await press("Baixar arquivo");
-    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(4));
     expect(screen.queryByText(/entregue à parte/)).not.toBeInTheDocument();
   });
 

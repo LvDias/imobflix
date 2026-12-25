@@ -17,26 +17,27 @@ const kinds: Record<RentalFileKind, string> = { contract: "Contrato", inspection
 export function FilesThatLeave({ propertyId, rentalId }: { propertyId: string; rentalId: string }) {
   const { data, isError, isFetching, refetch } = useRentalFiles(propertyId, rentalId).query;
   useEffect(() => void refetch({ cancelRefetch: false }), [refetch]);
-  const files = data?.data ?? [];
+  const files = isFetching || isError ? [] : (data?.data ?? []);
   return (
-    <div role="status" className="space-y-2 text-sm">
-      {isFetching ? (
-        <p>Conferindo os arquivos…</p>
-      ) : isError ? (
-        <p>Não foi possível conferir os arquivos. Se houver algum, ele também é apagado.</p>
-      ) : files.length === 0 ? (
-        <p>Nenhum arquivo enviado.</p>
-      ) : (
-        <>
-          <p className="font-semibold">Arquivos que serão apagados ({files.length}):</p>
-          <ul tabIndex={0} aria-label="Arquivos que serão apagados" className="max-h-40 list-disc overflow-y-auto pl-5">
-            {files.map(({ id, kind, file_name }) => (
-              <li key={id} className="wrap-anywhere">
-                {kinds[kind]}: {file_name}
-              </li>
-            ))}
-          </ul>
-        </>
+    <div className="space-y-2 text-sm">
+      {/* Only the sentence is announced: the names are read in the list. */}
+      <p role="status" className={files.length > 0 ? "font-semibold" : undefined}>
+        {isFetching
+          ? "Conferindo os arquivos…"
+          : isError
+            ? "Não foi possível conferir os arquivos. Se houver algum, ele também é apagado."
+            : files.length === 0
+              ? "Nenhum arquivo enviado."
+              : `Arquivos que serão apagados (${files.length}):`}
+      </p>
+      {files.length > 0 && (
+        <ul tabIndex={0} aria-label="Arquivos que serão apagados" className="max-h-40 list-disc overflow-y-auto pl-5">
+          {files.map(({ id, kind, file_name }) => (
+            <li key={id} className="wrap-anywhere">
+              {kinds[kind]}: {file_name}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
