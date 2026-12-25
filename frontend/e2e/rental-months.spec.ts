@@ -39,6 +39,17 @@ const property: Schemas["PropertyDto"] = {
 };
 const party = { contact_id: "bia", name: longName, is_removed: false };
 
+const tenant: Schemas["ContactSummaryDto"] = {
+  id: "caio",
+  contact_type: "person",
+  name: "Caio Exemplo",
+  whatsapp: "+5562999990001",
+  email: null,
+  first_contact_on: "2026-12-01",
+  profiles: [],
+  labels: [],
+};
+
 const rentalOf = (receiver: Schemas["PropertyRentReceiverDto"]): Schemas["PropertyRentalDto"] => ({
   id: "locacao",
   version: 1,
@@ -122,6 +133,7 @@ async function serve(
   page: Page,
   {
     isOn = true,
+    hasRental = true,
     receiver = "broker" as Schemas["PropertyRentReceiverDto"],
     month = {} as Partial<Detail>,
     // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
@@ -132,6 +144,7 @@ async function serve(
   let hasRemovedParty = false;
   const recorded = new Set<string>();
   let on = isOn;
+  let isRegistered = hasRental;
   let november = monthOf("2026-11", { rent_receiver: receiver, ...month });
   let changes: Change[] = [];
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
@@ -218,10 +231,16 @@ async function serve(
     if (path === "properties/imovel") return reply(property);
     if (path === "properties/imovel/owners") return reply({ property_version: 1, owners: [{ ...party, whatsapp: "+5562999990000" }] });
     if (path === "properties/imovel/rentals") {
+      if (method === "POST") {
+        isRegistered = true;
+        return route.fulfill({ status: 201, json: { data: rentalOf(receiver) } });
+      }
+      const data = isRegistered ? [rentalOf(receiver)] : [];
       return route.fulfill({
-        json: { data: [rentalOf(receiver)], meta: { page: 1, per_page: 20, total: 1 }, can_register: false },
+        json: { data, meta: { page: 1, per_page: 20, total: data.length }, can_register: !isRegistered },
       });
     }
+    if (path === "contacts" && !hasRental) return list([tenant]);
     if (path === "properties/imovel/rentals/locacao/files") {
       return route.fulfill({ json: { data: [], can_send: true, can_remove: true } });
     }
@@ -364,6 +383,42 @@ for (const width of [320, 360, 768, 1280]) {
     await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
     await expect(row(page)).toBeVisible();
   });
+}
+
+for (const width of [320, 1280]) {
+  for (const leaves of [false, true]) {
+    test(`the control follows a new rental by keyboard at ${width}px, ${leaves ? "and may wait" : "and starts"}`, async ({ page }) => {
+      await serve(page, { hasRental: false, isOn: false });
+      await open(page, "/imoveis/imovel", width);
+      // The one of the header: the property is only for rent.
+      await page.getByRole("button", { name: "Registrar locação" }).first().press("Enter");
+      const form = page.getByRole("dialog", { name: "Registrar locação" });
+      await form.getByRole("radio", { name: "Residencial" }).press("Space");
+      await form.getByLabel("Início").fill("2026-01-01");
+      await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
+      await form.getByLabel("Buscar cliente").fill("Caio");
+      await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
+      await form.getByLabel("Dia do vencimento").fill("10");
+      await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
+      await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
+      await form.getByRole("button", { name: "Registrar locação" }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+      await expect(sheet.getByText(/^A locação já está salva\./)).toBeVisible();
+      await expect(form).toBeHidden();
+      await expect.poll(() => sheet.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+      await expectAccessible(page, width);
+      if (leaves) await page.keyboard.press("Escape");
+      else {
+        await sheet.getByRole("radio", { name: /^O mês que terminou/ }).press("Space");
+        await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
+        await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
+      }
+      await expect(sheet).toBeHidden();
+      await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
+      await expect(page.getByRole("button", { name: "Controlar o mês a mês" })).toHaveCount(leaves ? 1 : 0);
+      if (!leaves) await expect(row(page)).toBeVisible();
+    });
+  }
 }
 
 test("a late month goes from Início to paid and transferred, and a record is removed", async ({ page }) => {

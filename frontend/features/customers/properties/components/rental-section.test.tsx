@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { bia, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
+import type { MonthControl } from "../api/month-answers";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
 import { OwnersSection } from "./owners-section";
@@ -1246,6 +1247,114 @@ describe("the end of a rental", () => {
     expect(await screen.findByText("Locação encerrada em 20/12/2026.")).toBeInTheDocument();
     expect(screen.queryByText(/Fora do mercado/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar como Disponível" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the monthly control right after registering", () => {
+  const control: MonthControl = {
+    rental_version: 3,
+    is_on: false,
+    is_managed: true,
+    has_removed_party: false,
+    can_change: true,
+    rent_receiver: "broker",
+    first_month: "2027-01",
+    earliest_month: "2026-01",
+    latest_month: "2028-02",
+    charged_month: null,
+    is_charged_month_fixed: false,
+    has_condominium_fee: false,
+    condominium_fee: null,
+    has_property_tax: false,
+    property_tax: null,
+    brokerage_missing_cents: null,
+  };
+  const title = "Controlar o mês a mês";
+  const months = () => screen.findByRole("heading", { name: /^Meses/ });
+
+  async function register(answers: string[], { fromHeader = false, hasMonths = true, now = control } = {}) {
+    let current = now;
+    const read = () => {
+      reads.push("month-control");
+      return HttpResponse.json({ data: current });
+    };
+    server.use(
+      http.get(`${path}/locacao/month-control`, read),
+      http.put(`${path}/locacao/month-control`, () => {
+        current = { ...control, is_on: true, charged_month: "previous" };
+        return HttpResponse.json({ data: current });
+      }),
+      http.get(`${path}/locacao/months`, () => HttpResponse.json(page([]))),
+    );
+    renderSignedIn(
+      <main tabIndex={-1}>
+        {fromHeader && (
+          <header>
+            <RegisterRental property={property} />
+          </header>
+        )}
+        <RentalSection id="locacao" title="Locação" property={property} />
+        <Toaster />
+      </main>,
+      everything,
+      "individual",
+      true,
+      false,
+      hasMonths,
+    );
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Registrar locação" })).toHaveLength(fromHeader ? 2 : 1));
+    await userEvent.click(screen.getAllByRole("button", { name: "Registrar locação" })[0]!);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar locação" }));
+    await fillRequired(sheet);
+    for (const name of answers) await choose(sheet, name);
+    await save(sheet);
+    expect(await screen.findByText("Locação registrada.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  }
+  const managed = ["Sim", "Passa pela minha conta"];
+
+  it.each([false, true])("opens it, and saves it, with the focus on the months (from the header: %s)", async (fromHeader) => {
+    await register(managed, { fromHeader });
+    const sheet = within(await screen.findByRole("dialog", { name: title }));
+    expect(sheet.getByText(/^A locação já está salva\./)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Registrar locação" })).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: /^O mês que terminou/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Começar controle" }));
+    expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
+    const heading = await months();
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the rental of who closes it, lands on the months, and does not ask again", async () => {
+    await register(managed);
+    await screen.findByRole("dialog", { name: title });
+    await userEvent.keyboard("{Escape}");
+    const heading = await months();
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: title })).toBeInTheDocument();
+    screen.getByRole("heading", { name: "Locação" }).focus();
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { why: "nobody manages it", answers: [], registered: { management: null } },
+    { why: "it is of a vacation", answers: managed, registered: { kind: "vacation" as const } },
+    { why: "the account has no monthly control", answers: managed, hasMonths: false },
+    { why: "the API does not let it be turned on", answers: managed, now: { ...control, can_change: false } },
+  ])("does not open it when $why", async ({ answers, registered, hasMonths, now }) => {
+    answerToRegister = () => {
+      const saved = { ...rental, ...registered };
+      rentals = [saved];
+      return HttpResponse.json({ data: saved }, { status: 201 });
+    };
+    await register(answers, { hasMonths, now });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+    if (now) await screen.findByText("O controle mês a mês não está ligado.");
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

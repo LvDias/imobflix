@@ -99,7 +99,7 @@ export function usePenalty(
 export function useRentalWrites(id: string) {
   const queryClient = useQueryClient();
 
-  const done = (request: Promise<unknown>) => rereadPropertyAfter(queryClient, rentalsKey, request);
+  const done = <Data>(request: Promise<Data>) => rereadPropertyAfter(queryClient, rentalsKey, request);
 
   return {
     register: (action_id: string, property_version: number, terms: RentalTerms) =>

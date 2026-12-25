@@ -160,7 +160,7 @@ test("the script to see everything works step by step, on the computer and on th
   });
 
   await test.step("2. the control starts last month, which is late", async () => {
-    await rental.getByRole("button", { name: "Controlar o mês a mês" }).click();
+    // It opens by itself after the rental.
     const control = sheet("Controlar o mês a mês");
     const [startYear, startMonth] = firstOfLastMonth.split("-");
     await control.getByLabel("Mês", { exact: true }).selectOption(startMonth);

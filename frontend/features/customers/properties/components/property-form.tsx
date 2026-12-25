@@ -35,19 +35,21 @@ const ignore = () => {};
 
 export function PropertySheet<Data>({
   title,
+  description,
   data,
   reload,
   control,
   children,
 }: {
   title: string;
+  description?: string;
   data: Data;
   reload: () => Promise<Data | undefined>;
   control: SheetControl & { onTyped?: OnTyped };
   children: (props: PropertyFormProps<Data>) => React.ReactNode;
 }) {
   return (
-    <FormSheet title={title} {...control.sheet}>
+    <FormSheet title={title} description={description} {...control.sheet}>
       <Snapshot
         data={data}
         reload={reload}

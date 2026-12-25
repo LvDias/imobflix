@@ -23,6 +23,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 - `h4` "Meses", under the `h3` of the rental. "Acompanhe o que foi recebido, o que está atrasado e o que falta repassar." + "Controlar o mês a mês" (`outline`, with both).
 - Without `property:write`: "O controle mês a mês não está ligado."
 - Also in an ended rental, to record its last months.
+- Right after "Registrar locação" of such a rental, the sheet below opens by itself, once, with one more line under its title: "A locação já está salva. Se preferir, feche e ligue o controle depois, em Meses." † Closed, the rental stays saved and the focus goes to "Meses", beside the button. It does not open when the control cannot be read, nor over something that the person opened meanwhile. Turning the control on is still a choice of the person: without it, the rental is not in "Aluguéis do mês" nor in the late notices.
 
 **"Controlar o mês a mês",** `FormSheet`. First line: "O sistema guarda o que você registrar. Ele não movimenta dinheiro nem emite boleto."
 
