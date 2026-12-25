@@ -288,7 +288,7 @@ function Privacy({
           </Button>
         }
         title={`Remover ${contact.name}?`}
-        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem ${readsProperties ? "negócios, imóveis" : "negócios"} ou arquivos não pode ser removido. ${
+        description={`O cadastro sai das listas, e não dá para trazer de volta por aqui. Os follow-ups deste cliente saem da Agenda. Os dados continuam guardados. Quem tem ${readsProperties ? "negócios, imóveis" : "negócios"} ou arquivos não pode ser removido. ${
           canManage
             ? `Para apagar de vez, use ${ofSomeoneElse ? "Pedir para apagar" : "Anonimizar"}, aqui na ficha ou depois em Clientes removidos.`
             : "Só o titular e os administradores podem apagar de vez."

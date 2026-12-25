@@ -327,6 +327,19 @@ describe("editing", () => {
     expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta antiga");
   });
 
+  it.each([
+    ["an entry", "manual", /mantenha o histórico\.$/],
+    ["the entry of a commission", "commission", /mantenha o histórico\. A comissão não volta para A revisar\.$/],
+  ] as const)("says that removing %s cannot be undone", async (_, origin, end) => {
+    scene.entries = [entryOf("a", { origin })];
+    openEntries();
+    await press("Lançamento a");
+    await press("Excluir");
+    const dialog = await screen.findByRole("alertdialog", { name: "Excluir este lançamento?" });
+    expect(dialog).toHaveAccessibleDescription(/^Ele sai de todos os totais, e não dá para desfazer\./);
+    expect(dialog).toHaveAccessibleDescription(end);
+  });
+
   it("removes this installment or the next ones too", async () => {
     scene.entries = [entryOf("a", { installment: { number: 2, count: 12 } })];
     scene.removed = 4;

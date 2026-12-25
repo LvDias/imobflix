@@ -137,7 +137,9 @@ export function FollowUpItem({
               </Button>
             }
             title="Remover este follow-up?"
-            description="Não dá para desfazer."
+            description={`“${action}”. Data: ${dueText(followUp)}. ${
+              assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+            }`}
             confirmLabel="Remover"
             onConfirm={() => void confirmRemoval()}
             headingRef={landingRef}
