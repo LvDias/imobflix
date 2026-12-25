@@ -434,6 +434,10 @@ mod tests {
             is_anonymized: true,
             ..registered_property()
         };
+        let leaving = RegisteredProperty {
+            is_leaving: true,
+            ..registered_property()
+        };
         let for_rent = RegisteredProperty {
             is_for_sale: false,
             sale_price_cents: None,
@@ -444,6 +448,7 @@ mod tests {
             .with(workspace_id, mine.clone())
             .with(workspace_id, removed.clone())
             .with(workspace_id, emptied.clone())
+            .with(workspace_id, leaving.clone())
             .with(workspace_id, for_rent.clone())
             .with(Uuid::now_v7(), foreign.clone());
         let deals = Arc::new(InMemoryDealRepository::default().with(deal));
@@ -465,6 +470,7 @@ mod tests {
             (&writer, for_rent.id, 422, Some(rent)),
             (&in_agency, removed.id, 422, Some(gone)),
             (&in_agency, emptied.id, 422, Some(gone)),
+            (&in_agency, leaving.id, 422, Some(gone)),
             (&in_agency, for_rent.id, 422, Some(rent)),
             (&blind, mine.id, 403, None),
         ] {

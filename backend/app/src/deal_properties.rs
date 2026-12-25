@@ -40,6 +40,7 @@ impl PropertyDirectory for PropertiesOfDeals {
             code: property.code,
             is_removed: property.is_removed,
             is_anonymized: property.is_anonymized,
+            is_leaving: property.is_leaving,
             is_for_sale: property.is_for_sale,
             title: property.title,
             property_use: property.building_use.map(property_use),
