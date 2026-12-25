@@ -44,11 +44,34 @@ pub struct LossEmail {
     pub holds_from: OffsetDateTime,
 }
 
-/// It waits for a file that is missing, changed or could not be read. Only ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StuckBy {
+    /// Missing, changed or could not be read.
+    File,
+    /// Any other error: the database, a copy that takes too long, a full disk.
+    System,
+}
+
+/// It was not copied or did not arrive. Only ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StuckProperty {
     pub departure_id: Uuid,
     pub property_id: Uuid,
+    pub by: StuckBy,
+}
+
+impl StuckProperty {
+    pub fn new(departure_id: Uuid, property_id: Uuid, error: &UseCaseError) -> Self {
+        let by = match error {
+            UseCaseError::ExternalService(_) => StuckBy::File,
+            _ => StuckBy::System,
+        };
+        Self {
+            departure_id,
+            property_id,
+            by,
+        }
+    }
 }
 
 #[async_trait]
@@ -73,8 +96,8 @@ pub trait WaitingMailer: Send + Sync {
     /// Tells the operation that the agency keeps a customer who left, because the copy outside it is not
     /// whole. The same id all `day` too.
     async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError>;
-    /// Tells the operation which properties of who left wait for a file. The same id all `day` for the same ones, so
-    /// that another one is told at once.
+    /// Tells the operation which properties of who left wait, and whether for a file. The same id all `day` for the
+    /// same text.
     async fn alert_of_properties(
         &self,
         day: Date,

@@ -16,6 +16,7 @@ pub mod record;
 pub mod release;
 pub mod request;
 pub mod settle_requests;
+pub mod stuck_properties;
 pub mod tell;
 pub mod wait;
 

@@ -7,7 +7,7 @@ pub use application::ports::{
     ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, LostBy, Member,
     MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
     PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail,
-    SiteFormLimits, StuckProperty, WaitingEmail, WaitingMailer,
+    SiteFormLimits, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,

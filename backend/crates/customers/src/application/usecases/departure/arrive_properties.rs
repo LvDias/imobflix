@@ -25,31 +25,31 @@ pub struct ArrivePropertiesUseCase {
 }
 
 impl ArrivePropertiesUseCase {
-    /// The ones that wait for a file.
+    /// The ones that did not arrive whole, by an error.
     pub async fn handle(&self, now: OffsetDateTime) -> Result<Vec<StuckProperty>, UseCaseError> {
         let mut stuck = Vec::new();
         let mut accounts = HashMap::new();
         for property in self.arrivals.waiting().await? {
             let user_id = property.user_id;
-            if let Entry::Vacant(account) = accounts.entry(user_id) {
-                account.insert(self.account_of(user_id).await.unwrap_or_else(|error| {
-                    tracing::error!(%user_id, %error, "the account of who left was not read, will run again");
-                    None
-                }));
-            }
-            let Some(Some((workspace_id, broker))) = accounts.get(&user_id) else {
+            let (departure_id, property_id) = (property.departure_id, property.property_id);
+            let account = match accounts.entry(user_id) {
+                Entry::Occupied(account) => account.into_mut(),
+                Entry::Vacant(account) => match self.account_of(user_id).await {
+                    Ok(found) => account.insert(found),
+                    Err(error) => {
+                        tracing::error!(%departure_id, %property_id, %error, "a property of who left waits, the account was not read, will run again");
+                        stuck.push(StuckProperty::new(departure_id, property_id, &error));
+                        continue;
+                    }
+                },
+            };
+            let Some((workspace_id, broker)) = account else {
                 continue;
             };
             let delivered = self.deliver(&property, *workspace_id, broker, now).await;
             if let Err(error) = delivered {
-                let departure_id = property.departure_id;
-                tracing::error!(%departure_id, property_id = %property.property_id, %error, "a property of who left did not arrive whole, will run again");
-                if let UseCaseError::ExternalService(_) = error {
-                    stuck.push(StuckProperty {
-                        departure_id,
-                        property_id: property.property_id,
-                    });
-                }
+                tracing::error!(%departure_id, %property_id, %error, "a property of who left did not arrive whole, will run again");
+                stuck.push(StuckProperty::new(departure_id, property_id, &error));
             }
         }
         Ok(stuck)
