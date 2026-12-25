@@ -46,6 +46,7 @@ mod assistant_conversations;
 mod assistant_locks;
 mod assistant_reading;
 mod assistant_settings;
+mod audit_words;
 mod bodies;
 mod busy_tables;
 mod captor_notices;
