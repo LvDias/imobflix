@@ -381,7 +381,15 @@ for (const width of [320, 360, 768, 1280]) {
 
       await open(page, "/imoveis/alugueis", width, colorScheme);
       await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+      // Money out of its place is on sight, with the rest closed.
       await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+      await expect(page.getByText("Adiantado por você")).toBeVisible();
+      const others = page.getByRole("button", { name: /^Outros valores/ });
+      await expect(others).toHaveAttribute("aria-expanded", "false");
+      await expect(others).toContainText("De proprietários com você: R$");
+      await expectAccessible(page, width);
+      await others.press("Enter");
+      await expect(page.getByText("De proprietários com você", { exact: true })).toBeVisible();
       await expectAccessible(page, width);
     });
   }
@@ -421,7 +429,7 @@ for (const width of [320, 1280]) {
     });
     await open(page, "/imoveis/alugueis?mostrar=conferir", width);
     await expect(page.getByRole("radio", { name: /^A conferir \(1\)/ })).toBeChecked();
-    await expect(page.getByText(/^De todos os meses\. Dos meses a conferir/)).toBeVisible();
+    await expect(page.getByText(/^Do que o inquilino paga direto .* Dos meses a conferir/)).toBeVisible();
     const link = page.getByRole("link", { name: /Novembro de 2026 A conferir/ });
     await expect(link).toContainText("Em atraso há 12 dias. Faltam R$ 971,43");
     await expectAccessible(page, width);
@@ -738,6 +746,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, "/imoveis/alugueis", 320);
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+    await page.getByRole("button", { name: /^Outros valores/ }).press("Enter");
     await expectNothingLost(page);
   });
 

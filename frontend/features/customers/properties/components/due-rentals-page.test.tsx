@@ -118,7 +118,9 @@ describe("the rents of a month", () => {
     open(`?mostrar=${shown}`);
     await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
     expect(await screen.findByRole("radio", { name })).toBeChecked();
-    expect(screen.getByText("Taxa a receber", { selector: "dt" }).nextElementSibling).toHaveTextContent("R$ 250,00");
+    expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveTextContent(
+      "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (não some com Em atraso)",
+    );
   });
 
   it("says how to turn the control on when nothing is due", async () => {

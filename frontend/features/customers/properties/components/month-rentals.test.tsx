@@ -51,16 +51,33 @@ it("shows only the sums that there are", () => {
     "Pago a mais por inquilinos",
   ]);
   expect(screen.queryByText(/meses a conferir/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("keeps the money out of its place on sight, with the others behind one line that says them", async () => {
+  const sums: MonthSums = { toReceive: 700_000, late: 10_000, ofOwners: 225_000, feeToReceive: 0, advanced: 90_000, paidInExcess: 5_000 };
+  renderSignedIn(<MonthSumsList sums={sums} hasToCheck={false} />);
+  const shown = () => screen.getAllByRole("term").map(({ textContent }) => textContent);
+  const main = ["A receber", "Em atraso", "Adiantado por você", "Pago a mais por inquilinos"];
+  expect(shown()).toEqual(main);
+  const others = screen.getByRole("button", { name: /^Outros valores/ });
+  // Without the fee, which is zero.
+  expect(others).toHaveTextContent(/^Outros valores De proprietários com você: R\$ 2\.250,00$/);
+  await userEvent.click(others);
+  expect(shown()).toEqual([...main, "De proprietários com você", "Taxa a receber"]);
+  expect(others).toHaveTextContent(/^Outros valores$/);
 });
 
 it("shows the fee beside what is late, never added, and says what a month to check counts", () => {
   const sums: MonthSums = { toReceive: 0, late: 10_714, ofOwners: null, feeToReceive: 25_000, advanced: 0, paidInExcess: 0 };
   renderSignedIn(<MonthSumsList sums={sums} hasToCheck />);
   const of = (name: string) => screen.getByText(name, { selector: "dt" }).parentElement;
-  expect(of("Em atraso")).toHaveTextContent(
-    "Em atrasoR$ 107,14De todos os meses. Dos meses a conferir, só o que falta pelo contrato.",
-  );
-  expect(of("A receber")).toHaveTextContent(/só a sua taxa\. Dos meses a conferir, só o que falta pelo contrato\.$/);
+  expect(of("Em atraso")).toHaveTextContent("Em atrasoR$ 107,14De todos os meses.");
+  expect(of("A receber")).toHaveTextContent("A receberR$ 0,00Neste mês.");
+  expect(
+    screen.getByText(/^Do que o inquilino paga direto ao proprietário, conta só a sua taxa\. Dos meses a conferir, só o que falta pelo contrato\.$/),
+  ).toBeVisible();
+  expect(screen.getByRole("button")).toHaveTextContent("Outros valores Taxa a receber: R$ 250,00 (não some com Em atraso)");
   expect(of("Taxa a receber")).toHaveTextContent(/^Taxa a receberR\$ 250,00.*não some os dois\.$/);
 });
 
@@ -68,11 +85,13 @@ it("filters by what is late or to transfer, of every month", async () => {
   const onChange = vi.fn();
   renderSignedIn(<RentalFilters value="all" counts={{ late: 2, toTransfer: 3, feeToReceive: 1, toCheck: 4 }} onChange={onChange} />);
   const late = screen.getByRole("radio", { name: /^Em atraso \(2\)/ });
-  expect(late).toHaveAccessibleDescription("De todos os meses");
+  expect(screen.getByRole("radiogroup", { name: "Mostrar" })).toHaveAccessibleDescription(
+    "“Todos” é só do mês escolhido. As outras opções são de todos os meses.",
+  );
   await userEvent.click(late);
   expect(onChange).toHaveBeenCalledExactlyOnceWith("late");
   for (const name of [/^A repassar \(3\)/, /^Taxa a receber \(1\)/, /^A conferir \(4\)/]) {
-    expect(screen.getByRole("radio", { name })).toHaveAccessibleDescription("De todos os meses");
+    expect(screen.getByRole("radio", { name })).toBeInTheDocument();
   }
   expect(emptyText("feeToReceive", "2027-03")).toBe("Nenhuma taxa a receber agora.");
   expect(emptyText("toCheck", "2027-03")).toBe("Nenhum mês a conferir.");

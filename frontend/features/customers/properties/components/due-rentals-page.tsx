@@ -128,10 +128,12 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
 function LoadingSums() {
   return (
     <Delayed>
-      <div aria-hidden className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {["receive", "late", "owners"].map((sum) => (
-          <Skeleton key={sum} className="h-20 w-full" />
-        ))}
+      <div aria-hidden className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+        <Skeleton className="h-11 w-full" />
       </div>
     </Delayed>
   );
