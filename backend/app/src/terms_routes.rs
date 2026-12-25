@@ -37,6 +37,15 @@ pub const OPEN: OpenRoutes = &[
     ("DELETE", "/api/assistant/conversations/{id}"),
 ];
 
+/// What a customer asked for goes on being answered by the only person who can. Nothing else of the account.
+pub const OPEN_TO_ANSWER: OpenRoutes = &[
+    ("GET", "/api/me/requests-to-answer"),
+    ("POST", "/api/erasure-requests/{id}/contest"),
+    ("POST", "/api/departures/{id}/requests/{request_id}/answer"),
+    // Contesting is in the active account, and the person may have another one.
+    ("PUT", "/api/active-workspace"),
+];
+
 pub const WITHOUT_SIGNING_IN: OpenRoutes = &[
     ("GET", "/api/health"),
     ("GET", "/api/openapi.json"),
@@ -61,7 +70,7 @@ pub fn close(api: Router) -> Router {
 }
 
 async fn refuse_outdated_terms(request: Request, next: Next) -> Result<Response, UseCaseError> {
-    let is_closed = [OPEN, WITHOUT_SIGNING_IN]
+    let is_closed = [OPEN, OPEN_TO_ANSWER, WITHOUT_SIGNING_IN]
         .iter()
         .all(|open| !channel_routes::is_open(&request, open));
     if is_closed && request.extensions().get::<TermsOutdated>().is_some() {

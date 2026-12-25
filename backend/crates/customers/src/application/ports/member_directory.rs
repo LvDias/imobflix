@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -16,12 +16,22 @@ pub struct Member {
     pub sees_all_customers: bool,
 }
 
+/// An account that a person is in now.
+pub struct LiveAccount {
+    /// What they may do there.
+    pub actor: Actor,
+    pub name: String,
+}
+
 #[async_trait]
 pub trait MemberDirectory: Send + Sync {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError>;
 
     /// Nothing enters a suspended account.
     async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError>;
+
+    /// By name, and never a suspended one.
+    async fn live_accounts_of(&self, user_id: Uuid) -> Result<Vec<LiveAccount>, UseCaseError>;
 
     async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError>;
 

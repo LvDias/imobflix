@@ -6,6 +6,7 @@ pub mod open_document;
 pub mod request;
 pub mod send_emails;
 pub mod settle;
+pub mod to_answer;
 
 use aws_lc_rs::digest::{SHA256, digest};
 use shared_kernel::{Actor, Channel, Storage, UseCaseError};
