@@ -122,7 +122,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals: [], erased_rental_files: [], deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());

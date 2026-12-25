@@ -22,7 +22,7 @@ import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
-import { categoryLabels, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
@@ -62,6 +62,8 @@ export type ExtraSection = {
   place: "side" | { after: SectionName };
   // Without it the section is neither shown nor listed in "Ir para".
   permission?: string;
+  // Neither shown nor listed in a property only for sale.
+  onlyForRent?: boolean;
   // It stays when the data of the property was erased.
   staysErased?: boolean;
   // The item of "Falta preencher" for what the section says, with `onMissing`, that it lacks.
@@ -198,7 +200,10 @@ function Sections({
   }, []);
 
   const allowed = extra.filter(
-    ({ permission, staysErased }) => (!anonymized_at || staysErased) && (!permission || permissions.includes(permission)),
+    ({ onlyForRent, permission, staysErased }) =>
+      (!anonymized_at || staysErased) &&
+      (!permission || permissions.includes(permission)) &&
+      (!onlyForRent || hasRent(property.purpose)),
   );
   const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {

@@ -60,7 +60,7 @@ beforeEach(async () => {
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
+        data: { contest_until: contestUntil, rentals: [], erased_rental_files: [], deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {

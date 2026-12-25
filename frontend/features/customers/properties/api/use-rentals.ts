@@ -1,0 +1,96 @@
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { answer } from "@/features/customers/shared/api/answer";
+import { api, ApiError } from "@/lib/api/client";
+import { joinPages, pages } from "@/lib/api/pages";
+import type { components } from "@/lib/api/schema";
+import type { Property } from "./use-property";
+
+type Schemas = components["schemas"];
+
+export type RentalProperty = Pick<
+  Schemas["PropertyDto"],
+  "id" | "version" | "purpose" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
+>;
+export type Rental = Schemas["PropertyRentalDto"];
+export type RentalTerms = Schemas["PropertyRentalTerms"];
+export type RentalManagement = Schemas["PropertyRentalManagementDto"];
+export type RentalSituation = Schemas["PropertyRentalSituationDto"];
+export type RentalChange = Schemas["PropertyRentalChangeDto"];
+
+const rentalsKey = ["customers", "property-rentals"];
+
+export function useRentals(id: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...rentalsKey, id, "list"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/{id}/rentals", {
+        params: { path: { id }, query: { page: pageParam } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    select: (loaded) => ({ ...joinPages(loaded), can_register: loaded.pages.at(-1)?.can_register === true }),
+    enabled,
+  });
+}
+
+// The version is in the key because the status of the property follows its rental.
+export function useRentalSituation({ id, version }: Property) {
+  return useQuery({
+    queryKey: [...rentalsKey, id, "situation", version],
+    queryFn: ({ signal }) =>
+      answer(api.GET("/api/properties/{id}/rentals/situation", { params: { path: { id } }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRentalChanges(id: string, rental_id: string) {
+  return useInfiniteQuery({
+    queryKey: [...rentalsKey, id, "changes", rental_id],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/changes", {
+        params: { path: { id, rental_id }, query: { page: pageParam } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    // The API gives these rows no id.
+    select: (loaded) =>
+      joinPages({
+        pages: loaded.pages.map(({ data, meta }) => ({
+          meta,
+          data: data.map((row) => ({ ...row, id: `${row.changed_at} ${row.kind}` })),
+        })),
+      }),
+  });
+}
+
+export function useRentalWrites(id: string) {
+  const queryClient = useQueryClient();
+
+  // Also after a refusal: it often means that something changed meanwhile.
+  async function done(request: Promise<unknown>) {
+    try {
+      await request;
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      await queryClient.invalidateQueries({ queryKey: rentalsKey });
+    }
+  }
+
+  return {
+    register: (action_id: string, property_version: number, terms: RentalTerms) =>
+      done(
+        answer(
+          api.POST("/api/properties/{id}/rentals", {
+            params: { path: { id }, query: { action_id } },
+            body: { property_version, terms },
+          }),
+        ),
+      ),
+  };
+}

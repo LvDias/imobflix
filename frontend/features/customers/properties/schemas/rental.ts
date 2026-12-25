@@ -1,0 +1,184 @@
+import { z } from "zod";
+import { invalidDate, isValidDate } from "@/components/shared/business-date";
+import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
+import { formatPercentage, parsePercentage } from "@/features/customers/shared/schemas/fee";
+import { text } from "@/features/customers/shared/schemas/text";
+import type { RentalProperty, RentalTerms } from "../api/use-rentals";
+import type { Customer } from "./property";
+
+type Management = NonNullable<RentalTerms["management"]>;
+
+export const maxPeople = 10;
+const wholeFee = 1_000_000;
+// parsePercentage has four decimal places, and the fee of a rental takes two.
+const feeStep = 100;
+
+export type RentalValues = {
+  kind: RentalTerms["kind"] | "";
+  starts_on: string;
+  term: "date" | "no_end" | "";
+  ends_on: string;
+  landlord_ids: string[];
+  tenant_ids: Customer[];
+  guarantor_ids: Customer[];
+  // A person whose registration was started in the list and not finished.
+  is_new_tenant: boolean;
+  is_new_guarantor: boolean;
+  rent_cents: string;
+  due_day: string;
+  condominium_fee_cents: string;
+  property_tax_cents: string;
+  guarantee: NonNullable<RentalTerms["guarantee"]> | "";
+  guarantee_ends_on: string;
+  adjustment_index: string;
+  next_adjustment_on: string;
+  manages: "yes" | "no";
+  rent_receiver: Management["rent_receiver"] | "";
+  fee_kind: "not_informed" | "percentage" | "amount";
+  fee: string;
+  fee_base: NonNullable<Management["fee_base"]> | "";
+  transfer_day: string;
+  brokerage_cents: string;
+};
+
+const isDay = (typed: string) => /^\d{1,2}$/.test(typed.trim()) && Number(typed) >= 1 && Number(typed) <= 31;
+const invalidDay = "Informe um dia de 1 a 31.";
+const unfinished = "Termine de cadastrar esta pessoa ou volte para a busca.";
+
+export const hasTerm = ({ kind, term }: Pick<RentalValues, "kind" | "term">) => kind === "vacation" || term === "date";
+export const hasGuarantee = (guarantee: RentalValues["guarantee"]) => guarantee !== "" && guarantee !== "none";
+
+// What a choice hides is neither checked nor sent.
+export const rentalSchema = z.custom<RentalValues>().superRefine((values, context) => {
+  const refuse = (field: keyof RentalValues, message: string) =>
+    context.addIssue({ code: "custom", path: [field], message });
+  const checkMoney = (field: "condominium_fee_cents" | "property_tax_cents" | "brokerage_cents") => {
+    if (values[field].trim() && parseMoney(values[field]) === undefined) refuse(field, invalidMoney);
+  };
+  const { ends_on, fee, fee_base, fee_kind, guarantee, landlord_ids, rent_cents, starts_on, tenant_ids } = values;
+
+  if (!values.kind) refuse("kind", "Escolha o tipo de locação.");
+  if (!starts_on) refuse("starts_on", "Informe o início.");
+  else if (!isValidDate(starts_on)) refuse("starts_on", invalidDate);
+  if (hasTerm(values)) {
+    if (!ends_on) refuse("ends_on", "Informe o fim.");
+    else if (!isValidDate(ends_on)) refuse("ends_on", invalidDate);
+    else if (isValidDate(starts_on) && ends_on < starts_on) refuse("ends_on", "O fim não pode ser antes do início.");
+  } else if (!values.term) refuse("term", "Escolha se tem prazo.");
+
+  if (landlord_ids.length === 0) refuse("landlord_ids", "Escolha o locador.");
+  if (values.is_new_tenant) refuse("tenant_ids", unfinished);
+  else if (tenant_ids.length === 0) refuse("tenant_ids", "Inclua pelo menos um inquilino.");
+  else if (tenant_ids.some(({ id }) => landlord_ids.includes(id)))
+    refuse("tenant_ids", "O locador não pode ser também o inquilino.");
+
+  if (!rent_cents.trim()) refuse("rent_cents", "Informe o aluguel.");
+  else if (!parseMoney(rent_cents)) refuse("rent_cents", invalidMoney);
+  if (!values.due_day.trim()) refuse("due_day", "Informe o dia do vencimento.");
+  else if (!isDay(values.due_day)) refuse("due_day", invalidDay);
+  checkMoney("condominium_fee_cents");
+  checkMoney("property_tax_cents");
+
+  if (hasGuarantee(guarantee) && values.guarantee_ends_on && !isValidDate(values.guarantee_ends_on))
+    refuse("guarantee_ends_on", invalidDate);
+  if (guarantee === "guarantor") {
+    if (values.is_new_guarantor) refuse("guarantor_ids", unfinished);
+    else if (values.guarantor_ids.length === 0) refuse("guarantor_ids", "Inclua pelo menos um fiador.");
+  }
+
+  if (values.kind !== "vacation") {
+    const { error } = text(60).safeParse(values.adjustment_index);
+    if (error) refuse("adjustment_index", error.issues[0].message);
+    if (values.next_adjustment_on && !isValidDate(values.next_adjustment_on)) refuse("next_adjustment_on", invalidDate);
+  }
+
+  if (values.manages === "yes") {
+    if (!values.rent_receiver) refuse("rent_receiver", "Escolha quem recebe o aluguel.");
+    if (fee_kind === "amount" && parseMoney(fee) === undefined) refuse("fee", invalidMoney);
+    if (fee_kind === "percentage") {
+      const share = parsePercentage(fee);
+      if (share === undefined || share % feeStep) refuse("fee", "Use até 2 casas decimais, como 8,5.");
+      else if (share > wholeFee) refuse("fee", "A porcentagem vai de 0 a 100.");
+      if (!fee_base) refuse("fee_base", "Escolha sobre o que a taxa é calculada.");
+      else if (fee_base === "rent_and_charges" && !parseMoney(values.condominium_fee_cents) && !parseMoney(values.property_tax_cents))
+        refuse("fee_base", "Informe o condomínio ou o IPTU desta locação, ou escolha Só o aluguel.");
+    }
+    if (values.rent_receiver === "broker" && values.transfer_day.trim() && !isDay(values.transfer_day))
+      refuse("transfer_day", invalidDay);
+  }
+  checkMoney("brokerage_cents");
+});
+
+const money = (cents: number | null | undefined) => (typeof cents === "number" ? formatMoney(cents) : "");
+
+// The charges of a rental are monthly, and the property may have a yearly tax.
+export function newRental(property: RentalProperty, owners: string[]): RentalValues {
+  const { condominium_fee_cents, property_tax_cents: tax, property_tax_period, rent_cents } = property;
+  const isYearly = property_tax_period === "yearly";
+  return {
+    kind: "",
+    starts_on: "",
+    term: "",
+    ends_on: "",
+    landlord_ids: owners.length === 1 ? owners : [],
+    tenant_ids: [],
+    guarantor_ids: [],
+    is_new_tenant: false,
+    is_new_guarantor: false,
+    rent_cents: money(rent_cents),
+    due_day: "",
+    condominium_fee_cents: money(condominium_fee_cents),
+    property_tax_cents: money(isYearly && typeof tax === "number" ? Math.round(tax / 12) : tax),
+    guarantee: "",
+    guarantee_ends_on: "",
+    adjustment_index: "",
+    next_adjustment_on: "",
+    manages: "no",
+    rent_receiver: "",
+    fee_kind: "not_informed",
+    fee: "",
+    fee_base: "",
+    transfer_day: "",
+    brokerage_cents: "",
+  };
+}
+
+const ids = (people: Customer[]) => people.map(({ id }) => id);
+
+function toManagement(values: RentalValues): Management | null {
+  const { fee, fee_kind, manages, rent_receiver, transfer_day } = values;
+  if (manages === "no" || !rent_receiver) return null;
+  const share = parsePercentage(fee);
+  const hasPercentage = fee_kind === "percentage" && share !== undefined;
+  return {
+    rent_receiver,
+    fee_cents: fee_kind === "amount" ? parseMoney(fee) : null,
+    fee_percentage: hasPercentage ? formatPercentage(share).replace(",", ".") : null,
+    fee_base: (hasPercentage && values.fee_base) || null,
+    transfer_day: rent_receiver === "broker" && transfer_day.trim() ? Number(transfer_day) : null,
+  };
+}
+
+export function toRentalTerms(values: RentalValues): RentalTerms {
+  const { guarantee, kind } = values;
+  const isVacation = kind === "vacation";
+  return {
+    kind: kind as RentalTerms["kind"],
+    landlord_ids: values.landlord_ids,
+    tenant_ids: ids(values.tenant_ids),
+    guarantor_ids: guarantee === "guarantor" ? ids(values.guarantor_ids) : [],
+    starts_on: values.starts_on,
+    ends_on: hasTerm(values) ? values.ends_on : null,
+    has_no_end: !hasTerm(values),
+    rent_cents: parseMoney(values.rent_cents) ?? 0,
+    condominium_fee_cents: parseMoney(values.condominium_fee_cents) ?? null,
+    property_tax_cents: parseMoney(values.property_tax_cents) ?? null,
+    due_day: Number(values.due_day),
+    guarantee: guarantee || null,
+    guarantee_ends_on: (hasGuarantee(guarantee) && values.guarantee_ends_on) || null,
+    adjustment_index: (!isVacation && values.adjustment_index.trim()) || null,
+    next_adjustment_on: (!isVacation && values.next_adjustment_on) || null,
+    management: toManagement(values),
+    brokerage_cents: parseMoney(values.brokerage_cents) ?? null,
+  };
+}

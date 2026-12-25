@@ -186,7 +186,7 @@ After "Localização". Not designed before the build: texts and choices below ar
 
 ### "Locação" (P4a)
 
-After "Autorização para anunciar", only when the property is for rent or already had a contract. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.
+After "Autorização para anunciar", only when the property is for rent. **Limit:** a property that is only for sale now does not show the contracts it had; they come back with the purpose. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.
 
 **Words:** "locação" is the contract, "aluguel" the amount. "Locador", "inquilino", "fiador". Never "repasse" for "Aluguel menos a taxa", nor "cobrança" for the penalty.
 
@@ -194,7 +194,7 @@ After "Autorização para anunciar", only when the property is for rent or alrea
 
 **Reading**
 
-- **None:** "Nenhuma locação registrada." + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Negócios de locação ainda não estão disponíveis." Without both, that sentence stays.
+- **None:** "Nenhuma locação registrada.", or "Nenhuma locação em vigor." when only ended ones are there or to who has only `property:read`, + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Negócios de locação ainda não estão disponíveis." Without both, that sentence stays.
 - **With only `property:read`:** "Alugado até 30/11/2028", "Alugado, sem prazo" or, before the start, "Alugado a partir de 01/02/2027, até 31/01/2030". Nothing else is shown or requested.
 - **Whole contract,** with `customer:document`, in `Values`: "Tipo de locação"; "Locador", "Inquilinos", "Fiadores" (names with the link to the record); "Início"; "Fim" or "Sem prazo"; "Aluguel"; "Condomínio", "IPTU"; "Dia do vencimento"; "Garantia" and "Garantia até"; "Índice", "Próximo reajuste"; "Comissão da locação". With "Você administra": "Taxa de administração" ("10% do aluguel", "10% do aluguel, condomínio e IPTU" or "R$ 250,00 por mês"), "Aluguel menos a taxa", "Quem recebe o aluguel" ("Passa pela minha conta" or "O inquilino paga direto ao proprietário") and, only in the first case, "Dia do repasse". What was not filled is left out, except the next adjustment: "Próximo reajuste não informado."
 - Under "Aluguel menos a taxa": "É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU." Under the amounts: "Nada daqui entra no Financeiro."
@@ -204,17 +204,17 @@ After "Autorização para anunciar", only when the property is for rent or alrea
 
 **"Registrar locação",** `FormSheet`, in groups with `h3`. The optional ones start closed (`aria-expanded`), and open by themselves when they have an error.
 
-1. **"Contrato":** "Tipo de locação" (radios "Residencial", "Comercial", "Temporada", nothing chosen); "Início"; "Prazo" ("Tem data para acabar" + "Fim", or "Sem prazo", nothing chosen). Temporada: "Temporada tem no máximo 90 dias." Start in the future: "O imóvel fica Alugado desde já."
-2. **"Pessoas":** "Locador", among the owners, already checked when there is only one; "Inquilinos", with `ContactSearch` or a new customer, `PossibleMatches` included, up to 10: "O inquilino entra em Clientes. Isso não cria um negócio."
+1. **"Contrato":** "Tipo de locação" (radios "Residencial", "Comercial", "Temporada", nothing chosen); "Início"; "Prazo" ("Tem data para acabar" + "Fim", or "Sem prazo", nothing chosen). Temporada: "Temporada tem no máximo 90 dias." Under the start: "Mesmo que comece depois, o imóvel fica Alugado desde já."
+2. **"Pessoas":** "Locador", one or more of the owners, already checked when there is only one; "Inquilinos", with `ContactSearch` or a new customer, `PossibleMatches` included, up to 10: "O inquilino entra em Clientes. Isso não cria um negócio." A new one is registered at once, with "Cadastrar e incluir", and stays in Clientes also when the contract is given up. Not finished: "Termine de cadastrar esta pessoa ou volte para a busca."
 3. **"Valores":** "Aluguel por mês", filled with the one advertised; "Dia do vencimento", 1 to 31: "Nos meses mais curtos, vale o último dia."
-4. **"Condomínio e IPTU (opcional)":** filled from the property, and kept in the contract.
+4. **"Condomínio e IPTU (opcional)":** filled from the property, a yearly IPTU divided by 12, and then already open: "Ficam guardados nesta locação. Mudar aqui não muda o imóvel."
 5. **"Garantia (opcional)":** one select: "Não informar", "Sem garantia" and the five of "Garantias aceitas". "A lei só aceita uma garantia por contrato." With one: "Garantia até (opcional)". "Fiador" shows "Fiadores", as the tenants.
 6. **"Reajuste (opcional)":** "Índice" (text, "Exemplo: IPCA") and "Próximo reajuste". "O sistema avisa a data. Ele não busca o índice nem muda o aluguel sozinho."
-7. **"Administração e comissão (opcional)":** "Você administra este aluguel?", radios, at "Não". "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Em porcentagem" / "Em reais") and "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"), in both cases; and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro." Apart from it, "Comissão da locação". No suggested number.
+7. **"Administração e comissão (opcional)":** "Você administra este aluguel?", radios, at "Não". "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Não informar" / "Em porcentagem" / "Em reais"), in both cases, and, for a percentage, "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"); and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro." Apart from it, "Comissão da locação". No suggested number.
 
 - Required and empty: "Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.", "Informe o fim.", "Escolha o locador.", "Inclua pelo menos um inquilino.", "Informe o aluguel.", "Informe o dia do vencimento.", and, when managing, "Escolha quem recebe o aluguel." Under the button: "Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel."
-- "Registrar locação" / "Salvando…". Toast "Locação registrada. O imóvel está Alugado." Focus on the `h2`.
-- Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários". Another contract in force (409): "Este imóvel já tem uma locação em vigor.", what was typed stays, and "Recarregar".
+- "Registrar locação" / "Salvando…". Toast "Locação registrada." Focus on the `h2`.
+- Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários". Another contract in force (409): the message of the API, and what was typed stays.
 - Lost answer: "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
 
 **"Arquivos da locação":** only with `customer:document`, after the contract was saved, so that a refused file never loses the form. The list and the sending of "Arquivos", with the kinds "Contrato" and "Vistoria". Without a contract file: "Falta o contrato assinado."
