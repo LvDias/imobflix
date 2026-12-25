@@ -16549,11 +16549,11 @@
             }
           },
           "409": {
-            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed",
+            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ConfirmCommissionErrorBody"
                 }
               }
             }
@@ -34851,6 +34851,51 @@
               "$ref": "#/components/schemas/CommissionPartBody"
             },
             "maxItems": 120
+          },
+          "similar_income_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again."
+          }
+        }
+      },
+      "ConfirmCommissionErrorBody": {
+        "type": "object",
+        "description": "similar_income comes only with the code similar_income; every other 409 has the usual shape",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ConfirmCommissionErrorDetail"
+          }
+        }
+      },
+      "ConfirmCommissionErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "similar_income"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "similar_income": {
+            "$ref": "#/components/schemas/SimilarIncomeDto"
           }
         }
       },
@@ -53247,6 +53292,38 @@
           "is_awaited_commission": {
             "type": "boolean",
             "description": "Not received yet: when the line is it, leave the line out and settle the entry with the day of the line."
+          }
+        }
+      },
+      "SimilarIncomeDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "date",
+          "description",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many there are, with this one, the nearest to an installment.",
+            "minimum": 0
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

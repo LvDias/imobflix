@@ -5842,6 +5842,22 @@ export interface components {
             /** Format: int32 */
             installments?: number | null;
             parts?: components["schemas"]["CommissionPartBody"][] | null;
+            /**
+             * Format: uuid
+             * @description After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+             */
+            similar_income_id?: string | null;
+        };
+        /** @description similar_income comes only with the code similar_income; every other 409 has the usual shape */
+        ConfirmCommissionErrorBody: {
+            error: components["schemas"]["ConfirmCommissionErrorDetail"];
+        };
+        ConfirmCommissionErrorDetail: {
+            /** @example similar_income */
+            code: string;
+            field?: string | null;
+            message: string;
+            similar_income?: components["schemas"]["SimilarIncomeDto"];
         };
         ConfirmContactChangeBody: {
             /** @example 123456 */
@@ -10812,6 +10828,17 @@ export interface components {
             id: string;
             /** @description Not received yet: when the line is it, leave the line out and settle the entry with the day of the line. */
             is_awaited_commission: boolean;
+        };
+        SimilarIncomeDto: {
+            /** Format: int64 */
+            amount: number;
+            /** @description How many there are, with this one, the nearest to an installment. */
+            count: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
         };
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
@@ -23792,13 +23819,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed */
+            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorBody"];
+                    "application/json": components["schemas"]["ConfirmCommissionErrorBody"];
                 };
             };
             /** @description Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount */

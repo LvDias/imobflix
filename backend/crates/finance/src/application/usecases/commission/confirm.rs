@@ -212,6 +212,7 @@ mod tests {
     use crate::application::usecases::commission::scene::{
         Scene, closed_deal, confirmed, field, status,
     };
+    use crate::enterprise::entities::ClosedDeal;
     use crate::enterprise::value_objects::CommissionStatus;
     use crate::test_support::{Catalog, cents};
 
@@ -355,6 +356,33 @@ mod tests {
         assert_eq!(asked(&scene, id, Some(near)).await, None);
         assert_eq!(asked(&scene, id, None).await, None);
         assert_eq!(scene.entries.entries().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn each_closing_of_a_deal_asks_again_and_takes_the_same_answer() {
+        let scene = Scene::new();
+        let similar = income(&scene.catalog, date!(2026 - 10 - 31));
+        let similar = stored(&scene, &scene.catalog, similar).await;
+        let deal = closed_deal(800_000);
+        let id = scene.close(&deal).await;
+        assert_eq!(asked(&scene, id, None).await, Some((similar, 1)));
+        scene.reopen(&deal).await.unwrap();
+        assert_eq!(status(scene.confirm(id, 1).await), 409);
+
+        for _ in 0..2 {
+            let deal = ClosedDeal {
+                closing_id: Uuid::now_v7(),
+                ..deal.clone()
+            };
+            let id = scene.close(&deal).await;
+            assert_eq!(asked(&scene, id, None).await, Some((similar, 1)));
+            assert_eq!(asked(&scene, id, Some(similar)).await, None);
+            assert_eq!(
+                scene.commission(id).record().status,
+                CommissionStatus::Confirmed
+            );
+            scene.reopen(&deal).await.unwrap();
+        }
     }
 
     #[tokio::test]
