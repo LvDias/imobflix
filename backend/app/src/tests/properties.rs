@@ -7,10 +7,15 @@ pub(super) fn body() -> Value {
 }
 
 pub(super) fn turned_off(pool: &PgPool) -> Router {
+    switched(pool, false, true)
+}
+
+fn switched(pool: &PgPool, properties_enabled: bool, rental_months_enabled: bool) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {
-            properties_enabled: false,
+            properties_enabled,
+            rental_months_enabled,
             ..auth_config()
         },
         Arc::new(InMemoryEmailGateway::default()),
@@ -219,7 +224,26 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 57);
+        assert_eq!(answered, 71);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_months_exist_only_with_their_switch_and_the_one_of_the_properties(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for (properties, months) in [(true, true), (true, false), (false, true), (false, false)] {
+        let router = switched(&pool, properties, months);
+        let session = ana.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let expected = properties && months;
+        assert_eq!(me["data"]["rental_months_enabled"], expected);
+        // An invalid month: refused by the route, when there is one.
+        let uri = "/api/properties/rental-months?due_month=2027-13";
+        let (status, refused) = get_as(&router, &session, uri).await;
+        assert_eq!(status, if expected { 422 } else { 404 }, "{refused}");
+        let (status, _) = get_as(&router, &session, "/api/properties").await;
+        assert_eq!(status, if properties { 200 } else { 404 });
     }
 }
 

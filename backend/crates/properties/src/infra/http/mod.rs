@@ -7,6 +7,7 @@ mod property;
 mod registry_number;
 mod rental;
 mod rental_file;
+mod rental_month;
 
 use std::sync::Arc;
 
@@ -34,6 +35,7 @@ impl OpenApi for ApiDoc {
         doc.merge(registry_number::ApiDoc::openapi());
         doc.merge(rental::ApiDoc::openapi());
         doc.merge(rental_file::ApiDoc::openapi());
+        doc.merge(rental_month::ApiDoc::openapi());
         doc
     }
 }
@@ -57,6 +59,11 @@ pub fn router(context: &PropertiesContext) -> Router {
         .merge(rental::router(context))
         .merge(rental_file::router(context));
     routes.layer(middleware::from_fn(hide_from_agencies))
+}
+
+/// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
+pub fn rental_months_router() -> Router {
+    rental_month::router().layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

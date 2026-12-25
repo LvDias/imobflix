@@ -71,6 +71,7 @@ struct SessionState {
     keys: AccessTokenKeys,
     agency_creation_enabled: bool,
     properties_enabled: bool,
+    rental_months_enabled: bool,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -107,6 +108,7 @@ pub fn router(context: &AuthContext) -> Router {
         keys: context.config.access_token_keys.clone(),
         agency_creation_enabled: context.config.agency_creation_enabled,
         properties_enabled: context.config.properties_enabled,
+        rental_months_enabled: context.rental_months_enabled(),
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -222,6 +224,7 @@ struct CurrentUserDto {
     phone: String,
     agency_creation_enabled: bool,
     properties_enabled: bool,
+    rental_months_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -236,6 +239,7 @@ impl CurrentUserDto {
         response: GetCurrentUserResponse,
         agency_creation_enabled: bool,
         properties_enabled: bool,
+        rental_months_enabled: bool,
     ) -> Self {
         let user = response.data;
         Self {
@@ -245,6 +249,7 @@ impl CurrentUserDto {
             phone: user.phone().as_e164().to_string(),
             agency_creation_enabled,
             properties_enabled,
+            rental_months_enabled,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -450,7 +455,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; properties_enabled whether the active account has properties, never in an agency; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -471,6 +476,7 @@ async fn get_current_user(
             response,
             state.agency_creation_enabled,
             state.properties_enabled && is_individual,
+            state.rental_months_enabled && is_individual,
         ),
     }))
 }

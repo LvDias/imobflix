@@ -1,0 +1,473 @@
+// shortcut: only the contract, the rules come next and take this out
+#[allow(dead_code)]
+mod dto;
+
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
+use utoipa::OpenApi;
+use uuid::Uuid;
+
+use self::dto::{
+    AccountRentalMonthListResponse, AccountRentalMonthSummaryQuery,
+    AccountRentalMonthSummaryResponse, ChangePropertyRentalMonthAmountsBody,
+    DismissPropertyRentalMonthBody, ListAccountRentalMonthsQuery,
+    ListPropertyRentalMonthNoticesQuery, PropertyRentalMonthChangeListResponse,
+    PropertyRentalMonthControlResponse, PropertyRentalMonthErrorBody,
+    PropertyRentalMonthListResponse, PropertyRentalMonthResponse, PropertyRentalMonthVersionsQuery,
+    RecordPropertyRentalMonthBody, SetPropertyRentalMonthControlBody,
+    UsePropertyRentalContractAmountsBody,
+};
+use super::property::dto::PropertyPageQuery;
+use super::property::page;
+use super::rental::{may_change, rental_ids};
+use crate::application::usecases::property::require_documents;
+use crate::enterprise::entities::RentalMonth;
+
+#[derive(OpenApi)]
+#[openapi(paths(
+    get_property_rental_month_control,
+    set_property_rental_month_control,
+    list_property_rental_months,
+    get_property_rental_month,
+    list_property_rental_month_changes,
+    record_property_rental_month,
+    remove_property_rental_month_record,
+    change_property_rental_month_amounts,
+    use_property_rental_contract_amounts,
+    dismiss_property_rental_month,
+    undo_property_rental_month_dismissal,
+    list_account_rental_months,
+    get_account_rental_month_summary,
+    list_property_rental_month_notices
+))]
+pub struct ApiDoc;
+
+pub fn router() -> Router {
+    Router::new()
+        .route(
+            "/properties/{id}/rentals/{rental_id}/month-control",
+            get(get_property_rental_month_control).put(set_property_rental_month_control),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months",
+            get(list_property_rental_months),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}",
+            get(get_property_rental_month),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/changes",
+            get(list_property_rental_month_changes),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/records",
+            post(record_property_rental_month),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/records/{record_id}",
+            delete(remove_property_rental_month_record),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/amounts",
+            put(change_property_rental_month_amounts),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/contract-amounts",
+            post(use_property_rental_contract_amounts),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/months/{month}/dismissal",
+            post(dismiss_property_rental_month).delete(undo_property_rental_month_dismissal),
+        )
+        .route("/properties/rental-months", get(list_account_rental_months))
+        .route(
+            "/properties/rental-months/summary",
+            get(get_account_rental_month_summary),
+        )
+        .route(
+            "/properties/rental-month-notices",
+            get(list_property_rental_month_notices),
+        )
+}
+
+fn no_month() -> UseCaseError {
+    UseCaseError::NotFound("property rental month")
+}
+
+fn known_month(value: &str) -> Result<RentalMonth, UseCaseError> {
+    RentalMonth::parse(value).ok_or_else(no_month)
+}
+
+fn month(
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+) -> Result<RentalMonth, UseCaseError> {
+    let Path((_, _, value)) = ids.map_err(|_| no_month())?;
+    known_month(&value)
+}
+
+fn due_month(value: Option<String>) -> Result<Option<RentalMonth>, UseCaseError> {
+    let parsed = |value: String| {
+        RentalMonth::parse(&value)
+            .ok_or_else(|| UseCaseError::validation("due_month", "Informe um mês válido."))
+    };
+    value.map(parsed).transpose()
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/rentals/{rental_id}/month-control",
+    tag = "property rental month",
+    operation_id = "getPropertyRentalMonthControl",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "Turned on or not, the choices, and what may still change", body = PropertyRentalMonthControlResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+    )
+)]
+async fn get_property_rental_month_control(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+) -> Result<Json<PropertyRentalMonthControlResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    rental_ids(ids)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    put,
+    path = "/properties/{id}/rentals/{rental_id}/month-control",
+    tag = "property rental month",
+    operation_id = "setPropertyRentalMonthControl",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path)),
+    request_body = SetPropertyRentalMonthControlBody,
+    responses(
+        (status = 200, description = "Turned on, or adjusted. The months already stored keep their amounts", body = PropertyRentalMonthControlResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "has_records: charged_month does not change while the rental has a record. month_changed: the rental changed after the page was read. person_erased. Without a reason and with the message to show: the person does not manage the rental, or it is a vacation", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "field is first_month: before the start, after the ending, more than 120 months before the current one, or after the oldest month already stored. condominium_fee or property_tax: missing with that amount in the contract, or sent without it", body = ErrorBody),
+    )
+)]
+async fn set_property_rental_month_control(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    body: Result<Json<SetPropertyRentalMonthControlBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthControlResponse>, UseCaseError> {
+    may_change(&actor)?;
+    rental_ids(ids)?;
+    body?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/rentals/{rental_id}/months",
+    tag = "property rental month",
+    operation_id = "listPropertyRentalMonths",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), PropertyPageQuery),
+    responses(
+        (status = 200, description = "The newest first, from the first month of the control to the next one or to the one of the ending. Empty while the control is off", body = PropertyRentalMonthListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_rental_months(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<PropertyRentalMonthListResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    rental_ids(ids)?;
+    page(query)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}",
+    tag = "property rental month",
+    operation_id = "getPropertyRentalMonth",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01")),
+    responses(
+        (status = 200, description = "The whole month. One that the rental does not have is a 404", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+    )
+)]
+async fn get_property_rental_month(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    month(ids)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/changes",
+    tag = "property rental month",
+    operation_id = "listPropertyRentalMonthChanges",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01"), PropertyPageQuery),
+    responses(
+        (status = 200, description = "The newest first. A removed record stays, without to whom it was", body = PropertyRentalMonthChangeListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_rental_month_changes(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    query: Result<Query<PropertyPageQuery>, QueryRejection>,
+) -> Result<Json<PropertyRentalMonthChangeListResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    month(ids)?;
+    page(query)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/records",
+    tag = "property rental month",
+    operation_id = "recordPropertyRentalMonth",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01")),
+    request_body = RecordPropertyRentalMonthBody,
+    responses(
+        (status = 200, description = "Recorded, and the month after it. The first record of a month keeps its amounts", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "field is on: missing or after today. amount_cents: zero, or above what the month takes, and for the brokerage above fits_cents. late_charges_cents: below zero, or zero with amount_cents at zero, which is what a paid month refuses. contact_id: not a landlord of the rental now. kind: a kind that the way of the money of this month does not have. confirms_advance: above what there is to transfer; ask the person and send it again as true", body = ErrorBody),
+    )
+)]
+async fn record_property_rental_month(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    body: Result<Json<RecordPropertyRentalMonthBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    month(ids)?;
+    body?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    delete,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/records/{record_id}",
+    tag = "property rental month",
+    operation_id = "removePropertyRentalMonthRecord",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01"), ("record_id" = Uuid, Path), PropertyRentalMonthVersionsQuery),
+    responses(
+        (status = 200, description = "Removed, and the month after it. The history keeps the day, the amount and who recorded it, and not to whom it was. Again: the month as it is", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn remove_property_rental_month_record(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String, Uuid)>, PathRejection>,
+    query: Result<Query<PropertyRentalMonthVersionsQuery>, QueryRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    let Path((_, _, value, _)) = ids.map_err(|_| no_month())?;
+    known_month(&value)?;
+    query?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    put,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/amounts",
+    tag = "property rental month",
+    operation_id = "changePropertyRentalMonthAmounts",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01")),
+    request_body = ChangePropertyRentalMonthAmountsBody,
+    responses(
+        (status = 200, description = "Changed only in this month. The history keeps the old and the new ones", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "field is rent_cents: zero, which is dismissing the month. condominium_fee_cents or property_tax_cents: invalid, or not in this month. fee_cents: above the rent. confirms_excess: below what was already paid; ask the person and send it again as true", body = ErrorBody),
+    )
+)]
+async fn change_property_rental_month_amounts(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    body: Result<Json<ChangePropertyRentalMonthAmountsBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    month(ids)?;
+    body?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/contract-amounts",
+    tag = "property rental month",
+    operation_id = "usePropertyRentalContractAmounts",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01")),
+    request_body = UsePropertyRentalContractAmountsBody,
+    responses(
+        (status = 200, description = "The month has the amounts of the contract. Who receives and the due date stay", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "month_changed, also when the contract gives other amounts by now, or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "Invalid body", body = ErrorBody),
+    )
+)]
+async fn use_property_rental_contract_amounts(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    body: Result<Json<UsePropertyRentalContractAmountsBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    month(ids)?;
+    body?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/dismissal",
+    tag = "property rental month",
+    operation_id = "dismissPropertyRentalMonth",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01")),
+    request_body = DismissPropertyRentalMonthBody,
+    responses(
+        (status = 200, description = "Nothing is owed in it. One already dismissed: the month as it is", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "has_records: it has a record of any kind not removed. month_changed or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "Invalid body", body = ErrorBody),
+    )
+)]
+async fn dismiss_property_rental_month(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    body: Result<Json<DismissPropertyRentalMonthBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    month(ids)?;
+    body?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    delete,
+    path = "/properties/{id}/rentals/{rental_id}/months/{month}/dismissal",
+    tag = "property rental month",
+    operation_id = "undoPropertyRentalMonthDismissal",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), ("month" = String, Path, example = "2027-01"), PropertyRentalMonthVersionsQuery),
+    responses(
+        (status = 200, description = "It is owed again. One that is not dismissed: the month as it is", body = PropertyRentalMonthResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "month_changed or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn undo_property_rental_month_dismissal(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
+    query: Result<Query<PropertyRentalMonthVersionsQuery>, QueryRejection>,
+) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
+    may_change(&actor)?;
+    month(ids)?;
+    query?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/rental-months",
+    tag = "property rental month",
+    operation_id = "listAccountRentalMonths",
+    params(ListAccountRentalMonthsQuery),
+    responses(
+        (status = 200, description = "The late ones first, and then by the due date", body = AccountRentalMonthListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "due_month, or an invalid query", body = ErrorBody),
+    )
+)]
+async fn list_account_rental_months(
+    actor: Actor,
+    query: Result<Query<ListAccountRentalMonthsQuery>, QueryRejection>,
+) -> Result<Json<AccountRentalMonthListResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    let Query(query) = query?;
+    due_month(query.due_month)?;
+    PageRequest::new(query.page, query.per_page)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/rental-months/summary",
+    tag = "property rental month",
+    operation_id = "getAccountRentalMonthSummary",
+    params(AccountRentalMonthSummaryQuery),
+    responses(
+        (status = 200, description = "The sums of the account, and how many months each filter has", body = AccountRentalMonthSummaryResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "due_month", body = ErrorBody),
+    )
+)]
+async fn get_account_rental_month_summary(
+    actor: Actor,
+    query: Result<Query<AccountRentalMonthSummaryQuery>, QueryRejection>,
+) -> Result<Json<AccountRentalMonthSummaryResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    let Query(query) = query?;
+    due_month(query.due_month)?;
+    Err(no_month())
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/rental-month-notices",
+    tag = "property rental month",
+    operation_id = "listPropertyRentalMonthNotices",
+    params(ListPropertyRentalMonthNoticesQuery),
+    responses(
+        (status = 200, description = "What is late, or has to be transferred by now, the oldest first. Only of rentals that the person still manages", body = AccountRentalMonthListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 422, description = "Invalid query", body = ErrorBody),
+    )
+)]
+async fn list_property_rental_month_notices(
+    actor: Actor,
+    query: Result<Query<ListPropertyRentalMonthNoticesQuery>, QueryRejection>,
+) -> Result<Json<AccountRentalMonthListResponse>, UseCaseError> {
+    require_documents(&actor)?;
+    let Query(query) = query?;
+    PageRequest::new(query.page, query.per_page)?;
+    Err(no_month())
+}
