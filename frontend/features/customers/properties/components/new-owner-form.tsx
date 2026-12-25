@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
@@ -85,10 +86,10 @@ export function NewOwnerForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      unconfirmed={() =>
+      unconfirmed={(error) =>
         linking.current
           ? "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."
-          : undefined
+          : maybeDone(error, "o cliente foi cadastrado", "em Clientes antes de repetir")
       }
       save={async ({ contact, name, whatsapp, ownership, source }, isLeaving) => {
         let customer = contact;
@@ -97,7 +98,12 @@ export function NewOwnerForm({
         const isNewHere = !contact || contact.id === registered?.id;
         const tellWhereItIs = (name: string) => toast.info(`O cadastro de ${name} ficou em Clientes, mas não entrou neste imóvel.`);
         if (!customer) {
-          const { id } = await registerOwner({ name, whatsapp, ownership: toOwnership(ownership), source: source || null });
+          const person = { name, whatsapp, ownership: toOwnership(ownership), source: source || null };
+          const { id } = await registerOwner(person).catch((error) => {
+            // After a lost answer the person may already be there: the next try looks again.
+            personChanged();
+            throw error;
+          });
           customer = { id, name };
           if (isOpen()) {
             choose({ contact: customer, registering: false });

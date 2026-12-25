@@ -4,7 +4,7 @@ import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -227,11 +227,17 @@ function useRoutine(total: number | undefined) {
   return { count: total === 0 && isPending ? undefined : total, hidden: Boolean(noContacts) && !total };
 }
 
+const lateItems = 3;
+
 export function TodayBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
-  const { count, hidden } = useRoutine(query.data?.meta.total);
+  // By the day and not by being late: what had an hour that has just passed is still of today.
+  const today = query.data?.filter(({ due_on }) => due_on >= businessDate()).slice(0, homeItems) ?? [];
+  const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
+  const more = (query.data?.length ?? 0) - today.length - late.length;
+  const { count, hidden } = useRoutine(query.data?.length);
   const none = useHasNoFollowUps(count === 0 && !hidden);
   if (hidden) return null;
   return (
@@ -253,10 +259,10 @@ export function TodayBlock() {
         }
         query={query}
         headingRef={headingRef}
-        action={<BlockLink href="/agenda">Ver agenda</BlockLink>}
+        action={<BlockLink href="/agenda">{withMore("Ver agenda", more)}</BlockLink>}
       >
         <ul className="divide-y">
-          {query.data?.data.map((followUp) => (
+          {[...today, ...late].map((followUp) => (
             <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} reach />
           ))}
         </ul>

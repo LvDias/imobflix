@@ -160,7 +160,7 @@ describe("recording", () => {
     record("deduction", paid({ brokerage: { missing: 250_000, fits: 225_000 } }));
     const reason = screen.getByLabelText("Motivo do desconto");
     expect(amount()).toHaveValue("");
-    await userEvent.selectOptions(reason, "Corretagem da locação");
+    await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveValue("2.250,00");
     expect(
       screen.getByText("Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00."),
@@ -168,13 +168,13 @@ describe("recording", () => {
     await userEvent.selectOptions(reason, "Conserto");
     expect(amount()).toHaveValue("");
     await userEvent.type(amount(), "80");
-    await userEvent.selectOptions(reason, "Corretagem da locação");
+    await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveValue("80,00");
   });
 
   it("starts with the brokerage when it is all that is missing", () => {
     record("fee", paid({ way: "direct", feeToReceive: 0, brokerage: { missing: 250_000, fits: 0 } }));
-    expect(screen.getByRole("radio", { name: "Corretagem da locação" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Comissão da locação" })).toBeChecked();
     expect(amount()).toHaveValue("2.500,00");
   });
 
@@ -338,7 +338,7 @@ describe("turning the control on", () => {
   it.each([
     {
       way: "account" as const,
-      text: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação.",
+      text: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação.",
     },
     {
       way: "direct" as const,

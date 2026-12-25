@@ -1169,6 +1169,18 @@ describe("anonymizing", () => {
       await waitFor(() => expect(sent.at(-1)).toEqual(erased));
     });
 
+    it("tells to try again when the server was busy", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      answer = () => refuse(503, { code: "server_busy", message: "Muitos envios ao mesmo tempo." });
+      await submit();
+      expect(
+        await screen.findByText(`${notSent} Muitos envios ao mesmo tempo. Tente de novo ou desmarque a caixa.`),
+      ).toBeInTheDocument();
+    });
+
     it.each([
       [429, /O pedido à imobiliária já foi enviado\. Os dados daqui ainda não foram apagados\./],
       [500, /^O pedido à imobiliária já foi enviado\.$/],
@@ -1680,6 +1692,30 @@ describe("who left while it was being sent", () => {
     await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
   });
+});
+
+it("says after the person left that a busy server did nothing", async () => {
+  const { held, release } = hold();
+  server.use(
+    http.post("*/api/contacts/:id/anonymize", async () => {
+      await held;
+      return refuse(503, { code: "server_busy", message: "Muitos envios ao mesmo tempo." });
+    }),
+  );
+  const { rerender } = open();
+  await press("Anonimizar");
+  await userEvent.type(await screen.findByLabelText(/^Digite/), "Bia Inventada");
+  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+  await screen.findByText("Anonimizando…");
+  rerender(
+    <>
+      <p>Outra página</p>
+      <Toaster />
+    </>,
+  );
+  release();
+  expect(await screen.findByText("Muitos envios ao mesmo tempo.")).toBeInTheDocument();
+  expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
 });
 
 describe("other tabs", () => {

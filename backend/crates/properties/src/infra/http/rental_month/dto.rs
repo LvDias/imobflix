@@ -145,7 +145,7 @@ impl SetPropertyRentalMonthControlBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet"
+    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month"
 )]
 struct PropertyRentalMonthDto {
     #[schema(example = "2027-01")]
@@ -164,12 +164,13 @@ struct PropertyRentalMonthDto {
     transfer_on: Option<String>,
     advanced_cents: i64,
     fee_to_receive_cents: i64,
+    is_to_check: bool,
 }
 
 impl PropertyRentalMonthDto {
     fn new(sheet: &MonthSheet, today: Date) -> Self {
         let (account, balance) = (&sheet.account, sheet.account.balance());
-        let situation = account.situation(sheet.due_on, today);
+        let situation = sheet.situation(today);
         let is_late = situation == MonthSituation::Late;
         let transfer_on = account.next_transfer_on(sheet.due_on, sheet.transfer_day);
         Self {
@@ -190,6 +191,7 @@ impl PropertyRentalMonthDto {
             transfer_on: transfer_on.map(|day| day.to_string()),
             advanced_cents: balance.advanced_cents,
             fee_to_receive_cents: balance.fee_to_receive_cents,
+            is_to_check: sheet.is_to_check(),
         }
     }
 }
@@ -771,7 +773,7 @@ impl UsePropertyRentalContractAmountsBody {
     }
 }
 
-/// `late` and `to_transfer` are of every month, and not only of the one of `due_month`.
+/// Only `all` is of the month of `due_month`: the others are of every month. `fee_to_receive`: the tenant paid the landlord, and the fee already earned was not all received. `to_check`: `is_to_check` is true.
 #[derive(Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PropertyRentalMonthFilterDto {
@@ -779,6 +781,8 @@ pub enum PropertyRentalMonthFilterDto {
     All,
     Late,
     ToTransfer,
+    FeeToReceive,
+    ToCheck,
 }
 
 impl PropertyRentalMonthFilterDto {
@@ -787,6 +791,8 @@ impl PropertyRentalMonthFilterDto {
             Self::All => AccountMonthsFilter::DueIn(due_month),
             Self::Late => AccountMonthsFilter::Every(MonthPick::Late),
             Self::ToTransfer => AccountMonthsFilter::Every(MonthPick::ToTransfer),
+            Self::FeeToReceive => AccountMonthsFilter::Every(MonthPick::FeeToReceive),
+            Self::ToCheck => AccountMonthsFilter::Every(MonthPick::ToCheck),
         }
     }
 }
@@ -874,11 +880,13 @@ struct AccountRentalMonthCountsDto {
     all: i64,
     late: i64,
     to_transfer: i64,
+    fee_to_receive: i64,
+    to_check: i64,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months"
+    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. fee_to_receive_cents is the fee already earned and not received, only where the tenant pays the landlord, and null when no rental is like that; part of it may be of a late month, so it is never added to late_cents. Of a month with is_to_check, to_receive_cents and late_cents count only what is missing by the contract. counts: how many months each filter has. last_due_month is the last one that has months"
 )]
 struct AccountRentalMonthSummaryDto {
     #[schema(example = "2027-02")]
@@ -891,6 +899,8 @@ struct AccountRentalMonthSummaryDto {
     to_transfer_cents: Option<i64>,
     advanced_cents: i64,
     excess_cents: i64,
+    #[schema(required)]
+    fee_to_receive_cents: Option<i64>,
     counts: AccountRentalMonthCountsDto,
 }
 
@@ -911,10 +921,13 @@ impl From<SumAccountMonthsResponse> for AccountRentalMonthSummaryResponse {
                 to_transfer_cents: sums.to_transfer_cents,
                 advanced_cents: sums.advanced_cents,
                 excess_cents: sums.excess_cents,
+                fee_to_receive_cents: sums.fee_to_receive_cents,
                 counts: AccountRentalMonthCountsDto {
                     all: sums.due_count,
                     late: sums.late_count,
                     to_transfer: sums.to_transfer_count,
+                    fee_to_receive: sums.fee_to_receive_count,
+                    to_check: sums.to_check_count,
                 },
             },
         }

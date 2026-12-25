@@ -50,7 +50,7 @@ For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first c
 
 - `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
 - Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. Not for who left with a broker, was erased, or whose number the reader does not see.
-- "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked.
+- "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked. When the registration of the new customer fails, the next "Salvar" looks for a repeated one again, also after "cadastrar mesmo assim"; after a lost answer, with the sentence of "Novo cliente" (`phase-2-contacts.md`).
 - Each row: "Alterar papel" and "Remover do negócio" (`ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †). The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
 - When the main customer changes, polite: "{nome} agora é o cliente principal.".
 - 20 in the same role: "Este papel já tem o máximo de pessoas.".
@@ -74,7 +74,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 
 ### Comentários e histórico
 
-- "Escreva um comentário" (textarea) + "Comentar", always visible at the top. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
+- "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Confira antes de repetir." †, and without any answer "… Verifique sua conexão e confira antes de repetir." † Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
 - Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
 
 ### Arquivos (only with `customer:document`)

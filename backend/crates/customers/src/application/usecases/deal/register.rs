@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use serde_json::json;
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
@@ -7,10 +8,12 @@ use super::property_link::{
     ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
     require_developments,
 };
+use crate::application::attempt::Attempt;
 use crate::application::audit::{contact_event, deal_event, lead_event};
 use crate::application::ports::PropertyDirectory;
 use crate::application::repositories::traits::{
-    DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied, StageRepository,
+    DealAttempt, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
+    StageRepository,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -30,6 +33,7 @@ pub enum CardCustomer {
 }
 
 pub struct RegisterDealRequest {
+    pub action_id: Option<Uuid>,
     pub customer: CardCustomer,
     pub stage_id: Option<Uuid>,
     pub intent: LeadIntent,
@@ -39,6 +43,32 @@ pub struct RegisterDealRequest {
     pub floor_plan_id: Option<Uuid>,
     pub property_title: Option<String>,
     pub value_cents: Option<i64>,
+}
+
+impl RegisterDealRequest {
+    /// Every field but the code, as it was sent.
+    fn content(&self) -> String {
+        let customer = match &self.customer {
+            CardCustomer::Registered(id) => json!(id),
+            CardCustomer::New {
+                name,
+                whatsapp,
+                ownership,
+            } => json!([name, whatsapp, ownership.map(Ownership::as_str)]),
+        };
+        json!([
+            customer,
+            self.stage_id,
+            self.intent.as_str(),
+            self.source.map(LeadSource::as_str),
+            self.property_id,
+            self.development_id,
+            self.floor_plan_id,
+            self.property_title,
+            self.value_cents,
+        ])
+        .to_string()
+    }
 }
 
 pub struct RegisterDealResponse {
@@ -71,6 +101,17 @@ impl RegisterDealUseCase {
     ) -> Result<RegisterDealResponse, UseCaseError> {
         actor.require("customer:write")?;
 
+        let attempt = request.action_id.map(|id| DealAttempt {
+            attempt: Attempt::new(actor, id),
+            content: request.content(),
+        });
+        // Before the content is checked: the stage or the property may have left meanwhile.
+        if let Some(attempt) = &attempt {
+            let first = self.deal_repository.registered_by(actor.into(), attempt);
+            if let Some(data) = first.await? {
+                return Ok(RegisterDealResponse { data });
+            }
+        }
         let workspace_id = actor.workspace_id();
         let now = clock::now();
         let link = [
@@ -158,11 +199,20 @@ impl RegisterDealUseCase {
             lead,
             linked,
         };
-        self.deal_repository
-            .insert(actor.into(), &card, actor.user_id(), &events)
+        let first = self
+            .deal_repository
+            .insert(
+                actor.into(),
+                &card,
+                actor.user_id(),
+                attempt.as_ref(),
+                &events,
+            )
             .await?;
 
-        Ok(RegisterDealResponse { data: card.deal })
+        Ok(RegisterDealResponse {
+            data: first.unwrap_or(card.deal),
+        })
     }
 
     /// What the deal copies, with the price, and what has to stay the same until it is stored.
@@ -238,6 +288,7 @@ mod tests {
 
     fn quick() -> RegisterDealRequest {
         RegisterDealRequest {
+            action_id: None,
             customer: CardCustomer::New {
                 ownership: None,
                 name: "Ana Inventada".into(),
@@ -281,12 +332,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn any_field_that_changes_makes_another_content() {
+        let id = Uuid::now_v7();
+        let person = |name: &str, whatsapp: &str, ownership| CardCustomer::New {
+            name: name.into(),
+            whatsapp: whatsapp.into(),
+            ownership,
+        };
+        let changes: [&dyn Fn(&mut RegisterDealRequest); 12] = [
+            &|_| {},
+            &|request| request.customer = CardCustomer::Registered(id),
+            &|request| request.customer = person("Bia Inventada", "62900000001", None),
+            &|request| request.customer = person("Ana Inventada", "62900000002", None),
+            &|request| {
+                let ownership = Some(Ownership::Broker);
+                request.customer = person("Ana Inventada", "62900000001", ownership);
+            },
+            &|request| request.stage_id = Some(id),
+            &|request| request.intent = LeadIntent::Sell,
+            &|request| request.source = Some(LeadSource::Ad),
+            &|request| request.property_id = Some(id),
+            &|request| request.development_id = Some(id),
+            &|request| request.floor_plan_id = Some(id),
+            &|request| request.property_title = Some("Casa".into()),
+        ];
+        let mut contents: Vec<String> = changes
+            .iter()
+            .map(|change| {
+                let mut request = quick();
+                change(&mut request);
+                request.content()
+            })
+            .collect();
+        let valued = RegisterDealRequest {
+            value_cents: Some(1),
+            ..quick()
+        };
+        contents.push(valued.content());
+        let count = contents.len();
+        contents.sort();
+        contents.dedup();
+        assert_eq!(contents.len(), count);
+
+        let sent_again = RegisterDealRequest {
+            action_id: Some(id),
+            ..quick()
+        };
+        assert_eq!(sent_again.content(), quick().content());
+    }
+
+    #[tokio::test]
     async fn a_registered_seller_enters_the_chosen_stage_without_a_new_contact() {
         let setup = setup();
         let writer = actor(setup.workspace_id, &["customer:write"]);
         let stage_id = setup.stages.list(setup.workspace_id).await.unwrap()[2].id();
         let contact_id = Uuid::now_v7();
         let request = RegisterDealRequest {
+            action_id: None,
             customer: CardCustomer::Registered(contact_id),
             stage_id: Some(stage_id),
             intent: LeadIntent::Sell,

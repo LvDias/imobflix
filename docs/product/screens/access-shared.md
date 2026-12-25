@@ -43,6 +43,7 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 |---|---|
 | No answer (network, time out) on submit | "Não foi possível concluir. Verifique sua conexão e tente de novo." |
 | 5xx on submit | "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos." |
+| Either, in a form that registers something new in Clientes, Negócios, Imóveis or Empreendimentos | "Não deu para confirmar se {o que} foi cadastrado. Confira em {lugar} antes de repetir." †, in the spec of each |
 | 429, wait known | "Muitas tentativas. Tente de novo em {N} minutos." (round up; "1 minuto") |
 | 429, wait unknown | "Muitas tentativas. Aguarde um pouco e tente de novo." |
 | 403 on a page | title "Acesso não permitido", text "Você não tem permissão para ver esta página.", no retry |

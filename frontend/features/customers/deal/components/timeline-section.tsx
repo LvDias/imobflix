@@ -5,10 +5,12 @@ import { useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
@@ -94,7 +96,7 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
 function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>["register"] }) {
   const [failure, setFailure] = useState<Error>();
   const formRef = useRef<HTMLFormElement>(null);
-  const saidLate = useLateFailure(undefined, { name: "Comentário", formRef });
+  const saidLate = useLateFailure(mayBeSaved("Comentário"), { name: "Comentário", formRef });
   const [saved, setSaved] = useState(0);
   const actionId = useActionId();
   const form = useForm({ resolver: zodResolver(commentSchema), defaultValues: { text: "" } });
@@ -132,7 +134,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
         if (!isSubmitting) void submit(event);
       }}
     >
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={maybeDone(failure, "foi salvo", "antes de repetir")} />}
       <FormField label="Escreva um comentário" error={errors.text?.message}>
         {(control) => <Textarea {...control} {...form.register("text")} readOnly={isSubmitting} />}
       </FormField>

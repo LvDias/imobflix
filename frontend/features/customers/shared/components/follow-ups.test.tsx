@@ -550,6 +550,15 @@ describe("follow-ups", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it("says with the form in sight that a new one may have been saved", async () => {
+    renderSignedIn(<Example change={{ create: () => Promise.reject(refusal(503)) }} fixed={{ contact: bia }} />);
+    const sheet = await fillNew();
+    await press("Salvar");
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se foi salvo\. Confira antes de registrar de novo\.$/,
+    );
+  });
+
   it("gives the reason when a discarded new one was refused", async () => {
     const { held, release } = heldRequest();
     const reload = vi.fn(async () => {});

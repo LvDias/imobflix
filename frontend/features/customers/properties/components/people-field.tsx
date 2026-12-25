@@ -6,6 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
@@ -220,6 +221,7 @@ function NewPerson({
     } catch (error) {
       // After a lost answer the person may already be there: the next try looks again.
       confirmedNew.current = false;
+      clear();
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
     }
   }
@@ -238,7 +240,12 @@ function NewPerson({
         send();
       }}
     >
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={maybeDone(failure, "o cliente foi cadastrado", "em Clientes antes de repetir")}
+        />
+      )}
       <FormField label="Nome" error={errors.name?.message}>
         {(field) => <Input {...field} {...register("name", { onChange: personChanged })} autoComplete="off" />}
       </FormField>

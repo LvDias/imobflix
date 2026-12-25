@@ -1153,11 +1153,27 @@ fn the_sums_of_the_account_never_mix_the_money_of_two_landlords() {
             to_transfer_cents: Some(225_000 + 225_000 + 90_000),
             advanced_cents: 10_000,
             excess_cents: 10_000,
+            // The other one paid straight to the landlord earned nothing yet.
+            fee_to_receive_cents: Some(15_000),
             due_count: 7,
             late_count: 2,
             to_transfer_count: 3,
+            fee_to_receive_count: 1,
+            to_check_count: 0,
         }
     );
+    let only_ours = MonthSums::of(sheets[..5].to_vec(), february, TODAY);
+    assert_eq!(only_ours.fee_to_receive_cents, None);
+    let to_receive: Vec<_> = sheets
+        .iter()
+        .map(|sheet| {
+            MonthPick::FeeToReceive
+                .day_of(&rental, sheet, TODAY)
+                .is_some()
+        })
+        .collect();
+    let direct_only = [false, false, false, false, false, true, false, false];
+    assert_eq!(to_receive, direct_only);
     let only_direct = MonthSums::of(sheets[5..7].to_vec(), february, TODAY);
     assert_eq!(only_direct.to_transfer_cents, None);
     assert_eq!(only_direct.excess_cents, 0);
@@ -1181,4 +1197,87 @@ fn the_sums_of_the_account_never_mix_the_money_of_two_landlords() {
     ] {
         assert_eq!(pick.day_of(one, &received, today), expected, "{pick:?}");
     }
+}
+
+/// The one of the table of the spec: by the contract, February up to day 12 is R$ 1.071,43, with R$ 107,14 of fee.
+#[test]
+fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
+    let whole = rental(NEW_YEAR, |_| {});
+    let over = rental(NEW_YEAR, |record| {
+        record.ending = ended(date!(2027 - 02 - 12))
+    });
+    let control = control("2027-01");
+    let read = |rental: &Rental, change: &dyn Fn(&mut MonthSheet)| {
+        let mut kept = stored(&whole, &control, "2027-02");
+        change(&mut kept);
+        let sheets = ledger(control, vec![kept]).sheets(rental, TODAY);
+        let mut found = sheets.into_iter();
+        found.find(|sheet| sheet.month == month("2027-02")).unwrap()
+    };
+    let paid = |cents: i64| {
+        move |sheet: &mut MonthSheet| {
+            sheet.account = account([250_000, 25_000], &[(DUE, cents, 0)]);
+        }
+    };
+    let direct = |cents: i64| {
+        move |sheet: &mut MonthSheet| {
+            paid(cents)(sheet);
+            sheet.account.rent_receiver = RentReceiver::Landlord;
+        }
+    };
+    // What was paid, whether it is late, and what counts as late.
+    let cases: [(&dyn Fn(&mut MonthSheet), MonthSituation, i64); 7] = [
+        (&paid(1), MonthSituation::Late, 107_142),
+        (&paid(107_142), MonthSituation::Late, 1),
+        (&paid(107_143), MonthSituation::Due, 0),
+        (&paid(249_999), MonthSituation::Due, 0),
+        (&paid(250_000), MonthSituation::Paid, 0),
+        (&direct(1), MonthSituation::Late, 10_714),
+        (&direct(107_143), MonthSituation::Due, 0),
+    ];
+    for (change, situation, late_cents) in cases {
+        let after = TODAY + Duration::days(30);
+        let sheet = read(&over, change);
+        assert!(sheet.is_to_check());
+        assert_eq!(sheet.situation(after), situation);
+        let is_late = situation == MonthSituation::Late;
+        for (pick, is_picked) in [
+            (MonthPick::ToCheck, true),
+            (MonthPick::Late, is_late),
+            (MonthPick::LateNotice, is_late),
+        ] {
+            let picked = pick.day_of(&over, &sheet, after).is_some();
+            assert_eq!(picked, is_picked, "{pick:?} {late_cents}");
+        }
+        let sums = MonthSums::of([sheet], month("2027-02"), after);
+        assert_eq!(
+            (sums.late_cents, sums.late_count, sums.to_check_count),
+            (late_cents, i64::from(is_late), 1)
+        );
+    }
+
+    // In force, chosen by somebody, dismissed, or asking more: nothing to check.
+    assert!(!read(&whole, &paid(1)).is_to_check());
+    let by_now = MonthAmounts::by_contract(&over, &control, month("2027-02"));
+    assert_eq!(by_now.total_cents(), 107_143);
+    let settled: [&dyn Fn(&mut MonthSheet); 4] = [
+        &|sheet| sheet.seen = by_now,
+        &|sheet| sheet.account.amounts = by_now,
+        &|sheet| sheet.account.is_dismissed = true,
+        &|sheet| sheet.account.amounts.rent_cents = 100_000,
+    ];
+    for change in settled {
+        assert!(!read(&over, change).is_to_check());
+    }
+
+    // After the last day the contract asks nothing.
+    let before = rental(NEW_YEAR, |record| {
+        record.ending = ended(date!(2027 - 01 - 20))
+    });
+    let sheet = read(&before, &|_| {});
+    assert!(sheet.is_to_check());
+    assert_eq!(
+        sheet.situation(TODAY + Duration::days(30)),
+        MonthSituation::Due
+    );
 }

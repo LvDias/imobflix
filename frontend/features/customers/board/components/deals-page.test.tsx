@@ -427,7 +427,50 @@ describe("DealsPage", () => {
     const sheet = await screen.findByRole("dialog", { name: "Novo negócio" });
     await within(sheet).findByText("Bia Inventada");
     await userEvent.click(within(sheet).getByRole("radio", { name: "Vender" }));
-    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release });
+    const unconfirmed = "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir.";
+    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release, unconfirmed });
+  });
+
+  it("says that a new deal may have been created after a lost answer, and reads the board again", async () => {
+    server.use(
+      http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id, name: "Bia Inventada" } })),
+      http.post("*/api/deals", () => HttpResponse.error()),
+    );
+    open("?novo=1&cliente=0193e0a0-0000-7000-8000-0000000000b1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await sheet.findByText("Bia Inventada");
+    await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
+    const before = asked.length;
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e confira em Negócios antes de repetir\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+  });
+
+  it("says the same in the quick creation, and looks for the person again", async () => {
+    let searches = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () => {
+        searches += 1;
+        const bia = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+        return HttpResponse.json({ data: searches === 1 ? [] : [bia] });
+      }),
+      http.post("*/api/deals", () => error({ status: 500, code: "internal", message: "x" })),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    const before = asked.length;
+    await userEvent.keyboard("{Enter}");
+    expect(await region.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o negócio foi criado\. Confira em Negócios antes de repetir\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+    expect(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" })).toBeInTheDocument();
   });
 
   it("hands closing, losing and reopening to who mounts them", async () => {

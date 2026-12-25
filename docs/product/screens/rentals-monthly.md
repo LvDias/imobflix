@@ -30,7 +30,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
 2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
 3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
-4. By who receives. Through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." †
+4. By who receives. Through the account: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." †
 
 - "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the title "Meses".
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
@@ -110,8 +110,8 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 - **Under every amount:** "Registre só o que já aconteceu. O sistema não movimenta dinheiro."
 - **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." No suggested number. In the second way, only "Não entra no valor do mês." In a month already paid, it is the only amount, required, without "(opcional)": "O aluguel deste mês está pago. Registre só a multa e os juros." Empty or zero: "Informe a multa e os juros." While something is missing, "Valor" may be zero when there are late charges.
 - **"Para quem":** radios with the landlords of today, never who left the rental, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
-- **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
-- **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
+- **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Comissão da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
+- **"Tipo"** of the fee: "Administração", already chosen, or "Comissão da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
 
 **Bills in the transfer.** A month with condominium or IPTU, and no deduction yet, says under "A repassar", and with the amount: "Este mês inclui condomínio e IPTU. Se foi você quem pagou, registre o desconto antes do repasse." † Only the ones that the month has. Any deduction takes the notice away, also one for another reason: the API gives their sum, and not what each one was.
 
@@ -185,12 +185,12 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
 ## 6. Início
 
-After "Locações para acompanhar", each only when it has something, only with `customer:document`. The first 5 of each, and the number in the title:
+After "Para hoje", each only when it has something, only with `customer:document`. The first 5 of each, and the number in the title:
 
 | Block | Row | Link at the bottom |
 |---|---|---|
-| "Aluguéis em atraso (2)" | title, code, "Janeiro de 2027 · venceu em 10/02/2027, há 12 dias" | "Ver aluguéis em atraso" → `?mostrar=atraso` |
-| "Repasses para fazer (3)" | title, code, "Janeiro de 2027 · desde 15/02/2027", or "para hoje" on the day | "Ver repasses" → `?mostrar=repassar` |
+| "Aluguéis em atraso (2)" | title, "IM-0042 · Janeiro de 2027 · venceu em 10/02/2027, há 12 dias" | "Ver aluguéis em atraso", or "(mais 4)" † after it, → `?mostrar=atraso` |
+| "Repasses para fazer (3)" | title, "IM-0042 · Janeiro de 2027 · desde 15/02/2027", or "para hoje" on the day | "Ver repasses", the same way, → `?mostrar=repassar` |
 
 No amount and no name in the rows. The row opens the month in the property. Loading or failing shows nothing. No button to hide them: they leave when it is recorded or dismissed.
 

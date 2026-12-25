@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
@@ -77,6 +78,7 @@ export function NewPartyForm({
   const { deal } = props;
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
+  const isRegistering = useRef(false);
   const [start] = useState(registered);
   const { update } = useDealWrites(deal.id);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -114,10 +116,21 @@ export function NewPartyForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
+      unconfirmed={(error) =>
+        isRegistering.current
+          ? maybeDone(error, "o cliente foi cadastrado", "em Clientes antes de repetir")
+          : undefined
+      }
       save={async ({ contact, name, whatsapp, ownership, role }) => {
         let customer = contact;
+        isRegistering.current = !contact;
         if (!customer) {
-          const { id } = await registerCustomer({ name, whatsapp, ownership: toOwnership(ownership) });
+          const { id } = await registerCustomer({ name, whatsapp, ownership: toOwnership(ownership) }).catch((error) => {
+            // After a lost answer the person may already be there: the next try looks again.
+            personChanged();
+            throw error;
+          });
+          isRegistering.current = false;
           customer = { id, name };
           choose({ contact: customer, registering: false });
           onRegistered(customer);
