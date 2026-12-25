@@ -10,10 +10,12 @@ use super::postgres_rental_repository::{
     self, RentalRow, lock_property, lock_property_of_a_mistake,
 };
 use super::property_row::stored;
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{
     MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalLedger,
     RentalMonthRepository,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     MonthAccount, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRecords, MonthRefusal,
     MonthSheet, Receipt, Rental, RentalMonth, RentalRecord, check_control, due_on,
@@ -632,17 +634,17 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         read_ledger(&mut conn, workspace_id, rental_id).await
     }
 
-    async fn list_ledgers(&self, workspace_id: Uuid) -> Result<Vec<RentalLedger>, UseCaseError> {
+    async fn list_ledgers(&self, seen: SeenBy) -> Result<Vec<RentalLedger>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let sql = postgres_rental_repository::select(
-            "p.deleted_at IS NULL AND p.anonymized_at IS NULL AND r.anonymized_parties = 0 \
+        let workspace_id = seen.workspace_id;
+        let sql = postgres_rental_repository::select(&format!(
+            "p.deleted_at IS NULL AND p.anonymized_at IS NULL AND r.anonymized_parties = 0 AND {} \
              AND EXISTS (SELECT 1 FROM properties.rental_controls control \
              WHERE control.workspace_id = r.workspace_id AND control.rental_id = r.id)",
-        );
-        let rows: Vec<RentalRow> = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
-            .fetch_all(&mut *conn)
-            .await?;
+            seen_by("p", 2)
+        ));
+        let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(workspace_id);
+        let rows: Vec<RentalRow> = bind_seen!(rows, seen).fetch_all(&mut *conn).await?;
         let rentals = postgres_rental_repository::read(&mut conn, workspace_id, rows).await?;
         let ids: Vec<Uuid> = rentals.iter().map(|(_, one)| one.record().id).collect();
         let mut ledgers = read_ledgers(&mut conn, workspace_id, &ids).await?;
