@@ -30,6 +30,8 @@ pub struct PriceList {
     pub ends_on: Option<Date>,
     pub saved_by_member_id: Uuid,
     pub saved_at: OffsetDateTime,
+    /// It had started when a correction moved its first day.
+    pub started_before_a_correction: bool,
 }
 
 impl PriceList {
@@ -226,6 +228,7 @@ mod tests {
             ends_on,
             saved_by_member_id: Uuid::now_v7(),
             saved_at: datetime!(2026-12-25 12:00 UTC),
+            started_before_a_correction: false,
         }
     }
 

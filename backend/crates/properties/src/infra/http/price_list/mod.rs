@@ -204,7 +204,7 @@ async fn correct_price_list(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, developments are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: it already started, or the development was removed", body = ErrorBody),
+        (status = 409, description = "conflict: a floor plan or a price list changed after the page was read, and nothing was saved. refused, with the message to show: it already started, also before a correction of its first day, or the development was removed", body = ErrorBody),
         (status = 422, description = "Without catalog_version", body = ErrorBody),
     )
 )]

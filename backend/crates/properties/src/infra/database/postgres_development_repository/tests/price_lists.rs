@@ -306,6 +306,107 @@ async fn removing_a_waiting_list_takes_its_prices_and_keeps_the_history(pool: Pg
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_list_that_started_is_not_removed_after_its_first_day_moves(pool: PgPool) {
+    let lists = Lists::new(Scene::new(&pool).await).await;
+    let plan = lists.scene.plan(lists.id, two_bedrooms()).await;
+    let today = clock::business_date(clock::now());
+    let after = |days| today + time::Duration::days(days);
+    let started = lists.save(content(today, &[(plan, 1)])).await.unwrap();
+    let moved = content(after(1), &[(plan, 2)]);
+    let corrected = lists.correct(started, content(today, &[(plan, 1)]), moved.clone());
+    corrected.await.unwrap();
+    // A second correction does not hide the first one.
+    let again = lists.correct(started, moved, content(after(2), &[(plan, 2)]));
+    again.await.unwrap();
+    let refused = lists.write(started, lists.version().await);
+    let refused = lists.repository.remove(refused).await.err().unwrap();
+    assert_eq!(refused.body().error.code, "refused");
+    assert_eq!(lists.rows(started).await, 1);
+    let page = PageRequest::new(Some(2), Some(1)).unwrap();
+    let changes = lists.repository.list_changes(lists.ids(), started, page);
+    let (changes, total) = changes.await.unwrap();
+    assert_eq!((changes.len(), total), (1, 3));
+    let stored = lists.read(started, today).await.price_list;
+    assert!(stored.started_before_a_correction);
+
+    let waiting = lists.save(content(after(3), &[(plan, 1)])).await.unwrap();
+    let moved = content(after(4), &[(plan, 1)]);
+    let corrected = lists.correct(waiting, content(after(3), &[(plan, 1)]), moved);
+    corrected.await.unwrap();
+    let page = PageRequest::new(Some(2), Some(1)).unwrap();
+    let (second, total) = lists
+        .repository
+        .list(lists.ids(), today, page)
+        .await
+        .unwrap();
+    assert_eq!((second.len(), total), (1, 2));
+    assert_eq!(second[0].0.id, started);
+    let found = lists.scene.repository.find(lists.ids().0, lists.id, today);
+    let next = found.await.unwrap().unwrap().next_price_list.unwrap();
+    assert!(next.started_before_a_correction);
+    let write = lists.write(waiting, lists.version().await);
+    lists.repository.remove(write).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_development_keeps_its_lists_as_they_are_and_has_no_notice(pool: PgPool) {
+    let lists = Lists::new(Scene::new(&pool).await).await;
+    let plan = lists.scene.plan(lists.id, two_bedrooms()).await;
+    let mut ending = content(TODAY, &[(plan, 1)]);
+    ending.days.ends_on = Some(TODAY);
+    let id = lists.save(ending.clone()).await.unwrap();
+    let account = lists.scene.workspace_id();
+    let noticed = async || {
+        let page = PageRequest::default();
+        let notices = lists.repository.list_notices(account, TODAY, TODAY, page);
+        notices.await.unwrap().1
+    };
+    assert_eq!(noticed().await, 1);
+    let version = lists.version().await;
+    sqlx::query("UPDATE properties.developments SET deleted_at = now(), removed_by_member_id = id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(noticed().await, 0);
+    let write = || lists.write(id, version);
+    let key = Uuid::now_v7();
+    let none = Corrections::default();
+    let next = content(MARCH, &[(plan, 1)]);
+    let repository = &lists.repository;
+    let answers = [
+        repository.save(write(), key, &next).await.map(|_| ()),
+        repository.correct(write(), &ending, &none).await,
+        repository.remove(write()).await,
+    ];
+    for answer in answers {
+        assert_eq!(answer.err().unwrap().body().error.code, "refused");
+    }
+    assert_eq!(lists.rows(id).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plan_added_while_a_list_is_saved_never_stays_out_in_silence(pool: PgPool) {
+    let lists = Lists::new(Scene::new(&pool).await).await;
+    let plan = lists.scene.plan(lists.id, two_bedrooms()).await;
+    let version = lists.version().await;
+    let write = lists.write(Uuid::now_v7(), version);
+    let typed = content(TODAY, &[(plan, 1)]);
+    let (saved, _) = tokio::join!(
+        lists.repository.save(write, Uuid::now_v7(), &typed),
+        lists.scene.plan(lists.id, sized("3 quartos", 90, 3)),
+    );
+    // Either the list entered before the plan, or the page that typed it is an old one.
+    let expected = match saved {
+        Ok(_) => version + 2,
+        Err(error) => {
+            assert_eq!(error.body().error.code, "conflict");
+            version + 1
+        }
+    };
+    assert_eq!(lists.version().await, expected);
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_notice_leaves_with_a_newer_list_or_without_a_floor_plan_to_offer(pool: PgPool) {
     let lists = Lists::new(Scene::new(&pool).await).await;
     let plan = lists.scene.plan(lists.id, two_bedrooms()).await;
@@ -344,11 +445,17 @@ async fn the_notice_leaves_with_a_newer_list_or_without_a_floor_plan_to_offer(po
     let back = gone.checked(2, Availability::Available, TODAY).unwrap();
     lists.scene.change_plan(kind, &gone, back).await.unwrap();
     assert_eq!(noticed(MARCH).await, 1);
-    lists
-        .save(content(date!(2027 - 06 - 01), &[(plan, 2)]))
-        .await
-        .unwrap();
+    lists.remove_plan(plan, clock::now()).await;
+    assert_eq!(noticed(MARCH).await, 0, "its only one was removed");
+    let other = lists.scene.plan(lists.id, sized("3 quartos", 90, 3)).await;
+    assert_eq!(noticed(MARCH).await, 1);
+    let mut short = content(date!(2027 - 06 - 01), &[(other, 2)]);
+    short.days.ends_on = Some(date!(2027 - 06 - 03));
+    lists.save(short).await.unwrap();
     assert_eq!(noticed(MARCH).await, 0);
+    let before = date!(2027 - 05 - 31);
+    assert_eq!(noticed(before).await, 0, "it did not start");
+    assert_eq!(noticed(date!(2027 - 06 - 01)).await, 1);
 }
 
 #[sqlx::test(migrations = false)]

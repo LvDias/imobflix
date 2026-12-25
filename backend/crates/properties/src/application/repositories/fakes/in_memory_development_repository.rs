@@ -557,6 +557,7 @@ impl PriceListRepository for InMemoryDevelopmentRepository {
                 ends_on: content.days.ends_on,
                 saved_by_member_id: write.member_id,
                 saved_at: clock::now(),
+                started_before_a_correction: false,
             },
             prices: content.prices.clone(),
             changes: Vec::new(),
@@ -649,6 +650,10 @@ impl PriceListRepository for InMemoryDevelopmentRepository {
         let saved = lists
             .find(|one| one.list.id == write.price_list_id)
             .unwrap();
+        let today = clock::business_date(clock::now());
+        if corrections.days.is_some() && saved.list.starts_on <= today {
+            saved.list.started_before_a_correction = true;
+        }
         saved.list.starts_on = content.days.starts_on;
         saved.list.ends_on = content.days.ends_on;
         saved.prices = content.prices.clone();
@@ -666,8 +671,11 @@ impl PriceListRepository for InMemoryDevelopmentRepository {
         row.check(&write)?;
         let today = clock::business_date(clock::now());
         let count = row.lists.len();
-        row.lists
-            .retain(|one| one.list.id != write.price_list_id || one.list.starts_on <= today);
+        row.lists.retain(|one| {
+            one.list.id != write.price_list_id
+                || one.list.starts_on <= today
+                || one.list.started_before_a_correction
+        });
         if row.lists.len() == count {
             return Err(UseCaseError::Refused("Já começou.".into()));
         }

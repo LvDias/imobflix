@@ -4,7 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool, Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{Event, record_event};
+use super::{Event, STARTED_BEFORE_A_CORRECTION, record_event};
 use crate::application::repositories::traits::{
     ListedPrice, PriceListChange, PriceListNotice, PriceListRepository, PriceListWrite,
     StoredPriceList,
@@ -20,11 +20,16 @@ pub struct PostgresPriceListRepository {
 }
 
 /// `$1` is the account, `$2` the development and `$3` today.
-const LIST: &str = "SELECT l.id, l.starts_on, l.ends_on, l.saved_by_member_id, l.created_at, \
-     (SELECT c.id FROM properties.price_lists c WHERE c.workspace_id = $1 \
-      AND c.development_id = $2 AND c.starts_on <= $3 \
-      ORDER BY c.starts_on DESC LIMIT 1) AS current_id \
-     FROM properties.price_lists l WHERE l.workspace_id = $1 AND l.development_id = $2";
+fn list_sql() -> String {
+    format!(
+        "SELECT l.id, l.starts_on, l.ends_on, l.saved_by_member_id, l.created_at, \
+         {STARTED_BEFORE_A_CORRECTION} AS started_before_a_correction, \
+         (SELECT c.id FROM properties.price_lists c WHERE c.workspace_id = $1 \
+          AND c.development_id = $2 AND c.starts_on <= $3 \
+          ORDER BY c.starts_on DESC LIMIT 1) AS current_id \
+         FROM properties.price_lists l WHERE l.workspace_id = $1 AND l.development_id = $2"
+    )
+}
 
 #[derive(sqlx::FromRow)]
 struct ListRow {
@@ -33,6 +38,7 @@ struct ListRow {
     ends_on: Option<Date>,
     saved_by_member_id: Uuid,
     created_at: OffsetDateTime,
+    started_before_a_correction: bool,
     current_id: Option<Uuid>,
 }
 
@@ -44,6 +50,7 @@ impl ListRow {
             ends_on: self.ends_on,
             saved_by_member_id: self.saved_by_member_id,
             saved_at: self.created_at,
+            started_before_a_correction: self.started_before_a_correction,
         };
         let state = list.state(self.current_id, today);
         (list, state)
@@ -373,13 +380,14 @@ impl PriceListRepository for PostgresPriceListRepository {
         .bind(ids.1)
         .fetch_optional(&mut *conn)
         .await?;
-        let row: Option<ListRow> = sqlx::query_as(AssertSqlSafe(format!("{LIST} AND l.id = $4")))
-            .bind(ids.0)
-            .bind(ids.1)
-            .bind(today)
-            .bind(price_list_id)
-            .fetch_optional(&mut *conn)
-            .await?;
+        let row: Option<ListRow> =
+            sqlx::query_as(AssertSqlSafe(format!("{} AND l.id = $4", list_sql())))
+                .bind(ids.0)
+                .bind(ids.1)
+                .bind(today)
+                .bind(price_list_id)
+                .fetch_optional(&mut *conn)
+                .await?;
         let Some((catalog_version, row)) = catalog_version.zip(row) else {
             return Ok(None);
         };
@@ -438,7 +446,10 @@ impl PriceListRepository for PostgresPriceListRepository {
         .bind(ids.1)
         .fetch_one(&self.pool)
         .await?;
-        let sql = format!("{LIST} ORDER BY l.starts_on DESC LIMIT $4 OFFSET $5");
+        let sql = format!(
+            "{} ORDER BY l.starts_on DESC LIMIT $4 OFFSET $5",
+            list_sql()
+        );
         let rows: Vec<ListRow> = sqlx::query_as(AssertSqlSafe(sql))
             .bind(ids.0)
             .bind(ids.1)
@@ -504,10 +515,11 @@ impl PriceListRepository for PostgresPriceListRepository {
         check_version(&write, hold(&mut tx, &write).await?)?;
         // Read here, because it may have started while this one waited.
         let today = clock::business_date(clock::now());
-        let erased = sqlx::query(
-            "DELETE FROM properties.price_lists WHERE workspace_id = $1 AND development_id = $2 \
-             AND id = $3 AND starts_on > $4",
-        )
+        let erased = sqlx::query(AssertSqlSafe(format!(
+            "DELETE FROM properties.price_lists l WHERE l.workspace_id = $1 \
+             AND l.development_id = $2 AND l.id = $3 AND l.starts_on > $4 \
+             AND NOT {STARTED_BEFORE_A_CORRECTION}"
+        )))
         .bind(write.workspace_id)
         .bind(write.development_id)
         .bind(write.price_list_id)

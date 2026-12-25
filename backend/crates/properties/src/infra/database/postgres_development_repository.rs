@@ -164,6 +164,11 @@ impl DevelopmentRow {
     }
 }
 
+/// Of the price list `l`: moving its first day to the future does not make it one that waits.
+const STARTED_BEFORE_A_CORRECTION: &str = "EXISTS (SELECT 1 FROM properties.price_list_changes g \
+     WHERE g.workspace_id = l.workspace_id AND g.price_list_id = l.id \
+     AND g.from_starts_on <= (g.changed_at AT TIME ZONE 'America/Sao_Paulo')::date)";
+
 /// The last one that started of each development and every one that waits.
 async fn read_price_lists(
     conn: &mut PgConnection,
@@ -171,27 +176,30 @@ async fn read_price_lists(
     development_ids: &[Uuid],
     today: Date,
 ) -> Result<Vec<(Uuid, PriceList)>, UseCaseError> {
-    type Row = (Uuid, Uuid, Date, Option<Date>, Uuid, OffsetDateTime);
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT l.development_id, l.id, l.starts_on, l.ends_on, l.saved_by_member_id, l.created_at \
+    type Row = (Uuid, Uuid, Date, Option<Date>, Uuid, OffsetDateTime, bool);
+    let sql = format!(
+        "SELECT l.development_id, l.id, l.starts_on, l.ends_on, l.saved_by_member_id, l.created_at, \
+         {STARTED_BEFORE_A_CORRECTION} \
          FROM properties.price_lists l WHERE l.workspace_id = $1 AND l.development_id = ANY ($2) \
          AND NOT EXISTS (SELECT 1 FROM properties.price_lists later \
          WHERE later.workspace_id = l.workspace_id AND later.development_id = l.development_id \
-         AND later.starts_on > l.starts_on AND later.starts_on <= $3)",
-    )
-    .bind(workspace_id)
-    .bind(development_ids)
-    .bind(today)
-    .fetch_all(conn)
-    .await?;
+         AND later.starts_on > l.starts_on AND later.starts_on <= $3)"
+    );
+    let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(development_ids)
+        .bind(today)
+        .fetch_all(conn)
+        .await?;
     let lists = rows.into_iter().map(
-        |(development_id, id, starts_on, ends_on, saved_by_member_id, saved_at)| {
+        |(development_id, id, starts_on, ends_on, saved_by_member_id, saved_at, started)| {
             let list = PriceList {
                 id,
                 starts_on,
                 ends_on,
                 saved_by_member_id,
                 saved_at,
+                started_before_a_correction: started,
             };
             (development_id, list)
         },

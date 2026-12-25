@@ -94,7 +94,7 @@ pub trait PriceListRepository: Send + Sync {
         corrections: &Corrections,
     ) -> Result<(), UseCaseError>;
 
-    /// Erases one that did not start, with its prices and changes.
+    /// Erases one that never started, not even before a correction, with its prices and changes.
     async fn remove(&self, write: PriceListWrite) -> Result<(), UseCaseError>;
 
     async fn list_changes(
