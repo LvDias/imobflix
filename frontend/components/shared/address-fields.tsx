@@ -26,9 +26,11 @@ const addressFields = Object.keys(labels) as AddressField[];
 export function AddressFields({
   fields = addressFields,
   suggestions = {},
+  recordedState,
 }: {
   fields?: AddressField[];
   suggestions?: { city?: City[]; district?: string };
+  recordedState?: string;
 }) {
   const { formState, register } = useFormContext<Record<AddressField, string>>();
   return (
@@ -37,7 +39,7 @@ export function AddressFields({
         .filter((name) => fields.includes(name))
         .map((name) => {
           if (name === "state") return <StateField key={name} label={labels[name]} />;
-          if (name === "city") return <CityField key={name} label={labels[name]} used={suggestions.city} />;
+          if (name === "city") return <CityField key={name} label={labels[name]} used={suggestions.city} recorded={recordedState} />;
           return (
             <FormField key={name} label={labels[name]} error={formState.errors[name]?.message}>
               {(control) => {

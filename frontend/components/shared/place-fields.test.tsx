@@ -5,12 +5,12 @@ import { FormProvider, useForm } from "react-hook-form";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
 import { isState, notAState } from "@/lib/states";
-import { AddressFields, type AddressField } from "./address-fields";
+import { AddressFields } from "./address-fields";
 
 const schema = z.looseObject({ state: z.string().refine((state) => !state || isState(state), notAState) });
 const empty = { zip_code: "", street: "", number: "", complement: "", district: "", city: "", state: "" };
 
-function open(start = {}, props: { fields?: AddressField[]; suggestions?: React.ComponentProps<typeof AddressFields>["suggestions"] } = {}) {
+function open(start = {}, props: Partial<React.ComponentProps<typeof AddressFields>> = {}) {
   const onSave = vi.fn();
   function Form() {
     const form = useForm({ resolver: zodResolver(schema), defaultValues: { ...empty, ...start } });
@@ -82,6 +82,19 @@ test("a click and the letters change the state that was there", async () => {
   await type(state(), "sp");
   await tab();
   expect(state()).toHaveValue("SP");
+});
+
+test("a city asked alone is looked for in the state of the record, which is not written", async () => {
+  const onSave = open({}, { fields: ["city"], recordedState: "GO" });
+  await type(city(), "bom jesus");
+  await waitFor(() => expect(options()).toEqual(["Bom Jesus de Goiás"]));
+  await clear(city());
+  await type(city(), "ji parana");
+  await tab();
+  const note = "Ji-Paraná não é uma cidade do estado que está no cadastro (GO). Confira a cidade.";
+  expect((await screen.findAllByText(note))[0]).toBeVisible();
+  await save();
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith({ ...empty, city: "ji parana" }));
 });
 
 test("the first Escape closes only the list", async () => {

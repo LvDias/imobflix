@@ -309,7 +309,7 @@ function BuyerForm({
             <RgIssuerField />
           </>
         )}
-        <AddressFields fields={shownParts} />
+        <AddressFields fields={shownParts} recordedState={start.state ?? undefined} />
         {reading && (
           <UnreadOnReturn
             query={reading}

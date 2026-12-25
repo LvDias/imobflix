@@ -62,7 +62,8 @@ export function StateField({ label }: { label: string }) {
 }
 
 /** It helps and never holds: a city that is not in the list is saved as it was written. */
-export function CityField({ label, used = [] }: { label: string; used?: City[] }) {
+// `recorded` is the state that the record already has, where the form does not ask for it.
+export function CityField({ label, used = [], recorded }: { label: string; used?: City[]; recorded?: string }) {
   const { clearErrors, formState, setValue } = useFormContext<Place>();
   const { field, fieldState } = useController<Place, "city">({ name: "city" });
   const [cities, setCities] = useState<Cities>();
@@ -72,7 +73,7 @@ export function CityField({ label, used = [] }: { label: string; used?: City[] }
   const input = useRef<HTMLInputElement>(null);
   const value = field.value ?? "";
   const stateTyped = useWatch<Place, "state">({ name: "state" }) ?? "";
-  const state = isState(stateTyped) ? stateTyped : undefined;
+  const state = [stateTyped, recorded].find((code) => code && isState(code));
   const hasOtherState = Boolean(formState.dirtyFields.state && value);
 
   // The list is big, and comes only to who uses the field. Without it, this is a text field.
@@ -95,8 +96,11 @@ export function CityField({ label, used = [] }: { label: string; used?: City[] }
   let note: string | undefined;
   if (cities && lettersOf(value) && !named.length) {
     const [elsewhere] = state ? cities.citiesNamed(value) : [];
-    if (elsewhere) note = `${elsewhere.name} não é uma cidade do estado escolhido (${state}). Confira a cidade ou o estado.`;
-    else if (!found.length || !hasTyped) note = "Não achamos esta cidade. Você pode usar o que digitou.";
+    if (elsewhere) {
+      note = recorded
+        ? `${elsewhere.name} não é uma cidade do estado que está no cadastro (${state}). Confira a cidade.`
+        : `${elsewhere.name} não é uma cidade do estado escolhido (${state}). Confira a cidade ou o estado.`;
+    } else if (!found.length || !hasTyped) note = "Não achamos esta cidade. Você pode usar o que digitou.";
   }
 
   function fillState(code: string) {

@@ -7,14 +7,14 @@ import { plain, type Node } from "./read";
 
 type Cards = Map<string, Card>;
 /**
- * What a part of a formula is. "amount" comes from a card that is money or a count; "typed" is a number above 1;
- * "plain" is what cannot be told, as one card divided by another, and is never refused.
+ * What a part of a formula is. "money" and "count" come from a card; "typed" is a number above 1; "ratio" is
+ * money divided by money, which may be a margin or how many times; "plain" is what cannot be told. Neither is refused.
  */
-type Kind = "amount" | "typed" | "percent" | "plain";
+type Kind = "money" | "count" | "typed" | "percent" | "ratio" | "plain";
 
 const isAbove = (value: Fraction, limit: number) => compare(compare(value, zero) < 0 ? negate(value) : value, whole(limit)) > 0;
-const isBig = (kind: Kind) => kind === "amount" || kind === "typed";
-const strongest = (kinds: Kind[]) => (["amount", "typed", "percent"] as const).find((kind) => kinds.includes(kind)) ?? "plain";
+const isAmount = (kind: Kind) => kind === "money" || kind === "count";
+const strongest = (kinds: Kind[]) => (["money", "count", "typed", "percent", "ratio"] as const).find((kind) => kinds.includes(kind)) ?? "plain";
 
 /** Undefined while the card was not read. */
 function unitOf({ id, column }: { id: string; column?: string }, cards: Cards): Unit | "text" | undefined {
@@ -27,14 +27,25 @@ function unitOf({ id, column }: { id: string; column?: string }, cards: Cards): 
   return source.columns.find(({ name }) => plain(name) === plain(column))?.unit;
 }
 
-function kindOf(node: Node, cards: Cards): Kind {
-  const of = (each: Node) => kindOf(each, cards);
+type KindOf = (node: Node) => Kind;
+
+/** Asks each part once: a long sum asks for the same ones at every sign, and the time would grow with its square. */
+function kindsOf(cards: Cards): KindOf {
+  const known = new Map<Node, Kind>();
+  return function of(node) {
+    const kind = known.get(node) ?? kindOf(node, cards, of);
+    known.set(node, kind);
+    return kind;
+  };
+}
+
+function kindOf(node: Node, cards: Cards, of: KindOf): Kind {
   switch (node.type) {
     case "number":
       return isAbove(node.value, 1) ? "typed" : "plain";
     case "reference": {
       const unit = unitOf(node, cards);
-      return unit === "percent" ? "percent" : unit === "money" || unit === "number" ? "amount" : "plain";
+      return unit === "number" ? "count" : unit === "percent" || unit === "money" ? unit : "plain";
     }
     case "percent":
       return "percent";
@@ -44,10 +55,11 @@ function kindOf(node: Node, cards: Cards): Kind {
       const [left, right] = [of(node.left), of(node.right)];
       if (node.sign === "+" || node.sign === "-") return strongest([left, right]);
       if (node.sign === "/") {
-        if (left === "amount") return right === "amount" ? "plain" : "amount";
-        return left === "percent" && right !== "amount" ? "percent" : "plain";
+        // Money by deal is still money.
+        if (isAmount(left)) return left !== right ? left : left === "money" ? "ratio" : "plain";
+        return left === "percent" && !isAmount(right) ? "percent" : "plain";
       }
-      if (left === "amount" || right === "amount") return "amount";
+      if (isAmount(left) || isAmount(right)) return strongest([left, right]);
       if (left === "typed" && right === "typed") return "typed";
       // [Margem]*100 is already the 40 of 40%.
       const times = [node.left, node.right].find((side) => side.type === "number");
@@ -56,7 +68,7 @@ function kindOf(node: Node, cards: Cards): Kind {
     }
     case "call": {
       const [first, second, third] = node.items;
-      if (node.name === "CONT.NÚM") return "amount";
+      if (node.name === "CONT.NÚM") return "count";
       if (node.name === "ARRED") return of(first);
       if (node.name === "SOMASE") return of(third);
       return strongest((node.name === "SE" ? [second, third] : node.items).map(of));
@@ -90,18 +102,30 @@ function refuseSum(sign: string, rate: Node, amount: Node | undefined, names: Ma
   );
 }
 
-function refuseComparison(percent: Node, other: Node, cards: Cards) {
+function refuseComparison(percent: Node, other: Node, of: KindOf, names: Map<string, string>, notes: Set<string>) {
+  if (other.type === "reference" && isAmount(of(other)) && of(percent) === "percent") {
+    throw new FormulaError(`Para comparar uma porcentagem com [${names.get(other.id)}], esse cartão precisa mostrar uma porcentagem, como 30%.`);
+  }
   const criterion = other.type === "text" ? /^(?:<=|>=|<>|<|>|=)?\s*-?(\d{1,20}(?:,\d{1,10})?)$/.exec(other.value.trim())?.[1] : undefined;
   const number = criterion ? decimal(criterion, ",") : numberOf(other);
-  if (!number || !isAbove(number, 1) || kindOf(percent, cards) !== "percent") return;
-  throw new FormulaError(`Para comparar com ${digitsOf(number)}%, escreva ${digitsOf(number)}%.`);
+  if (!number || !isAbove(number, 1)) return;
+  const message = `Para comparar com ${digitsOf(number)}%, escreva ${digitsOf(number)}%.`;
+  if (of(percent) === "percent") throw new FormulaError(message);
+  // It may be right: the income can be more than twice the expenses.
+  if (of(percent) === "ratio") notes.add(message);
 }
 
-/** Says how to write it, with the names and the numbers of the person. */
-export function refuseLoosePercent(node: Node, cards: Cards, names: Map<string, string>): void {
-  const check = (each: Node) => refuseLoosePercent(each, cards, names);
-  const isPercent = (each: Node) => kindOf(each, cards) === "percent";
-  const isAmount = (each: Node) => isBig(kindOf(each, cards));
+/** Says how to write it, with the names and the numbers of the person. What may be right goes to `notes`. */
+export function refuseLoosePercent(
+  node: Node,
+  cards: Cards,
+  names: Map<string, string>,
+  notes = new Set<string>(),
+  of = kindsOf(cards),
+): void {
+  const check = (each: Node) => refuseLoosePercent(each, cards, names, notes, of);
+  const isPercent = (each: Node) => of(each) === "percent";
+  const isBig = (each: Node) => isAmount(of(each)) || of(each) === "typed";
   switch (node.type) {
     case "negate":
     case "percent":
@@ -112,20 +136,20 @@ export function refuseLoosePercent(node: Node, cards: Cards, names: Map<string, 
       check(left);
       check(right);
       if (node.type === "compare") {
-        refuseComparison(left, right, cards);
-        refuseComparison(right, left, cards);
+        refuseComparison(left, right, of, names, notes);
+        refuseComparison(right, left, of, names, notes);
       } else if (sign === "+" || sign === "-") {
-        if (isPercent(right) && isAmount(left)) refuseSum(sign, right, left, names);
-        if (isPercent(left) && isAmount(right)) refuseSum(sign, left, right, names);
+        if (isPercent(right) && isBig(left)) refuseSum(sign, right, left, names);
+        if (isPercent(left) && isBig(right)) refuseSum(sign, left, right, names);
       }
       return;
     }
     case "call": {
       node.items.forEach(check);
-      if (node.name === "SOMASE") refuseComparison(node.items[0], node.items[1], cards);
+      if (node.name === "SOMASE") refuseComparison(node.items[0], node.items[1], of, names, notes);
       if (node.name !== "SOMA") return;
       const rate = node.items.find(isPercent);
-      const amounts = node.items.filter(isAmount);
+      const amounts = node.items.filter(isBig);
       if (rate && amounts.length) refuseSum("+", rate, node.items.length === 2 ? amounts[0] : undefined, names);
     }
   }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculate, MAX_FORMULAS, MAX_ROWS, MAX_STEPS, toSaved, toTyped, type Card, type Result, type Source, type SourceValue, type Unit } from "./panel";
+import { refuseLoosePercent } from "./percent";
+import { tokensOf, treeOf } from "./read";
 
 const ready = { state: "ready", isPartial: false } as const;
 const money = (value: SourceValue): Source => ({ ...ready, unit: "money", value });
@@ -205,13 +207,25 @@ describe("what the person reads when it is wrong", () => {
   ])("a percentage alone beside money: %s", (text, expected) => expect(typed(text)).toBe(expected));
 
   describe("a card shown as a percentage", () => {
-    const cards = [...sources, formula("Imposto", "=6%", "percent"), formula("Margem", "={d}/{r}", "percent")];
+    const cards = [
+      ...sources,
+      formula("Imposto", "=6%", "percent"),
+      formula("Margem", "={d}/{r}", "percent"),
+      formula("Meta", "=30"),
+      formula("Meta certa", "=30%", "percent"),
+    ];
+    const asPercent = (name: string) => `Para comparar uma porcentagem com [${name}], esse cartão precisa mostrar uma porcentagem, como 30%.`;
     it.each([
       ["=[Receitas]-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
       ["=[Receitas]+-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
       ["=40000+[Imposto]", "Para somar [Imposto], escreva 40000*(1+[Imposto])."],
+      ["=[Receitas]/[Negócios]-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+      ["=[Negócios]/[Receitas]+[Imposto]", "Para somar [Imposto], escreva (a conta)*(1+[Imposto])."],
       ["=[Margem]+5", "Para usar 5%, escreva 5%."],
       ['=SE([Margem]>30;"Boa";"Baixa")', "Para comparar com 30%, escreva 30%."],
+      ['=SE([Margem]>[Meta];"Boa";"Baixa")', asPercent("Meta")],
+      ['=SE([Receitas]<[Margem];"Boa";"Baixa")', asPercent("Receitas")],
+      ["=SOMASE([Por categoria].Parte;[Meta];[Por categoria].Valor)", asPercent("Meta")],
       ['=SE(12,5<=[Margem];"Boa";"Baixa")', "Para comparar com 12,5%, escreva 12,5%."],
       ['=SE([Margem]-10%>-5;"Boa";"Baixa")', "Para comparar com -5%, escreva -5%."],
       ['=SOMASE([Por categoria].Parte;">30";[Por categoria].Valor)', "Para comparar com 30%, escreva 30%."],
@@ -224,12 +238,27 @@ describe("what the person reads when it is wrong", () => {
       ["={r}*{Imposto}-{d}", -340_001],
       ["=SE({Margem}>30%;1;0)", 100],
       ["=SE({Margem}>0;1;0)", 100],
+      ["=SE({Margem}>{Meta certa};1;0)", 100],
+      ["=SE({Margem}>{Meta}/100;1;0)", 100],
+      ["=SE({r}>{Meta};1;0)", 100],
       ["=SE({Margem}<=1;1;0)", 100],
       ["=SE({Margem}*100>30;1;0)", 100],
       ["=1-{Margem}", 60],
       ["={r}/{d}-{Imposto}", 244],
+      ["={n}/{n}-10%", 90],
       ['=SOMASE({l}.Parte;"<150%";{l}.Valor)', 100_000],
     ])("still calculates %s", (text, expected) => expect(units(one(text, "number", cards))).toBe(expected));
+
+    it.each([
+      ["=SE(({r}-{d})/{r}>30;1;0)", ["Para comparar com 30%, escreva 30%."]],
+      ["=SE(30<ARRED({d}/{r};2);1;0)", ["Para comparar com 30%, escreva 30%."]],
+      ["=SE({r}/{d}-1>=2;1;0)", ["Para comparar com 2%, escreva 2%."]],
+      ["=SE({d}/{r}>30%;1;0)", []],
+      ["=SE({d}/{r}>1;1;0)", []],
+      ["=SE({d}/{r}*100>30;1;0)", []],
+      ["=SE({r}/{n}>30;1;0)", []],
+      ["=SE({n}/{n}>30;1;0)", []],
+    ])("only warns of money divided by money: %s", (text, notes) => expect(one(text, "number", cards)).toMatchObject({ state: "ready", notes }));
 
     it("is not judged before it is read", () => {
       const loading: Card[] = [...sources, { id: "x", title: "x", source: { state: "loading" } }];
@@ -449,6 +478,19 @@ describe("the time of the worst panels", () => {
     "every formula in a way back": thirty((index) => `=${Array.from({ length: 30 }, (_, other) => `{f${(index + other) % 30}}`).join("+")}`),
     "pasted names": thirty(() => `={${"a".repeat(9_000)}}`),
   };
+
+  it("asks once for the unit of each card, however long the sum", () => {
+    let reads = 0;
+    class Counted extends Map<string, Card> {
+      get(id: string) {
+        reads++;
+        return super.get(id);
+      }
+    }
+    const cards = new Counted([["n", { id: "n", title: "n", source: count(1) }]]);
+    refuseLoosePercent(treeOf(tokensOf(`={n}${"+{n}".repeat(29)}${"+1/7-1/7".repeat(100)}`, "saved")), cards, new Map());
+    expect(reads).toBe(30);
+  });
 
   it.each(Object.keys(panels))("%s", (name) => {
     calculate(panels[name]);
