@@ -7,7 +7,9 @@ import type { TooltipValueType } from "recharts"
 
 const THEMES = { light: "", dark: ".dark" } as const
 
-const INITIAL_DIMENSION = { width: 320, height: 200 } as const
+// Nothing is drawn until the place is measured: any width before that may be wider than the phone. With no height either, the
+// library warns.
+const INITIAL_DIMENSION = { width: 0, height: 1 } as const
 type TooltipNameType = number | string
 
 export type ChartConfig = Record<
