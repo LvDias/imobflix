@@ -38,10 +38,11 @@ impl SpaceAlert for OperatorAlert {
                 total_bytes,
             } => (
                 "app.photo_space_alerts",
-                "Imobflix: o espaço das fotos de imóveis está acabando",
+                "Imobflix: o espaço das fotos e imagens está acabando",
                 format!(
-                    "As fotos de imóveis ocupam {} GB dos {} GB reservados para elas.\n\n\
-                     O envio de fotos para quando elas chegam ao total. Nenhuma foto é apagada.\n\n\
+                    "As fotos de imóveis e as imagens de empreendimentos e plantas ocupam {} GB dos {} GB \
+                     reservados para elas.\n\n\
+                     O envio delas para quando chegam ao total. Nenhuma é apagada.\n\n\
                      Se houver disco, aumente PROPERTY_PHOTOS_TOTAL_GB. Se não, aumente o disco antes.\n",
                     gigabytes(used_bytes.unsigned_abs()),
                     gigabytes(total_bytes.unsigned_abs()),
