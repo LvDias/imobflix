@@ -79,13 +79,15 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## Files that should have gone were not erased
 
-`ALERT_EMAIL` receives "arquivos que deviam sair não foram apagados", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row, an hour apart (6 hours for the files of the profiles). The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
+`ALERT_EMAIL` receives "arquivos que deviam sair não foram apagados", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row. The rounds are an hour apart for the files of properties, and 6 hours apart for the files of customers, of who left an agency and of the profiles. The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
 
 1. **Find the cause.** Search the log of the API for `the cleanup could not erase a file`: each line has the folder, which is the id of an account or of a departure, and the error of the storage.
 2. **Fix the storage:** the container of the files stopped, its disk is full or read only, or its key changed (`S3_ACCESS_KEY`, `S3_SECRET_KEY`).
-3. **Erase nothing by hand.** The cleanup tries again every hour, and every 6 hours for the photos and cards of the profiles. After that the line must not come back. If it does, ask for help.
+3. **Erase nothing by hand.** The cleanup tries again every hour for the files of properties, and every 6 hours for all the others. After that the line must not come back. If it does, ask for help.
 
 What was failing is kept in memory: after the API starts again, two more rounds must fail before the next e-mail.
+
+**An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
 ## What to watch in the logs
 
