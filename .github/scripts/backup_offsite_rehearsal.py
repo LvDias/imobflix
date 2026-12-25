@@ -4,13 +4,15 @@ backup_offsite_rehearsal.py <commit> keys|away, as root. Each one starts from no
 the machine: the e-mail of the operation is written to a file in the place of curl.
 
 `keys`: the copy goes up and comes back the same with the key that only reads. The key of the server hides, and
-neither erases for good nor changes what is there: the key of the account brings back what was hidden.
-`away`: the storage does not answer. The backup ends with an error, sends the e-mail and lets the files go on.
+neither erases for good nor changes what is there: the key of the account brings back what was hidden. With `KEEP_DAYS`,
+the backup takes out the copy that is too old, and only that one.
+`away`: the storage is off. The backup ends with an error, sends the e-mail and lets the files go on while it insists.
 
 The storage is another RustFS, with versions on and the permissions that the guide asks for in B2: deleting only hides.
 
 Limits: it says nothing of B2 itself, neither of its keys, of its 14 days, of HTTPS nor of its limits. The database has
-one invented table, and not the ones of the API, which restore_rehearsal.py restores.
+one invented table, and not the ones of the API, which restore_rehearsal.py restores. A storage that takes the connection
+and never answers is not tried.
 """
 import hashlib
 import json
@@ -58,7 +60,9 @@ def s3(name, key, command, *arguments, refused=False):
         env={**os.environ, "AWS_ACCESS_KEY_ID": key[0], "AWS_SECRET_ACCESS_KEY": key[1], "AWS_DEFAULT_REGION": "us-east-1",
              "AWS_REQUEST_CHECKSUM_CALCULATION": "when_required", "AWS_RESPONSE_CHECKSUM_VALIDATION": "when_required"})
     if refused:
-        return expect_that(done.returncode and "AccessDenied" in done.stderr, f"refused: {refused}")
+        if not done.returncode or "AccessDenied" not in done.stderr:
+            sys.exit(f"NOT AS EXPECTED: refused: {refused}\n  ended with {done.returncode}: {done.stderr}")
+        return print(f"ok: refused: {refused}", flush=True)
     if done.returncode:
         sys.exit(f"{command}: {done.stderr}")
     return json.loads(done.stdout) if done.stdout.strip() else {}
@@ -104,10 +108,10 @@ def make_the_storage_apart():
         rehearsal.in_storage(OFFSITE, "admin", "policy", "attach", "r", who, "--user", KEYS[who][0])
 
 
-def write_env(folder, who, password, lines):
+def write_env(folder, who, password, lines=None, days=""):
     values = {
         "RESTIC_REPOSITORY": f"s3:{address(OFFSITE)}/{BUCKET}", "RESTIC_PASSWORD": password,
-        "AWS_ACCESS_KEY_ID": KEYS[who][0], "AWS_SECRET_ACCESS_KEY": KEYS[who][1], "KEEP_DAYS": "",
+        "AWS_ACCESS_KEY_ID": KEYS[who][0], "AWS_SECRET_ACCESS_KEY": KEYS[who][1], "KEEP_DAYS": days,
         "RESEND_API_KEY": "invented", "EMAIL_FROM": "backup@example.com", "ALERT_EMAIL": "operation@example.com",
     }
     names = [line.split("=")[0] for line in command_of(PLAIN, ON, "RESTIC_REPOSITORY=").split("\n")]
@@ -144,16 +148,35 @@ def data(storage, database="imobflix"):
     return psql("SELECT count(*), md5(string_agg(t::text, '|' ORDER BY id)) FROM invented t", database), files
 
 
+def restic_is_running():
+    images = [subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", id], capture_output=True, text=True).stdout
+              for id in shell("docker", "ps", "-q").split()]
+    return any(image.startswith("restic/restic") for image in images)
+
+
 def back_up():
-    """As the cron does. The answer is the code it ends with."""
-    done = subprocess.run([f"{BACKUPS}/backup.sh"], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    print(done.stdout[-6000:], flush=True)
-    expect("backup finished" in done.stdout, done.returncode == 0, "`backup finished` only comes with a good end")
-    return done.returncode
+    """As the cron does. The answer is the code it ends with, what it said and, every 5 seconds while restic runs, how
+    the storage of the site was."""
+    states = []
+    with open(f"{WORK}/backup.log", "w+", encoding="utf-8") as log:
+        running = subprocess.Popen([f"{BACKUPS}/backup.sh"], stdout=log, stderr=subprocess.STDOUT)
+        while running.poll() is None:
+            if restic_is_running():
+                states.append(shell("docker", "inspect", "-f", "{{.State.Status}}", container("imobflix-rustfs")).strip())
+            time.sleep(5)
+        log.seek(0)
+        said = log.read()
+    print(said[-6000:], flush=True)
+    expect("backup finished" in said, running.returncode == 0, "`backup finished` only comes with a good end")
+    return running.returncode, said, states
+
+
+def snapshots():
+    return {one["id"] for one in json.loads(shell(f"{BACKUPS}/backup.sh", "snapshots", "--json"))}
 
 
 def copies():
-    return len(json.loads(shell(f"{BACKUPS}/backup.sh", "snapshots", "--json")))
+    return len(snapshots())
 
 
 def restored(number, password):
@@ -211,7 +234,7 @@ def rehearse_the_keys(password):
     add_data("second")
     second = data(container("imobflix-rustfs"))
     expect_that(first != second, "the two copies are not the same")
-    expect(back_up(), 0, "the second copy went up")
+    expect(back_up()[0], 0, "the second copy went up")
     expect(copies(), 2, "both copies are in the storage apart")
     expect(restored(1, password), second, "the rows and the files come back the same, with the key that only reads")
 
@@ -228,11 +251,11 @@ def rehearse_the_keys(password):
     s3(OFFSITE, KEYS["server"], "put-bucket-versioning", "--bucket", BUCKET, "--versioning-configuration", "Status=Suspended",
        refused="nor stops keeping the versions")
     rule = {"ID": "now", "Status": "Enabled", "Filter": {"Prefix": ""}, "NoncurrentVersionExpiration": {"NoncurrentDays": 1}}
-    s3(OFFSITE, KEYS["server"], "put-bucket-lifecycle-configuration", "--bucket", BUCKET, "--lifecycle-configuration",
-       json.dumps({"Rules": [rule]}), refused="nor changes for how long they stay")
+    shorter = "put-bucket-lifecycle-configuration", "--bucket", BUCKET, "--lifecycle-configuration", json.dumps({"Rules": [rule]})
+    s3(OFFSITE, KEYS["server"], *shorter, refused="nor changes for how long they stay")
     expect(versions(), before, "nothing changed in the storage")
 
-    # The clean-up of `KEEP_DAYS` needs no more than the key of the server.
+    # Deleting a copy by hand needs no more than the key of the server.
     shell(f"{BACKUPS}/backup.sh", *FORGET.split()[1:])
     shell(f"{BACKUPS}/backup.sh", "check")
     expect(copies(), 1, "the key of the server takes the newest copy out of the list")
@@ -249,28 +272,46 @@ def rehearse_the_keys(password):
     undo(before)
     expect(restored(3, password), second, "after it is brought back, the newest copy comes back the same")
 
+    recent = snapshots()
+    shell(f"{BACKUPS}/backup.sh", "backup", "--time", "2020-01-01 00:00:00", "/work/backup.sh")
+    [old] = snapshots() - recent
+    before = versions()
+    write_env(BACKUPS, "server", password, days="7")
+    expect(back_up()[0], 0, "the backup with KEEP_DAYS goes up")
+    now = snapshots()
+    expect((old in now, recent <= now, len(now)), (False, True, 3), "it takes out the old copy, and only that one")
+    expect_all_there(before, "which is only hidden too")
+
+    # The last one, because it changes the storage: the command that the key of the server was refused does work.
+    s3(OFFSITE, KEYS["account"], *shorter)
+    print("ok: the key of the account changes for how long they stay", flush=True)
+
 
 def rehearse_the_storage_away(password):
     # On Mondays the first copy sends the summary.
     open(EMAILS, "w", encoding="utf-8").close()
+    host = address(OFFSITE).removeprefix("http://")
     shell("docker", "stop", OFFSITE)
     started = time.time()
-    expect_that(back_up() != 0, "without the storage the backup ends with an error")
+    code, said, states = back_up()
     print(f"it took {(time.time() - started) / 60:.1f} minutes to give up", flush=True)
+    expect_that(code != 0, "without the storage the backup ends with an error")
+    expect_that(f'Fatal: unable to open config file: Stat: Get "http://{host}/' in said and f"dial tcp {host}: connect: " in said,
+                "because it did not reach the storage")
+    expect_that(len(states) >= 12, f"restic was seen insisting: {len(states)} times")
+    expect(set(states), {"running"}, "the files of the site go on all that time")
     with open(EMAILS, encoding="utf-8") as file:
         sent = file.read()
     expect(sent.count("https://api.resend.com/emails"), 1, "one e-mail goes out")
     expect_that('"to":"operation@example.com"' in sent and '"subject":"Imobflix: o backup falhou"' in sent,
                 "to the operation, saying that it failed")
-    state = shell("docker", "inspect", "-f", "{{.State.Status}}", container("imobflix-rustfs")).strip()
-    expect(state, "running", "the files of the site go on")
     expect([name for name in os.listdir(BACKUPS) if name.startswith("copy.")], [], "no open copy stays on the server")
 
     shell("docker", "start", OFFSITE)
     wait_for(OFFSITE)
     # It may have another address now.
-    write_env(BACKUPS, "server", password, None)
-    expect(back_up(), 0, "with the storage back, the next one goes up")
+    write_env(BACKUPS, "server", password)
+    expect(back_up()[0], 0, "with the storage back, the next one goes up")
     expect(copies(), 2, "and the copy from before is still there")
 
 
@@ -289,7 +330,7 @@ def main():
     add_data("first")
     terminal, password = Terminal(), secrets.token_hex(32)
     terminal.run(PLAIN, ON, "curl -fsSL -o backup.sh", commit=commit)
-    write_env(BACKUPS, "server", password, None)
+    write_env(BACKUPS, "server", password)
     expect_that("backup finished" in terminal.run(PLAIN, ON, "./backup.sh init"), "the first copy went up")
     {"keys": rehearse_the_keys, "away": rehearse_the_storage_away}[scene](password)
 

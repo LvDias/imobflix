@@ -11,8 +11,8 @@ concurrency:
 jobs:
   rehearse:
     runs-on: ubuntu-24.04
-    # `away` alone waits some 15 minutes: that is how long restic insists.
-    timeout-minutes: 20
+    # `away` alone waits some 15 minutes: restic insisted for 14.2 in the first run.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
