@@ -661,7 +661,7 @@ class Account:
         expect(len(self.images_now["photos of a property"]), 2, "a second photo was sent after the copy")
         # Nothing in the copy points to these two.
         income, record = pdf("renda"), pdf("matricula")
-        document = self.ana.upload(f"/contact-documents?kind=income_proof&contact_id={self.lia}", "renda.pdf", income)["id"]
+        document = self.ana.upload(f"/contact-documents?kind=proof_of_income&contact_id={self.lia}", "renda.pdf", income)["id"]
         house = self.ana.property(self.olga)
         paper = self.ana.upload(f"{house}/documents?kind=registry_record", "matricula.pdf", record)["id"]
         self.sent_late = {sent_a_day_ago("customers.contact_documents", document): income,
