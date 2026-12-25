@@ -153,7 +153,8 @@ USED = {
     (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
-    (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN"],
+    (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
+                            "SELECT rolcanlogin"],
     (SUSPENSION, FIND_IT): ["FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
@@ -1902,9 +1903,11 @@ def go_back_to_before_the_column(terminal, held, copy):
     expect_later(lambda: state("imobflix-migrate", "{{.State.Status}} {{.State.ExitCode}}"), "exited 0", "`imobflix-migrate` stops with 0")
     expect_later(lambda: int(state("imobflix-api", "{{.RestartCount}}")) > 0, True, "the API starts, and cannot enter the database")
     expect((held.suspended(), the_site_is_closed()), ("f", True), "the account is open in the database, and the site is still closed")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "f", "the guide shows why the site does not open")
     held.step("suspend")
     expect_that(the_site_is_closed(), "the account is suspended before the site opens")
     terminal.run(AFTER, HAS_NO_PLACE, "imobflix_app LOGIN")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "t", "and that the API may enter again")
     try:
         ended = deploying.wait(timeout=300)
     except subprocess.TimeoutExpired:
