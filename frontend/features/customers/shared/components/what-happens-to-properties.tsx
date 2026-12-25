@@ -226,6 +226,7 @@ function RentalMoney({ id, preview: { rentals_with_money: rentals } }: { id: str
 }
 
 function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   const { kept_property_files: files, kept_property_photos: photos, properties } = preview;
   const kept = [...new Map([...files, ...photos].map((row) => [row.property_id, row])).values()].map(
     ({ property_id, code, is_removed }) => ({
@@ -245,15 +246,23 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
         {photos.length === 0 ? "Arquivos que ficam" : files.length === 0 ? "Fotos que ficam" : "Arquivos e fotos que ficam"}
       </h3>
       <div id={id} className="space-y-2">
-        <p>Podem ter dados desta pessoa. Confira antes de continuar.</p>
-        {withFiles.length > 0 && (
-          <p>Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa.</p>
-        )}
-        {closes && (
-          <p>O imóvel que ficar sem proprietário não pode mais ser editado: depois, não dá mais para trocar o arquivo.</p>
-        )}
-        {withFiles.some(({ is_removed }) => is_removed) && (
-          <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
+        {canRead ? (
+          <>
+            <p>Podem ter dados desta pessoa. Confira antes de continuar.</p>
+            {withFiles.length > 0 && (
+              <p>Se precisar, troque antes estes arquivos por uma cópia sem os dados desta pessoa.</p>
+            )}
+            {closes && (
+              <p>
+                O imóvel que ficar sem proprietário não pode mais ser editado: depois, não dá mais para trocar o arquivo.
+              </p>
+            )}
+            {withFiles.some(({ is_removed }) => is_removed) && (
+              <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
+            )}
+          </>
+        ) : (
+          <p>Ficam porque não são só desta pessoa, e podem ter dados dela.</p>
         )}
       </div>
       <ul aria-labelledby={`${id}-title`} className="space-y-3">
