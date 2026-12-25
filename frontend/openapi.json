@@ -4310,6 +4310,316 @@
         }
       }
     },
+    "/api/dashboards": {
+      "get": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "listDashboards",
+        "responses": {
+          "200": {
+            "description": "The ones that this person arranged in this account, the oldest first, never paginated: up to 10. Only the arrangement, never a number. The ready-made one of the page is not stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "registerDashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`dashboard_limit`: the person already has 10 in this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboards/{id}": {
+      "get": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "getDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A card that this version does not read comes as `unknown`, only with its place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "updateDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved whole, with the next version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed since the page read it: nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As when creating. An `unknown` card is refused: it has to be taken out first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "removeDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Erased for good"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/deals": {
       "get": {
         "tags": [
@@ -37206,6 +37516,282 @@
           "contested"
         ]
       },
+      "DashboardCardDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "chart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardChartDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFilterDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFormatDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupingDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1 to 3.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Chosen by the page, with letters, digits, `-` and `_`, and unique in the dashboard. A formula cites it as `{id}`.",
+            "example": "income",
+            "maxLength": 36
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DashboardCardKindDto"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMeasureDto"
+            },
+            "description": "One, or two of money in groups, as income and expense by month."
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.",
+            "example": "this_month"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardSourceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The formula. Up to 1,000 characters, with each cited card counted as one."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 60
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1 to 4. The cards fill the grid in the order of the list.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "DashboardCardKindDto": {
+        "type": "string",
+        "enum": [
+          "numbers",
+          "formula",
+          "unknown"
+        ]
+      },
+      "DashboardChartDto": {
+        "type": "string",
+        "enum": [
+          "number",
+          "bar",
+          "line",
+          "area",
+          "donut",
+          "table"
+        ]
+      },
+      "DashboardDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "cards",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DashboardFilterDto": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "with_pending": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Counts also what is not settled yet."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DashboardFormatDto": {
+        "type": "string",
+        "enum": [
+          "money",
+          "number",
+          "percent"
+        ]
+      },
+      "DashboardGroupingDto": {
+        "type": "string",
+        "enum": [
+          "month",
+          "category",
+          "stage",
+          "reason",
+          "origin",
+          "status",
+          "purpose",
+          "property_category"
+        ]
+      },
+      "DashboardMeasureDto": {
+        "type": "string",
+        "enum": [
+          "income",
+          "expense",
+          "result",
+          "balance",
+          "count",
+          "value",
+          "to_receive",
+          "late",
+          "to_transfer",
+          "fee"
+        ]
+      },
+      "DashboardResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DashboardDto"
+          }
+        }
+      },
+      "DashboardSourceDto": {
+        "type": "string",
+        "enum": [
+          "finance_results",
+          "open_deals",
+          "closed_deals",
+          "lost_deals",
+          "customers",
+          "properties",
+          "rental_month"
+        ]
+      },
+      "DashboardsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardDto"
+            }
+          }
+        }
+      },
       "DataBlockDto": {
         "type": "string",
         "enum": [
@@ -51338,6 +51924,27 @@
           }
         }
       },
+      "RegisterDashboardBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            },
+            "description": "In the order in which they fill the grid, on every screen."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
+      },
       "RegisterDevelopmentBody": {
         "type": "object",
         "description": "action_id is made once per form: a repetition by the same person answers the first development. developer_name is only the name of the company, never of who works there: the same name, ignoring case and accents, is the same developer",
@@ -56033,6 +56640,33 @@
             ]
           }
         }
+      },
+      "UpdateDashboardBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            },
+            "description": "All of them: one that is not here is removed."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The one that the page read."
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateDealBody": {
         "type": "object",
