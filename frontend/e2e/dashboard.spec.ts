@@ -117,6 +117,52 @@ test("a card without access says it, at 320px with large text too", async ({ pag
   await expectNothingLost(page);
 });
 
+test("on a phone one number is in a line, and the chart comes sooner", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  for (const [name, text] of [["Receitas", "Receitas"], ["Quanto sobra de cada receita", "Quanto sobra de cada receita"]]) {
+    const card = cardOf(page, name);
+    const title = await boxOf(card.getByRole("heading", { name: text }));
+    const number = await boxOf(card.locator(".text-2xl"));
+    expect(number.x).toBeGreaterThan(title.x + title.width);
+    expect(number.y).toBeLessThan(title.y + title.height);
+    expect((await boxOf(card)).height).toBeLessThan(130);
+  }
+  const chart = cardOf(page, "Receitas e gastos por mês");
+  // As tall as they would be on a computer, the four numbers alone would take 640.
+  expect((await boxOf(chart)).y - (await boxOf(cardOf(page, "Receitas"))).y).toBeLessThan(560);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toBeVisible();
+});
+
+const withNothing = (numbers: Numbers): Numbers => ({
+  ...numbers,
+  columns: numbers.columns.map((column) => ({ ...column, total: 0, previous_total: null })),
+  rows: numbers.rows && numbers.rows.map((row) => ({ ...row, values: row.values.map(() => 0) })),
+});
+
+for (const width of [360, 1280]) {
+  test(`who has no number yet reads what fills the panel at ${width}px, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, withNothing);
+    await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+    await expect(cardsOf(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Novo lançamento" })).toBeInViewport();
+    await expectAccessible(page, width);
+  });
+}
+
+test("nothing of the first panel is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, withNothing);
+  await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("link", { name: "Novo lançamento" }));
+});
+
 test("the menu leads to the panel on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await open(page);
@@ -375,6 +421,9 @@ for (const width of [360, 1280]) {
     await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");
     // The whole sheet at once: where the scroll stops, the buttons that stay below cover part of a row.
     await page.setViewportSize({ width, height: 1600 });
+    await expect(sheet.getByLabel("Título", { exact: true })).toBeHidden();
+    for (const name of ["Exemplos prontos", "Usar um cartão", "Funções", "Título, formato e tamanho"]) await sheet.getByText(name).click();
+    await expect(sheet.getByLabel("Título", { exact: true })).toBeVisible();
     await expectAccessible(page, width);
     await sheet.getByRole("button", { name: "Pôr no painel" }).click();
     await expect(page.getByRole("region", { name: "Minha conta" })).toBeFocused();
@@ -390,6 +439,9 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await page.getByRole("button", { name: /^Criar com fórmula/ }).click();
   await page.keyboard.type("s");
   await expect(page.getByRole("listbox", { name: "Sugestões" })).toBeVisible();
+  await expectNothingLost(page);
+  await page.keyboard.press("Escape");
+  await page.getByText("Título, formato e tamanho").click();
   await expectNothingLost(page);
 });
 

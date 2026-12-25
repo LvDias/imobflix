@@ -24,6 +24,8 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 - Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
 - **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
 
+- **Without any number** †, only in the ready panel: when everything was read and all of it is zero, also in the month before, and there is no credit card, one text takes the place of the cards. "Ainda não há números para mostrar." † "O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado." † It names only the areas that the person opens. "Novo negócio" is for who may write, and "Novo lançamento" opens the book; without a book it is "Abrir Financeiro". A panel that the person arranged is shown as it is.
+
 ## Credit card
 
 Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
@@ -102,6 +104,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
 - **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, also between parentheses, and so is a count divided by a count. What cannot be told is a number, and never money.
 - "Título", with "Não escreva nome de pessoa." †, the width and the height.
+- **At sight:** the field, its suggestions, the result and the button. Closed, one touch away: "Exemplos prontos", "Usar um cartão", "Funções" and "Título, formato e tamanho" †, whose line says what is chosen: "Minha conta · Dinheiro (R$) · Um quarto da linha".
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
 
 ### Saving
@@ -121,7 +124,7 @@ One panel for each person, although the server keeps up to ten; and the ready ar
 
 ## "Baixar em planilha" †
 
-A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
+A button in the corner of each card that has numbers, also with a formula, and not while editing. On a phone, not in a card of one number. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
 
 ## A part without a value
 
@@ -133,6 +136,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
+- **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
 At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs. With large text on a phone it is not there: the amounts are in "Ver em tabela" and at the touch of a month, and the months are written every second or third, never one over the other.

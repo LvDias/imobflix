@@ -18,6 +18,7 @@ import { useSavedPanel } from "../api/use-saved-panel";
 import { resultsOf } from "../calculation";
 import { askedOf, catalog, type Area } from "../catalog";
 import { readyPanel } from "../ready-panel";
+import { FirstPanel, isBlank } from "./first-panel";
 import { panelGrid, PanelCardBox } from "./panel-card";
 import { PanelEditor } from "./panel-editor";
 
@@ -55,6 +56,8 @@ export function DashboardPage() {
   const numbers = useNumbers(asked);
   const results = useMemo(() => resultsOf(cards, numbers.data), [cards, numbers.data]);
   const failing = failsAtBooks ? books : saved.isLoadingError ? saved : numbers;
+  // An arranged panel is shown as it was arranged, also without a number.
+  const isFirst = !panel && cards.length > 0 && isBlank(numbers.data);
   const isTooSoon = failing.error instanceof ApiError && failing.error.status === 429;
 
   function readAgain() {
@@ -152,7 +155,8 @@ export function DashboardPage() {
                 description="Aqui aparecem os números dos negócios e do Financeiro, para quem abre essas áreas."
               />
             )}
-            {isReady && !panel && seesFinance && !bookId && (
+            {isFirst && <FirstPanel bookId={bookId} seesFinance={seesFinance} seesDeals={seesDeals} writesDeals={can("customer:write")} />}
+            {isReady && !isFirst && !panel && seesFinance && !bookId && (
               <p className="text-sm text-muted-foreground">
                 Os números do Financeiro aparecem aqui quando você tiver um livro.{" "}
                 <Link href="/financeiro" className="text-primary underline underline-offset-4">
@@ -161,7 +165,7 @@ export function DashboardPage() {
               </p>
             )}
             {asked.length > 0 && numbers.isPending && <span className="sr-only">Carregando…</span>}
-            {cards.length > 0 && (
+            {cards.length > 0 && !isFirst && (
               <div className={panelGrid}>
                 {cards.map((card) => (
                   <PanelCardBox
@@ -171,6 +175,7 @@ export function DashboardPage() {
                     numbers={numbers.data?.find(({ id }) => id === card.id)}
                     result={results.get(card.id)}
                     isReading={numbers.isPending}
+                    isReady={!panel}
                   />
                 ))}
               </div>
