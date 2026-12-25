@@ -119,10 +119,7 @@ export function DashboardPage() {
             asked={asked}
             numbers={numbers.isError ? undefined : numbers.data}
             isReading={numbers.isPending}
-            onReload={async () => {
-              await saved.refetch({ throwOnError: true });
-              endEditing();
-            }}
+            onReload={() => saved.refetch({ throwOnError: true })}
             onEnd={endEditing}
           />
         ) : failsAtBooks || saved.isLoadingError || numbers.isError ? (

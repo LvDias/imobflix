@@ -1,25 +1,50 @@
-import { useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { useState } from "react";
+import { Plus, SquareFunction } from "lucide-react";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
+import { MAX_FORMULAS } from "@/lib/formula/panel";
 import { entryOf, type Card, type Entry } from "../catalog";
 
-export function CardGallery({ entries, cards, onAdd }: { entries: Entry[]; cards: Card[]; onAdd: (entry: Entry) => () => void }) {
+export const maxNumbers = 24;
+
+export function CardGallery({
+  entries,
+  cards,
+  formula,
+  onAdd,
+}: {
+  entries: Entry[];
+  cards: Card[];
+  // `done` closes the sheet, and says who gets the focus then.
+  formula: (done: (landing: () => void) => void) => React.ReactNode;
+  onAdd: (entry: Entry) => () => void;
+}) {
+  const [isFormula, setFormula] = useState(false);
   const [open, setOpen] = useState(false);
-  const landing = useRef<() => void>(undefined);
+  // Who gets the focus after it closes.
+  const [landing, setLanding] = useState<{ land: () => void }>();
   const areas = [...new Set(entries.map(({ area }) => area))];
   const there = new Set(cards.map(entryOf));
+  const formulas = cards.filter(({ kind }) => kind === "formula").length;
+  const isFull = cards.length - formulas >= maxNumbers;
+  const close = (land: () => void) => {
+    setLanding({ land });
+    setOpen(false);
+  };
   return (
     <FormSheet
-      title="Pôr cartão"
+      title={isFormula ? "Criar com fórmula" : "Pôr cartão"}
       open={open}
       startsAtTitle
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) setFormula(false);
+        setOpen(next);
+      }}
       onCloseAutoFocus={(event) => {
-        if (!landing.current) return;
+        if (!landing) return;
         event.preventDefault();
-        landing.current();
-        landing.current = undefined;
+        landing.land();
+        setLanding(undefined);
       }}
       trigger={
         <Button variant="outline" className="h-11 md:h-9">
@@ -28,7 +53,21 @@ export function CardGallery({ entries, cards, onAdd }: { entries: Entry[]; cards
         </Button>
       }
     >
-      {areas.map((area) => (
+      {isFormula && formula(close)}
+      {!isFormula &&
+        (formulas < MAX_FORMULAS ? (
+          <Button variant="outline" className="h-auto min-h-11 w-full justify-start gap-3 py-2 text-left whitespace-normal" onClick={() => setFormula(true)}>
+            <SquareFunction aria-hidden />
+            <span className="min-w-0">
+              Criar com fórmula
+              <span className="block text-xs font-normal text-muted-foreground">Faça contas com os cartões, como numa planilha.</span>
+            </span>
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">O painel já tem {MAX_FORMULAS} fórmulas, que é o máximo.</p>
+        ))}
+      {!isFormula && isFull && <p className="text-sm text-muted-foreground">O painel já tem {maxNumbers} cartões de números, que é o máximo.</p>}
+      {!isFormula && !isFull && areas.map((area) => (
         <section key={area} aria-label={area} className="space-y-1">
           <h3 className="text-sm font-semibold">{area}</h3>
           <ul className="divide-y">
@@ -46,10 +85,7 @@ export function CardGallery({ entries, cards, onAdd }: { entries: Entry[]; cards
                   <Button
                     variant="outline"
                     className="h-11 md:h-9"
-                    onClick={() => {
-                      landing.current = onAdd(entry);
-                      setOpen(false);
-                    }}
+                    onClick={() => close(onAdd(entry))}
                   >
                     Pôr<span className="sr-only">: {entry.title}</span>
                   </Button>

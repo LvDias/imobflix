@@ -1,10 +1,13 @@
 import { useId } from "react";
-import { CircleAlert, Lock } from "lucide-react";
+import { CircleAlert, Download, Lock } from "lucide-react";
 import { cn } from "cn";
 import { Delayed } from "@/components/shared/delayed";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { csvName, csvOf, downloadCsv } from "@/lib/formula/csv";
 import type { Result } from "@/lib/formula/panel";
 import type { Numbers } from "../api/use-dashboard";
+import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
 import { failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
 import { Amount } from "./amount";
@@ -48,6 +51,12 @@ export function PanelCardBox({
   const period = numbers?.state === "ok" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
   const settled = period && card.source === "finance_results" && "efetivado";
+  const hasFile = !tools && (card.kind === "formula" ? result?.state === "ready" : card.kind === "numbers" && !isReading && numbers?.state === "ok");
+  // Written at the click, from what is on the screen, and kept nowhere.
+  function download() {
+    const file = csvOf(engineCards([card], numbers && [numbers])[0], result);
+    if (file) downloadCsv(csvName(nameOf(card)), file);
+  }
   return (
     <section
       aria-labelledby={id}
@@ -60,12 +69,19 @@ export function PanelCardBox({
       )}
     >
       {tools}
-      <div>
-        <h2 id={id} className="text-sm font-semibold wrap-anywhere">
-          {nameOf(card)}
-        </h2>
-        {(period || book) && (
-          <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 id={id} className="text-sm font-semibold wrap-anywhere">
+            {nameOf(card)}
+          </h2>
+          {(period || book) && (
+            <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
+          )}
+        </div>
+        {hasFile && (
+          <Button variant="ghost" size="icon" className="-my-2 -mr-2 size-11 shrink-0 text-muted-foreground md:size-9" aria-label={`Baixar em planilha: ${nameOf(card)}`} title="Baixar em planilha" onClick={download}>
+            <Download aria-hidden />
+          </Button>
         )}
       </div>
       {children ||
@@ -171,7 +187,7 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
   );
 }
 
-function FormulaResult({ result }: { result: Result }) {
+export function FormulaResult({ result }: { result: Result }) {
   if (result.state === "loading") return <Waiting className="h-9 w-32" />;
   if (result.state !== "ready") return <Unread icon={result.state === "denied" ? Lock : CircleAlert}>{result.message}</Unread>;
   const { value, isPartial, notes } = result;

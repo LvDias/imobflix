@@ -32,6 +32,22 @@ const heights = [
   [3, "Alto"],
 ] as const;
 
+export function WidthField({ value, onChange }: { value: number; onChange: (width: number) => void }) {
+  return (
+    <FormField label="Largura no computador" help="No celular, cada cartão ocupa a tela toda.">
+      {(control) => (
+        <NativeSelect {...control} value={value} onChange={(event) => onChange(Number(event.target.value))}>
+          {widths.map(([width, name]) => (
+            <NativeSelectOption key={width} value={width}>
+              {name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      )}
+    </FormField>
+  );
+}
+
 export function CardForm({ start, books, onApply }: { start: Card; books: Book[]; onApply: (card: Card) => void }) {
   const [card, setCard] = useState(start);
   const [isMissingBook, setMissingBook] = useState(false);
@@ -92,17 +108,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           )}
         </FormField>
       )}
-      <FormField label="Largura no computador" help="No celular, cada cartão ocupa a tela toda.">
-        {(control) => (
-          <NativeSelect {...control} value={card.width} onChange={(event) => change({ width: Number(event.target.value) })}>
-            {widths.map(([width, name]) => (
-              <NativeSelectOption key={width} value={width}>
-                {name}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
-      </FormField>
+      <WidthField value={card.width} onChange={(width) => change({ width })} />
       {card.group_by === "month" && card.chart !== "table" && (
         <FormField label="Altura do gráfico">
           {(control) => (

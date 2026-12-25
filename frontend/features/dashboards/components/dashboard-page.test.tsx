@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
+import { downloadCsv } from "@/lib/formula/csv";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Asked, Numbers } from "../api/use-dashboard";
@@ -13,6 +14,7 @@ import type { Card } from "../catalog";
 import { DashboardPage } from "./dashboard-page";
 import { DashboardsWatch } from "./dashboards-watch";
 
+vi.mock("@/lib/formula/csv", async (load) => ({ ...(await load<typeof import("@/lib/formula/csv")>()), downloadCsv: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
@@ -36,6 +38,8 @@ let saved: { method: string; body: { version?: number; name: string; cards: Card
 // The answer of a saving, when it is not the panel.
 let refusal: (() => Response | Promise<Response>) | undefined;
 let removal: () => Response;
+// Holds the reading of the panels.
+let reread: Promise<void> | undefined;
 let status: number;
 let answered: Promise<void> | undefined;
 
@@ -46,6 +50,7 @@ beforeEach(() => {
   panels = [];
   saved = [];
   refusal = undefined;
+  reread = undefined;
   removal = () => new HttpResponse(null, { status: 204 });
   role = "owner";
   status = 200;
@@ -74,7 +79,10 @@ function open(address = "") {
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
-    http.get("*/api/dashboards", () => HttpResponse.json({ data: panels })),
+    http.get("*/api/dashboards", async () => {
+      await reread;
+      return HttpResponse.json({ data: panels });
+    }),
     http.post("*/api/dashboards", ({ request }) => save("POST", request)),
     http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
     http.delete("*/api/dashboards/painel", () => {
@@ -424,6 +432,66 @@ describe("the editing", () => {
     expect(saved.map(({ method, body }) => [method, body.version])).toEqual([["POST", undefined], ["PUT", 1]]);
   });
 
+  it("does not forget a lost answer when the person puts everything back", async () => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Clientes novos", width: 1, height: 1, chart: "number", source: "customers", measures: ["count"] }])];
+    const [before] = panels;
+    await edit();
+    await press("Ajustar Clientes novos");
+    await userEvent.selectOptions(screen.getByLabelText("Largura no computador"), "Linha inteira");
+    await press("Aplicar");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards, 2)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    refusal = undefined;
+    await press("Ajustar Clientes novos");
+    await userEvent.selectOptions(screen.getByLabelText("Largura no computador"), "Um quarto da linha");
+    await press("Aplicar");
+    await press("Pronto");
+    await screen.findByRole("button", { name: "Editar painel" });
+    expect(saved.at(-1)?.body).toMatchObject({ version: 2, cards: [{ id: "a", width: before.cards[0].width }] });
+  });
+
+  it("reads the panel again when the person gives up after a lost answer", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(titles()).toHaveLength(7));
+    expect(screen.getByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("does not close a new editing when the reading of the one given up arrives late", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => HttpResponse.error();
+    await press("Pronto");
+    await screen.findByRole("alert");
+    let release = () => {};
+    reread = new Promise((resolve) => (release = resolve));
+    await press("Cancelar");
+    await press("Descartar");
+    await press("Editar painel");
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    const before = titles();
+    panels = [panelOf([])];
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
+    expect(titles()).toEqual(before);
+  });
+
   it("offers no period to a card that it would not change", async () => {
     panels = [panelOf([{ id: "late", kind: "numbers", title: "Aluguéis em atraso", width: 1, height: 1, chart: "number", source: "rental_month", measures: ["late"], period: "this_month" }])];
     await edit();
@@ -455,5 +523,96 @@ describe("the editing", () => {
     await waitFor(async () => expect(await card("Imóveis por situação")).toHaveTextContent(/Disponível2/));
     if (text) expect(await card("Imóveis por situação")).toHaveTextContent(text);
     else expect(await card("Imóveis por situação")).not.toHaveTextContent(/imobiliária|captador/);
+  });
+
+  describe("the formula", () => {
+    const field = () => screen.getByRole("combobox", { name: "Fórmula" });
+    const shown = () => within(screen.getByRole("region", { name: "Como vai ficar" })).getByRole("status");
+    async function create() {
+      await edit();
+      await card("Receitas");
+      await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("R$"));
+      await press("Pôr cartão");
+      await press(/^Criar com fórmula/);
+      await waitFor(() => expect(field()).toHaveFocus());
+    }
+
+    it("is written with the names offered, shows its result and enters the panel", async () => {
+      await create();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await userEvent.keyboard("rec");
+      expect(screen.getByRole("option", { name: /^Receitas, cart/, selected: true })).toBeInTheDocument();
+      expect(field()).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
+      await userEvent.keyboard("{Enter}-ga{Enter}");
+      expect(field()).toHaveValue("=[Receitas]-[Gastos]");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      await waitFor(() => expect(shown()).toHaveTextContent(/R\$ [\d.,]+/));
+      expect(screen.getByRole("radio", { name: "Dinheiro (R$)" })).toBeChecked();
+      await press("Pôr no painel");
+      await waitFor(async () => expect(await card("Minha conta")).toHaveFocus());
+      expect(await card("Minha conta")).toHaveTextContent("=[Receitas]-[Gastos]");
+      await press("Pronto");
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0].body.cards.at(-1)).toEqual({ id: "c9", kind: "formula", title: "Minha conta", width: 1, height: 1, text: "={income}-{expense}", format: "money" });
+    });
+
+    it("says what is wrong below the field, and does not enter the panel until it is right", async () => {
+      await create();
+      await press("Pôr no painel");
+      expect(field()).toHaveAccessibleDescription(/^Escreva uma fórmula/);
+      expect(field()).toHaveFocus();
+      await userEvent.keyboard("PROCV(1)");
+      await waitFor(() => expect(field()).toHaveAccessibleDescription(/Não conhecemos a função PROCV/));
+      expect(shown()).toHaveTextContent("O resultado aparece quando a fórmula estiver certa.");
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Quanto sobra de cada receita.*SE/ }));
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      await waitFor(() => expect(shown()).toHaveTextContent(/%$/));
+      expect(field()).toHaveAttribute("aria-invalid", "false");
+    });
+
+    it("closes only the suggestions with the first Escape", async () => {
+      await create();
+      await userEvent.keyboard("rec{Escape}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Criar com fórmula" })).toBeInTheDocument();
+      expect(field()).toHaveValue("=rec");
+    });
+
+    it("is changed by the names of now, and refuses to depend on itself", async () => {
+      await edit();
+      await press("Ajustar Quanto sobra de cada receita");
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Quanto sobra de cada receita]+1");
+      await waitFor(() => expect(field()).toHaveAccessibleDescription(/depende dela mesma/));
+    });
+
+    it("waits for the saving when it uses a card that was not read", async () => {
+      await edit();
+      await press("Pôr cartão");
+      await press("Pôr: Clientes novos");
+      await press("Ajustar Quanto sobra de cada receita");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Clientes novos]*2");
+      await waitFor(() => expect(shown()).toHaveTextContent("O resultado aparece quando você tocar em Pronto."));
+    });
+  });
+
+  it("gives each card as a spreadsheet, from what is on the screen, and none to a card without numbers", async () => {
+    answers = [
+      money("income", "Receitas", 100000),
+      { ...ok, id: "expense", state: "no_access", unit: null, columns: [] },
+      { ...ok, id: "result", state: "failed", unit: null, columns: [] },
+      { ...ok, ...month, id: "categories", unit: "cents", group_label: "Categoria", columns: [column("Gastos", 600)], rows: [part("Marketing", 600), { ...part("Equipe", 0), values: [null] }] },
+    ];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Gastos por categoria" }));
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-gastos-por-categoria.csv", '\ufeff"Categoria";"Gastos"\r\n"Marketing";6,00\r\n"Equipe";\r\n']);
+    await press("Baixar em planilha: Receitas");
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-receitas.csv", '\ufeff"Cartão";"Valor"\r\n"Receitas";1000,00\r\n']);
+    // Without access, failed, and the formula that calculates with them.
+    expect(screen.getAllByRole("button", { name: /^Baixar/ })).toHaveLength(2);
+    await press("Editar painel");
+    expect(screen.queryByRole("button", { name: /^Baixar/ })).not.toBeInTheDocument();
   });
 });

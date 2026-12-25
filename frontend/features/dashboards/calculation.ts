@@ -3,8 +3,8 @@ import type { Numbers } from "./api/use-dashboard";
 import type { Card } from "./catalog";
 import { nameOf } from "./texts";
 
-function sourceOf(numbers: Numbers | undefined, isReading: boolean): Source {
-  if (!numbers) return { state: isReading ? "loading" : "failed" };
+function sourceOf(numbers: Numbers | undefined): Source {
+  if (!numbers) return { state: "failed" };
   if (numbers.state === "no_access") return { state: "denied" };
   const [main] = numbers.columns;
   if (numbers.state !== "ok" || !main) return { state: "failed" };
@@ -24,13 +24,13 @@ function sourceOf(numbers: Numbers | undefined, isReading: boolean): Source {
   };
 }
 
-/** The cards as the formulas see them, with the numbers of the last answer. */
-export const engineCards = (cards: Card[], answer: Numbers[] | undefined): EngineCard[] =>
+/** The cards as the formulas see them, with the numbers of the last answer. `waits`: the number is still to come. */
+export const engineCards = (cards: Card[], answer: Numbers[] | undefined, waits: (card: Card) => boolean = () => !answer): EngineCard[] =>
   cards.map((card) => {
     const { id, kind, text, format } = card;
     const title = nameOf(card);
     if (kind === "formula") return { id, title, formula: text ?? "", unit: format ?? "number" };
-    return { id, title, source: sourceOf(answer?.find((numbers) => numbers.id === id), !answer) };
+    return { id, title, source: waits(card) ? { state: "loading" } : sourceOf(answer?.find((numbers) => numbers.id === id)) };
   });
 
 /** The result of each formula, from the last answer and never from an older one. */
