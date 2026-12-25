@@ -15,7 +15,7 @@ use crate::infra::images::WebpPreparer;
 const HOURLY: Duration = Duration::from_secs(60 * 60);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(2);
 
-/// One photo at a time: the worst case found takes 570 MB of memory (`docs/delivery/decisions.md`).
+/// One photo at a time: the worst case found takes 551 MB of memory (`docs/delivery/decisions.md`).
 pub async fn prepare_photos(context: PropertiesContext) {
     let photos = PostgresPhotoRepository::new(context.pool, context.photo_space);
     let prepare =
