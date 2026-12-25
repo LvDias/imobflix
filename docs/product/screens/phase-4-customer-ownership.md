@@ -283,6 +283,16 @@ Turned off: without a hold nothing changes. Rules in `../../conventions/customer
 
 The block "Fica na imobiliária" of each customer opens, only when the API sends `agency_copy_days`, with "Fica na imobiliária, sem aparecer nas telas, e é apagado depois de {n} dias da saída do cliente, menos o que um negócio fechado exige e os textos e arquivos de negócios com outra pessoa." † Never "em {n} dias" nor a date: an open request or a file not checked keeps the copy for longer. Without the field, nothing about a term.
 
+**The properties** (slice f of P3) †, only the groups that have any; who captured none reads the page of before.
+
+- **Summary:** one more line in each group: "130 imóveis", "1 imóvel" in the held ones, "2 imóveis em que você é captador" or, removing somebody, "2 imóveis sem captador".
+- **Lists,** after the held deals and the customers: title, code, city; at most 100, the rented ones first, then "Mostrando 100 de 130."
+  - "Imóveis que vão com você", or "Imóveis que saem da imobiliária": "Vão com fotos, arquivos, autorização e histórico de preços." In a rented one: "A locação em vigor de {código} sai com o imóvel. A imobiliária deixa de vê-la."
+  - "Imóveis que esperam": "Esperam porque um cliente ligado a eles está em um negócio retido. Vão com você (Saem da imobiliária) quando a retenção acabar. Até lá, ninguém pode mudar nada neles, e só o titular e os administradores os veem." In a rented one: "A locação em vigor de {código} sai junto, quando o imóvel sair."
+  - "Imóveis que ficam": "Os imóveis da imobiliária ficam nela, com arquivos e autorização." Then "Você deixa de ser o captador.", or, removing, "Ficam sem captador: depois, encontre estes imóveis em Imóveis, com o filtro “Sem captador”."
+- **After them:** "As anotações internas dos imóveis ficam na imobiliária.", only when there are any. "1 imóvel removido não vai. Para levar, restaure antes de sair."; removing: "1 imóvel que {nome} removeu não sai. Só {nome} pode restaurar, e só antes da saída."
+- **The sheet of the last step** counts them in sentences of their own: "Vão com você 3 imóveis. Esperam a retenção acabar 2 imóveis.", or "Saem da imobiliária 3 imóveis."
+
 ## Starting a departure: "Sair" and "Remover"
 
 Only while `/me` says `departures_enabled`. Without it there is no way in and both addresses are "Página não encontrada".
@@ -320,8 +330,10 @@ Rules in `../../conventions/customers-ownership.md`, "The record of a departure"
     - Contesting after they recorded a request to erase the same customer (`has_own_erasure_request`), who is held or was removed: the sheet says first that the data may be erased all the same. For who left or arrived it says nothing of it, because a yes erases only the copy of the agency.
     - A lost answer: "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.", and the request is read again.
     - Known limit: another tab keeps the first name and the initial of who was erased here until it reads again.
+  - **"Seus imóveis"** †, only when there is one: the code of each, with "saiu com você" or "espera o fim de uma retenção". Never the title: one that disappears would tell that the agency erased the data.
   - Never why a hold ended, nor by whom. A deal they could not open has no property.
 - **The agency:** `/configuracoes/membros/saidas` and `/{id}`, for `customer:manage`, from "Quem saiu" in Membros, which is there only when somebody left. Each deal is in one group: held, contested, the others, left with the broker. "Alterar comissão" goes away after one is accepted. The sheet shows the commission it replaces (`replaces_id`). When another person changed it, the save is refused, the sheet stays with what was typed, the warning says the new value, and the next save replaces that one, unless it was accepted. When the new one cannot be read, the old one is not shown, and there is a new try.
+  - **"Imóveis"** †: "Imóveis que {nome} captou como corretor:", by code, "saiu da imobiliária" or "espera o fim de uma retenção". For `property:manage`, always, "Ver imóveis sem captador" (`/imoveis?captador=ninguem&situacao=todas`).
   - "Liberar" is in the page of the deal, which has what the confirmation needs; here there is a link to it.
   - **"Procurar cliente que saiu"**, in "Quem saiu" only when somebody left, and a way to it from a search of Clientes removidos that found nobody. The number goes in the body, never in the address nor in the cache, and the field and what was found are emptied on leaving the page. The still copy of a page that stopped does not have it either (`data-not-kept`, also in the search of Clientes removidos).
     - "Nome de quem está pedindo" is required when the number may be a WhatsApp, which two people may share. The API decides (422 on `name`) and the screen shows its message. The name is emptied together with the number.

@@ -5,7 +5,7 @@ import { staysOutOfAddress } from "@/components/shared/private-search";
 import { useCurrentUser } from "@/lib/session";
 import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
-import { knownPlace, parseAsCity, parseAsId, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
+import { knownPlace, nobody, parseAsCaptor, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
 
 type StatusFilter = PropertyStatus | "all";
 
@@ -34,7 +34,7 @@ const parsers = {
   situacao: parseAsOption(statusLabels),
   autorizacao: parseAsOption(authorizationLabels),
   de_quem: parseAsOption(sideLabels),
-  captador: parseAsId,
+  captador: parseAsCaptor,
   repetido: parseAsStringLiteral(["sim"]),
   categoria: parseAsOption(categoryLabels),
   cidade: parseAsCity,
@@ -81,7 +81,10 @@ export function usePropertyAddress() {
   // A broker sees none of the other brokers' own.
   const canAskWhose = inAgency && !isAssistant && (canManage || address.de_quem !== "captors");
   const de_quem = canAskWhose ? address.de_quem : null;
-  const isKnown = !captors.data || captors.data.some(({ member_id }) => member_id === address.captador);
+  const isKnown =
+    address.captador === nobody
+      ? canManage
+      : !captors.data || captors.data.some(({ member_id }) => member_id === address.captador);
   const captador = inAgency && isKnown ? address.captador : null;
   const repetido = inAgency && canManage ? address.repetido : null;
   const { cidade, bairro } = knownPlace(places.data, address);
@@ -95,7 +98,8 @@ export function usePropertyAddress() {
     status: situacao ?? undefined,
     authorization: autorizacao ?? undefined,
     belongs_to: de_quem ?? undefined,
-    captor: captador ?? undefined,
+    captor: captador === nobody ? undefined : (captador ?? undefined),
+    without_captor: captador === nobody ? true : undefined,
     may_be_repeated: repetido ? true : undefined,
     category: categoria ?? undefined,
     state: cidade?.state,

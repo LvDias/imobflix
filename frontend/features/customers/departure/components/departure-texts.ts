@@ -1,5 +1,5 @@
 import { formatDay } from "@/features/customers/shared/components/dates";
-import type { Amounts, HeldDeal } from "../api/use-departure";
+import type { Amounts, DeparturePreview, HeldDeal } from "../api/use-departure";
 
 export const dealName = (title: string | null | undefined) => title || "Negócio sem imóvel definido";
 export const unseenDeal = "Negócio que você não acompanha mais";
@@ -15,6 +15,8 @@ export function customersText(count: number) {
   if (count === 0) return "Nenhum cliente";
   return `${count} ${count === 1 ? "cliente" : "clientes"}`;
 }
+
+export const propertiesText = (count: number) => `${count} ${count === 1 ? "imóvel" : "imóveis"}`;
 
 export const dealsText = (count: number) => `${count} ${count === 1 ? "negócio" : "negócios"}`;
 
@@ -37,21 +39,30 @@ export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.
 const heldText = ({ deals }: Amounts) =>
   deals === 0 ? "" : ` ${deals === 1 ? "Fica retido" : "Ficam retidos"} ${dealsText(deals)}.`;
 
-export function leaveEffect({ goes, held }: Record<"goes" | "held", Amounts>) {
+type Leaving = Pick<DeparturePreview, "goes" | "held" | "properties">;
+
+const waitingText = ({ held }: Leaving["properties"]) =>
+  held.total === 0 ? "" : ` ${held.total === 1 ? "Espera" : "Esperam"} a retenção acabar ${propertiesText(held.total)}.`;
+
+export function leaveEffect({ goes, held, properties }: Leaving) {
   const { customers, deals } = goes;
   const verb = customers + deals === 1 ? "Vai" : "Vão";
   let going = `Vão com você ${customersText(customers)} e ${seenDealsText(deals)}.`;
   if (deals === 0) going = `${verb} com você ${customersText(customers)}, e nenhum negócio que você vê.`;
   if (customers === 0) going = `${verb} com você ${seenDealsText(deals)}, e nenhum cliente.`;
   if (customers + deals === 0) going = "Nenhum cliente vai com você.";
-  return `Você perde o acesso na hora. ${going}${heldText(held)}`;
+  const total = properties.goes.total;
+  const taken = total === 0 ? "" : ` ${total === 1 ? "Vai" : "Vão"} com você ${propertiesText(total)}.`;
+  return `Você perde o acesso na hora. ${going}${taken}${heldText(held)}${waitingText(properties)}`;
 }
 
-export function removeEffect({ goes, held }: Record<"goes" | "held", Amounts>, name: string) {
+export function removeEffect({ goes, held, properties }: Leaving, name: string) {
   const total = goes.customers + goes.deals;
   const going =
     total === 0 ? "Nenhum cliente sai da imobiliária." : `${total === 1 ? "Sai" : "Saem"} ${amountsText(goes)}.`;
-  return `${name} perde o acesso na hora. ${going}${heldText(held)}`;
+  const homes = properties.goes.total;
+  const taken = homes === 0 ? "" : ` ${homes === 1 ? "Sai" : "Saem"} da imobiliária ${propertiesText(homes)}.`;
+  return `${name} perde o acesso na hora. ${going}${taken}${heldText(held)}${waitingText(properties)}`;
 }
 
 const recorded = {

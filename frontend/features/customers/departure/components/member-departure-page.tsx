@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ApiError } from "@/lib/api/client";
 import {
   useMemberDeparture,
@@ -23,6 +24,7 @@ import {
   type SettledDeal,
 } from "../api/use-record";
 import { CommissionSheet } from "./commission-sheet";
+import { DepartedProperties } from "./departed-properties";
 import { dealName } from "./departure-texts";
 import { Section } from "./held-deals";
 import { useSeesDepartures } from "./member-departures-page";
@@ -40,6 +42,8 @@ export function MemberDeparturePage({ id }: { id: string }) {
   const forbidden = !allowed || status === 403;
   const data = forbidden || status === 404 ? undefined : query.data;
   const who = data?.data.member_name ?? "o corretor";
+  const { canRead, seesOnlySome } = usePropertyAccess();
+  const seesWithoutCaptor = canRead && !seesOnlySome;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -67,6 +71,24 @@ export function MemberDeparturePage({ id }: { id: string }) {
           <Section title={`Clientes que ${who} trouxe`}>
             <p className="text-sm">Entregues ao corretor em {formatDay(data.data.left_on)}.</p>
           </Section>
+          {(data.properties.length > 0 || seesWithoutCaptor) && (
+            <Section title="Imóveis">
+              {data.properties.length > 0 && (
+                <>
+                  <p className="text-sm">Imóveis que {who} captou como corretor:</p>
+                  <DepartedProperties properties={data.properties} left="saiu da imobiliária" />
+                </>
+              )}
+              {seesWithoutCaptor && (
+                <Link
+                  href="/imoveis?captador=ninguem&situacao=todas"
+                  className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0"
+                >
+                  Ver imóveis sem captador
+                </Link>
+              )}
+            </Section>
+          )}
           {data.deals.some(({ in_agency }) => in_agency && !in_agency.has_assignee) && (
             <Section title="Sem responsável">
               <p className="text-sm">Os negócios que ficaram sem responsável precisam de alguém.</p>

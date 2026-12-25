@@ -67,7 +67,12 @@ function AgencyFilters({ address: { captors, change, isAssistant, values } }: Pr
           onChange={(de_quem) => void change({ de_quem })}
         />
       )}
-      <CaptorChoice captors={captors} value={values.captador} onChange={(captador) => void change({ captador })} />
+      <CaptorChoice
+        captors={captors}
+        canBeNobody={canManage}
+        value={values.captador}
+        onChange={(captador) => void change({ captador })}
+      />
       {canManage && (
         <Choice
           label="Pode ser repetido"

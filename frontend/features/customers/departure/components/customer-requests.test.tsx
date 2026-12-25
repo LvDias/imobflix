@@ -52,7 +52,7 @@ beforeEach(() => {
     without_commission: 0,
   };
   server.use(
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [] })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties: [] })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: requests })),
     http.post("*/api/departures/:id/requests/:request/answer", async ({ request }) => {
       sent.push(await request.json());
