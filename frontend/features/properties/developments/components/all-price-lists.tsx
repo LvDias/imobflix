@@ -101,7 +101,7 @@ function ListRow({
   const rowRef = useRef<HTMLLIElement>(null);
   const pricesId = useId();
   useLandingAfterRow(rowRef, titleRef);
-  const { id, saved_at, saved_by, starts_on, state } = list;
+  const { can_remove, id, saved_at, saved_by, starts_on, state } = list;
   const ofList = (
     <>
       {" "}
@@ -150,7 +150,7 @@ function ListRow({
             Corrigir{ofList}
           </Button>
         )}
-        {canRemove && state === "waiting" && (
+        {canRemove && can_remove && (
           <ConfirmDialog
             trigger={
               <Button

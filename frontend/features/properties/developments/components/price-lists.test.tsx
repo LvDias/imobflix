@@ -19,6 +19,7 @@ const january: PriceListDetail = {
   starts_on: "2027-01-01",
   ends_on: "2027-01-31",
   state: "in_force",
+  can_remove: false,
   saved_at: "2026-12-20T15:00:00Z",
   saved_by: { name: "Ana Exemplo" },
   catalog_version: 7,
@@ -39,6 +40,7 @@ const february: PriceListDetail = {
   starts_on: "2027-02-01",
   ends_on: null,
   state: "waiting",
+  can_remove: true,
 };
 const at = `*/api/developments/${inventado.id}`;
 let saved: Development;
@@ -334,14 +336,15 @@ describe("every price list", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    lists = [february, january];
+    const correctedAfterItStarted = { ...february, id: `${february.id.slice(0, -1)}3`, starts_on: "2027-03-01", can_remove: false };
+    lists = [correctedAfterItStarted, february, january];
     open({ next_price_list: february });
-    await press("Todas as tabelas (2)");
+    await press("Todas as tabelas (3)");
     const sheet = await screen.findByRole("dialog", { name: "Todas as tabelas" });
     await userEvent.click(await within(sheet).findByRole("button", { name: "Remover da tabela de 01/02/2027" }));
     const question = await screen.findByRole("alertdialog", { name: "Remover a tabela de 01/02/2027?" });
     expect(question).toHaveTextContent("Ela ainda não começou. A atual continua.");
-    expect(within(sheet).queryByRole("button", { name: "Remover da tabela de 01/01/2027" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /^Remover da tabela de 01\/0[13]/ })).not.toBeInTheDocument();
     await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
     expect(await screen.findByText("Tabela removida.")).toBeInTheDocument();
     await waitFor(() => expect(within(sheet).getByRole("listitem")).toHaveFocus());
