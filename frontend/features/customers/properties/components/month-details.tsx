@@ -21,6 +21,7 @@ import {
   dueText,
   isRecord,
   missingTexts,
+  owed,
   monthChangeText,
   monthText,
   monthTitle,
@@ -321,7 +322,8 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
 }
 
 function MonthAmountsList({ month }: { month: MonthDetail }) {
-  const { amounts, parts, situation, way } = month;
+  const { amounts, isToCheck, parts, situation, way } = month;
+  const missing = owed(month);
   const isDirect = way === "direct";
   const isDismissed = situation === "dismissed";
   // Only what there is to say: a zero says nothing, but in what the month is worth.
@@ -343,7 +345,15 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
     ["Valor do mês", reais(month.total)],
     ["Vencimento", formatDay(month.dueOn)],
     [isDirect ? "Pago ao proprietário" : "Recebido", some(month.received)],
-    [isDirect ? "Falta pagar" : "Falta receber", some(month.missing)],
+    [
+      isDirect ? "Falta pagar" : "Falta receber",
+      missing > 0 && (
+        <>
+          {reais(missing)}
+          {isToCheck && <span className="block text-muted-foreground">Pelo contrato</span>}
+        </>
+      ),
+    ],
     ["Multa e juros", some(month.lateCharges)],
     [
       "Taxa de administração",

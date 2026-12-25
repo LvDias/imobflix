@@ -54,6 +54,16 @@ const changed = "Este mês mudou. Confira o que falta antes de salvar.";
 const holder = (text: string) => screen.getByText(text).closest("[tabindex]");
 
 describe("recording", () => {
+  it.each([
+    ["late", { situation: "late" as const, late: 97_143 }, "971,43", /Faltam R\$ 971,43/],
+    ["covered", {}, "", /Pelo contrato, este mês seria R\$ 1\.071,43\. Aqui está R\$ 2\.500,00\./],
+  ])("never proposes more than the contract asks in a month to check: %s", (_, changes, proposed, text) => {
+    const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+    record("receipt", january({ isToCheck: true, missing: 142_857, byContract, ...changes }));
+    expect(amount()).toHaveValue(proposed);
+    expect(amount()).toHaveAccessibleDescription(text);
+  });
+
   it("proposes what is missing, today, and tells it with the amount", async () => {
     record("receipt", january({ missing: 100_000 }));
     expect(screen.getByLabelText("Dia do recebimento")).toHaveValue("2027-02-22");

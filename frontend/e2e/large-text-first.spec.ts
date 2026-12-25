@@ -814,6 +814,7 @@ const lateMonth: Schemas["AccountRentalMonthDto"] = {
     due_on: "2026-11-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,

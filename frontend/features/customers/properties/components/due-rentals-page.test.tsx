@@ -25,6 +25,7 @@ const row: Schemas["AccountRentalMonthDto"] = {
     due_on: "2027-02-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,
@@ -35,7 +36,7 @@ const row: Schemas["AccountRentalMonthDto"] = {
 };
 const toTransfer = (transfer_on: string) => ({
   ...row,
-  month: { ...row.month, situation: "paid" as const, missing_cents: 0, to_transfer_cents: 225_000, transfer_on },
+  month: { ...row.month, situation: "paid" as const, missing_cents: 0, late_cents: 0, to_transfer_cents: 225_000, transfer_on },
 });
 const summary: Schemas["AccountRentalMonthSummaryDto"] = {
   due_month: "2027-02",

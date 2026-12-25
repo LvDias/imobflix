@@ -47,12 +47,13 @@ Newest first, the last three, then "Ver todos os meses (14)", which loads the re
 | Case | Badge | Second line |
 |---|---|---|
 | Before the due date | "A vencer" (neutral) | "Faltam R$ 1.000,00", only when part was paid |
-| Late, and the first line says "venceu em 10/02/2027" | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …" |
+| Late, and the first line says "venceu em 10/02/2027" | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …", with `late_cents`, the same as in the sum "Em atraso" |
+| Late, second way | "Em atraso" | "Em atraso há 12 dias" †, and "Taxa a receber" when there is one: there, `late_cents` is only the fee |
 | Paid, with money to pass on | "Pago" (success) | "A repassar: R$ 2.250,00 em 15/02/2027" |
 | Paid, second way, with fee to receive | "Pago" | "Taxa a receber: R$ 250,00" |
 | Paid, all done | "Pago" | none |
 | Given up | "Dispensado" (neutral) | none |
-| To check (`is_to_check`): the rental ended and its contract asks less than the month has | "A conferir" † (warning), **before any situation**, or it would say "A vencer" or "Pago" | the ones of its situation, starting with "Pago" when it is, or "Em atraso há 12 dias. Faltam R$ 2.400,00" † when late, which is what is missing of the amount **kept in the month**; and always "A locação acabou e, pelo contrato, este mês vale menos." † |
+| To check (`is_to_check`): the rental ended and its contract asks less than the month has | "A conferir" † (warning), **before any situation**, or it would say "A vencer" or "Pago" | the ones of its situation, starting with "Pago" when it is, or "Em atraso há 12 dias. Faltam R$ 971,43" † when late, which is what is missing **by the contract** (`late_cents`), so that nobody asks for more. `missing_cents`, of the amount kept in the month, is only the most that a receipt takes. Without the number of the contract (not late, or paid straight to the landlord) nothing says "Faltam" nor "Falta pagar" here; and always "A locação acabou e, pelo contrato, este mês vale menos." † |
 | Advanced | the one it has | "Você adiantou R$ 2.250,00" |
 | Paid in excess | "Pago" | "Pago a mais: R$ 1.428,57" |
 
@@ -63,7 +64,7 @@ A month to check whose day is over says "venceu em", also when it is not late. O
 **Open month,** in `Values`, only what exists, in this order:
 
 - "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
-- "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar"; "Multa e juros".
+- "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar", which in a month to check is there only with the number of the contract (`late_cents`, late and through the account), with "Pelo contrato" † below. "Registrar recebimento" starts with the same amount there, and otherwise says what the contract asks and starts empty; "Multa e juros".
 - First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado", with "R$ 1.000,00 para {nome}, que saiu da locação" † for each one who left; "A repassar", with "até 15/02/2027".
 - Second way: "Taxa de administração", "Taxa recebida", "Taxa a receber". Nothing about transfer or deduction. While late: "Confirme com o proprietário se o aluguel foi pago."
 - "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
