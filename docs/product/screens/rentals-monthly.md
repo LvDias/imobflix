@@ -186,7 +186,7 @@ No amount and no name in the rows. The row opens the month in the property. Load
 - **"Excluir registro"** with something recorded (409): "Esta locação tem pagamentos registrados. Remova os registros antes.", inside the dialog, with "Fechar".
 - **"Corrigir",** when who receives, the due day or the management changes, and there is a control: "Os meses que já têm registro não mudam."
 - **"Reajustar" and "Encerrar"** give no notice of months already recorded: the month itself says "Pelo contrato, este mês seria…" (R 7).
-- **"Encerrar",** after it: "Os meses até 12/02/2027 continuam aqui para você completar."
+- **"Encerrar",** after it: in the notice of the ended rental, "Os meses até 12/02/2027 continuam em Locações anteriores para você completar." †, because the rental moves to that closed list
 - **Removing the property** with money to transfer, or paid in excess and not returned (409): the message of the API.
 - **Anonymizing,** in the preview: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.", or, with an excess, "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." With both, both.
 

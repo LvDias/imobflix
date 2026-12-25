@@ -314,3 +314,50 @@ it("reads the months again when the rental changes", async () => {
   await act(() => client.invalidateQueries({ queryKey: ["customers", "property-rentals"] }));
   await waitFor(() => expect(rows()).toHaveLength(2));
 });
+
+it("says in the question why a rental with a record stays, with only a way out", async () => {
+  const message = "Esta locação tem pagamentos registrados. Remova os registros antes.";
+  server.use(
+    http.delete(`${rentals}/locacao`, () =>
+      HttpResponse.json({ error: { code: "refused", field: null, message, reason: "has_records" } }, { status: 409 }),
+    ),
+  );
+  open([...everything, "property:manage"]);
+  const button = await screen.findByRole("button", { name: /^Excluir registro/ });
+  await userEvent.click(button);
+  const question = within(await screen.findByRole("alertdialog", { name: "Excluir o registro desta locação?" }));
+  await userEvent.click(question.getByRole("button", { name: "Excluir registro" }));
+  expect(await question.findByText(message)).toHaveFocus();
+  expect(question.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["Fechar"]);
+  await userEvent.click(question.getByRole("button", { name: "Fechar" }));
+  await waitFor(() => expect(button).toHaveFocus());
+});
+
+it("says in the correction that the months with a record stay, once something of them changes", async () => {
+  const text = "Os meses que já têm registro não mudam.";
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: /^Corrigir/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+  const day = sheet.getByLabelText("Dia do vencimento");
+  expect(sheet.queryByText(text)).not.toBeInTheDocument();
+  await userEvent.clear(day);
+  await userEvent.type(day, "15");
+  expect(await sheet.findByText(text)).toBeInTheDocument();
+  await userEvent.clear(day);
+  await userEvent.type(day, "10");
+  expect(sheet.queryByText(text)).not.toBeInTheDocument();
+});
+
+it("says where the last months are after the rental ended", async () => {
+  server.use(
+    http.get(rentals, () => {
+      const ending = { ended_on: "2027-02-12", reason: null, agreed_penalty_cents: null, penalty_cents: null };
+      const ended = { ...rental, state: "ended", ending, can_end: false, can_undo_ending: true };
+      return HttpResponse.json({ data: [ended], meta: { page: 1, per_page: 20, total: 1 }, can_register: false });
+    }),
+  );
+  open();
+  expect(
+    await screen.findByText("Os meses até 12/02/2027 continuam em Locações anteriores para você completar."),
+  ).toBeInTheDocument();
+});

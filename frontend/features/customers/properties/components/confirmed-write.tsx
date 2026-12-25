@@ -1,9 +1,19 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { changeNotSaved } from "@/components/shared/messages";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 
@@ -95,5 +105,98 @@ export function ConfirmedWrite({
       onConfirm={() => void confirm()}
       headingRef={headingRef}
     />
+  );
+}
+
+// A question that stays open until the answer: a refusal is said in it, with only a way out.
+export function ConfirmedRemoval({
+  label,
+  about,
+  title,
+  description,
+  pendingLabel,
+  write,
+  notice,
+  landing,
+  headingRef,
+  children,
+}: Pick<
+  React.ComponentProps<typeof ConfirmedWrite>,
+  "label" | "about" | "title" | "description" | "pendingLabel" | "write" | "notice" | "landing" | "headingRef" | "children"
+>) {
+  const { isPending, run } = useReportedWrite();
+  const [isOpen, setIsOpen] = useState(false);
+  const [refusal, setRefusal] = useState<string>();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const landingRef = useRef<HTMLElement>(null);
+
+  async function remove() {
+    let isRefused = false;
+    // Before the answer: the list may be drawn without this button, and the question leaves with it.
+    landingRef.current = buttonRef.current && landing(buttonRef.current);
+    const wasRemoved = await run(write, notice, (reason) => {
+      isRefused = true;
+      setRefusal(reason);
+    });
+    if (!wasRemoved) landingRef.current = null;
+    if (!isRefused) setIsOpen(false);
+  }
+
+  return (
+    <>
+      <WriteButton
+        ref={buttonRef}
+        isPending={isPending}
+        onClick={() => {
+          setRefusal(undefined);
+          setIsOpen(true);
+        }}
+      >
+        {label}
+        {about && <span className="sr-only"> {about}</span>}
+      </WriteButton>
+      <AlertDialog
+        open={isOpen}
+        onOpenChange={(next) => {
+          if (!isPending) setIsOpen(next);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const target = landingRef.current ?? buttonRef.current;
+            (target?.isConnected ? target : headingRef.current)?.focus();
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+            {refusal ? (
+              <AlertDialogDescription key="refusal" ref={focusOnMount} tabIndex={-1} className="text-foreground">
+                {refusal}
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription>{description}</AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+          {!refusal && children}
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-11 md:h-9">{refusal ? "Fechar" : "Cancelar"}</AlertDialogCancel>
+            {!refusal && (
+              <AlertDialogAction
+                variant="destructive"
+                className="h-11 aria-disabled:opacity-50 md:h-9"
+                aria-disabled={isPending}
+                onClick={(event) => {
+                  event.preventDefault();
+                  if (!isPending) void remove();
+                }}
+              >
+                {isPending ? pendingLabel : label}
+              </AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
