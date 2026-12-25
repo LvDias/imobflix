@@ -114,6 +114,25 @@ pub async fn lock_pending(
     Ok(events)
 }
 
+/// How many wait since then, and how many gave up, whenever it was: nobody tries those again.
+// shortcut: reads the whole table. Before it has 1 million events, when this takes more than 1 second, or with the next
+// migration of the kernel: an index on (failed_at) WHERE failed_at IS NOT NULL AND processed_at IS NULL, and two counts.
+pub async fn count_stuck(
+    conn: &mut PgConnection,
+    event_types: &[&str],
+    since: OffsetDateTime,
+) -> Result<(i64, i64), UseCaseError> {
+    let counts = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE failed_at IS NULL AND occurred_at <= $2), count(failed_at) \
+         FROM kernel.outbox WHERE processed_at IS NULL AND event_type = ANY ($1)",
+    )
+    .bind(event_types)
+    .bind(since)
+    .fetch_one(conn)
+    .await?;
+    Ok(counts)
+}
+
 pub async fn mark_processed(conn: &mut PgConnection, id: Uuid) -> Result<(), UseCaseError> {
     sqlx::query("UPDATE kernel.outbox SET processed_at = now() WHERE id = $1")
         .bind(id)
