@@ -153,5 +153,13 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
             assert!(logs.lines().any(says), "{line} {event_type}: {logs}");
         }
     }
-    assert!(!logs.contains("Lia") && !logs.contains("lia@"), "{logs}");
+    let kept: Vec<String> =
+        sqlx::query_scalar("SELECT last_error FROM kernel.outbox WHERE last_error IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept.len(), types.len());
+    for text in kept.iter().chain([&logs]) {
+        assert!(!text.contains("Lia") && !text.contains("lia@"), "{text}");
+    }
 }
