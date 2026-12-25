@@ -23,6 +23,7 @@ import {
   type Property,
 } from "../../shared/api/use-properties";
 import { useRemovedProperties } from "../../shared/api/use-removed";
+import { PropertyAreas } from "../../shared/components/property-areas";
 import { searchRefusal } from "../../shared/text";
 import { NewPropertyForm } from "./new-property-form";
 import { AllFilters, PurposeFilter, SortChoice, StatusFilter, type PriceRangeHandle } from "./property-filters";
@@ -75,6 +76,7 @@ export function PropertiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
+      <PropertyAreas active="properties" />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField

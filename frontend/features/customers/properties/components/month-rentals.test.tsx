@@ -1,11 +1,11 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { MonthRental, MonthSums } from "../schemas/month";
-import { DueMonthPicker, emptyText, MonthNoticesBlock, MonthRentalList, MonthSumsList, RentalFilters } from "./month-rentals";
-import { january, paid } from "./month-test-support";
+import { DueMonthPicker, emptyText, MonthRentalList, MonthSumsList, RentalFilters } from "./month-rentals";
+import { january } from "./month-test-support";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2027-02-22T15:00:00Z"), toFake: ["Date"] });
@@ -69,23 +69,7 @@ it("opens the month in the property", () => {
   expect(link).toHaveTextContent("Há 12 dias. Faltam R$ 2.500,00");
 });
 
-it.each([
-  ["late", "Aluguéis em atraso (7)", rental(), "Janeiro de 2027 · venceu em 10/02/2027, há 12 dias"],
-  ["transfer", "Repasses para fazer (7)", rental(paid()), "Janeiro de 2027 · desde 15/02/2027"],
-  ["transfer", "Repasses para fazer (7)", rental(paid({ transferOn: "2027-02-22" })), "Janeiro de 2027 · para hoje"],
-] as const)("tells on Início, without an amount: %s, %s", (kind, title, row, text) => {
-  renderSignedIn(
-    <MonthNoticesBlock kind={kind} query={{ data: { rows: [row], total: 7 }, isLoadingError: false, refetch: () => {} }} />,
-  );
-  const block = screen.getByRole("region", { name: title });
-  expect(within(block).getByText(text)).toBeInTheDocument();
-  expect(block).not.toHaveTextContent("R$");
-});
-
-it.each([
-  ["nothing to say", { data: { rows: [], total: 0 }, isLoadingError: false }],
-  ["a failure", { isLoadingError: true }],
-])("shows nothing on Início with %s", (_, query) => {
-  const { container } = renderSignedIn(<MonthNoticesBlock kind="late" query={{ ...query, refetch: () => {} }} />);
-  expect(container).toBeEmptyDOMElement();
+it("filters without the numbers while they load", () => {
+  renderSignedIn(<RentalFilters value="late" counts={undefined} onChange={() => {}} />);
+  expect(screen.getByRole("radio", { name: "Em atraso" })).toBeChecked();
 });

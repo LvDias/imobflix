@@ -8,6 +8,7 @@ import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { businessDate } from "@/components/shared/business-date";
+import { useMonthNotices } from "../api/use-due-rentals";
 import type { MonthRental, MonthSums, RentalFilter } from "../schemas/month";
 import { MonthLines } from "./month-details";
 import { lateText, monthText, monthTitle, moveMonth, reais } from "./month-texts";
@@ -113,7 +114,8 @@ export function RentalFilters({
   onChange,
 }: {
   value: RentalFilter;
-  counts: Record<Exclude<RentalFilter, "all">, number>;
+  // Undefined while they load.
+  counts: Record<Exclude<RentalFilter, "all">, number> | undefined;
   onChange: (filter: RentalFilter) => void;
 }) {
   return (
@@ -123,8 +125,8 @@ export function RentalFilters({
       onValueChange={(filter) => onChange(filter as RentalFilter)}
       options={[
         { value: "all", label: "Todos" },
-        { value: "late", label: `Em atraso (${counts.late})`, description: "De todos os meses" },
-        { value: "toTransfer", label: `A repassar (${counts.toTransfer})`, description: "De todos os meses" },
+        { value: "late", label: counts ? `Em atraso (${counts.late})` : "Em atraso", description: "De todos os meses" },
+        { value: "toTransfer", label: counts ? `A repassar (${counts.toTransfer})` : "A repassar", description: "De todos os meses" },
       ]}
       className="flex flex-wrap gap-x-6 gap-y-0"
     />
@@ -174,13 +176,8 @@ function noticeText(kind: keyof typeof notices, { daysLate, dueOn, month, transf
 }
 
 // Only when there is something to say, as the other notices of Início. No amount and no name.
-export function MonthNoticesBlock({
-  kind,
-  query,
-}: {
-  kind: keyof typeof notices;
-  query: { data?: { rows: MonthRental[]; total: number }; isLoadingError: boolean; refetch: () => unknown };
-}) {
+export function MonthNoticesBlock({ kind }: { kind: keyof typeof notices }) {
+  const query = useMonthNotices(kind);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { href, more, title } = notices[kind];
   if (!query.data?.total) return null;
