@@ -32,6 +32,7 @@ const lost: Schemas["SettledDealDto"] = {
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta. ".repeat(20), asked: null, answer: null, answered_on: null };
 const mine: Schemas["MyDepartureDto"] = {
   id, agency_name: longName, left_on: "2026-12-20", was_removed: false, hold_days: 90, held_deals: 1, commissions_to_answer: 1, without_commission: 0, open_requests: 3, requests_until: "2099-01-02",
+  customers_arrived: 0, customers_waiting: 0, documents_until_customers: 0, properties_arrived: 0, properties_total: 2, is_late: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
   id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
@@ -49,7 +50,7 @@ const requests: Schemas["CustomerRequestDto"][] = [
   { ...request, id: "contestado", customer_name: null, answer_until: null, answer: "contested", answered_on: "2026-12-22", contest_reason: "Ainda atendo. ".repeat(20) },
 ];
 
-const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21", is_copy_erased: false };
+const broker = { departure_id: id, broker_name: longName, left_on: "2026-12-20", contact_id: "bia", recorded_on: "2026-12-21", is_copy_erased: false, waits_for_property_copy: false };
 const brokerRequests: Schemas["BrokerRequestDto"][] = [
   { ...broker, id: "saiu", customer_name: `${"Sobrenome".repeat(8)} T.`, place: "left", kind: "erasure", is_late: true },
   { ...broker, id: "retido", customer_name: "Bia I.", place: "held", kind: "erasure", is_late: false },

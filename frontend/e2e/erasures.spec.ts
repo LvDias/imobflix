@@ -83,6 +83,7 @@ function request(situation: string, isBroker: boolean): Erasure {
     is_late: false,
     nobody_can_answer: false,
     waits_for_answer: false,
+    waits_for_property_copy: false,
     ...it,
   };
 }

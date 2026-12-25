@@ -27,6 +27,7 @@ const waiting: BrokerRequest = {
   note: null,
   recorded_on: "2026-12-21",
   is_late: false,
+  waits_for_property_copy: false,
 };
 
 let rows: BrokerRequest[];

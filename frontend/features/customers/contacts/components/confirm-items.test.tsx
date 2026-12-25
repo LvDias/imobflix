@@ -32,6 +32,7 @@ const waiting: ErasureRequest = {
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: false,
+  waits_for_property_copy: false,
   items_waiting_since: "2026-12-31T15:00:00Z",
 };
 const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_other_owners: false };
