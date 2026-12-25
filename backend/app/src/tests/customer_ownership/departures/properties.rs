@@ -1,4 +1,6 @@
 //! A departure and the properties of the agency at the same instant (ADR 0004).
+use shared_kernel::Storage;
+
 use super::*;
 use crate::property_members::properties_context;
 use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};

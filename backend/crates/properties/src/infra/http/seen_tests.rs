@@ -1309,7 +1309,10 @@ async fn a_property_that_left_with_its_broker_does_not_exist_for_anybody(pool: P
             let nowhere = Some(Uuid::now_v7());
             let unknown = hidden.answer(who, &route, hidden.sample(&route), nowhere);
             assert_eq!(answer, unknown.await, "{role} {route}");
-            assert_eq!(answer.0, 404, "{role} {route} {}", answer.1);
+            // The permission answers before any property is read, so an invented one gives the same.
+            let is_closed = role == "who left" && ASKS_TO_MANAGE.contains(&route.as_str());
+            let expected = if is_closed { 403 } else { 404 };
+            assert_eq!(answer.0, expected, "{role} {route} {}", answer.1);
         }
         let lists = routes_of(|path| {
             path.starts_with("/properties") && !path.contains("{id}") && !MONTHS.contains(&path)
