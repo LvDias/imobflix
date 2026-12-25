@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeftRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -26,6 +27,7 @@ import { sayingSheetsAreLost } from "@/features/customers/shared/api/erasure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
+import { customerOpenedBefore } from "@/features/customers/shared/components/opened-before";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
@@ -41,6 +43,7 @@ const changedText = "O cliente mudou. Confira e tente de novo.";
 const changedWhileReading = "O cliente mudou. Leia de novo antes de aceitar.";
 const requestOver = "Este pedido não vale mais.";
 const recordLost = "Pedido aceito. O cliente agora é da imobiliária, e você não vê mais o cadastro.";
+const whereToCheck = "Confira na ficha do cliente antes de repetir.";
 const isConflict = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
@@ -169,6 +172,7 @@ function RequestNotice({
   onQuestion: (open: boolean) => void;
 }) {
   const writes = useRequestWrites(contact.id);
+  const router = useRouter();
   const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
   const question = useWhenClosed();
@@ -208,14 +212,17 @@ function RequestNotice({
       const isLost = isUnconfirmed(error);
       if (isLost || (error instanceof ApiError && [403, 404, 409].includes(error.status))) await writes.readAgain();
       await closed;
-      const unsure = `Não deu para confirmar se o pedido foi ${done[action]}. Confira na ficha do cliente antes de repetir.`;
-      if (here.current) onFailure(isLost ? unsure : error);
-      else if (isLost) toast.error(unsure, lastingNotice);
+      const unsure = `Não deu para confirmar se o pedido foi ${done[action]}.`;
+      const elsewhere = (description: string) =>
+        openRecordNotice(`${description} ${customerOpenedBefore}`.trim(), () => router.push(`/clientes/${contact.id}`));
+      if (isLost && writes.isGone()) toast.error(`${unsure} Você não vê mais o cadastro deste cliente.`, lastingNotice);
+      else if (here.current) onFailure(isLost ? `${unsure} ${whereToCheck}` : error);
+      else if (isLost) toast.error(`${unsure} ${whereToCheck}`, elsewhere(""));
       else {
-        toast.error(isConflict(error) ? changedText : failureText(error), {
-          ...lastingNotice,
-          description: `A resposta de “${asks[action]}” chegou depois que você saiu da página.`,
-        });
+        toast.error(
+          isConflict(error) ? changedText : failureText(error),
+          elsewhere(`A resposta de “${asks[action]}” chegou depois que você saiu da página.`),
+        );
       }
     }
     setPending(undefined);
