@@ -12,6 +12,7 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
 import { FirstStepsBook } from "../../shared/components/first-steps-book";
+import { saveUnanswered } from "../../shared/messages";
 import { ChargesBlock } from "./home-block";
 
 type Schemas = components["schemas"];
@@ -420,6 +421,26 @@ describe("a payment", () => {
     await press("Registrar pagamento");
     expect(await within(sheet).findByText(/Este vencimento já foi pago/)).toBeInTheDocument();
     expect(await within(sheet).findByText("Vencimento de 10/09/2026")).toBeInTheDocument();
+    await press("Registrar pagamento");
+    await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
+  });
+
+  it("keeps the due date after a lost answer that was saved, while the list shows the next one", async () => {
+    const dueDates: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async ({ request }) => {
+        dueDates.push(((await request.json()) as { due_date: string }).due_date);
+        charges = [charge("Aluguel atualizado", { ...late, id: "Aluguel", version: 4, next_due_date: "2026-11-10" })];
+        return HttpResponse.error();
+      }),
+    );
+    const sheet = await openPayment();
+    await type("Valor pago em reais", "160");
+    await press("Registrar pagamento");
+    expect(await within(sheet).findByText(saveUnanswered)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("Aluguel atualizado")).not.toHaveLength(0));
+    expect(sheet).toHaveTextContent("Vencimento de 10/10/2026");
+    expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160,00");
     await press("Registrar pagamento");
     await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
   });

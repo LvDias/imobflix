@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { saveUnconfirmed } from "../../shared/messages";
 import {
   account,
   atWidth,
@@ -84,7 +85,7 @@ describe("quick entry", () => {
     await fillQuick();
     scene.refusal = { status: 500, code: "internal", message: "x" };
     await press("Salvar e lançar outro");
-    expect(await screen.findByText(/Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(saveUnconfirmed)).toBeInTheDocument();
     scene.refusal = undefined;
     await press("Salvar e lançar outro");
     await waitFor(() => expect(screen.getByLabelText("Descrição")).toHaveValue(""));
@@ -95,6 +96,37 @@ describe("quick entry", () => {
     const [first, second, third] = scene.sent.map(({ body }) => body?.action_id);
     expect(second).toBe(first);
     expect(third).not.toBe(first);
+  });
+
+  it("says that a lost answer may have been saved, and reads the list again behind the sheet", async () => {
+    openEntries(newEntry);
+    await fillQuick();
+    // The API saves it, and the answer gets lost.
+    scene.refusal = { status: 502, code: "bad_gateway", message: "x" };
+    scene.entries = [entryOf("Chegou"), ...scene.entries];
+    const amount = (screen.getByLabelText("Valor em reais") as HTMLInputElement).value;
+    await press("Salvar");
+    const alert = (await screen.findByText(saveUnconfirmed)).closest("[data-slot=save-failure]");
+    await waitFor(() => expect(screen.getAllByText("Lançamento Chegou")).not.toHaveLength(0));
+    expect(alert).toBeInTheDocument();
+    expect(alert).toHaveFocus();
+    expect(screen.getByLabelText("Valor em reais")).toHaveValue(amount);
+    expect(screen.getByLabelText("Descrição")).not.toHaveValue("");
+
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getAllByText("Lançamento Chegou")[0]).toBeVisible();
+    expect(scene.sent).toHaveLength(1);
+  });
+
+  it("keeps the reason of a busy server, which saved nothing", async () => {
+    openEntries(newEntry);
+    await fillQuick();
+    scene.refusal = { status: 503, code: "server_busy", message: "Muitos envios ao mesmo tempo." };
+    await press("Salvar");
+    expect(await screen.findByText("Muitos envios ao mesmo tempo.")).toBeInTheDocument();
+    expect(screen.queryByText(saveUnconfirmed)).not.toBeInTheDocument();
   });
 
   it("opens the folded fields when one of them is refused and puts the focus there", async () => {
@@ -311,9 +343,9 @@ it("keeps the focus on the failure, and not on the amount, on the way back to th
   await fillQuick();
   scene.refusal = { status: 500, code: "internal", message: "x" };
   await press("Salvar");
-  await screen.findByText(/Não foi possível concluir/);
+  await screen.findByText(saveUnconfirmed);
   leave();
   comeBack();
-  const failure = (await screen.findByText(/Não foi possível concluir/)).closest("[data-slot=save-failure]");
+  const failure = (await screen.findByText(saveUnconfirmed)).closest("[data-slot=save-failure]");
   await waitFor(() => expect(failure).toHaveFocus());
 });
