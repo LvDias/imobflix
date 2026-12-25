@@ -242,7 +242,7 @@ describe("the lists", () => {
     open();
     expect(await screen.findByRole("link", { name: name("a") })).toHaveAttribute("href", "/negocios/negocio-a");
     const again =
-      "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Pendências e confirme aqui só o que falta receber.";
+      "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber.";
     expect(screen.getByText(again)).toBeInTheDocument();
     await review();
     expect(within(screen.getByRole("dialog")).getByText(again)).toBeInTheDocument();

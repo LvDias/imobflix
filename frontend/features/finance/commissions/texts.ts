@@ -8,9 +8,9 @@ export function dealName(commission: Commission) {
   return namesOf(commission).join(" · ") || `Negócio fechado em ${shownDate(commission.closed_on)}`;
 }
 
-// Of a deal that was reopened. It serves a payment that came in and an installment linked to a transfer.
+// Of a deal that was reopened, also after the pending matter was marked as resolved: then it is not in Pendências any more.
 export const closedAgain =
-  "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Pendências e confirme aqui só o que falta receber.";
+  "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber.";
 
 export function closedOnText(commission: Commission) {
   return namesOf(commission).length > 0 ? `Fechado em ${shownDate(commission.closed_on)}` : undefined;
