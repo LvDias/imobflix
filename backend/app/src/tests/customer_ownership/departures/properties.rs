@@ -2,7 +2,7 @@
 use super::*;
 use crate::property_members::properties_context;
 use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};
-use crate::tests::properties::configured_with;
+use crate::tests::properties::{body, configured_with};
 use crate::tests::property_files::PDF;
 use crate::tests::property_owners::anonymize;
 use crate::tests::uploads::{JPG, upload};
@@ -357,6 +357,11 @@ async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPo
         text(&pool, FATES).await,
         "1 t t t 3, 2 t t t 2, 3 t f t 2, 4 t f t 2, 5 f f f 2, 6 f f f 2, 7 f f t 2"
     );
+    // What stays says when it lost who captured it.
+    let lost = "SELECT string_agg(p.code_number::text, ' ' ORDER BY p.code_number) \
+                FROM properties.history h JOIN properties.properties p ON p.id = h.property_id \
+                WHERE h.kind = 'updated' AND h.sections = '{captor}'";
+    assert_eq!(text(&pool, lost).await, "5 6");
 
     // Each side reads the same codes, and nothing else of them.
     let departure = text(&pool, "SELECT id::text FROM customers.departures").await;
@@ -556,6 +561,104 @@ async fn a_departure_and_a_photo_of_its_property_wait_for_each_other(pool: PgPoo
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_file_of_its_property_wait_for_each_other(pool: PgPool) {
     sent_meanwhile(&pool, Sent::File).await;
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Capturing {
+    Registers,
+    Receives,
+    GivesUp,
+}
+
+/// Whoever leaves captures nothing afterwards, and leaves only after reading what they capture now.
+async fn captured_meanwhile(pool: &PgPool, capturing: Capturing) {
+    let app = app_role_pool(pool).await;
+    let (router, _) = open_to_agencies(&app);
+    let (workspace_id, [ana, bia, caio]) = agency(pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let ana_id = member_of(pool, &ana).await;
+    for (leaver, leaves_first) in [(bia, true), (caio, false)] {
+        let case = format!("{capturing:?}, departure first: {leaves_first}");
+        let session = leaver.sign_in(&router).await;
+        let leaver_id = member_of(pool, &leaver).await;
+        let property = property_of(pool, workspace_id, &[]).await;
+        let (before, after) = match capturing {
+            Capturing::Registers => (ana_id, ana_id),
+            Capturing::Receives => (ana_id, leaver_id),
+            Capturing::GivesUp => (leaver_id, ana_id),
+        };
+        captured(pool, property, "agency", before).await;
+        let captor = async || {
+            let captor = "SELECT captor_member_id FROM properties.properties WHERE id = $1";
+            let captor = sqlx::query_scalar::<_, Option<Uuid>>(captor).bind(property);
+            captor.fetch_one(pool).await.unwrap()
+        };
+        let total = async || text(pool, "SELECT count(*)::text FROM properties.properties").await;
+        let existing = total().await;
+        let mine = preview(&router, &session, "").await;
+        let writes = async {
+            if let Capturing::Registers = capturing {
+                let mut new = body();
+                new["belongs_to"] = json!("captor");
+                return call(&router, &session, "POST", "/api/properties", new).await;
+            }
+            let uri = format!("/api/properties/{property}/captor");
+            let given = json!({ "version": 1, "member_id": after });
+            call(&router, &of_ana, "PUT", &uri, given).await
+        };
+        let leaves = leave(&app, workspace_id, &leaver, leaver_id, version(&mine));
+        if leaves_first {
+            let (left, written) = one_behind_the_other(pool, leaves, writes).await;
+            left.unwrap_or_else(|error| panic!("{case}: {error}"));
+            let (status, holder) = match capturing {
+                Capturing::Registers => (403, Some(ana_id)),
+                Capturing::Receives => (409, Some(ana_id)),
+                Capturing::GivesUp => (409, None),
+            };
+            assert_eq!(written.0, status, "{case} {}", written.1);
+            assert_eq!(
+                (total().await, captor().await),
+                (existing, holder),
+                "{case}"
+            );
+            continue;
+        }
+        let (written, left) = one_behind_the_other(pool, writes, leaves).await;
+        assert!(written.0 < 300, "{case} {written:?}");
+        assert!(
+            matches!(left, Err(UseCaseError::Conflict(_))),
+            "{case}: {left:?}"
+        );
+        assert_eq!(captor().await, Some(after), "{case}");
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, &leaver, leaver_id, version(&mine))
+            .await
+            .unwrap();
+        let holder = Some(after).filter(|holder| *holder != leaver_id);
+        assert_eq!(captor().await, holder, "{case}");
+        let gone =
+            "SELECT count(*)::text FROM properties.properties WHERE transferred_at IS NOT NULL";
+        let expected = match capturing {
+            Capturing::Registers => "1",
+            Capturing::Receives | Capturing::GivesUp => "0",
+        };
+        assert_eq!(text(pool, gone).await, expected, "{case}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_registration_wait_for_each_other(pool: PgPool) {
+    captured_meanwhile(&pool, Capturing::Registers).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_property_given_to_who_leaves_wait_for_each_other(pool: PgPool) {
+    captured_meanwhile(&pool, Capturing::Receives).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_property_taken_from_who_leaves_wait_for_each_other(pool: PgPool) {
+    captured_meanwhile(&pool, Capturing::GivesUp).await;
 }
 
 /// Nobody has to confirm again because of a photo that was only waiting for the routine, and the one of a property
