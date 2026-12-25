@@ -2,6 +2,9 @@ mod field;
 mod options;
 mod photo;
 mod registry_number;
+// shortcut: only its tests use it, until the rules of the rental come
+#[allow(dead_code)]
+mod rental_math;
 pub mod text;
 
 pub use field::Field;
