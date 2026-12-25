@@ -201,9 +201,10 @@ describe("who sees it", () => {
     permissions.push("finance:manage");
     open();
     expect(await screen.findByText(name("a"))).toBeInTheDocument();
+    expect(screen.getByText(/^As comissões entram num livro do tipo Empresa \(PJ\), mesmo que você trabalhe sem empresa aberta/)).toBeVisible();
     expect(screen.getByRole("link", { name: "Criar livro" })).toHaveAttribute(
       "href",
-      "/financeiro/ajustes?secao=livros&novo=1",
+      "/financeiro/ajustes?secao=livros&novo=comissoes",
     );
     expect(screen.queryByRole("button", { name: /^Revisar/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: `Descartar ${name("a")}` })).toBeInTheDocument();

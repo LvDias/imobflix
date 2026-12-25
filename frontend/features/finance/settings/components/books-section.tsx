@@ -33,6 +33,8 @@ export function BooksSection({
 }) {
   const [asksNew, setCreating] = useQueryState("novo", parseAsString);
   const creating = useOwnAddress(asksNew);
+  // Who comes from the commissions, which only enter a book of this kind, goes back to them.
+  const forCommissions = creating === "comissoes";
   const client = useQueryClient();
   const closeNew = () => void setCreating(null);
   const { livro, setAddress } = useFinanceAddress();
@@ -51,11 +53,11 @@ export function BooksSection({
           trigger={<NewButton>Criar livro</NewButton>}
           title="Criar livro"
           description={whatIsBook}
-          open={creating === "1"}
+          open={creating === "1" || forCommissions}
           onOpenChange={(open) => void setCreating(open ? "1" : null)}
           onCloseAutoFocus={() => focusHeadingIfLost(headingRef)}
         >
-          <NewBookForm headingRef={headingRef} onClose={closeNew} />
+          <NewBookForm forCommissions={forCommissions} headingRef={headingRef} onClose={closeNew} />
         </FormSheet>
       )}
       {books.length === 0 && (

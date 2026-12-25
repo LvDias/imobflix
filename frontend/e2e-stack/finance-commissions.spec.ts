@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { closedDeal, commissions, createBook, createEntry, dialog, place, readyDeal, statement } from "./finance";
+import { closedDeal, commissions, createBook, createEntry, dialog, place, readBook, readyDeal, statement } from "./finance";
 import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Entry = Schemas["EntryDto"];
@@ -156,10 +156,14 @@ test("a commission is discarded and restored, and parts that do not add up ask b
   await signUpOwner(context, "Ana");
   await closedDeal(context, 1_000_000);
   await page.goto("/financeiro/comissoes");
-  await expect(page.getByText("Crie um livro da empresa para confirmar as comissões.")).toBeVisible();
+  await expect(page.getByText(/^As comissões entram num livro do tipo Empresa \(PJ\)/)).toBeVisible();
   await expect(button(page, `Revisar ${deal}`)).toHaveCount(0);
-  const company = await createBook(context, "Empresa", "business");
-  await page.reload();
+  await page.getByRole("link", { name: "Criar livro" }).click();
+  await expect(dialog(page, "Criar livro").getByRole("radio", { name: "Empresa (PJ)" })).toBeChecked();
+  await dialog(page, "Criar livro").getByRole("button", { name: "Criar livro" }).click();
+  await expect(button(page, `Revisar ${deal}`)).toBeVisible();
+  const [created] = await get<Schemas["BookDto"][]>(context, "/finance/books");
+  const company = await readBook(context, created);
   await button(page, `Descartar ${deal}`).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Descartar comissão" }).click();
   await expect(page.getByText("Comissão descartada.")).toBeVisible();

@@ -43,11 +43,22 @@ const defaultValues: { kind: Kind | ""; name: string; left_out_categories: strin
   left_out_categories: [],
 };
 
-export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; onClose: () => void }) {
+export function NewBookForm({
+  forCommissions,
+  headingRef,
+  onClose,
+}: {
+  forCommissions: boolean;
+  headingRef: HeadingRef;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const client = useQueryClient();
   const actionId = useActionId();
-  const form = useForm({ resolver: zodResolver(newBookSchema), defaultValues });
+  const form = useForm({
+    resolver: zodResolver(newBookSchema),
+    defaultValues: forCommissions ? { ...defaultValues, kind: "business" as const, name: firstNames.business } : defaultValues,
+  });
   const kind = useWatch({ control: form.control, name: "kind" });
 
   const chooseKind = (chosen: Kind) => {
@@ -74,7 +85,10 @@ export function NewBookForm({ headingRef, onClose }: { headingRef: HeadingRef; o
       saveLabel="Criar livro"
       headingRef={headingRef}
       onClose={onClose}
-      onSaved={({ id }) => router.replace(`/financeiro?livro=${id}`)}
+      onSaved={({ id }) => {
+        const isForCommissions = forCommissions && form.getValues("kind") === "business";
+        router.replace(`/financeiro${isForCommissions ? "/comissoes" : ""}?livro=${id}`);
+      }}
     >
       <div className="space-y-1">
         <Controller

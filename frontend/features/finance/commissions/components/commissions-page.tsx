@@ -102,9 +102,12 @@ function Commissions({ books }: { books: Book[] }) {
       {books.length === 0 && (
         <Alert role="note">
           <AlertDescription className="gap-3 text-foreground">
-            <p>Crie um livro da empresa para confirmar as comissões.</p>
+            <p>
+              As comissões entram num livro do tipo Empresa (PJ), mesmo que você trabalhe sem empresa aberta e receba no CPF.
+              Ele separa o dinheiro do trabalho.
+            </p>
             <Button asChild className="h-11 max-md:w-full md:h-9">
-              <Link href="/financeiro/ajustes?secao=livros&novo=1">Criar livro</Link>
+              <Link href="/financeiro/ajustes?secao=livros&novo=comissoes">Criar livro</Link>
             </Button>
           </AlertDescription>
         </Alert>
