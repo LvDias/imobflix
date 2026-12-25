@@ -1383,11 +1383,11 @@ class Suspended(Closed):
 
 
 def the_site_is_closed():
+    """Also when Caddy is there and answers an error for the API."""
     try:
-        send(f"{SITE}/api/health")
+        return send(f"{SITE}/api/health")[0] != 200
     except OSError:
         return True
-    return False
 
 
 def open_again(terminal, account):
@@ -1929,6 +1929,7 @@ def restore_with_an_account_suspended(terminal, held, copy):
     expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
     expect(held.suspended(), "f", "the copy opens the account again")
     held.step("suspend")
+    expect((held.suspended(), the_site_is_closed()), ("t", True), "the account is suspended before the site opens")
     open_again(terminal, SimpleNamespace(ana=held.caio))
     held.expect_shut("after the plain restore")
     held.lift("after the plain restore")
