@@ -65,6 +65,9 @@ pub struct HeldContact {
     /// Only by `hold_for_rental`: a request to erase them is open, and it is not the actor who decides it.
     #[sqlx(default)]
     pub is_asked_to_be_erased: bool,
+    /// Only by `hold_for_rental`: by a held deal, after their broker left.
+    #[sqlx(default)]
+    pub is_retained: bool,
 }
 
 /// Until the transaction ends, none of the answered ones can be removed, merged or anonymized, nor change
@@ -136,10 +139,10 @@ pub async fn read_named_in_record(
 }
 
 /// As `hold_contacts`, for who enters a rental. It keeps their data, so while a request to erase is open
-/// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
-/// these same customers. One of `seen` in that case is answered with it, and the caller refuses the list
-/// where they are. One of `referred` is left out, because the actor does not see them and is not told of the
-/// request, nor that a held deal keeps them after their broker left, which leaves them out too.
+/// only an owner or an admin who did not bring the customer adds them, and nobody adds one that a held deal
+/// keeps after their broker left. Whoever opens a request or leaves waits for these same customers. One of
+/// `seen` in either case is answered with it, and the caller refuses the list where they are. One of
+/// `referred` is left out, because the actor does not see them and is told of neither.
 pub async fn hold_for_rental(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -149,34 +152,26 @@ pub async fn hold_for_rental(
     let mut held = hold_contacts(conn, actor, seen, referred).await?;
     let member = Scope::from(actor).agency_member();
     let manager_id = member.filter(|who| who.is_manager).map(|who| who.id);
-    let asked: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT contact_id FROM customers.erasure_requests WHERE workspace_id = $1 \
-         AND contact_id = ANY ($2) AND status = 'open' AND ($3::uuid IS NULL OR broker_member_id = $3)",
+    let kept: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+        "SELECT c.id, EXISTS (SELECT 1 FROM customers.erasure_requests e WHERE e.workspace_id = $1 \
+         AND e.contact_id = c.id AND e.status = 'open' AND ($3::uuid IS NULL OR e.broker_member_id = $3)), \
+         EXISTS (SELECT 1 FROM customers.departure_contacts d WHERE d.workspace_id = $1 \
+         AND d.contact_id = c.id AND d.left_at IS NULL) \
+         FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id = ANY ($2)",
     )
     .bind(actor.workspace_id())
     .bind(held.iter().map(|contact| contact.id).collect::<Vec<_>>())
     .bind(manager_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await?;
     for contact in &mut held {
-        contact.is_asked_to_be_erased = asked.contains(&contact.id);
-    }
-    let retained: Vec<Uuid> = match referred {
-        [] => Vec::new(),
-        _ => {
-            sqlx::query_scalar(
-                "SELECT contact_id FROM customers.departure_contacts WHERE workspace_id = $1 \
-                 AND contact_id = ANY ($2) AND left_at IS NULL",
-            )
-            .bind(actor.workspace_id())
-            .bind(referred)
-            .fetch_all(conn)
-            .await?
+        if let Some((_, is_asked, is_retained)) = kept.iter().find(|(id, ..)| *id == contact.id) {
+            contact.is_asked_to_be_erased = *is_asked;
+            contact.is_retained = *is_retained;
         }
-    };
+    }
     held.retain(|contact| {
-        let is_refused = contact.is_asked_to_be_erased || retained.contains(&contact.id);
-        !is_refused || seen.contains(&contact.id)
+        !(contact.is_asked_to_be_erased || contact.is_retained) || seen.contains(&contact.id)
     });
     Ok(held)
 }
