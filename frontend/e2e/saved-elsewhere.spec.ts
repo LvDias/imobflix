@@ -172,7 +172,7 @@ const cases: Case[] = [
     send: async (page) => {
       const form = sheet(page, "Cadastrar imóvel");
       await form.getByRole("radio", { name: "Venda", exact: true }).click();
-      await form.getByLabel("Categoria").selectOption("Casa");
+      await form.getByRole("radio", { name: "Casa", exact: true }).click();
       await press(form, "Continuar");
       await form.getByLabel("Estado (UF)").selectOption("GO");
       await form.getByLabel("Cidade").fill("Goiânia");
@@ -342,7 +342,7 @@ const fillDeal = async (page: Page) => {
 const fillProperty = async (page: Page) => {
   const form = sheet(page, "Cadastrar imóvel");
   await form.getByRole("radio", { name: "Venda", exact: true }).click();
-  await form.getByLabel("Categoria").selectOption("Casa");
+  await form.getByRole("radio", { name: "Casa", exact: true }).click();
   await press(form, "Continuar");
   await form.getByLabel("Estado (UF)").selectOption("GO");
   await form.getByLabel("Cidade").fill("Goiânia");
@@ -359,7 +359,7 @@ const value = "Valor em reais (opcional)";
 const creations = [
   { name: "a new customer", url: "/clientes", isInAddress: true, open: "Novo cliente", fill: (page: Page) => fillCustomer(page, "Leo Inventado"), field: "Nome", text: "Rui Inventado", reply: { json: { data: contact } }, said: "Cliente cadastrado." },
   { name: "a new deal", url: "/negocios", isInAddress: true, open: "Novo negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
-  { name: "a new property", url: "/imoveis", isInAddress: true, open: "Cadastrar imóvel", fill: fillProperty, field: "Categoria", text: "house", reply: { json: { data: property } }, said: "Imóvel cadastrado: IMV-0001." },
+  { name: "a new property", url: "/imoveis", isInAddress: true, open: "Cadastrar imóvel", fill: fillProperty, field: "Categoria", text: "Casa", reply: { json: { data: property } }, said: "Imóvel cadastrado: IMV-0001." },
   { name: "a deal created from a property", url: `/imoveis/${property.id}`, isInAddress: false, open: "Criar negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
   { name: "a new entry", url: `/financeiro/lancamentos?${december}`, isInAddress: true, open: "Novo lançamento", fill: fillEntry, field: "Descrição", text: "Outra placa", reply: saved, said: "Lançamento salvo." },
 ];
@@ -374,13 +374,15 @@ for (const { name, url, isInAddress, open, fill, field, text, reply, said } of c
     await expect.poll(() => sent.length).toBe(1);
     await discard(page, form);
     await press(page, open);
-    if (field === "Categoria") await form.getByLabel(field).selectOption(text);
+    const block = form.getByRole("radio", { name: text, exact: true });
+    if (field === "Categoria") await block.click();
     else await form.getByLabel(field).fill(text);
     answer.resolve(reply);
     await expect(page.getByText(said)).toHaveCount(1);
     await page.waitForTimeout(500);
     await expect(page).toHaveURL((now) => now.pathname === url.split("?")[0]);
-    await expect(form.getByLabel(field)).toHaveValue(text);
+    if (field === "Categoria") await expect(block).toBeChecked();
+    else await expect(form.getByLabel(field)).toHaveValue(text);
   });
 
   if (!isInAddress) continue;

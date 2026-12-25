@@ -82,7 +82,7 @@ test("the script to see everything works step by step, on the computer and on th
     await button(page, "Cadastrar imóvel").first().click();
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Estado (UF)").selectOption("GO");
     await form.getByLabel("Cidade").fill("Goiânia");

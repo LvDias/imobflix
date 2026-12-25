@@ -109,11 +109,13 @@ In four steps (`FormSteps`), sent once, at the end:
 
 The fields:
 
-1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
-2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
+Each option of "Finalidade" and "Categoria" is a block with an icon, as many per line as fit with every word whole (two on a phone, one with large text): native radios fill the blocks (`BlockField`). The message of a group comes before its blocks, and the focus goes to the first one.
+
+1. "Finalidade": blocks "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
+2. "Categoria": the 17 in blocks, under the names of the groups of the filter, each with an icon of its own. Nothing selected: "Escolha a categoria." The filters, the record and the developments keep the list.
 3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
 4. "Preço de venda" and, or, "Aluguel por mês", by the purpose.
-5. The areas, bedrooms, suites, bathrooms and parking spaces of that category.
+5. The areas, bedrooms, suites, bathrooms and parking spaces of that category. The last four are fields to type in, between "Um quarto a menos" † and "Um quarto a mais" † (44 px), also in the record and in the floor plans. Empty is "not said": the first "a mais" gives 1, and "a menos" on 0 empties it again. Screen readers hear "Quartos: 2" † after each tap.
 
 - "Salvar" / "Salvando…". Success: the new record, focus on the `h1`, toast "Imóvel cadastrado: IM-0042."
 - Changing the purpose or category hides the fields that no longer apply and does not send them; what was typed comes back if the person goes back.

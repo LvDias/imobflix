@@ -72,7 +72,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await expect(form.getByText("Escolha para quem foi a autorização.")).toBeVisible();
     await form.getByRole("radio", { name: /^Imobiliária/ }).click();
     await form.getByRole("radio", { name: "Venda e locação" }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Estado (UF)").selectOption("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
