@@ -1,6 +1,9 @@
+use super::agency_property_people::Team;
 use super::commissions::business_book;
-use super::deal_properties::read;
+use super::deal_properties::{buyer, close, read};
 use super::properties::configured;
+use super::property_owners::{contact, property, takes_the_role};
+use super::property_rentals::{ready, registered};
 use super::*;
 
 const URI: &str = "/api/dashboard-numbers";
@@ -218,9 +221,7 @@ async fn properties_and_rentals_that_are_off_are_no_access(pool: PgPool) {
         rental_months_enabled: false,
         ..auth_config()
     });
-    let [properties, months] = without_months.await;
-    assert_ne!(properties, "no_access");
-    assert_eq!(months, "no_access");
+    assert_eq!(without_months.await, ["ok", "no_access"]);
     app.close().await;
 }
 
@@ -293,5 +294,279 @@ async fn a_reading_stores_nothing_and_has_a_limit_for_each_person(pool: PgPool) 
     let stored = "SELECT count(*) FROM dashboards.dashboards";
     let stored: i64 = sqlx::query_scalar(stored).fetch_one(&pool).await.unwrap();
     assert_eq!(stored, 0);
+    app.close().await;
+}
+
+fn total(card: &Value) -> &Value {
+    assert_eq!(card["state"], "ok", "{card}");
+    &card["columns"][0]["total"]
+}
+
+async fn listed(router: &Router, session: &str, uri: &str) -> Value {
+    read(router, session, uri).await["meta"]["total"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_cards_of_deals_and_customers_show_the_numbers_of_their_screens(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let customer = contact(&router, &session, buyer()).await;
+    let of_an_ad = json!({ "name": "Lia Inventada", "whatsapp": "62900000007", "source": "ad" });
+    contact(&router, &session, of_an_ad).await;
+    let deal = async |value: Option<i64>| {
+        let card = json!({ "contact_id": customer, "property_title": "Casa Inventada", "value_cents": value });
+        let (status, created) = call(&router, &session, "POST", "/api/deals", card).await;
+        assert_eq!(status, 201, "{created}");
+        format!("/api/deals/{}", created["data"]["id"].as_str().unwrap())
+    };
+    let value = |id: &str, source: &str| with(counted(id, source), "measures", json!(["value"]));
+    let this_month = |card| with(card, "period", json!("this_month"));
+
+    let lost = deal(Some(20_000_000)).await;
+    let nothing_yet = deal(None).await;
+    let lose = json!({ "version": 1, "reason": "gave_up" });
+    let losing = format!("{lost}/lose");
+    let (status, answer) = call(&router, &session, "POST", &losing, lose).await;
+    assert_eq!(status, 200, "{answer}");
+    // One open deal, and without a value: that is not zero.
+    let cards = json!([value("a", "open_deals"), counted("b", "open_deals")]);
+    let read_now = numbers(&router, &session, cards).await;
+    assert_eq!(total(&read_now[0]), &Value::Null);
+    assert_eq!(total(&read_now[1]), 1);
+
+    let (method, uri, mut body) = close(&nothing_yet, 1);
+    body["closed_on"] = json!(clock::business_date(clock::now()).to_string());
+    let (status, answer) = call(&router, &session, method, &uri, body).await;
+    assert_eq!(status, 200, "{answer}");
+    deal(Some(50_000_000)).await;
+    deal(Some(1_000_000)).await;
+    let board = read(&router, &session, "/api/deals/board").await["data"].clone();
+    let stage = board[0]["stage"]["id"].clone();
+    let in_stage = |stage: &Value| {
+        let card = value("stage", "open_deals");
+        with(card, "filter", json!({ "stage_id": stage }))
+    };
+    let grouped = |card, group: &str| with(card, "group_by", json!(group));
+    let cards = json!([
+        grouped(value("stages", "open_deals"), "stage"),
+        in_stage(&stage),
+        this_month(value("closed", "closed_deals")),
+        grouped(this_month(counted("reasons", "lost_deals")), "reason"),
+        with(in_stage(&json!(Uuid::now_v7())), "id", json!("invented")),
+        grouped(counted("origins", "customers"), "origin"),
+        this_month(counted("new", "customers")),
+    ]);
+    let read_now = numbers(&router, &session, cards).await;
+    let [stages, one, closed, reasons, invented, origins, new] = &read_now[..] else {
+        panic!("{read_now:?}");
+    };
+    assert_eq!(total(stages), 51_000_000);
+    assert_eq!(stages["rows"][0]["key"], stage);
+    assert_eq!(stages["rows"][0]["label"], board[0]["stage"]["name"]);
+    assert_eq!(total(one), 51_000_000);
+    assert_eq!(board[0]["total"], 2);
+    assert_eq!(total(closed), 34_000_000);
+    assert_eq!(closed["columns"][0]["previous_total"], 0);
+    assert_eq!(closed["undated"], Value::Null);
+    assert_eq!(total(reasons), 1);
+    assert_eq!(reasons["rows"][0]["label"], "Desistiu");
+    assert_eq!(reasons["undated"], 0);
+    assert_eq!(invented["state"], "no_access");
+    assert_eq!(
+        total(origins),
+        &listed(&router, &session, "/api/contacts").await
+    );
+    let labels: Vec<&Value> = origins["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["label"])
+        .collect();
+    assert_eq!(labels, ["Anúncio", "Não informada"]);
+    assert_eq!(total(new), 2);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_cards_of_properties_and_rentals_show_the_numbers_of_their_screens(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for category in ["house", "apartment"] {
+        property(&router, &session, json!({ "category": category })).await;
+    }
+    let ready = ready(&router, &session).await;
+    let management = json!({ "management": { "rent_receiver": "broker", "fee_cents": 25_000,
+        "fee_percentage": null, "fee_base": null, "transfer_day": 5 } });
+    let (rental, _) = registered(&router, &session, &ready, management).await;
+    let control =
+        json!({ "rental_version": 1, "first_month": "2026-01", "charged_month": "current" });
+    let uri = format!("{rental}/month-control");
+    let (status, answer) = call(&router, &session, "PUT", &uri, control).await;
+    assert_eq!(status, 200, "{answer}");
+
+    let statuses = with(
+        counted("statuses", "properties"),
+        "group_by",
+        json!("status"),
+    );
+    let read_now = numbers(&router, &session, json!([statuses])).await;
+    assert_eq!(total(&read_now[0]), 3);
+    let row = json!({ "key": "rented", "label": "Alugado", "values": [1] });
+    assert_eq!(read_now[0]["rows"][3], row);
+    let of = |id: &str, measure: &str| with(rent(id), "measures", json!([measure]));
+    let cards = json!([
+        counted("all", "properties"),
+        with(
+            counted("types", "properties"),
+            "group_by",
+            json!("property_category")
+        ),
+        of("receive", "to_receive"),
+        of("late", "late"),
+        of("transfer", "to_transfer"),
+        of("fee", "fee"),
+    ]);
+    let read_now = numbers(&router, &session, cards).await;
+    // As the list opens: not the rented one.
+    let list = listed(&router, &session, "/api/properties").await;
+    assert_eq!((total(&read_now[0]), &list), (&json!(2), &json!(2)));
+    assert_eq!(read_now[0]["counted"], "account");
+    let mut types: Vec<&Value> = read_now[1]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["label"])
+        .collect();
+    types.sort_by_key(|label| label.to_string());
+    assert_eq!(types, ["Apartamento", "Casa"]);
+
+    let summary = read(&router, &session, "/api/properties/rental-months/summary").await;
+    let summary = &summary["data"];
+    assert_ne!(summary["late_cents"], 0);
+    for (card, field) in read_now[2..].iter().zip([
+        "to_receive_cents",
+        "late_cents",
+        "to_transfer_cents",
+        "fee_to_receive_cents",
+    ]) {
+        assert_eq!(total(card), &summary[field], "{field}");
+        // Only what is to be received is of the month.
+        let has_dates = !card["from"].is_null();
+        assert_eq!(has_dates, field == "to_receive_cents", "{field}");
+        assert_eq!(card["columns"][0]["previous_total"], Value::Null);
+        assert_eq!(card["counted"], Value::Null);
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_role_of_an_individual_account_reads_only_what_its_screens_open(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (owner, bia) = (Person::ana(&pool).await, Person::bia(&pool, "broker").await);
+    let of_ana = owner.sign_in(&router).await;
+    contact(&router, &of_ana, buyer()).await;
+    property(&router, &of_ana, json!({})).await;
+    takes_the_role(&pool, &bia, &owner, "broker").await;
+    let of_bia = bia.sign_in(&router).await;
+    let (ok, no) = ("ok", "no_access");
+    for (role, expected) in [
+        ("admin", [ok; 4]),
+        ("broker", [ok; 4]),
+        ("assistant", [ok, ok, no, no]),
+        ("finance", [no; 4]),
+    ] {
+        takes_the_role(&pool, &bia, &owner, role).await;
+        let cards = json!([
+            counted("a", "customers"),
+            counted("b", "open_deals"),
+            counted("c", "properties"),
+            rent("d"),
+        ]);
+        let read_now = numbers(&router, &of_bia, cards).await;
+        let states: Vec<&Value> = read_now.iter().map(|card| &card["state"]).collect();
+        assert_eq!(states, expected, "{role}");
+        for card in read_now.iter().filter(|card| card["state"] == no) {
+            assert_eq!(
+                (&card["columns"], &card["counted"]),
+                (&json!([]), &Value::Null)
+            );
+        }
+    }
+    app.close().await;
+}
+
+/// In an agency, with the properties open to it.
+#[sqlx::test(migrations = false)]
+async fn a_broker_never_counts_what_is_of_a_colleague(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    team.customer(&team.of_bia, "Rui da Bia").await;
+    for name in ["Lia do Caio", "Sol do Caio"] {
+        let customer = team.customer(&team.of_caio, name).await;
+        let deal = json!({ "contact_id": customer, "property_title": "Casa Inventada", "value_cents": 100 });
+        let deal = team.call(&team.of_caio, "POST", "/api/deals", deal).await;
+        assert_eq!(deal.0, 201, "{}", deal.1);
+    }
+    team.property("agency", team.bia_id, &[]).await;
+    team.property("agency", team.caio_id, &[]).await;
+    team.property("captor", team.caio_id, &[]).await;
+    let cards = json!([
+        counted("customers", "customers"),
+        counted("deals", "open_deals"),
+        with(counted("value", "open_deals"), "measures", json!(["value"])),
+        counted("properties", "properties"),
+        rent("rentals"),
+    ]);
+    for (session, expected, which) in [
+        (&team.of_bia, [1, 0, 0, 1], "captured"),
+        (&team.of_caio, [2, 2, 200, 2], "captured"),
+        (&team.of_ana, [3, 2, 200, 3], "agency"),
+    ] {
+        let read_now = numbers(&team.router, session, cards.clone()).await;
+        let totals: Vec<&Value> = read_now[..4].iter().map(total).collect();
+        assert_eq!(totals, expected, "{which}");
+        assert_eq!(read_now[3]["counted"], which);
+        assert_eq!(
+            read_now[4]["state"], "no_access",
+            "the months are closed to agencies"
+        );
+        let contacts = listed(&team.router, session, "/api/contacts").await;
+        assert_eq!(totals[0], &contacts);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_loses_a_book_that_was_shared_reads_no_more_of_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (owner, bia) = (Person::ana(&pool).await, Person::bia(&pool, "broker").await);
+    let of_ana = owner.sign_in(&router).await;
+    let (book, _) = business_book(&router, &of_ana).await;
+    takes_the_role(&pool, &bia, &owner, "broker").await;
+    let member: Uuid = sqlx::query_scalar(
+        "UPDATE auth.members SET finance_granted = true WHERE user_id = $1 RETURNING id",
+    )
+    .bind(bia.user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let of_bia = bia.sign_in(&router).await;
+    let uri = format!("/api/finance/books/{}", book.as_str().unwrap());
+    let state = async || {
+        let cards = json!([finance("a", &book, json!(["income"]))]);
+        numbers(&router, &of_bia, cards).await[0]["state"].clone()
+    };
+    assert_eq!(state().await, "no_access");
+    for (members, expected) in [(vec![member], "ok"), (vec![], "no_access")] {
+        let books = read(&router, &of_ana, "/api/finance/books").await["data"].clone();
+        let mut books = books.as_array().unwrap().iter();
+        let version = &books.find(|one| one["id"] == book).unwrap()["version"];
+        let body = json!({ "version": version, "name": "Empresa", "member_ids": members });
+        let (status, answer) = call(&router, &of_ana, "PUT", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+        assert_eq!(state().await, expected);
+    }
     app.close().await;
 }
