@@ -128,7 +128,13 @@ export function DealList({
                   key={deal.id}
                   deal={deal}
                   ended={stage !== undefined && !isOpenStage(stage)}
-                  badge={stage && <Badge variant="secondary">{stage.name}</Badge>}
+                  badge={
+                    stage && (
+                      <Badge variant="secondary" className="max-w-full shrink">
+                        <span className="truncate large-text:whitespace-normal">{stage.name}</span>
+                      </Badge>
+                    )
+                  }
                   onMove={onMove}
                 />
               );

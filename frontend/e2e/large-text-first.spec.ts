@@ -504,6 +504,31 @@ for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages[
   });
 }
 
+const inLongStage = { ...cards[0], stage_id: stages[1].id };
+const longStage: typeof answers = [
+  [/^deals$/, listed([inLongStage], { counts: dealCounts([inLongStage]) })],
+  [new RegExp(`^deals/${deal.id}$`), { data: { ...deal, stage_id: stages[1].id } satisfies Schemas["DealDto"] }],
+];
+
+for (const name of ["Negócios em lista", "a ficha do negócio"] as const) {
+  test(`large text shows the whole name of a long stage in ${name}`, async ({ page }) => {
+    await open(page, pages[name], longStage);
+    await expect(page.locator("main [data-slot=badge]").filter({ hasText: stages[1].name, visible: true })).toBeVisible();
+    await expectNothingLost(page);
+  });
+}
+
+// With the common text too: 40 characters are wider than the card.
+test("a long stage stays inside its card at 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await load(page, pages["Negócios em lista"], longStage);
+  const badge = page.locator("main [data-slot=badge]").filter({ hasText: stages[1].name, visible: true });
+  const card = page.locator("[data-deal] [data-slot=card]").filter({ has: badge });
+  const [inner, outer] = [(await badge.boundingBox())!, (await card.boundingBox())!];
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width - 12);
+  await expectAccessible(page, 320);
+});
+
 // Near its end the card of what is missing says it in another way.
 test("large text loses nothing in a deal that says early what closing asks for", async ({ page }) => {
   const early = { ...deal, stage_id: stages[0].id } satisfies Schemas["DealDto"];

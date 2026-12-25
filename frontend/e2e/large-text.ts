@@ -88,8 +88,10 @@ function findLost(width: number) {
   while (texts.nextNode()) {
     const text = texts.currentNode;
     const parent = text.parentElement;
-    // The browser itself cuts the chosen option of a list, which opens whole.
-    if (!text.textContent?.trim() || !parent || parent.closest("select, textarea, script, style, .truncate, datalist") || !isShown(parent)) continue;
+    // The browser itself cuts the chosen option of a list, which opens whole. A badge has no other place that shows its name.
+    if (!text.textContent?.trim() || !parent || parent.closest("select, textarea, script, style, .truncate:not([data-slot=badge] *), datalist") || !isShown(parent)) continue;
+    const ellipsis = parent.closest("[data-slot=badge] .truncate");
+    if (ellipsis && ellipsis.scrollWidth > ellipsis.clientWidth) lost.push(`cut: ${nameOf(ellipsis)}`);
     const range = document.createRange();
     range.selectNodeContents(text);
     const shown = range.getBoundingClientRect();
