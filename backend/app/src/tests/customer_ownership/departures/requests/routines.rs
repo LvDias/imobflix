@@ -243,9 +243,9 @@ async fn who_left_reads_that_the_properties_wait_only_when_one_does(pool: PgPool
         asked
             .run("UPDATE customers.departure_packages SET told_days = NULL")
             .await;
-        asked
-            .run("DELETE FROM customers.departure_wait_emails")
-            .await;
+        // None before the first.
+        let forgotten = sqlx::query("DELETE FROM customers.departure_wait_emails");
+        forgotten.execute(&asked.pool).await.unwrap();
         let before = asked.emails.sent().len();
         let waits = customers::departure_waits(&asked.context, mailer);
         waits.handle(noon(days)).await.unwrap();

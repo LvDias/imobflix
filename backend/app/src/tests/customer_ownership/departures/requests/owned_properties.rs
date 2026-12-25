@@ -51,6 +51,7 @@ impl Asked {
             "SET LOCAL session_replication_role = replica",
             "UPDATE properties.properties SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
             "UPDATE properties.authorizations SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
+            "UPDATE properties.authorization_events SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
             "UPDATE properties.owners SET workspace_id = l.workspace_id, contact_id = l.contact_id \
              FROM customers.departure_contacts l",
             "UPDATE properties.authorization_signers SET workspace_id = l.workspace_id, contact_id = l.contact_id \
@@ -711,19 +712,20 @@ async fn only_who_manages_the_agency_reads_that_an_erasure_waits_for_a_copy(pool
     let (status, answer) = get_as(&asked.router, &caio, uri).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
 
-    let phone = "+5562900000004";
+    // The scene already has the four people of the other tests.
+    let (phone, document) = ("+5562900000005", "39053344705");
     let another = Uuid::now_v7();
-    let dora = Person::insert(&asked.pool, "dora@example.com", phone, CPFS[1], "owner").await;
+    let eva = Person::insert(&asked.pool, "eva@example.com", phone, document, "owner").await;
     for sql in [
         "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
          SELECT $1, 'Outra Inventada', 'agency', 'cnpj', '11444777000161', now(), now() WHERE $2 IS NOT NULL",
         "UPDATE auth.members SET workspace_id = $1, kind = 'agency' WHERE user_id = $2",
     ] {
-        let moved = sqlx::query(sql).bind(another).bind(dora.user_id);
+        let moved = sqlx::query(sql).bind(another).bind(eva.user_id);
         assert_eq!(moved.execute(&asked.pool).await.unwrap().rows_affected(), 1);
     }
-    let of_dora = dora.sign_in(&asked.router).await;
-    let (status, listed) = get_as(&asked.router, &of_dora, uri).await;
+    let of_eva = eva.sign_in(&asked.router).await;
+    let (status, listed) = get_as(&asked.router, &of_eva, uri).await;
     let nobody = json!({ "data": [], "waits_for_property_copy": [] });
     assert_eq!((status, listed), (StatusCode::OK, nobody));
 }
