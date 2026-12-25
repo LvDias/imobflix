@@ -22041,6 +22041,15 @@
             }
           },
           {
+            "name": "without_captor",
+            "in": "query",
+            "description": "Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -36363,6 +36372,22 @@
           }
         }
       },
+      "DepartedPropertyDto": {
+        "type": "object",
+        "required": [
+          "code",
+          "has_left"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "False while it waits for a held customer."
+          }
+        }
+      },
       "DepartureAmountDto": {
         "type": "object",
         "required": [
@@ -36560,7 +36585,8 @@
           "held_customers",
           "held_customers_total",
           "contestable_deals",
-          "contestable_total"
+          "contestable_total",
+          "properties"
         ],
         "properties": {
           "agency_copy_days": {
@@ -36647,6 +36673,9 @@
               }
             ]
           },
+          "properties": {
+            "$ref": "#/components/schemas/DeparturePropertiesDto"
+          },
           "removed_customers": {
             "type": "integer",
             "minimum": 0
@@ -36667,6 +36696,83 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/DeparturePreviewDto"
+          }
+        }
+      },
+      "DeparturePropertiesDto": {
+        "type": "object",
+        "description": "Only the ones this person looks after. goes: of the broker, and nobody of the agency reads them any more. held: of the broker too, and they wait for a held customer. stays: of the agency, without anyone who looks after them. removed: of the broker, already removed: they do not go, and nobody can restore them after the departure. leaves_private_notes: one that goes or is held has internal notes, which stay in the agency",
+        "required": [
+          "goes",
+          "held",
+          "stays",
+          "removed",
+          "leaves_private_notes"
+        ],
+        "properties": {
+          "goes": {
+            "$ref": "#/components/schemas/DeparturePropertyListDto"
+          },
+          "held": {
+            "$ref": "#/components/schemas/DeparturePropertyListDto"
+          },
+          "leaves_private_notes": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stays": {
+            "$ref": "#/components/schemas/DeparturePropertyListDto"
+          }
+        }
+      },
+      "DeparturePropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "city",
+          "has_rental_in_force"
+        ],
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "has_rental_in_force": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DeparturePropertyListDto": {
+        "type": "object",
+        "description": "The first 100, the rented ones before: total counts all",
+        "required": [
+          "data",
+          "total"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeparturePropertyDto"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -41966,7 +42072,8 @@
         "type": "object",
         "required": [
           "data",
-          "deals"
+          "deals",
+          "properties"
         ],
         "properties": {
           "data": {
@@ -41978,6 +42085,13 @@
               "$ref": "#/components/schemas/SettledDealDto"
             },
             "description": "The held ones first. At most 500."
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartedPropertyDto"
+            },
+            "description": "Of the broker, by code. Nothing else is said of them."
           }
         }
       },
@@ -42335,7 +42449,8 @@
         "type": "object",
         "required": [
           "data",
-          "deals"
+          "deals",
+          "properties"
         ],
         "properties": {
           "data": {
@@ -42347,6 +42462,13 @@
               "$ref": "#/components/schemas/SettledDealDto"
             },
             "description": "The held ones first. At most 500."
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepartedPropertyDto"
+            },
+            "description": "Of the broker, by code. Nothing else is said of them."
           }
         }
       },
@@ -45278,7 +45400,7 @@
       },
       "PropertyMatchesBody": {
         "type": "object",
-        "description": "Without zip_code or number nothing is found. The street tells two apart only when both have it, because a town may have a single postal code: without it here, two streets look the same. except_id is the property being edited",
+        "description": "Without zip_code or number nothing is found. The street tells two apart only when both have it and the postal code ends in 000, which is the single one of a town: without it here, two streets of a town look the same. except_id is the property being edited",
         "properties": {
           "block": {
             "type": [
