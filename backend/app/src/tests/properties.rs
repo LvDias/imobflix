@@ -7,10 +7,15 @@ pub(super) fn body() -> Value {
 }
 
 pub(super) fn turned_off(pool: &PgPool) -> Router {
+    switched(pool, false, true)
+}
+
+fn switched(pool: &PgPool, properties_enabled: bool, developments_enabled: bool) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {
-            properties_enabled: false,
+            properties_enabled,
+            developments_enabled,
             ..auth_config()
         },
         Arc::new(InMemoryEmailGateway::default()),
@@ -207,7 +212,8 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
     ] {
         let mut answered = 0;
         for (route, status, body) in answers_of_every_account_route(&router, session, shown).await {
-            if !route.contains(" /api/properties") {
+            let (_, path) = route.split_once(' ').unwrap();
+            if !assistant_locks::of_properties(path) {
                 continue;
             }
             let (expected, code) = if route.starts_with("get ") {
@@ -219,7 +225,25 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 57);
+        assert_eq!(answered, 91);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn developments_exist_only_with_their_switch_and_the_one_of_the_properties(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for (properties, developments) in [(true, true), (true, false), (false, true), (false, false)] {
+        let router = switched(&pool, properties, developments);
+        let session = ana.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let expected = properties && developments;
+        assert_eq!(me["data"]["developments_enabled"], expected);
+        // Without a name: refused by the route, when there is one.
+        let sent = call(&router, &session, "POST", "/api/developments", json!({})).await;
+        assert_eq!(sent.0, if expected { 422 } else { 404 }, "{}", sent.1);
+        let (status, _) = get_as(&router, &session, "/api/properties").await;
+        assert_eq!(status, if properties { 200 } else { 404 });
     }
 }
 

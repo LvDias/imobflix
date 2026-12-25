@@ -172,6 +172,7 @@ async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPo
             "phone": "+5562900000001",
             "agency_creation_enabled": false,
             "properties_enabled": false,
+            "developments_enabled": false,
             "workspace": null,
         } })
     );
