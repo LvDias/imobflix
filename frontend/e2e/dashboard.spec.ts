@@ -1,0 +1,230 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import type { components, paths } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expect, financeBooks, owner, test } from "./test";
+
+type Reading = paths["/api/dashboard-numbers"]["post"];
+type Asked = Reading["requestBody"]["content"]["application/json"]["cards"][number];
+type Panel = components["schemas"]["DashboardDto"];
+type Numbers = Reading["responses"]["200"]["content"]["application/json"]["data"][number];
+
+const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const labels: Record<string, string> = { income: "Receitas", expense: "Gastos", result: "Resultado", count: "Quantidade" };
+const totals: Record<string, number> = { income: 4_300_000, expense: 1_471_000, result: 2_829_000, count: 26 };
+const parts: Record<string, [string, number][]> = {
+  category: [["Equipe", 420_000], ["Marketing e anúncios em portais de imóveis de todo o estado", 410_000], ["Impostos", 380_000], ["Escritório", 155_000], ["Transporte", 86_000], ["Outros", 20_000]],
+  stage: [["Novo", 9], ["Em contato", 7], ["Visita", 5], ["Proposta", 3], ["Documentação", 2]],
+};
+
+function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
+  const isYear = period === "this_year";
+  const values = (month: number) => measures.map((measure) => (measure === "count" ? month % 5 : totals[measure] - month * 90_000));
+  return {
+    id,
+    state: "ok",
+    unit: source === "finance_results" ? "cents" : "count",
+    from: period ? (isYear ? "2026-01-01" : "2026-12-01") : null,
+    to: period ? "2026-12-31" : null,
+    group_label: { month: "Mês", category: "Categoria", stage: "Etapa" }[group_by as string] ?? null,
+    columns: measures.map((measure) => ({
+      label: labels[measure],
+      total: totals[measure],
+      previous_total: period === "this_month" ? totals[measure] - 120_000 : null,
+    })),
+    rows:
+      group_by === "month"
+        ? months.map((label, index) => ({ key: `2026-${String(index + 1).padStart(2, "0")}`, label: `${label} de 2026`, values: values(index) }))
+        : group_by
+          ? parts[group_by].map(([label, value]) => ({ key: label, label, values: [value] }))
+          : null,
+    is_whole: true,
+    covers_everything: true,
+    undated: null,
+    counted: null,
+  };
+}
+
+async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers) {
+  await page.route("**/api/dashboard-numbers", (route) => {
+    const { cards } = route.request().postDataJSON() as { cards: Asked[] };
+    return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
+  });
+  let panels: Panel[] = [];
+  await page.route("**/api/dashboards", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
+    const day = "2026-12-25T12:00:00Z";
+    panels = [{ ...(route.request().postDataJSON() as Pick<Panel, "name" | "cards">), id: "painel", version: 1, created_at: day, updated_at: day }];
+    return route.fulfill({ status: 201, json: { data: panels[0] } });
+  });
+  await page.goto("/painel");
+  await expect(page.getByRole("heading", { level: 1, name: "Painel" })).toBeVisible();
+}
+
+const cardsOf = (page: Page) => page.locator("main section");
+const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês, 2026\./ });
+
+for (const width of [360, 768, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the panel has its eight cards and no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await open(page);
+      await expect(cardsOf(page)).toHaveCount(8);
+      await expect(page.getByText("65,79%")).toBeVisible();
+      await expect(chartOf(page)).toBeVisible();
+      await expectAccessible(page, width);
+      const widths = await cardsOf(page).evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().width)));
+      // One column on the phone, two from the tablet and four on a computer: a wide card takes two.
+      if (width === 360) expect(new Set(widths).size).toBe(1);
+      else expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
+      await page.getByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }).click();
+      await expect(page.getByRole("table", { name: "Receitas e gastos por mês" }).getByRole("row")).toHaveCount(13);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("nothing of the panel is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page);
+  await expect(chartOf(page)).toBeVisible();
+  await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
+});
+
+test("a card without access says it, at 320px with large text too", async ({ page }) => {
+  await largeText(page);
+  await open(page, (numbers) => (numbers.id === "income" ? { ...numbers, state: "no_access", columns: [], rows: null } : numbers));
+  await expect(page.getByText("Você não tem mais acesso a estes dados.")).toHaveCount(2);
+  await expectNothingLost(page);
+});
+
+test("the menu leads to the panel on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
+  await page.getByRole("dialog", { name: "Mais opções" }).getByRole("link", { name: "Painel" }).click();
+  await expect(page).toHaveURL(/\/painel$/);
+  await expect(cardsOf(page)).toHaveCount(8);
+});
+
+const titlesOf = (page: Page) => cardsOf(page).getByRole("heading", { level: 2 });
+const handleOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).locator('[title="Arraste para mover"]');
+
+async function edit(page: Page) {
+  await open(page);
+  await expect(cardsOf(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "Editar painel" }).click();
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeFocused();
+}
+
+for (const width of [360, 768, 1280]) {
+  test(`the panel is edited at ${width}px, with no axe violations in the page and in its sheets`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Ajustar Resultado" }).click();
+    const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+    await expectAccessible(page, width);
+    await sheet.getByRole("radio", { name: "Colunas por mês" }).click();
+    await sheet.getByRole("button", { name: "Aplicar" }).click();
+    await expect(page.getByRole("button", { name: "Ajustar Resultado" })).toBeFocused();
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await expectAccessible(page, width);
+    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: "Pôr: Receitas por categoria" }).click();
+    const added = page.getByRole("region", { name: "Receitas por categoria" });
+    await expect(added).toBeFocused();
+    await expect(added).toBeInViewport();
+    // The bar of the editing goes along: saving is at hand from the last card too.
+    await page.getByRole("button", { name: "Pronto" }).click();
+    await expect(page.getByText("Painel salvo.")).toBeVisible();
+    await expect(cardsOf(page)).toHaveCount(9);
+    await expect(page.getByRole("img", { name: /^Resultado, 2026\./ })).toBeVisible();
+    await expect(added.getByText("Equipe")).toBeVisible();
+  });
+}
+
+test("a card is dragged to the place of another one", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await edit(page);
+  const start = await handleOf(page, "Resultado").boundingBox();
+  const target = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+  if (!start || !target) throw new Error("The cards are not on the screen");
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  await page.mouse.up();
+  await expect(titlesOf(page).nth(0)).toHaveText("Resultado");
+  await expect(titlesOf(page).nth(1)).toHaveText("Receitas");
+});
+
+test("nothing of the editing is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await edit(page);
+  await expectNothingLost(page, page.getByRole("button", { name: "Pronto" }));
+  await page.getByRole("button", { name: "Pôr cartão" }).click();
+  await expect(page.getByRole("dialog", { name: "Pôr cartão" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
+for (const [name, mark] of [
+  ["Linhas", ".recharts-line-curve"],
+  ["Área", ".recharts-area-area"],
+]) {
+  test(`the months are drawn as ${name}, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await page.getByRole("button", { name: "Ajustar Receitas e gastos por mês" }).click();
+    await page.getByRole("radio", { name, exact: true }).click();
+    await page.getByRole("button", { name: "Aplicar" }).click();
+    await expect(chartOf(page).locator(mark)).toHaveCount(2);
+    await expectAccessible(page, 360);
+  });
+}
+
+type Touch = (type: "start" | "move" | "end", x: number, y: number) => Promise<unknown>;
+
+// Chromium takes a real touch, and then the page only scrolls if the handle lets it. WebKit has no such thing for a test:
+// there the page gets the same events from a script, which prove the dragging but not that the finger does not scroll.
+async function touchOf(context: BrowserContext, page: Page, browserName: string): Promise<Touch> {
+  if (browserName === "chromium") {
+    const client = await context.newCDPSession(page);
+    const names = { start: "touchStart", move: "touchMove", end: "touchEnd" } as const;
+    return (type, x, y) => client.send("Input.dispatchTouchEvent", { type: names[type], touchPoints: type === "end" ? [] : [{ x, y }] });
+  }
+  return (type, x, y) =>
+    page.evaluate(
+      ([name, clientX, clientY]) => {
+        const event = { bubbles: true, isPrimary: true, pointerId: 1, pointerType: "touch", button: 0, clientX, clientY };
+        document.elementFromPoint(clientX, clientY)?.dispatchEvent(new PointerEvent(name, event));
+      },
+      [{ start: "pointerdown", move: "pointermove", end: "pointerup" }[type], x, y] as const,
+    );
+}
+
+test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
+  await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
+  await edit(page);
+  const touch = await touchOf(context, page, browserName);
+  const handle = await handleOf(page, "Gastos").boundingBox();
+  const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+  if (!handle || !above) throw new Error("The cards are not on the screen");
+  const x = handle.x + handle.width / 2;
+  const from = handle.y + handle.height / 2;
+  const to = above.y + above.height / 2;
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await touch("start", x, from);
+  for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
+  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await touch("end", x, to);
+  await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  await context.close();
+});

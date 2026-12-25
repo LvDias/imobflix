@@ -1,0 +1,459 @@
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { currentUserKey } from "@/lib/session";
+import { server } from "@/test/server";
+import type { Asked, Numbers } from "../api/use-dashboard";
+import type { Panel } from "../api/use-saved-panel";
+import type { Card } from "../catalog";
+import { DashboardPage } from "./dashboard-page";
+import { DashboardsWatch } from "./dashboards-watch";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const month = { from: "2026-12-01", to: "2026-12-31" };
+const year = { from: "2026-01-01", to: "2026-12-31" };
+const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null } as const;
+const column = (label: string, total: number | null, previous_total: number | null = null) => ({ label, total, previous_total });
+const money = (id: string, label: string, total: number | null, previous_total: number | null = null): Numbers => ({
+  ...ok, id, unit: "cents", ...month, columns: [column(label, total, previous_total)],
+});
+const monthNames = ["Janeiro", "Fevereiro", "Março"];
+const monthly = (values: number[][]) => values.map((each, index) => ({ key: `2026-0${index + 1}`, label: `${monthNames[index]} de 2026`, values: each }));
+const part = (label: string, value: number) => ({ key: label, label, values: [value] });
+
+let answers: Numbers[];
+let permissions: string[];
+let role: string;
+let books: { id: string; name: string }[];
+let asked: Asked[][];
+let panels: Panel[];
+let saved: { method: string; body: { version?: number; name: string; cards: Card[] } }[];
+// The answer of a saving, when it is not the panel.
+let refusal: (() => Response | Promise<Response>) | undefined;
+let removal: () => Response;
+let status: number;
+let answered: Promise<void> | undefined;
+
+beforeEach(() => {
+  permissions = ["finance:access", "customer:read"];
+  books = [{ id: "empresa", name: "Empresa Exemplo" }];
+  asked = [];
+  panels = [];
+  saved = [];
+  refusal = undefined;
+  removal = () => new HttpResponse(null, { status: 204 });
+  role = "owner";
+  status = 200;
+  answered = undefined;
+  answers = [
+    money("income", "Receitas", 1_000_000, 320_000),
+    money("expense", "Gastos", 575_000),
+    money("result", "Resultado", 425_000),
+    { ...ok, id: "months", unit: "cents", ...year, group_label: "Mês", columns: [column("Receitas", 500), column("Gastos", 200)], rows: monthly([[100_00, 0], [400_00, 200_00], [0, 0]]) },
+    { ...ok, id: "categories", unit: "cents", ...month, group_label: "Categoria", columns: [column("Gastos", 1_000)], rows: [part("Equipe", 250), part("Marketing", 600), part("A", 50), part("B", 40), part("C", 30), part("D", 20), part("E", 10)] },
+    { ...ok, id: "stages", unit: "count", group_label: "Etapa", columns: [column("Quantidade", 9)], rows: [part("Novo", 6), part("Visita", 3)] },
+    { ...ok, id: "closed", unit: "count", ...year, group_label: "Mês", columns: [column("Quantidade", 0)], rows: monthly([[0], [0], [0]]) },
+  ];
+});
+
+const panelOf = (cards: Card[], version = 1): Panel => ({ id: "painel", name: "Painel", cards, version, created_at: "2026-12-25T12:00:00Z", updated_at: "2026-12-25T12:00:00Z" });
+async function save(method: string, request: Request) {
+  const body = (await request.json()) as (typeof saved)[number]["body"];
+  saved.push({ method, body });
+  if (refusal) return refusal();
+  panels = [panelOf(body.cards, (body.version ?? 0) + 1)];
+  return HttpResponse.json({ data: panels[0] }, { status: method === "POST" ? 201 : 200 });
+}
+
+function open(address = "") {
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
+    http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
+    http.get("*/api/dashboards", () => HttpResponse.json({ data: panels })),
+    http.post("*/api/dashboards", ({ request }) => save("POST", request)),
+    http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
+    http.delete("*/api/dashboards/painel", () => {
+      panels = [];
+      return removal();
+    }),
+    http.post("*/api/dashboard-numbers", async ({ request }) => {
+      const { cards } = (await request.json()) as { cards: Asked[] };
+      asked.push(cards);
+      await answered;
+      if (status !== 200) return HttpResponse.json({ error: { code: "refused", message: "Não" } }, { status });
+      return HttpResponse.json({ data: answers.filter(({ id }) => cards.some((card) => card.id === id)) });
+    }),
+  );
+  const client = createQueryClient();
+  render(
+    <NuqsTestingAdapter hasMemory searchParams={address}>
+      <QueryClientProvider client={client}>
+        <DashboardsWatch />
+        <DashboardPage />
+      </QueryClientProvider>
+    </NuqsTestingAdapter>,
+  );
+  return client;
+}
+
+const card = (name: string) => screen.findByRole("region", { name });
+const replace = (id: string, change: Partial<Numbers>) => {
+  answers = answers.map((each) => (each.id === id ? { ...each, ...change } : each));
+};
+
+afterEach(() => onlineManager.setOnline(true));
+
+describe("the ready panel", () => {
+  it("shows the eight cards from one reading, with their numbers written", async () => {
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("dezembro de 2026 · efetivadoR$ 10.000,00Em novembro: R$ 3.200,00"));
+    expect(await card("Gastos")).toHaveTextContent(/R\$ 5\.750,00$/);
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent(/42,5%$/);
+    expect(screen.getAllByRole("region").map((each) => within(each).getByRole("heading").textContent)).toHaveLength(8);
+    expect(asked).toHaveLength(1);
+    expect(asked[0][0]).toMatchObject({ measures: ["income"], filter: { book_id: "empresa" } });
+
+    const categories = within(await card("Gastos por categoria")).getAllByRole("listitem").map((item) => item.textContent);
+    expect(categories.slice(0, 2)).toEqual(["MarketingR$ 6,00 (60,0%)", "EquipeR$ 2,50 (25,0%)"]);
+    expect(categories.at(-1)).toBe("DemaisR$ 0,30 (3,0%)");
+    expect(within(await card("Negócios abertos por etapa")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Novo6", "Visita3"]);
+    expect(await card("Negócios fechados por mês")).toHaveTextContent("Nenhum negócio fechado em 2026.");
+  });
+
+  it("gives the numbers of a chart in a table", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));
+    const table = screen.getByRole("table", { name: "Receitas e gastos por mês" });
+    expect(within(table).getByRole("row", { name: /Fevereiro/ })).toHaveTextContent("Fevereiro de 2026R$ 400,00R$ 200,00");
+  });
+
+  it("tells a card without access from one that failed, and neither gives a number to a formula", async () => {
+    replace("income", { state: "no_access", columns: [] });
+    open();
+    const denied = "Você não tem mais acesso a estes dados.";
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent(denied));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent(denied);
+    expect(await card("Gastos")).toHaveTextContent("R$ 5.750,00");
+
+    replace("income", { state: "failed" });
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("Não foi possível ler estes dados."));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent('"Receitas" não carregou.');
+  });
+
+  it("never reads a month without a value as zero", async () => {
+    replace("income", { columns: [column("Receitas", null)] });
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("Ainda sem valor"));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent('"Receitas" ainda não tem valor.');
+  });
+
+  it("keeps no older number when the whole reading is refused", async () => {
+    open();
+    await screen.findByText("R$ 10.000,00");
+    status = 429;
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Espere um minuto e tente de novo.");
+    expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument();
+    status = 200;
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("R$ 10.000,00")).toBeInTheDocument();
+  });
+
+  it("lets go of the numbers and reads them again when only the role changes", async () => {
+    const client = open();
+    await screen.findByText("R$ 10.000,00");
+    role = "broker";
+    let answer = () => {};
+    answered = new Promise((resolve) => (answer = resolve));
+    replace("income", { columns: [column("Receitas", 700_000)] });
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    // Before the new answer comes.
+    await waitFor(() => expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText("R$ 7.000,00")).toBeInTheDocument();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("without network, says that it failed and takes the numbers away", async () => {
+    open();
+    await screen.findByText("R$ 10.000,00");
+    onlineManager.setOnline(false);
+    server.use(http.post("*/api/dashboard-numbers", () => HttpResponse.error()));
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert", undefined, { timeout: 5_000 })).toHaveTextContent("Não foi possível ler os números do painel.");
+    expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [["customer:read"], ["Negócios abertos por etapa", "Negócios fechados por mês"]],
+    [["finance:access"], ["Receitas", "Gastos", "Resultado", "Quanto sobra de cada receita", "Receitas e gastos por mês", "Gastos por categoria"]],
+  ])("with %s it has only the cards of what the person opens", async (allowed, titles) => {
+    permissions = allowed;
+    open();
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual(titles);
+    expect(asked[0].some(({ source }) => source === "finance_results")).toBe(allowed.includes("finance:access"));
+  });
+
+  it("asks nothing for who opens neither area", async () => {
+    permissions = ["property:read"];
+    open();
+    expect(await screen.findByText("Nada para mostrar no painel.")).toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it("without a book says where the numbers of Financeiro come from", async () => {
+    books = [];
+    open();
+    expect(await screen.findByRole("link", { name: "Abrir Financeiro" })).toHaveAttribute("href", "/financeiro");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+  });
+
+  it("reads the chosen book, and the first one when the address names a book that is not there", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    open("?livro=alheio");
+    const picker = await screen.findByRole("combobox", { name: "Livro" });
+    expect(picker).toHaveValue("empresa");
+    await userEvent.selectOptions(picker, "Pessoal");
+    await waitFor(() => expect(asked.at(-1)?.[0].filter?.book_id).toBe("pessoal"));
+  });
+});
+
+const titles = () => screen.getAllByRole("region").map((each) => within(each).getByRole("heading").textContent);
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+async function edit() {
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+  expect(screen.getByRole("heading", { name: "Editar painel" })).toHaveFocus();
+}
+
+describe("the editing", () => {
+  it("saves what was moved, adjusted and put, and only then reads it", async () => {
+    await edit();
+    // The formula is written and not calculated, so that a heavy one can always be changed.
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+    await press("Mover Gastos para antes");
+    expect(titles().slice(0, 2)).toEqual(["Gastos", "Receitas"]);
+    expect(screen.getByRole("button", { name: "Mover Gastos para antes" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Mover Gastos para antes" })).toHaveAttribute("aria-disabled", "true");
+
+    await press("Ajustar Resultado");
+    const sheet = within(screen.getByRole("dialog", { name: "Ajustar cartão" }));
+    await userEvent.clear(sheet.getByLabelText("Título"));
+    await userEvent.type(sheet.getByLabelText("Título"), "  Meu   resultado ");
+    await userEvent.click(sheet.getByRole("radio", { name: "Colunas por mês" }));
+    await userEvent.selectOptions(sheet.getByLabelText("Período"), "Últimos 12 meses");
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    expect(await card("Meu resultado")).toHaveTextContent("O número aparece quando você tocar em Pronto.");
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent("[Meu resultado]/[Receitas]");
+
+    await press("Pôr cartão");
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getByRole("button", { name: "Pôr: Perdidos por motivo" }));
+    await waitFor(async () => expect(await card("Perdidos por motivo")).toHaveFocus());
+    expect(asked).toHaveLength(1);
+
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    const { method, body } = saved[0];
+    expect(method).toBe("POST");
+    expect(body.cards.map(({ id }) => id)).toEqual(["expense", "income", "result", "margin", "months", "categories", "stages", "closed", "c9"]);
+    expect(body.cards[2]).toEqual({
+      id: "result", kind: "numbers", title: "Meu resultado", width: 2, height: 1, chart: "bar", source: "finance_results",
+      measures: ["result"], group_by: "month", period: "last_12_months", filter: { book_id: "empresa" },
+    });
+    expect(body.cards[8]).toEqual({ id: "c9", kind: "numbers", title: "Perdidos por motivo", width: 2, height: 2, chart: "bar", source: "lost_deals", measures: ["count"], group_by: "reason" });
+    await waitFor(() => expect(asked).toHaveLength(2));
+  });
+
+  it("takes out with a card the formulas that calculate with it, after asking", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    expect(await card("Resultado")).toHaveFocus();
+    await press("Tirar Receitas");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("“Quanto sobra de cada receita” faz a conta com este cartão e sai junto.");
+    await press("Tirar todos");
+    expect(titles()).toEqual(["Resultado", "Receitas e gastos por mês", "Gastos por categoria", "Negócios abertos por etapa", "Negócios fechados por mês"]);
+  });
+
+  it("gives back the panel as it was, after asking, and asks nothing when nothing changed", async () => {
+    await edit();
+    await press("Cancelar");
+    await press("Editar painel");
+    await press("Tirar Gastos");
+    await press("Cancelar");
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
+    expect(titles()).toHaveLength(8);
+    expect(saved).toEqual([]);
+  });
+
+  it("does not write over a panel that changed in another place", async () => {
+    panels = [panelOf([{ id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } }], 3)];
+    refusal = () => HttpResponse.json({ error: { code: "conflict", message: "Mudou" } }, { status: 409 });
+    await edit();
+    await press("Tirar Receitas");
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    expect(saved[0].body.version).toBe(3);
+    panels = [panelOf([{ ...panels[0].cards[0], title: "Do outro aparelho" }], 4)];
+    await press("Recarregar");
+    expect(await card("Do outro aparelho")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Editar painel" })).not.toBeInTheDocument();
+  });
+
+  it("sent again after a lost answer, makes no second panel", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    expect(titles()).toHaveLength(7);
+  });
+
+  it("does not make a second panel when another device made the first one meanwhile", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    panels = [panelOf([])];
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo");
+    expect(saved).toEqual([]);
+  });
+
+  it("offers only the cards of what the person opens, and says of which book each one is", async () => {
+    permissions = ["finance:access"];
+    books.push({ id: "pessoal", name: "Pessoal" });
+    await edit();
+    expect(await card("Receitas")).toHaveTextContent("Empresa Exemplo");
+    await press("Pôr cartão");
+    expect(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getAllByRole("region").map((area) => area.getAttribute("aria-label"))).toEqual(["Financeiro"]);
+  });
+
+  it("shows a card of a newer version only to be taken out", async () => {
+    panels = [panelOf([{ id: "x", kind: "unknown", width: 1, height: 1 }])];
+    await edit();
+    expect(await card("Cartão de uma versão mais nova")).toHaveTextContent("Tire-o para salvar o painel.");
+    expect(screen.queryByRole("button", { name: /^Ajustar/ })).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ["Receitas e gastos por mês", ["Colunas", "Linhas", "Área", "Tabela"]],
+    ["Gastos por categoria", ["Barras", "Rosca", "Tabela"]],
+    ["Receitas", ["Número", "Colunas por mês", "Linhas por mês", "Área por mês", "Tabela por mês"]],
+  ])("%s may be shown as %s", async (title, names) => {
+    await edit();
+    await press(`Ajustar ${title}`);
+    expect(screen.getAllByRole("radio").map((option) => option.getAttribute("value"))).toHaveLength(names.length);
+    for (const name of names) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+  });
+
+  it("draws a card already read in another way at once, and a table has nothing else to open", async () => {
+    await edit();
+    await press("Ajustar Gastos por categoria");
+    await userEvent.click(screen.getByRole("radio", { name: "Tabela" }));
+    await press("Aplicar");
+    const table = await screen.findByRole("table", { name: "Gastos por categoria" });
+    expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(within(table).getByRole("row", { name: /Marketing/ })).toHaveTextContent("MarketingR$ 6,00");
+    expect(within(await card("Gastos por categoria")).queryByRole("button", { name: /^Ver em/ })).not.toBeInTheDocument();
+  });
+
+  it("goes back to the ready panel, after asking, also when the answer of the first try is lost", async () => {
+    panels = [panelOf([])];
+    await edit();
+    removal = () => HttpResponse.error();
+    await press("Voltar ao painel pronto");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("são apagados, e não dá para desfazer");
+    await press("Apagar o meu e voltar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel pronto voltou.");
+    removal = () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 });
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("has no way back while the ready panel is the one being changed", async () => {
+    await edit();
+    expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();
+  });
+
+  it("stands still while it is saved, so that no change is lost without a word", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    let release = () => {};
+    refusal = () => new Promise((resolve) => (release = () => resolve(HttpResponse.json({ data: (panels = [panelOf(saved[0].body.cards)])[0] }))));
+    await press("Pronto");
+    const waiting = await screen.findByRole("button", { name: "Salvando…" });
+    await waitFor(() => expect(saved).toHaveLength(1));
+    for (const name of ["Pôr cartão", "Cancelar", "Mover Receitas para depois", "Ajustar Receitas"])
+      expect(screen.getByRole("button", { name }).closest("[inert]")).not.toBeNull();
+    expect(waiting.closest("[inert]")).toBeNull();
+    await press("Mover Receitas para depois");
+    expect(titles()[0]).toBe("Receitas");
+    release();
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("changed again after a lost answer, goes over what it had sent itself", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    refusal = undefined;
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method, body }) => [method, body.version])).toEqual([["POST", undefined], ["PUT", 1]]);
+  });
+
+  it("offers no period to a card that it would not change", async () => {
+    panels = [panelOf([{ id: "late", kind: "numbers", title: "Aluguéis em atraso", width: 1, height: 1, chart: "number", source: "rental_month", measures: ["late"], period: "this_month" }])];
+    await edit();
+    await press("Ajustar Aluguéis em atraso");
+    expect(screen.getByLabelText("Largura no computador")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Período")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Barras", "bar"],
+    ["Rosca", "donut"],
+    ["Tabela", "table"],
+  ] as const)("a part without a value is not zero, as %s", async (_, chart) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Por etapa", width: 2, height: 2, chart, source: "open_deals", measures: ["count"], group_by: "stage" }])];
+    answers = [{ ...ok, id: "a", unit: "cents", group_label: "Etapa", columns: [column("Valor", 5000)], rows: [part("Visita", 5000), { ...part("Proposta", 0), values: [null] }] }];
+    open();
+    await waitFor(async () => expect(await card("Por etapa")).toHaveTextContent(/PropostaAinda sem valor/));
+    expect(await card("Por etapa")).not.toHaveTextContent("R$ 0,00");
+  });
+
+  it.each([
+    ["account", ""],
+    ["agency", "Todos os imóveis da imobiliária."],
+    ["captured", "Só os imóveis em que você é o captador."],
+  ] as const)("says which properties are counted: %s", async (counted, text) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Imóveis por situação", width: 2, height: 2, chart: "bar", source: "properties", measures: ["count"], group_by: "status" }])];
+    answers = [{ ...ok, id: "a", unit: "count", group_label: "Situação", columns: [column("Imóveis", 2)], rows: [part("Disponível", 2)], counted }];
+    open();
+    await waitFor(async () => expect(await card("Imóveis por situação")).toHaveTextContent(/Disponível2/));
+    if (text) expect(await card("Imóveis por situação")).toHaveTextContent(text);
+    else expect(await card("Imóveis por situação")).not.toHaveTextContent(/imobiliária|captador/);
+  });
+});
