@@ -25,7 +25,8 @@ impl EmailOwnerNoticeMailer {
         let (to, account): (String, String) = sqlx::query_as(
             "SELECT u.email, w.name FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
              JOIN auth.workspaces w ON w.id = m.workspace_id \
-             WHERE m.id = $1 AND m.workspace_id = $2 AND m.deleted_at IS NULL",
+             WHERE m.id = $1 AND m.workspace_id = $2 AND m.deleted_at IS NULL \
+             AND u.deleted_at IS NULL",
         )
         .bind(email.member_id)
         .bind(email.workspace_id)

@@ -19,7 +19,7 @@ pub struct ErasureEmail {
 
 #[async_trait]
 pub trait OwnerNoticeMailer: Send + Sync {
-    /// NotFound: the person is no longer in the account.
+    /// NotFound: the person was removed, or is no longer in the account.
     async fn send(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError>;
     /// Somebody asked to erase a customer of this broker, and the days to contest are running.
     async fn send_erasure(&self, email: &ErasureEmail) -> Result<(), UseCaseError>;

@@ -67,7 +67,7 @@ impl SendChargeNoticesUseCase {
                     .collect(),
             };
             match self.mailer.send(&email).await {
-                Ok(()) => {
+                Ok(()) | Err(UseCaseError::NotFound(_)) => {
                     self.desk
                         .charge_repository
                         .email_sent(workspace_id, id, now)
@@ -110,6 +110,9 @@ impl SendChargeNoticesUseCase {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use async_trait::async_trait;
     use time::Date;
     use time::macros::{date, datetime};
 
@@ -201,6 +204,33 @@ mod tests {
             assert_eq!(retried.len(), 1);
             assert_eq!(retried[0].0, refused);
             assert_eq!(job.run(now + Duration::hours(3)).await, []);
+        }
+    }
+
+    #[derive(Default)]
+    struct NobodyToReceive(AtomicUsize);
+
+    #[async_trait]
+    impl ChargeMailer for NobodyToReceive {
+        async fn send(&self, _: &ChargeNoticeEmail) -> Result<(), UseCaseError> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Err(UseCaseError::NotFound("user"))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_email_of_who_was_removed_is_not_tried_again_that_day() {
+        let job = Job::new();
+        job.late("Aluguel", date!(2025 - 12 - 10));
+        let mailer = Arc::new(NobodyToReceive::default());
+        let use_case = SendChargeNoticesUseCase::new(job.scene.desk.clone(), mailer.clone());
+        let workspace_id = job.scene.owner.workspace_id();
+
+        for (hours, tries) in [(0, 1), (3, 1), (24, 2)] {
+            let now = EIGHT + Duration::hours(hours);
+            let request = SendChargeNoticesRequest { workspace_id, now };
+            use_case.handle(request).await.unwrap();
+            assert_eq!(mailer.0.load(Ordering::Relaxed), tries, "{hours}");
         }
     }
 

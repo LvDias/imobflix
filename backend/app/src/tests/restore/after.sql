@@ -63,6 +63,7 @@ VALUES (id('a', 1), id('er', 1), id('d', 4), id('cl', 4), id('m', 3), now(), NUL
 UPDATE customers.deals SET closing_id = id('cl', 4), closed_on = current_date WHERE id = id('d', 4);
 UPDATE customers.deals SET closing_id = NULL, closed_on = NULL WHERE id = id('d', 3);
 UPDATE customers.erasure_requests SET question_since = now(), question_told_on = current_date, retained_until = current_date WHERE id = id('er', 1);
+INSERT INTO customers.erased_accounts (workspace_id) VALUES (id('a', 9));
 INSERT INTO customers.confirmed_erasures (workspace_id, contact_id, kind, item_id)
 VALUES (id('a', 1), id('c', 5), 'property', id('i', 1));
 INSERT INTO customers.erasure_request_emails (id, workspace_id, contact_id, member_id, day, next_attempt_at, sent_at)

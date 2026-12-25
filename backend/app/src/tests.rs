@@ -671,6 +671,21 @@ async fn the_charge_email_of_each_account_names_and_links_only_that_account(pool
             assert_eq!(email.text.contains(&link), index == other);
         }
     }
+
+    sqlx::query("UPDATE auth.users SET deleted_at = now() WHERE id = $1")
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let email = finance::ChargeNoticeEmail {
+        id: Uuid::now_v7(),
+        workspace_id: bia.workspace_id,
+        user_id: ana.user_id,
+        charges: Vec::new(),
+    };
+    let refused = finance::ChargeMailer::send(&mailer, &email).await;
+    assert!(matches!(refused, Err(UseCaseError::NotFound(_))));
+    assert_eq!(emails.sent().len(), 2);
 }
 
 #[test]
@@ -1625,7 +1640,8 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
-         AND (has_table_privilege('imobflix_app', oid, 'INSERT') OR oid = 'billing.plans'::regclass))",
+         AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
+         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass)))",
     )
     .fetch_all(&app)
     .await

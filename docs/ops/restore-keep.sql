@@ -514,6 +514,8 @@ CALL pg_temp.replace_rows('customers.departure_contests');
 -- What a customer asked for: an erasure already asked for goes on, also of one the backup does not have.
 CALL pg_temp.replace_rows('customers.departure_requests');
 CALL pg_temp.replace_rows('customers.broker_requests');
+-- Accounts erased whole since the backup: the cleanup goes on looking for their files.
+CALL pg_temp.replace_rows('customers.erased_accounts');
 -- What the operation decided to go on without, and what it gave up deciding.
 CALL pg_temp.replace_rows('customers.departure_losses');
 CALL pg_temp.replace_rows('properties.departure_losses');
