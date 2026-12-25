@@ -1378,6 +1378,44 @@ async fn subscription_returns_403_without_billing_read(pool: PgPool) {
     assert_eq!(body["error"]["code"], "forbidden");
 }
 
+/// A new route enters here by itself, from the contract.
+#[tokio::test]
+async fn every_route_asks_for_a_session_except_the_ones_of_the_list() {
+    let router = router(unreachable_pool());
+    let open = [
+        crate::terms_routes::WITHOUT_SIGNING_IN,
+        // Signing out twice is not an error: it only clears the cookies.
+        &[("GET", "/api/terms"), ("POST", "/api/sign-out")],
+    ]
+    .concat();
+    let mut wrong = Vec::new();
+    for (method, path) in assistant_locks::operations() {
+        if open.contains(&(method.as_str(), path.as_str())) {
+            continue;
+        }
+        let uri = assistant_locks::with_ids(&path);
+        let (status, body) = call(&router, "", &method, &uri, json!({})).await;
+        if (status, &body["error"]["code"]) != (401, &json!("unauthorized")) {
+            wrong.push(format!("{method} {path} {status} {body}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test]
+async fn the_contract_is_answered_whole_every_time() {
+    let router = router(unreachable_pool());
+    let contract = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    for _ in 0..2 {
+        let request = Request::get("/api/openapi.json").body(Body::empty());
+        let response = router.clone().oneshot(request.unwrap()).await.unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        // Not `assert_eq`, which would print the whole of it twice.
+        assert!(serde_json::from_slice::<Value>(&body).unwrap() == contract);
+    }
+}
+
 #[tokio::test]
 async fn no_answer_of_the_api_may_be_cached() {
     for (method, uri, site, status) in [
