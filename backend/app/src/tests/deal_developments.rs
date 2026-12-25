@@ -200,7 +200,7 @@ async fn only_a_development_of_the_account_is_linked_and_never_with_a_property(p
 async fn turned_off_the_link_is_hidden_and_stays(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let on = router(pool.clone());
-    let off = properties::switched(&pool, true, false);
+    let off = properties::switched(&pool, true, false, true);
     let ana = Person::ana(&pool).await;
     let session = ana.sign_in(&on).await;
     let (tower, plan) = launch(&on, &session, "Torre Inventada").await;

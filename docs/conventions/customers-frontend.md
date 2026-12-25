@@ -122,3 +122,4 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 ## To confirm when the routes exist
 
 The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`; `kind`, `occurred_at`, `amount_cents`, `text`.
+- **The month of a rental (P4c1)** is in `properties/`: `schemas/month.ts` has the only types of its screens, with names of the screen and not of the API. The components (`month-details`, `month-forms`, `month-rentals`) take ready data and functions that save; whoever connects them writes one function from the answer of the API into those types. Nothing here adds up an amount.

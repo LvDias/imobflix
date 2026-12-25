@@ -72,7 +72,9 @@ impl Api {
         };
         let mut api = Self {
             pool: pool.clone(),
-            router: crate::router(&context).merge(crate::developments_router(&context)),
+            router: crate::router(&context)
+                .merge(crate::developments_router(&context))
+                .merge(crate::rental_months_router(&context)),
             members,
             storage,
             owners,

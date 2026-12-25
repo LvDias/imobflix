@@ -22,9 +22,9 @@ import {
   type Property,
 } from "../../shared/api/use-properties";
 import { useRemovedProperties } from "../../shared/api/use-removed";
+import { PropertyAreas } from "../../shared/components/property-areas";
 import { searchRefusal } from "../../shared/text";
 import type { PriceRangeHandle } from "./filter-fields";
-import { PropertyAreas } from "../../shared/components/property-areas";
 import { NewPropertyForm } from "./new-property-form";
 import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-filters";
 import { PropertyList } from "./property-list";

@@ -677,6 +677,7 @@ BEGIN
             DELETE FROM properties.rental_events;
             DELETE FROM properties.rental_adjustments;
             DELETE FROM properties.rental_parties;
+            -- shortcut: the months of the rentals are not kept yet: the ones of now are lost, and this stops with an error if the backup has any. Keeping them comes before RENTAL_MONTHS_ENABLED is accepted outside development.
             CALL pg_temp.replace_rows('properties.rentals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
             CALL pg_temp.replace_rows('properties.rental_adjustments', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');

@@ -9,6 +9,7 @@ mod postgres_photo_repository;
 mod postgres_property_repository;
 mod postgres_registry_number_repository;
 mod postgres_rental_file_repository;
+mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod property_row;
 
@@ -27,4 +28,5 @@ pub use postgres_photo_repository::PostgresPhotoRepository;
 pub use postgres_property_repository::PostgresPropertyRepository;
 pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;
 pub use postgres_rental_file_repository::PostgresRentalFileRepository;
+pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;

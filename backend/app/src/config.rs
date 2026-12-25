@@ -101,6 +101,10 @@ impl Config {
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
                 properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
                 developments_enabled: is_on(env::var("DEVELOPMENTS_ENABLED").ok().as_deref()),
+                rental_months_enabled: rental_months_enabled(
+                    env::var("RENTAL_MONTHS_ENABLED").ok().as_deref(),
+                    development,
+                )?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -339,6 +343,16 @@ fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
 
 fn is_on(value: Option<&str>) -> bool {
     value == Some("true")
+}
+
+// Until anonymizing, joining and exporting a customer reach the months.
+fn rental_months_enabled(value: Option<&str>, development: bool) -> Result<bool, String> {
+    if is_on(value) && !development {
+        return Err(
+            "RENTAL_MONTHS_ENABLED: this version only accepts it when APP_ENV=development".into(),
+        );
+    }
+    Ok(is_on(value))
 }
 
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
@@ -686,6 +700,17 @@ mod tests {
             Some(" true"),
         ] {
             assert!(!is_on(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn the_months_of_the_rentals_only_turn_on_in_development() {
+        assert_eq!(rental_months_enabled(Some("true"), true), Ok(true));
+        assert!(rental_months_enabled(Some("true"), false).is_err());
+        for value in [None, Some(""), Some("false"), Some("1"), Some("TRUE")] {
+            for development in [true, false] {
+                assert_eq!(rental_months_enabled(value, development), Ok(false));
+            }
         }
     }
 

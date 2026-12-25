@@ -105,6 +105,7 @@ describe("switcher", () => {
       departures_enabled: false,
       properties_enabled: false,
       developments_enabled: false,
+      rental_months_enabled: false,
     };
     expect(newAccountsFor(person)).toEqual(kinds);
   });

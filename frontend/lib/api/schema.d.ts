@@ -3431,6 +3431,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/rental-month-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonthNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/rental-months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAccountRentalMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/rental-months/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccountRentalMonthSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/rental-notices": {
         parameters: {
             query?: never;
@@ -3959,6 +4007,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/rentals/{rental_id}/month-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRentalMonthControl"];
+        put: operations["setPropertyRentalMonthControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRentalMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/amounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePropertyRentalMonthAmounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalMonthChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/contract-amounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["usePropertyRentalContractAmounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/dismissal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissPropertyRentalMonth"];
+        delete: operations["undoPropertyRentalMonthDismissal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordPropertyRentalMonth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/months/{month}/records/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePropertyRentalMonthRecord"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/rentals/{rental_id}/penalty-previews": {
         parameters: {
             query?: never;
@@ -4400,6 +4592,50 @@ export interface components {
             name: string;
             /** Format: int32 */
             version: number;
+        };
+        AccountRentalMonthCountsDto: {
+            /** Format: int64 */
+            all: number;
+            /** Format: int64 */
+            late: number;
+            /** Format: int64 */
+            to_transfer: number;
+        };
+        /** @description Never the name of a person */
+        AccountRentalMonthDto: {
+            /** @example IM-0042 */
+            code: string;
+            month: components["schemas"]["PropertyRentalMonthDto"];
+            /** Format: uuid */
+            property_id: string;
+            /** Format: uuid */
+            rental_id: string;
+            title: string;
+        };
+        AccountRentalMonthListResponse: {
+            data: components["schemas"]["AccountRentalMonthDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months */
+        AccountRentalMonthSummaryDto: {
+            /** Format: int64 */
+            advanced_cents: number;
+            counts: components["schemas"]["AccountRentalMonthCountsDto"];
+            /** @example 2027-02 */
+            due_month: string;
+            /** Format: int64 */
+            excess_cents: number;
+            /** @example 2027-03 */
+            last_due_month: string;
+            /** Format: int64 */
+            late_cents: number;
+            /** Format: int64 */
+            to_receive_cents: number;
+            /** Format: int64 */
+            to_transfer_cents: number | null;
+        };
+        AccountRentalMonthSummaryResponse: {
+            data: components["schemas"]["AccountRentalMonthSummaryDto"];
         };
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
@@ -5010,6 +5246,27 @@ export interface components {
             has_no_end?: boolean;
             /** Format: int64 */
             version: number;
+        };
+        /** @description Only of this month, and never the contract. rent_cents above zero, and fee_cents up to it. condominium_fee_cents and property_tax_cents only when the month has them. confirms_excess: required when the total goes below what was already paid */
+        ChangePropertyRentalMonthAmountsBody: {
+            /**
+             * Format: uuid
+             * @description Repeating it gives the month as it is and changes nothing.
+             */
+            action_id: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            confirms_excess?: boolean;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: int64 */
+            rental_version: number;
         };
         ChangedDataDto: {
             block: components["schemas"]["DataBlockDto"];
@@ -5760,6 +6017,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            rental_months_enabled: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -6226,6 +6484,12 @@ export interface components {
         DisableTwoFactorBody: {
             code?: string;
             current_password?: string;
+        };
+        DismissPropertyRentalMonthBody: {
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            rental_version: number;
         };
         DismissTermsNoticeBody: {
             version?: string;
@@ -8443,6 +8707,16 @@ export interface components {
             data: components["schemas"]["PropertyRentalChangeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /**
+         * @description `tenant`: paid directly, and out of the month. `with_rent`: part of what the tenant owes for the month.
+         * @enum {string}
+         */
+        PropertyRentalChargePayerDto: "tenant" | "with_rent";
+        /**
+         * @description Which month each due date charges: the one that ended, due in the next one, or the one that is running.
+         * @enum {string}
+         */
+        PropertyRentalChargedMonthDto: "previous" | "current";
         /** @description until only comes with renewal: the last day for the tenant to ask for it in court. is_past: date has already gone by */
         PropertyRentalDateDto: {
             /** Format: date */
@@ -8452,6 +8726,8 @@ export interface components {
             /** Format: date */
             until?: string | null;
         };
+        /** @enum {string} */
+        PropertyRentalDeductionReasonDto: "condominium_fee" | "property_tax" | "repair" | "brokerage" | "other";
         /** @description rent_cents is the one of today, and last_adjustment may only start later. removed_parties: how many people were anonymized. ends_on is null without an end, and term_started_on is the start, or the day after the previous end once renewed. notices are the ones that listPropertyRentalNotices gives for it. ending only comes with the state ended */
         PropertyRentalDto: {
             adjustment_index?: string | null;
@@ -8573,6 +8849,251 @@ export interface components {
             /** Format: int32 */
             transfer_day?: number | null;
         };
+        /**
+         * @description What this person may do in the month now.
+         * @enum {string}
+         */
+        PropertyRentalMonthActionDto: "receipt" | "return" | "deduction" | "transfer" | "fee" | "change_amounts" | "use_contract_amounts" | "dismiss" | "undo_dismissal" | "remove_record";
+        /** @enum {string} */
+        PropertyRentalMonthAmountDto: "rent" | "condominium_fee" | "property_tax" | "fee";
+        /** @description condominium_fee_cents and property_tax_cents are null when they do not come with the rent */
+        PropertyRentalMonthAmountsDto: {
+            /** Format: int64 */
+            condominium_fee_cents: number | null;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            property_tax_cents: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+        };
+        /** @description missing_cents is of the whole rental, and fits_cents what may be recorded in this month */
+        PropertyRentalMonthBrokerageDto: {
+            /** Format: int64 */
+            fits_cents: number;
+            /** Format: int64 */
+            missing_cents: number;
+        };
+        /** @description What the month would be by the contract of today. differing: the amounts that are not the ones of the month, never empty. With rent_cents at 0 the month would not exist */
+        PropertyRentalMonthByContractDto: {
+            amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            differing: components["schemas"]["PropertyRentalMonthAmountDto"][];
+            /** Format: int64 */
+            total_cents: number;
+        };
+        /** @description What a line of the history of the month says. */
+        PropertyRentalMonthChangeContentDto: {
+            /** Format: int64 */
+            amount_cents: number;
+            fee_kind?: components["schemas"]["PropertyRentalMonthFeeKindDto"] | null;
+            is_removed: boolean;
+            kind: components["schemas"]["PropertyRentalMonthRecordKindDto"];
+            landlord_name?: string | null;
+            /** Format: int64 */
+            late_charges_cents: number;
+            /** Format: date */
+            on: string;
+            reason?: components["schemas"]["PropertyRentalDeductionReasonDto"] | null;
+            /** @enum {string} */
+            type: "record";
+        } | {
+            after: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            before: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            /** @enum {string} */
+            type: "amounts_changed";
+        } | {
+            /** @enum {string} */
+            type: "dismissed";
+        } | {
+            /** @enum {string} */
+            type: "dismissal_undone";
+        };
+        /** @description changed_by is who recorded or changed it, null when the person left the account */
+        PropertyRentalMonthChangeDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by: components["schemas"]["PropertyAuthorDto"] | null;
+            content: components["schemas"]["PropertyRentalMonthChangeContentDto"];
+            /** Format: uuid */
+            id: string;
+        };
+        PropertyRentalMonthChangeListResponse: {
+            data: components["schemas"]["PropertyRentalMonthChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description is_on: false until somebody turns it on. first_month is the chosen one or, while it is off, the one to propose; earliest_month and latest_month are the first and the last that may be chosen. charged_month is null while it is off, and with is_charged_month_fixed, which is true while the rental has any record not removed, it cannot change. condominium_fee and property_tax say who pays each one, null while nobody chose; each one is required when its has_ is true. is_managed: false once the person no longer manages the rental, when there are no new months. has_removed_party: somebody of the rental was anonymized, and nothing more is recorded. brokerage_missing_cents is what is missing of the brokerage in the whole rental, null without one in the contract. can_change: whether this person may send it now */
+        PropertyRentalMonthControlDto: {
+            /** Format: int64 */
+            brokerage_missing_cents: number | null;
+            can_change: boolean;
+            charged_month: components["schemas"]["PropertyRentalChargedMonthDto"] | null;
+            condominium_fee: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** @example 2027-01 */
+            earliest_month: string;
+            /** @example 2027-01 */
+            first_month: string;
+            has_condominium_fee: boolean;
+            has_property_tax: boolean;
+            has_removed_party: boolean;
+            is_charged_month_fixed: boolean;
+            is_managed: boolean;
+            is_on: boolean;
+            /** @example 2027-01 */
+            latest_month: string;
+            property_tax: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            rent_receiver: components["schemas"]["PropertyRentReceiverDto"] | null;
+            /** Format: int64 */
+            rental_version: number;
+        };
+        PropertyRentalMonthControlResponse: {
+            data: components["schemas"]["PropertyRentalMonthControlDto"];
+        };
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing */
+        PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
+            actions: components["schemas"]["PropertyRentalMonthActionDto"][];
+            amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
+            brokerage: components["schemas"]["PropertyRentalMonthBrokerageDto"] | null;
+            by_contract: components["schemas"]["PropertyRentalMonthByContractDto"] | null;
+            /** Format: int64 */
+            contract_fee_cents: number;
+            /** Format: int64 */
+            deducted_cents: number;
+            /** Format: int64 */
+            earned_fee_cents: number;
+            landlords: components["schemas"]["PropertyRentalMonthLandlordDto"][];
+            /** Format: int64 */
+            late_charges_cents: number;
+            parts: components["schemas"]["PropertyRentalMonthPartDto"][];
+            /** Format: int64 */
+            received_cents: number;
+            /** Format: int64 */
+            received_fee_cents: number;
+            /** Format: int64 */
+            rental_version: number;
+            /** Format: int64 */
+            returned_cents: number;
+            /** Format: int64 */
+            transferred_cents: number;
+        };
+        /** @description month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet */
+        PropertyRentalMonthDto: {
+            /** Format: int64 */
+            advanced_cents: number;
+            /** Format: int64 */
+            days_late: number;
+            /** Format: date */
+            due_on: string;
+            /** Format: int64 */
+            excess_cents: number;
+            /** Format: int64 */
+            fee_to_receive_cents: number;
+            /** Format: int64 */
+            missing_cents: number;
+            /** @example 2027-01 */
+            month: string;
+            rent_receiver: components["schemas"]["PropertyRentReceiverDto"];
+            situation: components["schemas"]["PropertyRentalMonthSituationDto"];
+            /** Format: int64 */
+            to_transfer_cents: number;
+            /** Format: int64 */
+            total_cents: number;
+            /** Format: date */
+            transfer_on?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
+        PropertyRentalMonthErrorBody: {
+            error: components["schemas"]["PropertyRentalMonthErrorDetail"];
+        };
+        /** @description reason only says which of the refusals of a month it is; every other 409 has the usual shape, without it */
+        PropertyRentalMonthErrorDetail: {
+            /** @example refused */
+            code: string;
+            field?: string | null;
+            message: string;
+            reason?: components["schemas"]["PropertyRentalMonthRefusalDto"];
+        };
+        /** @enum {string} */
+        PropertyRentalMonthFeeKindDto: "administration" | "brokerage";
+        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them */
+        PropertyRentalMonthLandlordDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_landlord: boolean;
+            name: string;
+            /** Format: int64 */
+            transferred_cents: number;
+        };
+        PropertyRentalMonthListResponse: {
+            data: components["schemas"]["PropertyRentalMonthDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description rent_cents is the rent of a whole month in those days */
+        PropertyRentalMonthPartDto: {
+            /** Format: int64 */
+            days: number;
+            /** Format: int64 */
+            days_of_month: number;
+            /** Format: int64 */
+            rent_cents: number;
+        };
+        /** @description Every kind has the day, which is today or earlier, and an amount above zero. A field of another kind is refused. */
+        PropertyRentalMonthRecordBody: {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            kind: "receipt";
+            /** Format: int64 */
+            late_charges_cents?: number;
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            /** @enum {string} */
+            kind: "return";
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            confirms_advance?: boolean;
+            /** @enum {string} */
+            kind: "deduction";
+            /** Format: date */
+            on: string;
+            reason: components["schemas"]["PropertyRentalDeductionReasonDto"];
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            confirms_advance?: boolean;
+            /** Format: uuid */
+            contact_id: string;
+            /** @enum {string} */
+            kind: "transfer";
+            /** Format: date */
+            on: string;
+        } | {
+            /** Format: int64 */
+            amount_cents: number;
+            fee_kind: components["schemas"]["PropertyRentalMonthFeeKindDto"];
+            /** @enum {string} */
+            kind: "fee";
+            /** Format: date */
+            on: string;
+        };
+        /** @enum {string} */
+        PropertyRentalMonthRecordKindDto: "receipt" | "return" | "deduction" | "transfer" | "fee";
+        /**
+         * @description `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
+         * @enum {string}
+         */
+        PropertyRentalMonthRefusalDto: "month_changed" | "person_erased" | "receipt_returned" | "has_records";
+        PropertyRentalMonthResponse: {
+            data: components["schemas"]["PropertyRentalMonthDetailDto"];
+        };
+        /** @enum {string} */
+        PropertyRentalMonthSituationDto: "due" | "late" | "paid" | "dismissed";
         PropertyRentalNoticeDto: {
             /** @example IM-0042 */
             code: string;
@@ -8787,6 +9308,16 @@ export interface components {
         };
         /** @enum {string} */
         RecordKindDto: "call" | "message" | "visit" | "proposal" | "note";
+        /** @description month_version is 0 while nothing was recorded in the month. The same action_id again, from the same person and in the same month and kind, gives the month as it is and records nothing */
+        RecordPropertyRentalMonthBody: {
+            /** Format: uuid */
+            action_id: string;
+            /** Format: int64 */
+            month_version: number;
+            record: components["schemas"]["PropertyRentalMonthRecordBody"];
+            /** Format: int64 */
+            rental_version: number;
+        };
         RecordedCommissionDto: {
             answer?: components["schemas"]["CommissionAnswerDto"] | null;
             /** Format: date */
@@ -9464,6 +9995,16 @@ export interface components {
             contact_ids: string[];
             /** Format: int64 */
             version: number;
+        };
+        /** @description Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it */
+        SetPropertyRentalMonthControlBody: {
+            charged_month: components["schemas"]["PropertyRentalChargedMonthDto"];
+            condominium_fee?: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** @example 2027-01 */
+            first_month: string;
+            property_tax?: components["schemas"]["PropertyRentalChargePayerDto"] | null;
+            /** Format: int64 */
+            rental_version: number;
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
@@ -10267,6 +10808,26 @@ export interface components {
             published_properties: number;
             /** Format: int64 */
             received_leads: number;
+        };
+        /** @description The four amounts of by_contract, as the page showed them. 409 when the contract gives others by now */
+        UsePropertyRentalContractAmountsBody: {
+            /**
+             * Format: uuid
+             * @description Repeating it gives the month as it is and changes nothing.
+             */
+            action_id: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: int64 */
+            fee_cents: number;
+            /** Format: int64 */
+            month_version: number;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: int64 */
+            rental_version: number;
         };
         WorkspaceDto: {
             /** Format: uuid */
@@ -24455,7 +25016,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27292,6 +27853,188 @@ export interface operations {
             };
         };
     };
+    listPropertyRentalMonthNotices: {
+        parameters: {
+            query: {
+                /** @description `transfer` from the day of the transfer on, and never without one in the contract. */
+                kind: "late" | "transfer";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is late, or has to be transferred by now, the oldest first. Only of rentals that the person still manages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAccountRentalMonths: {
+        parameters: {
+            query?: {
+                /** @description The month in which they are due, as 2027-02. The current one without it. */
+                due_month?: string;
+                filter?: "all" | "late" | "to_transfer";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The late ones first, and then by the due date */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description due_month, or an invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAccountRentalMonthSummary: {
+        parameters: {
+            query?: {
+                /** @description As 2027-02. The current one without it. */
+                due_month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sums of the account, and how many months each filter has */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRentalMonthSummaryResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description due_month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertyRentalNotices: {
         parameters: {
             query?: {
@@ -29523,7 +30266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read */
+            /** @description conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30217,6 +30960,749 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRentalMonthControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Turned on or not, the choices, and what may still change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthControlResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setPropertyRentalMonthControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPropertyRentalMonthControlBody"];
+            };
+        };
+        responses: {
+            /** @description Turned on, or adjusted. The months already stored keep their amounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthControlResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description has_records: charged_month does not change while the rental has a record. month_changed: the rental changed after the page was read. person_erased. Without a reason and with the message to show: the person does not manage the rental, or it is a vacation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalMonths: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first, from the first month of the control to the next one or to the one of the ending. Empty while the control is off */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The whole month. One that the rental does not have is a 404 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changePropertyRentalMonthAmounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePropertyRentalMonthAmountsBody"];
+            };
+        };
+        responses: {
+            /** @description Changed only in this month. The history keeps the old and the new ones */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is rent_cents: zero, which is dismissing the month. condominium_fee_cents or property_tax_cents: invalid, or not in this month. fee_cents: above the rent. confirms_excess: below what was already paid; ask the person and send it again as true */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalMonthChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first. A removed record stays, without to whom it was */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    usePropertyRentalContractAmounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsePropertyRentalContractAmountsBody"];
+            };
+        };
+        responses: {
+            /** @description The month has the amounts of the contract. Who receives and the due date stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed, also when the contract gives other amounts by now, or person_erased. Without a reason and with the message to show: the month is dismissed, or the months of this rental were not turned on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissPropertyRentalMonthBody"];
+            };
+        };
+        responses: {
+            /** @description Nothing is owed in it. One already dismissed: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description has_records: it has a record of any kind not removed. month_changed or person_erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoPropertyRentalMonthDismissal: {
+        parameters: {
+            query: {
+                rental_version: number;
+                month_version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is owed again. One that is not dismissed: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordPropertyRentalMonth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPropertyRentalMonthBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded, and the month after it. The first record of a month keeps its amounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description field is on: missing or after today. amount_cents: zero, or above what the month takes, and for the brokerage above fits_cents. late_charges_cents: below zero, or zero with amount_cents at zero, which is what a paid month refuses. contact_id: not a landlord of the rental now. reason or fee_kind: brokerage, and the contract has none. kind: a kind that the way of the money of this month does not have. confirms_advance: above what there is to transfer; ask the person and send it again as true */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyRentalMonthRecord: {
+        parameters: {
+            query: {
+                rental_version: number;
+                month_version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                /** @example 2027-01 */
+                month: string;
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and the month after it. The history keeps the day, the amount and who recorded it, and not to whom it was. Again: the month as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, the months of the rentals are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed or person_erased */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

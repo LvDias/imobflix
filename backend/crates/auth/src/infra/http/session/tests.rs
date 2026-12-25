@@ -174,6 +174,7 @@ async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPo
             "departures_enabled": false,
             "properties_enabled": false,
             "developments_enabled": false,
+            "rental_months_enabled": false,
             "workspace": null,
         } })
     );

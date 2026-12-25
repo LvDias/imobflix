@@ -105,6 +105,7 @@ export function renderSignedIn(ui: React.ReactNode, permissions = broker, proper
     phone: "+5511912345678",
     properties_enabled,
     developments_enabled,
+    rental_months_enabled: false,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind: "individual" }],
   });

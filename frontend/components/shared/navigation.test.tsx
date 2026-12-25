@@ -25,6 +25,7 @@ function open(pathname: string, permissions: string[], counters?: React.Componen
           email: "ana@exemplo.com",
           phone: "+5511912345678",
           properties_enabled: propertiesEnabled,
+          rental_months_enabled: false,
           workspace: { id: "conta", role: "finance", permissions },
         },
       }),

@@ -21,7 +21,7 @@ pub use infra::database::{
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
     property_owners,
 };
-pub use infra::http::{ApiDoc, developments_router, router};
+pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

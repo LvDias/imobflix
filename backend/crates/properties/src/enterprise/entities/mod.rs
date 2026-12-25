@@ -8,6 +8,7 @@ mod price_list;
 mod property;
 mod rental;
 mod rental_file;
+mod rental_month;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -34,3 +35,8 @@ pub use rental::{
     RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };
 pub use rental_file::{RentalFile, RentalFileRecord};
+pub use rental_month::{
+    MonthAccount, MonthAction, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthPart,
+    MonthPick, MonthRecords, MonthRefusal, MonthSheet, MonthSituation, MonthSums, Receipt,
+    RentalMonth, check_control, days_late, due_on, first_month_bounds,
+};

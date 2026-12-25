@@ -183,6 +183,23 @@ options!(DevelopmentSection {
     Description = "description",
     PrivateNotes = "private_notes",
 });
+options!(ChargedMonth { Previous = "previous", Current = "current" });
+options!(ChargePayer { Tenant = "tenant", WithRent = "with_rent" });
+options!(MonthRecordKind {
+    Receipt = "receipt",
+    Return = "return",
+    Deduction = "deduction",
+    Transfer = "transfer",
+    Fee = "fee",
+});
+options!(DeductionReason {
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    Repair = "repair",
+    Brokerage = "brokerage",
+    Other = "other",
+});
+options!(MonthFeeKind { Administration = "administration", Brokerage = "brokerage" });
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {

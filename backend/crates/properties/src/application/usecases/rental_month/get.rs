@@ -1,0 +1,76 @@
+use shared_kernel::{Actor, UseCaseError};
+use time::Date;
+use uuid::Uuid;
+
+use super::{Found, MonthDesk};
+use crate::application::ports::OwnerContact;
+use crate::enterprise::entities::{MonthAction, MonthLedger, MonthSheet, Rental, RentalMonth};
+use crate::enterprise::value_objects::RentReceiver;
+
+pub struct GetMonthRequest {
+    pub property_id: Uuid,
+    pub rental_id: Uuid,
+    pub month: RentalMonth,
+}
+
+pub struct MonthView {
+    /// What this person may do in it now.
+    pub actions: Vec<MonthAction>,
+    pub sheet: MonthSheet,
+    pub rental: Rental,
+    pub ledger: MonthLedger,
+    /// Of the rental of today, and whoever left it and received a transfer of the month. Without the ones who
+    /// were anonymized, and empty when the tenant pays the landlord.
+    pub landlords: Vec<OwnerContact>,
+    pub today: Date,
+}
+
+pub struct GetMonthUseCase {
+    desk: MonthDesk,
+}
+
+impl GetMonthUseCase {
+    pub fn new(desk: MonthDesk) -> Self {
+        Self { desk }
+    }
+
+    pub async fn handle(
+        &self,
+        actor: &Actor,
+        request: GetMonthRequest,
+    ) -> Result<MonthView, UseCaseError> {
+        let desk = &self.desk;
+        let found = desk
+            .found(actor, request.property_id, request.rental_id)
+            .await?;
+        let sheet = found.sheet(request.month)?;
+        let can_change = found.can_change(actor);
+        let Found {
+            rental,
+            ledger,
+            today,
+            ..
+        } = found;
+        let ledger = ledger.ok_or(UseCaseError::NotFound("property rental month"))?;
+        let actions = match can_change {
+            true => sheet.actions(&rental, &ledger),
+            false => vec![],
+        };
+        let mut ids = match sheet.account.rent_receiver {
+            RentReceiver::Broker => rental.record().terms.landlord_ids.clone(),
+            RentReceiver::Landlord => vec![],
+        };
+        ids.extend(sheet.account.records.transfers.iter().map(|(id, _)| *id));
+        ids.sort_unstable();
+        ids.dedup();
+        let landlords = desk.rental_desk.owner_directory.list(actor, &ids).await?;
+        Ok(MonthView {
+            actions,
+            sheet,
+            rental,
+            ledger,
+            landlords,
+            today,
+        })
+    }
+}

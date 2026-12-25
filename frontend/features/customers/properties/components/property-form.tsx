@@ -7,13 +7,20 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import { useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { ApiError } from "@/lib/api/client";
 
 type Landing = Parameters<SheetControl["landOn"]>[0];
 
 // Thrown by `reload` when what the sheet changes no longer exists: there is nothing newer to show, only the reason.
 export class Gone extends Error {}
+
+// Somebody of the rental was anonymized: nothing more is saved in it.
+const isErased = (error: Error | undefined) =>
+  error instanceof ApiError && error.detail !== undefined && "reason" in error.detail && error.detail.reason === "person_erased";
 
 export type PropertyFormProps<Data> = {
   start: Data;
@@ -95,6 +102,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   before,
   save,
   unconfirmed,
+  explain,
   notice,
   submitLabel,
   pendingLabel,
@@ -111,12 +119,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
   save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
   // What to say when the answer of `save` was lost.
   unconfirmed?: () => string | undefined;
+  // What to show in place of the common failure while the sheet is open, after reading again what it needs.
+  explain?: (error: Error) => Promise<React.ReactNode>;
   notice: string;
   submitLabel?: string;
   pendingLabel?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
+  const [explained, setExplained] = useState<React.ReactNode>();
   const saidLate = useLateFailure();
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
@@ -141,15 +152,17 @@ export function PropertyForm<Input extends FieldValues, Output>({
 
   async function submit(values: Output) {
     setFailure(undefined);
+    setExplained(undefined);
     try {
       if (!(await before(values))) return;
       // Nothing was sent yet, and nothing is.
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) {
-        setFailure({ error, unconfirmed: unconfirmed?.() });
-      }
+      if (saidLate(error, unconfirmed?.()) || showFieldFailure(form, error, fieldNames) || !(error instanceof Error)) return;
+      const explanation = await explain?.(error);
+      if (!explanation) setFailure({ error, unconfirmed: unconfirmed?.() });
+      else if (!saidLate(error, unconfirmed?.())) setExplained(explanation);
       return;
     }
     toast.success(notice);
@@ -173,10 +186,19 @@ export function PropertyForm<Input extends FieldValues, Output>({
       ) : (
         failure && <SaveFailure {...failure} onReload={reload} />
       )}
+      {explained}
       {children}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
-        {submitLabel}
-      </FormSheetFooter>
+      {isErased(failure?.error) ? (
+        <SheetClose asChild>
+          <Button variant="outline" type="button" className="h-11 w-full">
+            Fechar
+          </Button>
+        </SheetClose>
+      ) : (
+        <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
+          {submitLabel}
+        </FormSheetFooter>
+      )}
     </form>
   );
 }

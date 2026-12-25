@@ -61,6 +61,7 @@ mod properties;
 mod property_authorizations;
 mod property_files;
 mod property_owners;
+mod property_rental_months;
 mod property_rentals;
 mod restore;
 mod restore_owners;
@@ -317,6 +318,7 @@ fn auth_config() -> AuthConfig {
         sign_up_open: true,
         properties_enabled: true,
         developments_enabled: true,
+        rental_months_enabled: true,
         person_event_retention: None,
     }
 }

@@ -48,6 +48,7 @@ pub struct AuthConfig {
     pub sign_up_open: bool,
     pub properties_enabled: bool,
     pub developments_enabled: bool,
+    pub rental_months_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -118,6 +119,11 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn developments_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.developments_enabled
+    }
+
+    /// They are part of the properties, and do not exist without them.
+    pub fn rental_months_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.rental_months_enabled
     }
 
     pub async fn members_with(

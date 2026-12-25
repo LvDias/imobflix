@@ -102,15 +102,19 @@ struct RentalRoutes {
     list_of_contact: Arc<ListRentalsOfContactUseCase>,
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
-    let desk = RentalDesk {
+pub fn rental_desk(context: &PropertiesContext) -> RentalDesk {
+    RentalDesk {
         property_desk: desk(context),
         rental_repository: Arc::new(PostgresRentalRepository::new(
             context.pool.clone(),
             context.owner_lock.clone(),
         )),
         owner_directory: context.owners.clone(),
-    };
+    }
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = rental_desk(context);
     let state = RentalRoutes {
         list: Arc::new(ListRentalsUseCase::new(desk.clone())),
         register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
@@ -183,14 +187,14 @@ pub fn router(context: &PropertiesContext) -> Router {
         .with_state(state)
 }
 
-fn rental_ids(
+pub fn rental_ids(
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<(Uuid, Uuid), UseCaseError> {
     ids.map(|Path(ids)| ids)
         .map_err(|_| UseCaseError::NotFound("property rental"))
 }
 
-fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
+pub fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
     require_documents(actor)?;
     actor.require(WRITE)
 }
@@ -338,7 +342,7 @@ async fn correct_property_rental(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:manage or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: the rental changed after the page was read", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
 )]

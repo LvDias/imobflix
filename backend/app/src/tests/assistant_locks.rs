@@ -72,6 +72,7 @@ pub(super) fn with_ids(path: &str) -> String {
     let part = |part: &str| match part {
         "{channel}" => "email".into(),
         "{year}" => "2026".into(),
+        "{month}" => "2027-01".into(),
         "{closing_on}" => "2026-01-10".into(),
         part if part.starts_with('{') => id.clone(),
         part => part.to_string(),

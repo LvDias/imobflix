@@ -69,6 +69,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         sign_up_open: true,
         properties_enabled: false,
         developments_enabled: false,
+        rental_months_enabled: false,
         person_event_retention: None,
     };
     let mut context = AuthContext::new(

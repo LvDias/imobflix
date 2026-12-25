@@ -1,0 +1,621 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation } from "@tanstack/react-query";
+import { useId, useRef, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { businessDate } from "@/components/shared/business-date";
+import { DateField } from "@/components/shared/date-field";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
+import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { formatMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { OptionSelect } from "@/components/shared/option-select";
+import { RadioField } from "@/components/shared/radio-field";
+import { useActionId } from "@/components/shared/use-action-id";
+import { Button } from "@/components/ui/button";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ApiError } from "@/lib/api/client";
+import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
+import {
+  amountsSchema,
+  controlSchema,
+  recordSchema,
+  takesOnlyLateCharges,
+  toAmounts,
+  toControl,
+  toRecord,
+  type AmountValues,
+  type ControlValues,
+  type NewRecord,
+  type RecordValues,
+} from "../schemas/month-forms";
+import { ConfirmTick } from "./confirm-tick";
+import { monthText, reais, reasonTexts } from "./month-texts";
+import { PropertyForm, type PropertyFormProps } from "./property-form";
+
+const unconfirmed = "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.";
+const before = async () => true;
+const selectAll = (event: React.FocusEvent<HTMLInputElement>) => event.currentTarget.select();
+const proposal = (cents: number) => (cents > 0 ? formatMoney(cents) : "");
+
+// Of the month, in place of a failure. With `read`, offers to read it again.
+function MonthNotice({ text, read }: { text: string; read?: () => Promise<unknown> }) {
+  const { isError, isPending, isSuccess, mutate } = useMutation({ networkMode: "always", mutationFn: async () => read?.() });
+  return (
+    <div key={String(isSuccess)} ref={focusOnMount} tabIndex={-1}>
+      <FormAlert>
+        <p>{isSuccess ? "O mês foi atualizado. Confira antes de salvar de novo." : text}</p>
+        {read && !isSuccess && (
+          <Button
+            variant="outline"
+            type="button"
+            className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+            aria-disabled={isPending}
+            onClick={() => {
+              if (!isPending) mutate();
+            }}
+          >
+            {isPending ? "Conferindo…" : "Conferir"}
+          </Button>
+        )}
+        <p role="status" className="empty:sr-only">
+          {isError && "Não foi possível conferir. Tente de novo."}
+        </p>
+      </FormAlert>
+    </div>
+  );
+}
+
+type MonthFormProps = PropertyFormProps<MonthDetail> & {
+  readAgain: () => Promise<MonthDetail>;
+  // From the names of the API to the ones of the form.
+  fieldNames?: Record<string, string>;
+};
+
+// The month on the screen. When it changed elsewhere, or the answer was lost, only it is read again: what was typed stays.
+function useMonth(start: MonthDetail, readAgain: MonthFormProps["readAgain"], lostText: string, follow: (now: MonthDetail) => void) {
+  const [month, setMonth] = useState(start);
+  async function read() {
+    const now = await readAgain();
+    follow(now);
+    setMonth(now);
+  }
+  async function explain(error: Error) {
+    if (error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused") {
+      const wasRead = await read().then(
+        () => true,
+        () => false,
+      );
+      const text = "Este mês mudou. Confira o que falta antes de salvar.";
+      return <MonthNotice text={text} read={wasRead ? undefined : read} />;
+    }
+    return isUnconfirmed(error) && <MonthNotice text={lostText} read={read} />;
+  }
+  return { month, explain };
+}
+
+type RecordTexts = { title: string; day: string; submit: string; notice: string };
+
+export function recordTexts(kind: RecordKind, way: MonthDetail["way"]): RecordTexts {
+  const texts: Record<RecordKind, RecordTexts> = {
+    receipt:
+      way === "direct"
+        ? {
+            title: "Registrar pagamento ao proprietário",
+            day: "Dia do pagamento",
+            submit: "Salvar pagamento",
+            notice: "Pagamento registrado.",
+          }
+        : {
+            title: "Registrar recebimento",
+            day: "Dia do recebimento",
+            submit: "Salvar recebimento",
+            notice: "Recebimento registrado.",
+          },
+    transfer: { title: "Registrar repasse", day: "Dia do repasse", submit: "Salvar repasse", notice: "Repasse registrado." },
+    deduction: {
+      title: "Registrar desconto do repasse",
+      day: "Dia do desconto",
+      submit: "Salvar desconto",
+      notice: "Desconto registrado.",
+    },
+    return: {
+      title: "Registrar devolução ao inquilino",
+      day: "Dia da devolução",
+      submit: "Salvar devolução",
+      notice: "Devolução registrada.",
+    },
+    fee: { title: "Registrar taxa recebida", day: "Dia do recebimento", submit: "Salvar taxa", notice: "Taxa registrada." },
+  };
+  return texts[kind];
+}
+
+const deductions = (["condominium", "propertyTax", "repair", "brokerage", "other"] as const).map((value) => ({
+  value,
+  label: reasonTexts[value],
+}));
+const feeKinds = (["administration", "brokerage"] as const).map((value) => ({ value, label: reasonTexts[value] }));
+
+const isBrokerage = (kind: RecordKind, { feeKind, reason }: Pick<RecordValues, "feeKind" | "reason">) =>
+  kind === "deduction" ? reason === "brokerage" : kind === "fee" && feeKind === "brokerage";
+
+function missingText(kind: RecordKind, month: MonthDetail, values: Pick<RecordValues, "feeKind" | "reason">) {
+  const { brokerage, feeToReceive, missing, paidInExcess, toTransfer } = month;
+  if (isBrokerage(kind, values) && brokerage) {
+    const fits = kind === "deduction" ? `. Neste mês cabem ${reais(brokerage.fits)}.` : "";
+    return `Faltam ${reais(brokerage.missing)} da comissão${fits}`;
+  }
+  switch (kind) {
+    case "receipt":
+      return missing > 0 ? `Faltam ${reais(missing)}` : "O aluguel deste mês está pago. Registre só a multa e os juros.";
+    case "return":
+      return `Pago a mais: ${reais(paidInExcess)}`;
+    case "fee":
+      return `Taxa a receber: ${reais(feeToReceive)}`;
+    default:
+      return `A repassar: ${reais(toTransfer)}`;
+  }
+}
+
+function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<RecordValues, "feeKind" | "reason">) {
+  const { brokerage, feeToReceive, missing, paidInExcess, toTransfer } = month;
+  if (isBrokerage(kind, values)) return proposal((kind === "deduction" ? brokerage?.fits : brokerage?.missing) ?? 0);
+  const amounts: Record<RecordKind, number> = {
+    receipt: missing,
+    transfer: toTransfer,
+    deduction: 0,
+    return: paidInExcess,
+    fee: feeToReceive,
+  };
+  return proposal(amounts[kind]);
+}
+
+const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
+// Who left the rental receives nothing else.
+const landlordsNow = ({ landlords }: MonthDetail) => landlords.filter(({ isLandlord }) => isLandlord);
+function onlyLandlord(month: MonthDetail) {
+  const [first, ...others] = landlordsNow(month);
+  return first && others.length === 0 ? first.id : "";
+}
+
+export function MonthRecordForm({
+  start,
+  kind,
+  code,
+  readAgain,
+  save,
+  ...props
+}: MonthFormProps & {
+  kind: RecordKind;
+  // Of the property: the sheet has no name of a person in its title.
+  code: string;
+  // `month` is the one whose amounts were on the screen.
+  save: (record: NewRecord, actionId: string, month: MonthDetail) => Promise<unknown>;
+}) {
+  const actionIdOf = useActionId();
+  const onlyBrokerage = start.feeToReceive === 0 && missesBrokerage(start);
+  const chosen = { reason: "", feeKind: onlyBrokerage ? "brokerage" : "administration" } as const;
+  const defaultValues: RecordValues = {
+    ...chosen,
+    day: businessDate(),
+    landlord: onlyLandlord(start),
+    amount: proposedAmount(kind, start, chosen),
+    lateCharges: "",
+    confirmsAdvance: false,
+  };
+  const { month, explain } = useMonth(start, readAgain, unconfirmed, follow);
+  const texts = recordTexts(kind, month.way);
+  const landlords = landlordsNow(month);
+  const form = useForm<RecordValues>({ resolver: zodResolver(recordSchema(kind, month)), defaultValues });
+  const { clearErrors, control, formState, getValues, register, setValue } = form;
+  const { errors } = formState;
+  const [reason, feeKind] = useWatch({ control, name: ["reason", "feeKind"] });
+  const proposed = useRef(defaultValues.amount);
+  const missingId = useId();
+  const onlyCharges = takesOnlyLateCharges(kind, month);
+  const hasBrokerage = missesBrokerage(month);
+  const paysOwner = kind === "transfer" || kind === "deduction";
+
+  // It was given for the amount, the day and the person that were on the screen.
+  function clearTick() {
+    setValue("confirmsAdvance", false);
+    clearErrors("confirmsAdvance");
+  }
+
+  // Follows the choice until the person types an amount.
+  function propose(now = month) {
+    clearTick();
+    if (getValues("amount") !== proposed.current) return;
+    proposed.current = proposedAmount(kind, now, getValues());
+    setValue("amount", proposed.current, { shouldValidate: now === month && formState.isSubmitted });
+  }
+
+  // Only what is not there to choose any more leaves.
+  function follow(now: MonthDetail) {
+    if (!landlordsNow(now).some(({ id }) => id === getValues("landlord"))) setValue("landlord", onlyLandlord(now));
+    if (!missesBrokerage(now)) {
+      setValue("feeKind", "administration");
+      if (getValues("reason") === "brokerage") setValue("reason", "");
+    }
+    propose(now);
+  }
+
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      notice={texts.notice}
+      submitLabel={texts.submit}
+      unconfirmed={() => unconfirmed}
+      explain={explain}
+      before={before}
+      save={(values) => {
+        const record = toRecord(kind, month, values);
+        return save(record, actionIdOf(record), month);
+      }}
+    >
+      <div className="space-y-1 text-sm tabular-nums">
+        <p className="text-muted-foreground">
+          {code} · {monthText(month.month)}
+        </p>
+        <p id={missingId} className="font-semibold">
+          {missingText(kind, month, { feeKind, reason })}
+        </p>
+      </div>
+      <Controller
+        control={control}
+        name="day"
+        render={({ field: { onChange, ...field } }) => (
+          <DateField
+            {...field}
+            label={texts.day}
+            max={businessDate()}
+            error={errors.day?.message}
+            onChange={(day: string) => {
+              clearTick();
+              onChange(day);
+            }}
+          />
+        )}
+      />
+      {kind === "transfer" && (
+        <Controller
+          control={control}
+          name="landlord"
+          render={({ field: { onChange, ...field } }) => (
+            <RadioField
+              {...field}
+              legend="Para quem"
+              help={landlords.length > 1 ? "O sistema não calcula a parte de cada um." : undefined}
+              options={landlords.map(({ id, name, transferred }) => ({
+                value: id,
+                label: name,
+                description:
+                  landlords.length > 1 && transferred > 0 ? `Já recebeu ${reais(transferred)} neste mês` : undefined,
+              }))}
+              error={errors.landlord?.message}
+              onValueChange={(id) => {
+                clearTick();
+                onChange(id);
+              }}
+              className="gap-0"
+            />
+          )}
+        />
+      )}
+      {kind === "deduction" && (
+        <FormField label="Motivo do desconto" error={errors.reason?.message}>
+          {(field) => (
+            <OptionSelect
+              {...field}
+              {...register("reason", { onChange: () => propose() })}
+              options={deductions.filter(({ value }) => value !== "brokerage" || hasBrokerage)}
+            />
+          )}
+        </FormField>
+      )}
+      {kind === "fee" && hasBrokerage && (
+        <Controller
+          control={control}
+          name="feeKind"
+          render={({ field: { onChange, ...field } }) => (
+            <RadioField
+              {...field}
+              legend="Tipo"
+              options={feeKinds}
+              error={errors.feeKind?.message}
+              onValueChange={(value) => {
+                onChange(value);
+                propose();
+              }}
+              className="gap-0"
+            />
+          )}
+        />
+      )}
+      {!onlyCharges && (
+        <FormField
+          label="Valor"
+          help="Registre só o que já aconteceu. O sistema não movimenta dinheiro."
+          error={errors.amount?.message}
+        >
+          {(field) => (
+            <MoneyField
+              {...field}
+              aria-describedby={`${field["aria-describedby"]} ${missingId}`}
+              {...register("amount", { onChange: clearTick })}
+              onFocus={selectAll}
+            />
+          )}
+        </FormField>
+      )}
+      {kind === "receipt" && (
+        <FormField
+          label={onlyCharges ? "Multa e juros" : "Multa e juros (opcional)"}
+          help={`Não entra no valor do mês.${month.way === "account" ? " Vai para o proprietário e não tem taxa sua." : ""}${onlyCharges ? " Registre só o que já aconteceu. O sistema não movimenta dinheiro." : ""}`}
+          error={errors.lateCharges?.message}
+        >
+          {(field) => (
+            <MoneyField
+              {...field}
+              aria-describedby={onlyCharges ? `${field["aria-describedby"]} ${missingId}` : field["aria-describedby"]}
+              {...register("lateCharges")}
+              onFocus={selectAll}
+            />
+          )}
+        </FormField>
+      )}
+      {paysOwner && (
+        <ConfirmTick
+          control={control}
+          name="confirmsAdvance"
+          // Only the API knows how much there is at that moment, and asks.
+          isNeeded={false}
+          label="Confirmo que adiantei o resto"
+          hint={`${month.received <= month.returned ? "O inquilino ainda não pagou este mês. " : ""}Este valor passa do que há para repassar. O resto vai ficar como adiantado.`}
+        />
+      )}
+    </PropertyForm>
+  );
+}
+
+const typedAmounts = ({ amounts }: MonthDetail) => ({
+  rent: formatMoney(amounts.rent),
+  condominium: amounts.condominium === null ? "" : formatMoney(amounts.condominium),
+  propertyTax: amounts.propertyTax === null ? "" : formatMoney(amounts.propertyTax),
+  fee: formatMoney(amounts.fee),
+});
+const amountFields = ["rent", "condominium", "propertyTax", "fee"] as const;
+
+export function MonthAmountsForm({
+  start,
+  readAgain,
+  save,
+  ...props
+}: MonthFormProps & {
+  // `month` is the one whose amounts were on the screen.
+  save: (amounts: MonthAmounts, confirmsLower: boolean, actionId: string, month: MonthDetail) => Promise<unknown>;
+}) {
+  const actionIdOf = useActionId();
+  const lostText = "Não deu para confirmar se os valores mudaram. Confira o mês antes de repetir.";
+  const { month, explain } = useMonth(start, readAgain, lostText, follow);
+  const { amounts } = month;
+  const form = useForm<AmountValues>({
+    resolver: zodResolver(amountsSchema(month)),
+    defaultValues: { ...typedAmounts(start), confirmsLower: false },
+  });
+  const { clearErrors, control, formState, getValues, register, setValue } = form;
+  const fields = [
+    { name: "rent", label: "Aluguel deste mês", isShown: true, help: undefined },
+    { name: "condominium", label: "Condomínio", isShown: amounts.condominium !== null, help: undefined },
+    { name: "propertyTax", label: "IPTU", isShown: amounts.propertyTax !== null, help: undefined },
+    {
+      name: "fee",
+      label: "Taxa de administração",
+      isShown: true,
+      help: `Não muda sozinha quando você muda o aluguel.${month.contractFee === amounts.fee ? "" : ` Pelo contrato, com os valores que o mês tem agora, seria ${reais(month.contractFee)}.`}`,
+    },
+  ] as const;
+  function clearTick() {
+    setValue("confirmsLower", false);
+    clearErrors("confirmsLower");
+  }
+  // What the person did not touch takes the new amount, or saving would undo the change of somebody else.
+  function follow(now: MonthDetail) {
+    const shown = typedAmounts(month);
+    const next = typedAmounts(now);
+    for (const name of amountFields) if (getValues(name) === shown[name]) setValue(name, next[name]);
+    clearTick();
+  }
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      notice="Valores do mês alterados."
+      submitLabel="Salvar valores"
+      unconfirmed={() => lostText}
+      explain={explain}
+      before={before}
+      save={(values) => {
+        const { condominium = null, fee = 0, propertyTax = null, rent = 0 } = toAmounts(month, values);
+        const next = { rent, condominium, propertyTax, fee };
+        return save(next, values.confirmsLower, actionIdOf([next, values.confirmsLower]), month);
+      }}
+    >
+      <div className="space-y-1 text-sm">
+        <p>Muda só {monthText(month.month)}. O contrato continua igual.</p>
+        <p className="text-muted-foreground">
+          Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado.
+        </p>
+      </div>
+      {fields.map(
+        ({ help, isShown, label, name }) =>
+          isShown && (
+            <FormField key={name} label={label} help={help} error={formState.errors[name]?.message}>
+              {(field) => <MoneyField {...field} {...register(name, { onChange: clearTick })} onFocus={selectAll} />}
+            </FormField>
+          ),
+      )}
+      <ConfirmTick
+        control={control}
+        name="confirmsLower"
+        // Only the API knows what was already paid at that moment, and asks.
+        isNeeded={false}
+        label="Confirmo o novo valor"
+        hint="O novo valor é menor do que já foi pago. A diferença fica como pago a mais."
+      />
+    </PropertyForm>
+  );
+}
+
+const monthOptions = Array.from({ length: 12 }, (_, index) => {
+  const value = String(index + 1).padStart(2, "0");
+  const [name = ""] = monthText(`2027-${value}`).split(" ");
+  return { value, label: name };
+});
+
+const chargeTexts = {
+  previous: "O mês que terminou",
+  current: "O próprio mês",
+} satisfies Record<NonNullable<ControlChoices["charges"]>, string>;
+
+export function RentalControlForm({
+  start,
+  save,
+  ...props
+}: PropertyFormProps<ControlStart> &
+  Pick<MonthFormProps, "fieldNames"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
+  const [year = "", month = ""] = start.firstMonth.split("-");
+  const form = useForm<ControlValues>({
+    resolver: zodResolver(controlSchema(start)),
+    defaultValues: {
+      month,
+      year,
+      charges: start.charges ?? "",
+      condominium: start.condominium ?? "",
+      propertyTax: start.propertyTax ?? "",
+    },
+  });
+  const { control, formState, register } = form;
+  const { errors } = formState;
+  const charges = useWatch({ control, name: "charges" });
+  const firstYear = Number(start.startsIn.slice(0, 4));
+  const lastYear = Math.max(Number(start.endsIn.slice(0, 4)), Number(year));
+  const payers = [
+    { value: "tenant", label: "O inquilino paga direto", description: "Fica fora do valor do mês." },
+    {
+      value: "withRent",
+      label: "Vem com o aluguel",
+      description: `Soma ao que o inquilino paga ${start.way === "account" ? "para você" : "ao proprietário"}.`,
+    },
+  ];
+  const questions = [
+    { name: "condominium", legend: "Quem paga o condomínio?", isShown: start.hasCondominium },
+    { name: "propertyTax", legend: "Quem paga o IPTU?", isShown: start.hasPropertyTax },
+  ] as const;
+  return (
+    <PropertyForm
+      {...props}
+      form={form}
+      notice={start.isOn ? "Controle ajustado." : "Controle mês a mês ligado."}
+      submitLabel={start.isOn ? "Salvar" : "Começar controle"}
+      unconfirmed={() => "Não deu para confirmar se o controle foi salvo. Confira na locação antes de tentar de novo."}
+      before={before}
+      save={(values) => save(toControl(start, values))}
+    >
+      <p className="text-sm">
+        {start.isOn
+          ? "Vale para os meses sem registro. Os que já têm registro não mudam."
+          : "O sistema guarda o que você registrar. Ele não movimenta dinheiro nem emite boleto."}
+      </p>
+      <FieldSet className="gap-2">
+        <FieldLegend variant="label" className="mb-1">
+          A partir de qual mês?
+        </FieldLegend>
+        <p className="text-sm text-muted-foreground">Os meses anteriores não aparecem.</p>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <FormField label="Mês" error={errors.month?.message}>
+            {(field) => (
+              <NativeSelect {...field} {...register("month")}>
+                {monthOptions.map(({ value, label }) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+          <FormField label="Ano">
+            {(field) => (
+              <NativeSelect {...field} {...register("year")}>
+                {Array.from({ length: lastYear - firstYear + 1 }, (_, index) => String(firstYear + index)).map((value) => (
+                  <NativeSelectOption key={value} value={value}>
+                    {value}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+        </div>
+      </FieldSet>
+      {start.isChargeFixed && start.charges ? (
+        <p className="text-sm">
+          O vencimento cobra {start.charges === "previous" ? "o mês que terminou" : "o próprio mês"}. Para mudar, remova antes
+          os registros dos meses.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          <Controller
+            control={control}
+            name="charges"
+            render={({ field: { onChange, ...field } }) => (
+              <RadioField
+                {...field}
+                legend="O vencimento cobra qual mês?"
+                options={[
+                  { value: "previous", label: chargeTexts.previous, description: "O aluguel de janeiro vence em fevereiro." },
+                  { value: "current", label: chargeTexts.current, description: "O aluguel de janeiro vence em janeiro." },
+                ]}
+                error={errors.charges?.message}
+                onValueChange={onChange}
+                className="gap-0"
+              />
+            )}
+          />
+          <p role="status" className="text-sm empty:sr-only">
+            {charges === "current" && "A lei só permite cobrar adiantado em alguns casos. Confira o contrato."}
+          </p>
+        </div>
+      )}
+      {questions.map(
+        ({ isShown, legend, name }) =>
+          isShown && (
+            <Controller
+              key={name}
+              control={control}
+              name={name}
+              render={({ field: { onChange, ...field } }) => (
+                <RadioField
+                  {...field}
+                  legend={legend}
+                  options={payers}
+                  error={errors[name]?.message}
+                  onValueChange={onChange}
+                  className="gap-0"
+                />
+              )}
+            />
+          ),
+      )}
+      {!start.isOn && start.way === "account" && (
+        <p className="text-sm">
+          O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa.
+        </p>
+      )}
+    </PropertyForm>
+  );
+}

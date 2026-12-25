@@ -168,6 +168,10 @@ fn routes(
         true => properties::developments_router(&properties_context),
         false => Router::new(),
     };
+    let rental_months = match auth.rental_months_enabled() {
+        true => properties::rental_months_router(&properties_context),
+        false => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -181,6 +185,7 @@ fn routes(
         .merge(finance::router(finance))
         .merge(properties)
         .merge(developments)
+        .merge(rental_months)
 }
 
 async fn no_store(mut response: Response) -> Response {
