@@ -356,6 +356,7 @@ def main():
     expect((status, answer["error"]["code"]), (403, "agency_unavailable"), "nobody creates an agency")
     eva.ok("POST", "/workspaces", {"name": "Conta Nova Inventada", "document_type": "cpf", "document": new_cpf()})
     eva.sign_in()
+    eva.ok("GET", "/stages")  # an account gets its stages the first time they are read
     expect(simple_stages(eva), standard, "a new account gets its stages")
     turn_properties_on_and_off(ana, people, tables)
     print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API,\n"
