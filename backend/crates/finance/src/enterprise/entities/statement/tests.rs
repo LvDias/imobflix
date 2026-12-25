@@ -455,6 +455,50 @@ fn already_imported_needs_the_identifier_the_date_and_the_amount() {
 }
 
 #[test]
+fn a_line_whose_entry_waits_again_shows_that_entry_and_any_other_stays_imported() {
+    let day = date!(2026 - 12 - 22);
+    let changes: [(fn(&mut EntryData), bool); 6] = [
+        (|_| {}, true),
+        (|data| data.date = date!(2027 - 03 - 10), true),
+        (|data| data.amount = cents(9_000), false),
+        (|data| data.transfer_id = Some(Uuid::now_v7()), false),
+        (|data| data.status = EntryStatus::Cancelled, false),
+        (|data| data.status = EntryStatus::Settled, false),
+    ];
+    for (index, (change, waits)) in changes.into_iter().enumerate() {
+        let mut ledger = Ledger::new();
+        let mut data = EntryData {
+            date: day,
+            amount: cents(10_000),
+            status: EntryStatus::Pending,
+            origin: EntryOrigin::Statement,
+            ..ledger.catalog.entry(EntryGroup::Expense)
+        };
+        change(&mut data);
+        let entry = Entry::new(&ledger.catalog.book, data).unwrap();
+        let entry_id = entry.id();
+        ledger.history.entries.push(entry);
+        ledger.history.imported.push(ImportedLine {
+            entry_id,
+            bank_id: "A".into(),
+            date: day,
+            cents: -10_000,
+        });
+        let expected = if waits {
+            CheckedLine {
+                situation: Similar,
+                similar: Some(entry_id),
+            }
+        } else {
+            AlreadyImported.into()
+        };
+        // The other line is something else: one entry never explains two.
+        let lines = [("20261222", "-100.00", "A"), ("20261222", "-100.00", "B")];
+        assert_eq!(ledger.check(&lines), [expected, New.into()], "case {index}");
+    }
+}
+
+#[test]
 fn a_repeated_identifier_explains_only_as_many_lines_as_were_imported() {
     let mut ledger = Ledger::new();
     ledger.import(date!(2026 - 12 - 10), 5_000, "0");
