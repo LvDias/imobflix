@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use customers::{
-    DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyUse,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyName,
+    PropertyUse, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
 };
 use properties::BuildingUse;
 use shared_kernel::{Actor, UseCaseError, clock};
@@ -24,6 +24,23 @@ fn property_use(building_use: BuildingUse) -> PropertyUse {
 
 #[async_trait]
 impl PropertyDirectory for PropertiesOfDeals {
+    async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
+        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
+        if !self.is_enabled || !is_open {
+            return Ok(Vec::new());
+        }
+        let named = properties::named_properties(&self.pool, actor, ids).await?;
+        let named = named
+            .into_iter()
+            .map(|(id, code, title, is_removed)| PropertyName {
+                id,
+                code,
+                title,
+                is_removed,
+            });
+        Ok(named.collect())
+    }
+
     async fn find(
         &self,
         actor: &Actor,

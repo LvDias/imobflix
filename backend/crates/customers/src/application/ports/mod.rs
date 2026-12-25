@@ -12,7 +12,7 @@ pub use member_directory::{AccountPeople, Member, MemberDirectory};
 pub use owner_notice_mailer::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 pub use password_check::PasswordCheck;
 pub use property_directory::{
-    FloorPlanLink, ListedPrice, PropertyDirectory, RegisteredDevelopment, RegisteredFloorPlan,
-    RegisteredProperty,
+    FloorPlanLink, ListedPrice, PropertyDirectory, PropertyName, RegisteredDevelopment,
+    RegisteredFloorPlan, RegisteredProperty,
 };
 pub use waiting_mailer::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};

@@ -98,8 +98,19 @@ pub struct FloorPlanLink {
     pub is_removed: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyName {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub is_removed: bool,
+}
+
 #[async_trait]
 pub trait PropertyDirectory: Send + Sync {
+    /// Removed ones too, and only the ones that the person sees whole now.
+    async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError>;
+
     /// Removed ones too. None when it is of another account, properties are turned off or the person does not see it.
     async fn find(
         &self,

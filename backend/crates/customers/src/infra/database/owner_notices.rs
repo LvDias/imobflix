@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
-use shared_kernel::{Encryption, UseCaseError};
+use serde::Deserialize;
+use shared_kernel::{Encryption, OutboxEvent, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -156,6 +157,49 @@ pub async fn tell_member(
     .bind(kind.as_str())
     .bind(actor)
     .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// What another module tells the captor of a property. No value goes in it.
+#[derive(Deserialize)]
+pub struct CaptorTold {
+    property_id: Uuid,
+    captor_member_id: Uuid,
+    actor_member_id: Uuid,
+    kind: String,
+    sections: Vec<String>,
+}
+
+/// The id of the event is the one of the notice, so the same event told again changes nothing. One that comes
+/// while the notice of the day was not seen adds its sections to it, and its time.
+pub async fn tell_captor(
+    conn: &mut PgConnection,
+    event: &OutboxEvent,
+    told: &CaptorTold,
+) -> Result<(), UseCaseError> {
+    // shortcut: an event that was added to a seen notice, told again, is a second notice. It only happens when
+    // the queue fails to say that it delivered.
+    sqlx::query(
+        "INSERT INTO customers.owner_notices AS notice (id, workspace_id, member_id, property_id, kind, \
+         actor_member_id, fields, occurred_at) SELECT $1, $2, $3, $4, $5, $6, $7, $8 \
+         WHERE NOT EXISTS (SELECT 1 FROM customers.departures gone WHERE gone.member_id = $3) \
+         AND NOT EXISTS (SELECT 1 FROM customers.owner_notices WHERE id = $1) \
+         ON CONFLICT (workspace_id, property_id, member_id, actor_member_id, kind, \
+         ((occurred_at AT TIME ZONE 'America/Sao_Paulo')::date)) \
+         WHERE property_id IS NOT NULL AND seen_at IS NULL DO UPDATE SET fields = \
+         ARRAY(SELECT DISTINCT unnest(notice.fields || excluded.fields) ORDER BY 1), \
+         occurred_at = greatest(notice.occurred_at, excluded.occurred_at)",
+    )
+    .bind(event.id)
+    .bind(event.workspace_id)
+    .bind(told.captor_member_id)
+    .bind(told.property_id)
+    .bind(&told.kind)
+    .bind(told.actor_member_id)
+    .bind(&told.sections)
+    .bind(event.occurred_at)
     .execute(conn)
     .await?;
     Ok(())

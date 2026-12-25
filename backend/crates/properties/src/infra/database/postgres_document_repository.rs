@@ -6,6 +6,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::property_row::stored;
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::repositories::traits::{DocumentRepository, MAX_DOCUMENTS};
@@ -174,6 +175,7 @@ impl DocumentRepository for PostgresDocumentRepository {
         .bind(record.created_at)
         .execute(&mut *tx)
         .await?;
+        tell_captor(&mut tx, writer, record.property_id, &[Told::Files]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -197,6 +199,7 @@ impl DocumentRepository for PostgresDocumentRepository {
         if removed.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("property document"));
         }
+        tell_captor(&mut tx, writer, record.property_id, &[Told::Files]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

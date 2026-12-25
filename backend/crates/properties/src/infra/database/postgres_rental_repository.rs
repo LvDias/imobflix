@@ -7,6 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::owner_lock::{HeldCustomer, OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
@@ -648,6 +649,8 @@ async fn record_event(
         .bind(clock::now())
         .execute(&mut *conn)
         .await?;
+        let told = [Told::Rental];
+        tell_captor(&mut *conn, update.writer, record.property_id, &told).await?;
     }
     outbox::publish(conn, &update.audit).await
 }
@@ -903,6 +906,8 @@ impl RentalRepository for PostgresRentalRepository {
             let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
             changes = changes.value("rental_file_ids", ids);
         }
+        let told = [Told::Rental];
+        tell_captor(&mut tx, writer, record.property_id, &told).await?;
         let audit = rental_event(writer.actor, AuditAction::Deleted, rental, changes)?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;

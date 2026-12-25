@@ -303,6 +303,7 @@ async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing
             pool: app.clone(),
             email_gateway: emails.clone(),
             web_url: "https://imobflix.example".into(),
+            has_properties: false,
         })
     };
     let send = async |minutes: i64| {
