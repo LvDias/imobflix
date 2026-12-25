@@ -66,7 +66,7 @@ pub trait OriginalTermRepository: Send + Sync {
     async fn due(&self, now: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError>;
 
     /// The properties that left, the first one first, by the same term and also without an account on the other side.
-    /// One with a request open about somebody in it is not here.
+    /// An open request about somebody in one does not hold it: it would keep who asked for longer than who did not.
     async fn properties_due(
         &self,
         now: OffsetDateTime,

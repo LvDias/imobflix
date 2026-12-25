@@ -146,22 +146,6 @@ async fn copy_outside(
     })
 }
 
-/// Whether nobody asked to erase any of these people.
-async fn is_free(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    contact_ids: &[Uuid],
-) -> Result<bool, UseCaseError> {
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT coalesce(bool_and({NOT_ASKED}), true) \
-         FROM (SELECT $1::uuid AS workspace_id, unnest($2::uuid[]) AS contact_id) AS l"
-    )))
-    .bind(workspace_id)
-    .bind(contact_ids)
-    .fetch_one(conn)
-    .await?)
-}
-
 impl PostgresOriginalTermRepository {
     async fn people(
         &self,
@@ -209,18 +193,9 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let left_before = original_term::left_before(clock::business_date(now));
         let checked_until = original_term::checked_until(now);
         let mut conn = self.pool.acquire().await?;
-        let listed = self
-            .properties
+        self.properties
             .originals_due(&mut conn, left_before, checked_until)
-            .await?;
-        let mut due = Vec::new();
-        for property in listed {
-            let people = self.people(&mut conn, &property).await?;
-            if is_free(&mut conn, property.workspace_id, &people).await? {
-                due.push(property);
-            }
-        }
-        Ok(due)
+            .await
     }
 
     async fn property_outside(
@@ -245,7 +220,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let checked_until = original_term::checked_until(now);
         let mut tx = self.pool.begin().await?;
         let held = self.people(&mut tx, property).await?;
-        // A request to erase holds its customer too: it is written before this, or finds the property empty.
+        // A request to erase holds its customer too. It does not keep the property, and later erases the customer.
         sqlx::query(
             "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) \
              ORDER BY id FOR NO KEY UPDATE",
@@ -259,10 +234,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .hold_original(&mut tx, property, left_before, checked_until)
             .await?;
         let people = self.people(&mut tx, property).await?;
-        if !is_due
-            || people.iter().any(|id| !held.contains(id))
-            || !is_free(&mut tx, property.workspace_id, &people).await?
-        {
+        if !is_due || people.iter().any(|id| !held.contains(id)) {
             return Ok(None);
         }
         let decided_until = original_term::loss_decided_until(now);

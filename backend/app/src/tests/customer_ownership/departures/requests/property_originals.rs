@@ -166,9 +166,9 @@ async fn a_property_with_a_rental_in_force_waits_for_its_end(pool: PgPool) {
     assert_eq!(asked.property().await, EMPTIED);
 }
 
-/// An open request to erase is resolved by its own routine, which knows who asked.
+/// The ended rental keeps a request for 5 years, and who asked never stays longer than who did not.
 #[sqlx::test(migrations = false)]
-async fn the_term_and_a_request_to_erase_wait_for_each_other(pool: PgPool) {
+async fn a_request_to_erase_does_not_hold_the_term_of_the_property(pool: PgPool) {
     let asked = Asked::whole_and_copied(pool).await;
     let uri = asked.found(CPFS[0]).await;
     let contact = uri.split('/').nth(5).unwrap();
@@ -177,11 +177,11 @@ async fn the_term_and_a_request_to_erase_wait_for_each_other(pool: PgPool) {
     let ask = call(&asked.router, &asked.of_ana, "POST", &uri, body);
     let ((status, answer), ()) = one_behind_the_other(&asked.pool, ask, asked.originals(31)).await;
     assert_eq!(status, 204, "{answer}");
-    assert_eq!(asked.property().await, WHOLE);
+    assert_eq!(asked.property().await, EMPTIED);
     assert_eq!(asked.copies().await, "agency true, waits 1");
     asked.settle(0).await;
-    assert_eq!(asked.property().await, EMPTIED);
     assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.packaged().await, PACKED);
 }
 
 #[sqlx::test(migrations = false)]
@@ -193,9 +193,10 @@ async fn a_request_to_erase_behind_the_term_finds_the_property_empty(pool: PgPoo
     let body = asked.with_shown(contact, body).await;
     let ask = call(&asked.router, &asked.of_ana, "POST", &uri, body);
     let ((), (status, answer)) = one_behind_the_other(&asked.pool, asked.originals(31), ask).await;
-    // The page had shown the property, and it is not there any more.
-    assert_eq!(status, 409, "{answer}");
+    // Only more than the page had shown would refuse it, and now less goes.
+    assert_eq!(status, 204, "{answer}");
     assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(asked.copies().await, "agency false, waits 1");
     assert_eq!(asked.packaged().await, PACKED);
 }
 
