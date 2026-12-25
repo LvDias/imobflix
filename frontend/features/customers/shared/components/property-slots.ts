@@ -18,3 +18,32 @@ export type PropertySlots = {
   // Its title of today, with a link, the code and the situation.
   Linked: React.ComponentType<{ id: string; code: string }>;
 };
+
+export type FoundDevelopment = { id: string; name: string; developer_name: string };
+
+export type ChosenPlan = {
+  // Null when the person does not know it yet.
+  plan: { id: string; name: string } | null;
+  use: FoundProperty["use"];
+  type: string;
+  price: PlanPrice | null;
+  is_unavailable: boolean;
+};
+
+// `expired_on` is the last day of a price list that already ended.
+export type PlanPrice = { price_cents: number; expired_on: string | null };
+
+export type DevelopmentSlots = {
+  Search: React.ComponentType<{
+    onPick: (development: FoundDevelopment) => void;
+    error?: string;
+    ref?: React.Ref<HTMLInputElement>;
+  }>;
+  Plans: React.ComponentType<{
+    developmentId: string;
+    value: ChosenPlan | null;
+    onChange: (choice: ChosenPlan) => void;
+    error?: string;
+    ref?: React.Ref<{ focus: () => void }>;
+  }>;
+};

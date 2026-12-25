@@ -4,7 +4,9 @@ use time::{Date, OffsetDateTime, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::ports::{Member, RegisteredProperty};
+use crate::application::ports::{
+    Member, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+};
 use crate::application::queries::{
     CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };
@@ -112,6 +114,11 @@ pub struct DealCardDto {
     loss_reason: Option<LossReasonDto>,
     #[serde(with = "iso_date::option")]
     due_on: Option<Date>,
+    /// Only on the web, for who has property:read. Absent without a floor plan, when it or its development was removed, in an agency, and while developments are turned off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked_floor_plan_id: Option<Uuid>,
+    /// The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason.
+    has_removed_floor_plan: bool,
     labels: Vec<CardLabelDto>,
     next_action: Option<NextActionDto>,
     assignees: Vec<AssigneeDto>,
@@ -130,7 +137,7 @@ pub struct DealCardDto {
 
 impl From<CardView> for DealCardDto {
     fn from(view: CardView) -> Self {
-        let card = view.card;
+        let (card, plan) = (view.card, view.floor_plan);
         let (closed_on, loss_reason) = ended(card.ending);
         Self {
             id: card.id,
@@ -145,6 +152,8 @@ impl From<CardView> for DealCardDto {
             closed_on,
             loss_reason,
             due_on: card.due_on,
+            linked_floor_plan_id: plan.filter(|plan| !plan.is_removed).map(|plan| plan.id),
+            has_removed_floor_plan: plan.is_some_and(|plan| plan.is_removed),
             labels: card.labels.into_iter().map(Into::into).collect(),
             next_action: card.next_action.map(Into::into),
             assignees: view.assignees.into_iter().map(Into::into).collect(),
@@ -344,14 +353,79 @@ impl LinkedPropertyDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum LinkedDevelopmentPriceStateDto {
+    InForce,
+    Expired,
+}
+
+#[derive(Serialize, ToSchema)]
+struct LinkedFloorPlanDto {
+    id: Uuid,
+    name: String,
+    is_removed: bool,
+}
+
+/// Of the last price list that started. This deal does not follow it.
+#[derive(Serialize, ToSchema)]
+struct LinkedDevelopmentPriceDto {
+    price_cents: i64,
+    state: LinkedDevelopmentPriceStateDto,
+    /// The last day of the list, which still counts.
+    #[serde(with = "iso_date::option")]
+    ends_on: Option<Date>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct LinkedDevelopmentDto {
+    id: Uuid,
+    name: String,
+    developer_name: String,
+    is_removed: bool,
+    /// Null while it was not chosen.
+    floor_plan: Option<LinkedFloorPlanDto>,
+    /// Only in an open deal with a floor plan that has a price.
+    current_price: Option<LinkedDevelopmentPriceDto>,
+}
+
+impl LinkedDevelopmentDto {
+    fn new(development: RegisteredDevelopment, is_open: bool) -> Self {
+        let is_offered =
+            |plan: &&RegisteredFloorPlan| is_open && !development.is_removed && !plan.is_removed;
+        let plan = development.floor_plan.as_ref();
+        let price = plan.filter(is_offered).and_then(|plan| plan.price);
+        Self {
+            current_price: price.map(|price| LinkedDevelopmentPriceDto {
+                price_cents: price.price_cents,
+                state: match price.is_in_force {
+                    true => LinkedDevelopmentPriceStateDto::InForce,
+                    false => LinkedDevelopmentPriceStateDto::Expired,
+                },
+                ends_on: price.ends_on,
+            }),
+            floor_plan: development.floor_plan.map(|plan| LinkedFloorPlanDto {
+                id: plan.id,
+                name: plan.name,
+                is_removed: plan.is_removed,
+            }),
+            id: development.id,
+            name: development.name,
+            developer_name: development.developer_name,
+            is_removed: development.is_removed,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it"
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is"
 )]
 pub struct DealDto {
     id: Uuid,
     version: i64,
     stage_id: Uuid,
     linked_property: Option<LinkedPropertyDto>,
+    linked_development: Option<LinkedDevelopmentDto>,
     property_title: Option<String>,
     development: Option<String>,
     floor_plan: Option<String>,
@@ -417,6 +491,7 @@ impl From<DealView> for DealDto {
             card,
             missing,
             linked_property,
+            linked_development,
             shows_fee,
             shows_contract,
             is_in_agency,
@@ -441,6 +516,8 @@ impl From<DealView> for DealDto {
             stage_id: data.stage_id,
             linked_property: linked_property
                 .map(|property| LinkedPropertyDto::new(property, &data.parties)),
+            linked_development: linked_development
+                .map(|development| LinkedDevelopmentDto::new(development, data.ending.is_none())),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,
@@ -547,6 +624,7 @@ pub struct ListDealsQuery {
     customer: Option<String>,
     pub contact_id: Option<Uuid>,
     pub property_id: Option<Uuid>,
+    pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: Option<bool>,
     #[param(inline)]
@@ -625,7 +703,7 @@ impl From<DealSortDto> for DealSort {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy"
+    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force"
 )]
 pub struct CreateDealBody {
     contact_id: Option<Uuid>,
@@ -638,6 +716,10 @@ pub struct CreateDealBody {
     source: Option<LeadSourceDto>,
     #[schema(value_type = Option<Uuid>)]
     property_id: Option<Uuid>,
+    #[schema(value_type = Option<Uuid>)]
+    development_id: Option<Uuid>,
+    #[schema(value_type = Option<Uuid>)]
+    floor_plan_id: Option<Uuid>,
     property_title: Option<String>,
     #[schema(minimum = 0)]
     value_cents: Option<i64>,
@@ -667,6 +749,8 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             intent: body.intent.map_or(LeadIntent::Buy, Into::into),
             source: body.source.map(Into::into),
             property_id: body.property_id,
+            development_id: body.development_id,
+            floor_plan_id: body.floor_plan_id,
             property_title: body.property_title,
             value_cents: body.value_cents,
         })
@@ -681,13 +765,19 @@ pub struct DealPartyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied"
+    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out"
 )]
 pub struct UpdateDealBody {
     pub version: i64,
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<Uuid>)]
     property_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<Uuid>)]
+    development_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "sent")]
+    #[schema(value_type = Option<Uuid>)]
+    floor_plan_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "sent")]
     #[schema(value_type = Option<String>)]
     property_title: Option<Option<String>>,
@@ -736,6 +826,8 @@ impl TryFrom<UpdateDealBody> for DealChanges {
             .transpose()?;
         Ok(Self {
             property_id: body.property_id,
+            development_id: body.development_id,
+            floor_plan_id: body.floor_plan_id,
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,

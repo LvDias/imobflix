@@ -101,6 +101,25 @@ describe("FormSheet", () => {
     }
   });
 
+  it("takes the question away when there is nothing left to discard", async () => {
+    const onOpenChange = vi.fn();
+    const sheet = (dirty: boolean) => (
+      <FormSheet title="Contato" open onOpenChange={onOpenChange}>
+        <input aria-label="Nome" />
+        <FormSheetFooter dirty={dirty} pending={false} />
+      </FormSheet>
+    );
+    const { rerender } = render(sheet(true));
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    rerender(sheet(false));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("dialog", { name: "Contato" })).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it("closes without asking after a save", async () => {
     await openSheet();
     await userEvent.type(screen.getByLabelText("Nome"), "Ana");

@@ -106,7 +106,7 @@ export function PropertyPage({
   const property = refusal ? undefined : query.data;
   const editorOf = useEditors(Boolean(property));
   useErasedRecord(propertyKey(id), Boolean(property), refusal);
-  useForgetRefused(id, refusal);
+  useForgetRefused(propertyKey(id), refusal);
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
     description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",

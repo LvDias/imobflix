@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::property::PropertyDesk;
 use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository};
 use crate::enterprise::entities::Photo;
-use crate::enterprise::value_objects::{PhotoStatus, PhotoVersion};
+use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
 
 const ADDRESS_LASTS: Duration = Duration::from_secs(10 * 60);
 
@@ -42,10 +42,8 @@ pub struct PhotoDesk {
 }
 
 impl PhotoDesk {
-    async fn album(&self, actor: &Actor, property_id: Uuid) -> Result<AlbumView, UseCaseError> {
-        let album = self
-            .photo_repository
-            .album(actor.workspace_id(), property_id);
+    async fn album(&self, actor: &Actor, owner: PhotoOwner) -> Result<AlbumView, UseCaseError> {
+        let album = self.photo_repository.album(actor.workspace_id(), owner);
         let PhotoAlbum { version, photos } = album.await?;
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;
         let cover = photos.iter().find(|photo| is_ready(photo));
@@ -67,10 +65,10 @@ impl PhotoDesk {
     async fn photo(
         &self,
         actor: &Actor,
-        property_id: Uuid,
+        owner: PhotoOwner,
         id: Uuid,
     ) -> Result<PhotoView, UseCaseError> {
-        let album = self.album(actor, property_id).await?;
+        let album = self.album(actor, owner).await?;
         let mut photos = album.photos.into_iter();
         photos
             .find(|shown| shown.photo.record().id == id)
@@ -93,7 +91,7 @@ async fn addresses(
 }
 
 /// What stays behind when it fails is left to the cleanup.
-async fn erase_files(storage: &dyn Storage, photo: &Photo) {
+pub(super) async fn erase_files(storage: &dyn Storage, photo: &Photo) {
     let workspace_id = photo.record().workspace_id;
     let erased = async {
         for key in storage.list(workspace_id, &photo.folder()).await? {

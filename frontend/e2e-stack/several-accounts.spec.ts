@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import openapi from "../openapi.json" with { type: "json" };
+import { photosOf } from "./files";
 import { createBook, createEntry } from "./finance";
 import { agencyApiUrl, databaseDump, emailLink, newCnpj, newCpf, takeMail, webUrl } from "./stack";
 import {
@@ -428,6 +429,61 @@ function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment
   return writes;
 }
 
+const floorPlan = { name: "2 quartos", category: "apartment", availability: "available" } satisfies Schemas["AddFloorPlanBody"]["floor_plan"];
+
+/** A development with a floor plan, a price list already corrected, and a ready image in each album. */
+async function launch(context: BrowserContext, mark: string) {
+  const { id, developer } = await send<Schemas["DevelopmentDto"]>(context, "POST", "/developments", {
+    action_id: randomUUID(), name: `Residencial ${mark}`, developer_name: `Construtora ${mark}`,
+    category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
+  });
+  const one = `/developments/${id}`;
+  const plan = await send<Schemas["FloorPlanDto"]>(context, "POST", `${one}/floor-plans`, {
+    action_id: randomUUID(), floor_plan: { ...floorPlan, name: `Planta ${mark}` },
+  });
+  const listOf = async (price_cents: number) => ({
+    catalog_version: (await get<Schemas["DevelopmentDto"]>(context, one)).catalog_version,
+    starts_on: today,
+    prices: [{ floor_plan_id: plan.id, price_cents }],
+  });
+  const list = await send<Schemas["PriceListDetailDto"]>(context, "POST", `${one}/price-lists`, { action_id: randomUUID(), ...(await listOf(50_000_000)) });
+  await send(context, "PUT", `${one}/price-lists/${list.id}`, await listOf(51_000_000));
+
+  const photos: string[] = [];
+  const files = await photosOf(context, "tomato", "teal");
+  for (const [index, album] of [`${one}/photos`, `${one}/floor-plans/${plan.id}/photos`].entries()) {
+    const query = `action_id=${randomUUID()}&batch_id=${randomUUID()}&place=1`;
+    photos.push((await send<{ id: string }>(context, "POST", `${album}?${query}`, files[index].buffer)).id);
+    // Ready first: the preparation changes the readings by itself.
+    const status = async () => (await get<Schemas["PropertyPhotoDto"][]>(context, album))[0].status;
+    await expect.poll(status, { timeout: 60_000 }).toBe("ready");
+  }
+  return {
+    developments: id, developers: developer.id, "floor-plans": plan.id, "price-lists": list.id,
+    "development-photos": photos[0], "floor-plan-photos": photos[1],
+  };
+}
+
+/** Every write of what is inside a development, with the records of the given account in the address. */
+function launchWrites(path: string, ids: Account["ids"]) {
+  const plan = `${path}/floor-plans/${ids["floor-plans"]}`;
+  const list = `${path}/price-lists/${ids["price-lists"]}`;
+  const prices = [{ floor_plan_id: ids["floor-plans"], price_cents: 1_000 }];
+  const writes: [string, string, object?][] = [
+    ["PUT", plan, { version: 1, floor_plan: { ...floorPlan, name: "Trocada" } }],
+    ["PUT", `${plan}/availability`, { version: 1, availability: "unavailable" }],
+    ["PUT", list, { catalog_version: 1, starts_on: today, prices }],
+    ["DELETE", `${list}?catalog_version=1`],
+    ...[`${path}/photos/${ids["development-photos"]}`, `${plan}/photos/${ids["floor-plan-photos"]}`].flatMap((photo): [string, string, object?][] => [
+      ["PATCH", photo, { caption: "Trocada" }],
+      ["POST", `${photo}/preparation`],
+      ["DELETE", photo],
+    ]),
+    ["DELETE", `${plan}?version=1`],
+  ];
+  return writes;
+}
+
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
   const { workspace, workspaces } = await me(context);
@@ -467,7 +523,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   if (ids.properties) {
     await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
     ids.authorizations = await authorize(context, ids.properties, contact, `Corretora ${mark}`);
-    Object.assign(ids, await rent(context, ids.properties, contact, mark));
+    Object.assign(ids, await rent(context, ids.properties, contact, mark), await launch(context, mark));
   }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -510,7 +566,8 @@ function readings({ ids, book, personal }: Account) {
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
       .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}")
-      .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{id}", known ? known[1] : "{id}");
+      .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{floor_plan_id}", ids["floor-plans"] ?? "{floor_plan_id}")
+      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
@@ -537,9 +594,12 @@ const ofADeparture = ["/api/departure-preview", "/api/departure-preview/customer
 const ofTheChat = ["/api/assistant", "/api/assistant/conversations"];
 
 function statusOf(template: string, { kind }: Account) {
-  if (ofTheChat.includes(template) || (kind === "agency" && template.startsWith("/api/properties"))) return 404;
+  if (ofTheChat.includes(template) || (kind === "agency" && /^\/api\/(developers|developments|properties)/.test(template))) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
+
+/** The address of an image is signed again at each reading. */
+const unsigned = (answer: unknown) => JSON.stringify(answer).replace(/\?[^"]*X-Amz-[^"]*/g, "");
 
 async function readAll(context: BrowserContext, account: Account) {
   const { found } = readings(account);
@@ -547,7 +607,7 @@ async function readAll(context: BrowserContext, account: Account) {
   expect(found.map(({ template }, index) => [template, answers[index].status])).toEqual(
     found.map(({ template }) => [template, statusOf(template, account)]),
   );
-  return Object.fromEntries(found.map(({ template }, index) => [template, answers[index]]));
+  return Object.fromEntries(found.map(({ template }, index) => [template, unsigned(answers[index])]));
 }
 
 /** Readings of the active account that name records of the other one in the query. */
@@ -755,8 +815,8 @@ test("nothing of one account shows or changes in another of the same person", as
   }
 });
 
-// An agency has no properties, so only two individual accounts can tell whose authorization or rental it is.
-test("nobody changes or opens the authorization and the rental of the property of another account", async ({ context, newContext }) => {
+// An agency has no properties, so only two individual accounts can tell whose authorization, rental or development it is.
+test("nobody changes or opens the authorization, the rental and the development of another account", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const elsewhere = await newContext();
   await signUpOwner(elsewhere, "Bruno");
@@ -786,6 +846,16 @@ test("nobody changes or opens the authorization and the rental of the property o
     expect((await sendRentalFile(context, crossed)).status(), crossed).toBe(404);
   }
   expect(await readRentals()).toEqual(rented);
+
+  const launched = `/developments/${other.ids.developments}`;
+  const readLaunch = () => Promise.all([launched, `${launched}/price-lists/${other.ids["price-lists"]}`].map((path) => get(elsewhere, path)));
+  const kept = unsigned(await readLaunch());
+  for (const development of [other.ids.developments, own.ids.developments]) {
+    for (const [method, address, data] of launchWrites(`/developments/${development}`, other.ids)) {
+      expect((await call(context, method, address, data)).status, `${method} ${address}`).toBe(404);
+    }
+  }
+  expect(unsigned(await readLaunch())).toBe(kept);
 
   // The same requests are good ones for who has the authorization.
   const { url } = await send<{ url: string }>(elsewhere, "POST", `${path}/file/reveals`);

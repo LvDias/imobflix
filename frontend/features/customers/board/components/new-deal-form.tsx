@@ -20,6 +20,8 @@ import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owne
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
@@ -29,6 +31,8 @@ import { newDealSchema } from "../schemas/deal";
 
 type Customer = { id: string; name: string };
 export type FixedProperty = { id: string; code: string; title: string; sale_price_cents?: number | null };
+// The price of an expired list is only shown: who types the value confirms it with the developer.
+export type FixedDevelopment = FoundDevelopment & Pick<ChosenPlan, "is_unavailable" | "plan" | "price">;
 
 const intents = [
   { value: "buy", label: "Comprar" },
@@ -39,12 +43,14 @@ const apiFields = { contact_id: "contact", value_cents: "value" };
 export function NewDealForm({
   customer,
   property,
+  development,
   onCreated,
   onClose,
 }: {
   customer: Customer | null;
   // The deal starts from this one, and takes its title.
   property?: FixedProperty;
+  development?: FixedDevelopment;
   onCreated: (deal: { id: string }) => void;
   onClose: () => void;
 }) {
@@ -54,6 +60,8 @@ export function NewDealForm({
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const noOwnership = useOwnershipStart();
+  const takesTitle = Boolean(property ?? development);
+  const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
   const nobody = useStartsWithNobody();
   const form = useForm<z.input<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
@@ -66,7 +74,7 @@ export function NewDealForm({
       intent: "buy",
       source: "",
       property_title: "",
-      value: property?.sale_price_cents ? formatMoney(property.sale_price_cents) : "",
+      value: price ? formatMoney(price) : "",
     },
   });
   const { control, formState, register, setValue, setFocus } = form;
@@ -101,7 +109,9 @@ export function NewDealForm({
           ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
           source: source || null,
-          ...(property ? { property_id: property.id } : { property_title: property_title || null }),
+          ...(property && { property_id: property.id }),
+          ...(development && { development_id: development.id, floor_plan_id: development.plan?.id ?? null }),
+          ...(!takesTitle && { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
         toast.success("Negócio criado.");
@@ -129,6 +139,17 @@ export function NewDealForm({
           <span className="block text-base font-semibold wrap-anywhere">{property.title}</span>
           <span className="text-muted-foreground tabular-nums">{property.code}</span>
         </p>
+      )}
+      {development && (
+        <div className="space-y-2 text-sm">
+          <p>
+            Empreendimento
+            <span className="block text-base font-semibold wrap-anywhere">{development.name}</span>
+            <span className="block text-muted-foreground wrap-anywhere">{development.developer_name}</span>
+            <span className="block wrap-anywhere">{development.plan?.name ?? noPlan}</span>
+          </p>
+          {development.is_unavailable && <p>{unavailablePlan}</p>}
+        </div>
       )}
       {contact && (
         <div className="space-y-2">
@@ -166,7 +187,7 @@ export function NewDealForm({
               error={errors.contact?.message}
               onPick={({ id, name }) => {
                 choose({ contact: { id, name }, registering: false });
-                requestAnimationFrame(() => setFocus(property ? "value" : "property_title"));
+                requestAnimationFrame(() => setFocus(takesTitle ? "value" : "property_title"));
               }}
               onCreate={(typed) => {
                 choose({ contact: null, registering: true });
@@ -235,14 +256,17 @@ export function NewDealForm({
           </NativeSelect>
         )}
       </FormField>
-      {!property && (
+      {!takesTitle && (
         <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
           {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
         </FormField>
       )}
       <FormField
         label="Valor em reais (opcional)"
-        help={property?.sale_price_cents ? "Se ficar vazio, o negócio usa o preço do imóvel." : undefined}
+        help={
+          (development?.price && valueNotFilled(development.price)) ||
+          (price ? `Se ficar vazio, o negócio usa o preço ${property ? "do imóvel" : "da tabela"}.` : undefined)
+        }
         error={errors.value?.message}
       >
         {(field) => <MoneyField {...field} {...register("value")} />}

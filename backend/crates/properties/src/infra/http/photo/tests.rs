@@ -34,6 +34,8 @@ use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
 use crate::test_support::{CustomersOf, actor, ample_space, migrated, photo_space};
 
+mod developments;
+
 pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
@@ -70,7 +72,7 @@ impl Api {
         };
         let mut api = Self {
             pool: pool.clone(),
-            router: crate::router(&context),
+            router: crate::router(&context).merge(crate::developments_router(&context)),
             members,
             storage,
             owners,
@@ -206,7 +208,7 @@ impl Api {
 struct Breaking;
 
 impl PhotoPreparer for Breaking {
-    fn prepare(&self, _: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    fn prepare(&self, _: Vec<u8>, _: PhotoKind) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         panic!("a decoder that breaks");
     }
 }
@@ -215,12 +217,16 @@ impl PhotoPreparer for Breaking {
 struct Meanwhile(PgPool, &'static str);
 
 impl PhotoPreparer for Meanwhile {
-    fn prepare(&self, original: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    fn prepare(
+        &self,
+        original: Vec<u8>,
+        kind: PhotoKind,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         let (pool, sql) = (self.0.clone(), self.1);
         let done = tokio::runtime::Handle::current()
             .block_on(async move { sqlx::raw_sql(sql).execute(&pool).await });
         done.unwrap();
-        WebpPreparer.prepare(original)
+        WebpPreparer.prepare(original, kind)
     }
 }
 
@@ -605,7 +611,7 @@ async fn a_photo_is_captioned_prepared_again_and_erased_with_every_version(pool:
 async fn uploads_at_the_same_time_never_pass_the_space_of_the_account_or_of_the_server(
     pool: PgPool,
 ) {
-    let photo = i64::try_from(jpg(30, 10).len()).unwrap() + 3_100_000;
+    let photo = i64::try_from(jpg(30, 10).len()).unwrap() + 6_100_000;
     let (ample, tight) = (100 * photo, 2 * photo + 1_000_000);
     for (space, accounts, code) in [
         (photo_space(tight, ample, 50), 1, "photo_space_full"),
@@ -657,7 +663,7 @@ async fn a_disk_almost_full_takes_no_photo_and_a_removed_photo_gives_its_space_b
     assert_eq!(answer, (409, &json!("photo_server_full")));
     assert!(api.files().await.is_empty());
 
-    let api = Api::with_space(&pool, photo_space(3_500_000, 20_000_000_000, 50)).await;
+    let api = Api::with_space(&pool, photo_space(6_500_000, 20_000_000_000, 50)).await;
     let sent = api.sent(jpg(30, 10)).await;
     assert_eq!(api.send(jpg(40, 10)).await.0, 409);
     let uri = format!("{}/{sent}", api.photos());
@@ -822,8 +828,8 @@ struct LosesTheAnswer(PostgresPhotoRepository);
 
 #[async_trait]
 impl PhotoRepository for LosesTheAnswer {
-    async fn album(&self, account: Uuid, property: Uuid) -> Result<PhotoAlbum, UseCaseError> {
-        self.0.album(account, property).await
+    async fn album(&self, account: Uuid, owner: PhotoOwner) -> Result<PhotoAlbum, UseCaseError> {
+        self.0.album(account, owner).await
     }
     async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
         self.0.check_room(photo).await
@@ -836,13 +842,13 @@ impl PhotoRepository for LosesTheAnswer {
         self.0.register(photo, audit).await?;
         Err(UseCaseError::Internal("the connection fell".into()))
     }
-    async fn covers(&self, _: Uuid, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
+    async fn covers(&self, _: Uuid, _: PhotoKind, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
         unimplemented!()
     }
     async fn reorder(
         &self,
         _: Uuid,
-        _: Uuid,
+        _: PhotoOwner,
         _: PhotoOrder,
         _: OutboxEvent,
     ) -> Result<(), UseCaseError> {

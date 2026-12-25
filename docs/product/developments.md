@@ -1,0 +1,199 @@
+# Developments (launches): P7
+
+**Status, 2026-12-25: P7a is approved to build by the product owner. P7a2 and P7b are only rules, for now.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+
+Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
+
+Marks, as in `properties.md`: **[B]** in the brief. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[L]** decided by the product owner. **[confirmar]** legal or council reading. **†** a text of the screen that waits for review. "P 20" is criterion 20 of `properties.md`.
+
+## The idea that decides the rest
+
+**The stock belongs to the developer, not to the broker.** Several brokers sell the same units, and the official situation is in the system of the developer. Imobflix cannot know it, so it never says that a unit is free. It keeps what the broker was told, and when. So the first slice stops at the floor plan and the price list, and units come after it, only the ones that the broker is working on.
+
+## Words
+
+| Here | On screen | What it is |
+|---|---|---|
+| Developer | "Construtora" † | the company that builds or sells; "incorporadora" enters the same field |
+| Development | "Empreendimento" † | a building, a condominium of houses or an allotment, sold by the developer |
+| Floor plan | "Planta" | a type of unit in it: 2 bedrooms with 65 m², or a lot of 300 m² |
+| Price list | "Tabela de preços" † | the prices of the floor plans that the developer gave, with the day they start |
+| Unit | "Unidade" † | one apartment, house or lot: "Torre A, 1203" |
+| Reservation | "Reserva" † | the unit that the developer is holding for a customer, until a day and a time |
+
+**The screen never says "Lançamentos" for a development:** it is already the name of the entries in Financeiro. The page is "Empreendimentos", inside Imóveis.
+
+A development is not a property: it has no owner, no authorization and no registry number of its own, and it does not enter the list of properties. A unit bought and offered again by its owner is a common property, registered as today.
+
+## Slices
+
+| | What | Useful alone because | Depends on |
+|---|---|---|---|
+| **P7a** | development, floor plans, price list, images, link with the deal | the broker finds what fits the customer, sees if the price is still valid and creates the deal without typing it again | P1c and P2a |
+| **P7a2** | the price list read from a spreadsheet of the developer | nobody types dozens of prices again at each new list | P7a |
+| **P7b** | units and reservations | a reservation does not expire unnoticed, and nobody promises the same unit twice | P7a |
+| **Later** | see "Left for later" | | |
+
+**P7a is the smallest one that works in real life.** Without the price list it is only a catalog, and without the link the broker still types everything in the deal. The number of the unit stays, as today, in the description of the deal.
+
+Journey of P7a: register a development with only what is required, add two floor plans, type the price list, send the images, find it by price and bedrooms, create a deal from a floor plan, and publish a new price list without changing that deal.
+
+## Who sees and who changes
+
+No new permission. Only individual accounts, until P3 opens properties to agencies (P 3).
+
+| | Titular, admin | Broker | Assistant | Finance |
+|---|---|---|---|---|
+| See development, floor plans, price list, images, units | yes | yes | yes | no |
+| Register and change them, price list included (`property:write`) | yes | yes | yes | no |
+| Remove and restore (`property:manage`, or who registered it) | yes | what they registered | what they registered | no |
+| Reserve, renew and release (`property:write` and `customer:write`) | yes | yes | yes | no |
+
+In an agency, to be confirmed with P3: the whole team sees; only titular and admin change the development and the price list; a colleague reads that a unit is reserved, until when and by which broker, **never for which customer**.
+
+## P7a. Development, floor plans, price list
+
+### Access and safety
+
+1. Same module and schema, `properties`. Every read and write is filtered by the `workspace_id` of the `Actor`. Tests for each new record: account B gets 404 by id, 422 inside a body, and nothing in lists, counts and suggestions.
+2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409), without the name of the development. Test: edit the deal with it off, turn it on, and the link is there.
+3. Every edit carries the version seen, and a conflict answers 409. Registering twice with the same key, after a lost answer, gives one record.
+
+### Development and developer
+
+4. **Required:** name, developer, category, state, city and neighborhood. The rest shows as "Falta preencher" and never blocks saving. [R]
+5. **The developer is a name in a short list of the account,** chosen from the ones already used or typed there. The same name, ignoring case and accents, is the same developer. Renaming it changes every development of it. It is not a customer, and **it has no contact person:** name and telephone of who works there are personal data, and belong in a customer record. Beside the field: "Só o nome da empresa. O contato de quem trabalha lá fica em Clientes." †
+6. **Other fields,** all optional: address; situation of the works, "Na planta", "Em obras" or "Pronto" [B, "Em obras" is R]; delivery, as month and year; up to three differentials, 120 characters each [B]; description, 5,000, with the warnings of P 9 and P 12; private notes, 2,000, which are never shown outside the account.
+7. **Registration of the development ("registro de incorporação" or of the allotment)** is a field of its own. It belongs to the company and has to appear in the ads, so it is not a secret as the registry number of an owner is. Empty, the record says "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." † It does not block registering nor the deal; publishing without it stays blocked, when required [B]. In P7b, reserving a unit without it asks for a confirmation first. **[confirmar]**
+8. A development with the same name in the same city shows a warning with the link, and may be saved.
+9. A delivery month that already passed, with the works not "Pronto", shows "A entrega prevista já passou. Confirme com a construtora." † Nothing changes alone.
+
+### Floor plans
+
+10. A development has up to 100 floor plans. Each one has a name ("2 quartos com suíte"), required and unique in the development, its category and the fields that "Fields by category" of `properties.md` gives to it. Another field answers 422. Only for sale.
+11. **Availability,** changed by hand: "Disponível", "Poucas unidades" or "Indisponível" [B], with the day of the last check: "Conferido em 25/12/2026" †. "Conferi agora" † renews only the day.
+12. "65 a 116 m²", "2 a 4 quartos" and "a partir de R$ 596.000,00" are calculated from the floor plans and never typed [B]. One that is "Indisponível", or without a price, does not count for the lowest price. **When the list expired, the lowest price goes on,** with the mark of 16. When there are prices and every floor plan is "Indisponível", the place of the lowest price says "Nenhuma planta disponível" †.
+
+### Price list
+
+13. **A price list is of the whole development:** first day, last day (optional), and for each floor plan the price, the down payment ("Entrada") and the monthly installment ("Parcela") [B]. Only the first day and one price are required. It is saved whole or not at all. The down payment is never above the price (422). The screen says "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." † **[confirmar]**
+14. **"Nova tabela"** † starts with the values of the last one, to be changed. It never erases the previous one.
+15. **Which one is in force:** the last one that already started, by calendar days in `America/Sao_Paulo`. One with a future day waits, and the screen says "Nova tabela a partir de 01/02/2027." † Two with the same first day are refused (422).
+16. **After its last day, a price list does not disappear:** the prices stay with "Tabela vencida em 31/01/2027. Confirme com a construtora." † on the development, the list and the deal being created. The earlier list does not come back. A floor plan that the new list left without a price shows "Preço não informado", never the old one.
+17. Without a last day there is no expiry, and the screen shows "Tabela de 01/01/2027" †, so that its age is always seen.
+18. **"Corrigir tabela"** † fixes a typing mistake, or gives the price of a floor plan added after the list. It serves every list, the earlier ones too. The history keeps who, when, the old and the new values: they are not personal data. A wrong first day can be corrected, never to the day of another list. A list that did not start yet can be removed, but never one that had already started when a correction moved its first day: its prices prove what was offered. **Limit:** when a list is removed and an old page sends it again, the answer is 409 and nothing comes back. When only removed floor plans have a price in it, its days are still corrected, because their prices stay: only a list that would be left without any price is refused.
+19. **Who changes:** whoever has `property:write`. In a deal, nobody changes the price list: the value agreed belongs to the deal.
+20. Notice on Início, from 5 days before the last day and after it, only while there is no newer list and some floor plan is not "Indisponível": "A tabela do Residencial Inventado vence em 31/01/2027." † No e-mail. [R]
+
+### Images
+
+21. **Photos and perspectives of the development,** up to 40, and **images of each floor plan,** up to 5, with the preparation, the order, the cover, the captions, the signed addresses and the limits of space of P 36 and P 37. The same limit of the account covers properties and developments together. They use the same queue, one image at a time in the whole API.
+22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). One whose versions pass 6 MB together is made again with the quality of a photo, and fails if it still passes. Test: the text of a drawing in the 1920 px version. **The memory of the API is measured again, with these drawings, before `DEVELOPMENTS_ENABLED` is turned on** (`docs/ops/deploy.md`).
+23. Beside the button: "Diga na legenda quando for perspectiva ou imagem ilustrativa." † and the warning of P 38. **[confirmar]**
+24. Files (book, price list in PDF, specifications) are not in P7a. The screen does not offer what does not exist.
+
+### List
+
+25. "Empreendimentos" is a page inside Imóveis, paginated. A card shows cover, name, developer, neighborhood, works, delivery, area, bedrooms and lowest price. Filters: city, neighborhood, works, bedrooms, price range, and text over name and developer, in the URL and with the rule that keeps CPF and CNPJ out of it (P 23).
+26. **Bedrooms and price have to match in the same floor plan:** with 3 bedrooms and up to R$ 600.000,00, a development whose 3-bedroom plan costs R$ 900.000,00 does not appear. "Indisponível" does not match. An expired list matches, with its mark.
+27. An empty account sees what it is for and one button, "Cadastrar empreendimento" †.
+
+### In the deal
+
+28. A deal may be linked to a **development, and to one of its floor plans,** which may be chosen later. It is linked to a property or to a development, never to both (422). Linking is optional, and no existing deal changes.
+29. **"Criar negócio"** on the floor plan, or searching inside the deal. It copies the title ("Residencial Inventado, 2 quartos com suíte"), development, floor plan, use and type, which the deal already has. The value is copied **only if it is empty and the price list is in force:** an expired price is shown with its mark, and the person types it. **Without a floor plan,** the title is only the name of the development, with its use and type, and a floor plan that was typed stays. The deal keeps 120 characters of the name of the development: a longer one is cut there.
+30. **It is a copy.** A new price list, a new name or a removal never rewrites a deal, as in P 27. A closed deal stays locked. The deal shows "Na tabela atual: R$ 610.000,00." † when the price is not the one that it has.
+31. The development shows its deals, only the ones the person may see. The others are not in any count either, also when removing it: "{N} negócios" is of the ones on the screen, and the refusal of 45 says only that there is a reservation. Closing one changes nothing in the development, not even the availability.
+32. The developer is not added to the deal as a seller. Closing asks for what it asks today. The owners of P 20 are not recorded, because there are none.
+
+## P7a2. The price list from a spreadsheet
+
+The next slice after P7a. The developer sends the price list as a spreadsheet or a PDF. **Typing goes on as it is, always possible,** also after this slice. A PDF is still typed: each developer has a format of its own. Letters, so that the numbers of the criteria do not move; the limits and the way of reading the file are fixed with the backend and `security-qa` before the code.
+
+a. **"Importar planilha"** † beside "Nova tabela", with the same permission (`property:write`), only when there is a floor plan. The person chooses the file, XLSX or CSV, and the sheet when there is more than one.
+b. **The person connects.** Which row has the titles, and which column is the floor plan, the price, the down payment and the installment. The last two are optional. Then each row, or group of rows, to a floor plan of this development, or "Não usar" †. The screen may suggest by the same name, ignoring case and accents, and **a suggestion is marked as one and never confirmed by itself.** No floor plan is created here.
+c. **A spreadsheet often has one row for each unit.** When several rows go to the same floor plan with different prices, the screen says how many and the lowest and the highest, and the person chooses the price: nothing is averaged or picked in silence. **No unit is stored,** nor its number.
+d. **Everything is checked on the screen before saving,** in the form of "Nova tabela", already filled: first and last day, each floor plan with the row that the value came from, "Antes: R$ …", and the counts of what changed and of what has no price. Every value can be corrected there. **Nothing is stored before "Salvar tabela".**
+e. **It is saved as a new price list,** by the same route and the same rules of 13 to 20, whole or not at all. It never corrects an existing one, and the first day is always typed or confirmed by the person, never taken from the file alone.
+f. **What is not understood is said, never guessed:** a cell without a number, a down payment above the price, a formula without a result, or a value that could be read in two ways ("1.234" or "1,234") shows its row and stays empty until the person fills it.
+g. **The file is not kept,** and neither are its other columns, which may have names of buyers: they do not reach the history, the audit nor the log. A file above the limit, with a password, with macros or that is not what its name says is refused, and says why.
+h. **Checks:** a spreadsheet with one row for each floor plan, one for each unit, titles in the third row, merged cells, two sheets, amounts as text and as numbers, and an empty one. Leaving in the middle stores nothing. The same file twice gives two lists only if the person saves twice, and two with the same first day are refused (15).
+
+Left for later: remembering how the columns of a developer were connected, and reading a PDF.
+
+## P7b. Units and reservations
+
+**The name of the customer never appears** in a 409, on Início, in the history of the unit, in the audit nor in the refusal to remove. Who may see the deal opens it from there.
+
+### Units
+
+33. **Only the units that the broker is working on,** typed one by one: block or tower (optional), number, floor (optional), floor plan, and a price of its own (optional). Without it, the price is the one of the floor plan. Block and number are unique in the development. The page always says "A situação oficial é a da construtora." †
+34. **Situation:** "Disponível", "Reservada" or "Vendida". "Disponível" shows the day of the last check, as in 11. "Reservada" only exists with a reservation, and nobody chooses it by hand. "Vendida" is for a unit sold by anybody, and may be undone by hand. The history keeps who and when.
+35. A unit may be linked to the deal, with its floor plan. **The number of the unit is not copied to the title,** because the title is read where the customer is no longer known (41).
+
+### Reservations
+
+36. A reservation is of **one unit and one open deal,** and through the deal it has the customer: there is no name, telephone nor free text in it. A deal has one at a time. It says what the developer confirmed: the screen warns "Isto não reserva na construtora. Registre aqui depois que ela confirmar." †
+37. **The end is required:** day and time, in the future, in `America/Sao_Paulo`, with no suggested term, because each developer has its own [L]. "Renovar" † gives a new end, and the history keeps both.
+38. **Two at the same time:** the database accepts one open reservation per unit. The second person gets 409, "Esta unidade acabou de ser reservada." †, with nothing written and the current situation on the screen. Test: 20 simultaneous requests give one reservation and 19 refusals. Other interested deals may stay linked to the unit, without a queue and without an order.
+39. **At the end, nothing is released in silence** [R, Q2]. The unit shows "Reserva vencida" † and asks for "Renovar", "Liberar" or "Vendida". Meanwhile it does not block: a new reservation for another deal is accepted and closes the expired one in the same write. No routine is needed, because expired is read from the time.
+    - The same happens when the deal was lost, removed or left without that unit: "O negócio desta reserva não está mais aberto." †
+    - Notice on Início from 24 hours before the end, and after it until somebody answers. No e-mail.
+40. **Selling.** Closing the deal does not change the unit: the page offers "Marcar como vendida" †, as in P 30. It closes the reservation of that deal. With a reservation in force for another deal, it is refused (409) until that one is released. Closing a deal whose unit is reserved for another one warns and does not block, because it records what already happened. The warning does not say whose it is.
+
+## What erases, exports, joins and comes back
+
+41. **Anonymizing a customer.** No field asks for personal data. Free text may name somebody, and anonymizing does not look there: the screen of the notes says not to write about customers. **Limits:** the title of a deal stays when its customer is anonymized, and the description goes; so the screen asks for the number of the unit in the description, never in the title nor in the name of a floor plan. The private notes of a removed development stay in the database, until somebody restores it, corrects them and removes it again. A person who asks to leave the name of a developer is served by renaming the developer, which also changes the removed developments; the copies in the deals are corrected by hand. So nothing in P7a changes. **In P7b, these are conditions, written in ADR 0004 before the code:** the number of a unit leads to its buyer through the registry office.
+    - **The deal leaves every reservation, open or closed, and the whole history of the unit,** in the same transaction and under the same condition that erases the deal today. The unit leaves the deal. The unit, its situation and the dates stay.
+    - **With another buyer in the deal, the unit stays.** It is a limit, written here. **[confirmar]** While a closed deal is kept for 5 years, its unit is kept with it.
+    - **The audit never leads from a deal to a unit,** because it is not erased: the line of a deal says only that its unit or reservation changed, with no id of either, and the lines of a unit and of a reservation never have the id of the deal. Limit: lines written in the same instant by the same person can still be compared by who reads the audit. **[confirmar]**
+    - **The preview brings the ids of the units and reservations that leave, and the request sends the ones that the screen showed.** Anything else to erase answers 409 and erases nothing, as with authorizations and properties.
+42. **Request to erase (T5):** the same path, on its own day, with what exists on that day. The preview says which unit leaves, and that it may change until then.
+43. **Exporting a customer** adds to each deal the development, the developer, the floor plan and, in P7b, the unit and every reservation of that deal, closed ones too, with their dates. Never the private notes, of the development nor of anything else here, and never another customer interested in the same unit.
+44. **Joining two customers** moves nothing here, because no table has the id of a customer. The reservation follows the deal. A test proves both.
+45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. **Removing a floor plan is not undone:** it leaves the development and the price list in force, and also the one that waits; its images are erased as in 46. No price is erased: a list that started while it existed goes on showing its name and price once it is an earlier one. The deals keep the copied text and lose the link. **Known limit:** the name of a removed floor plan can no longer be corrected, and stays in the history and in the earlier lists. To take the name of a person out of it, rename it before removing it. In P7b, a unit in a deal may be removed and restored as a development, and a floor plan with a unit is not removed (409).
+46. A photo removed is erased for good, as in P 37. Every new table with images enters the cleanup of files that no row points to.
+47. **Coming back from a backup.** The migration only adds. The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal: what was removed after the backup stays removed, erased images do not return, and the unit of a customer anonymized after the backup leaves again.
+    - **Complete return** (`docs/ops/restore-after-changes.md`, with the current database read): price lists and prices stay as they are today, not as in the backup. In P7b, so do reservations and the situation of the units, and the unit of whoever was anonymized also leaves the old reservations and the old history that the backup brings.
+    - **Simple return** (`docs/ops/backup.md`): what was recorded after the backup is lost, and the guide says to check price lists, and in P7b reservations, with the developer before offering.
+    - The rehearsal proves both: an old price never comes back as the one in force after a complete return.
+48. Free text never goes to the audit, the outbox, a log, a database error or a URL. "Auditoria" gains the names Empreendimento, Planta, Tabela de preços, Unidade and Reserva, with no id that leads from a deal to a unit (41).
+49. Developments stay out of the chat and of the MCP, their ids included, as properties do.
+
+## Quality
+
+50. Screens at 320, 360, 768, 1024 and 1280 px, by keyboard and with axe, with loading, empty and error states. The price list is typed by keyboard alone, floor plan by floor plan, also at 320 px.
+
+**Tests with numbers:**
+
+- Floor plans of 65 m² (R$ 596.000,00), 116 m² (R$ 1.050.000,00) and 48 m² (R$ 540.000,00, "Indisponível"): "a partir de R$ 596.000,00" and "48 a 116 m²".
+- A price list from 01/01/2027 to 31/01/2027 is in force all day on 31 January and expired on 1 February. With another one from 01/02/2027, there is never a day without one nor with two.
+- A deal created on 31 January at R$ 596.000,00 keeps it after the list of 1 February says R$ 610.000,00. One created on 1 February from an expired list has the value empty.
+- A down payment of R$ 600.000,00 for a price of R$ 596.000,00: 422.
+- A reservation until 14:00: in force at 13:59:59, expired at 14:00:00, renewed at 14:10, and refused to another deal after the renewal.
+- An expired reservation taken by two other deals at the same instant: one wins, and the other gets 409.
+- A customer alone in a deal with one open and two closed reservations, anonymized: no unit, reservation nor line of history points to that deal. With a second buyer in it, they stay.
+- A reservation made in another tab after the preview: anonymizing answers 409 and erases nothing.
+- Selling, releasing and renewing at the same time as anonymizing, 20 times: no deadlock, and nothing left behind.
+
+## Left for later
+
+In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a PDF; adjusting all prices by a percentage; the installments one by one and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
+
+## For the backend
+
+- `development_id` and `floor_plan_id` in `customers.deals`, empty and without a foreign key between schemas, checked by the port that P1c already has (`PropertyLock`). `unit_id` only in P7b. The database refuses a deal with a property and a development.
+- **Locks,** after the ones of ADR 0004: developments, floor plans and units, by id, after properties. Reserving, selling, releasing and renewing hold the deal first and then the unit. The deal of an expired reservation, which another one is taking the place of, is only read, never held. Anonymizing holds its units in one `SELECT` ordered by id.
+- Whether the deal of a reservation is still open is known only by `customers`. The port answers it by id, without a name, in the page of the unit and when somebody else reserves.
+- The situation of a unit and which price list is in force are read from the dates, never stored, so a restore or a stopped routine cannot leave them wrong.
+- Photos are of a property today. Whether the table of photos also serves developments, or each has its own, is decided before the code, with the anonymization test that looks at every table.
+
+## For the legal review [confirmar]
+
+What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13) and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
+
+## Decisions of the product owner, 2026-12-25
+
+1. **The floor plan and the price come first (P7a),** without following unit by unit. The units come in P7b, only the ones being negotiated.
+2. **The end of a reservation is typed by the person** (P7b). Imobflix says one day before, and at the end asks whether it was renewed, released or sold. It never releases a unit by itself.
+3. **The price list arrives as a PDF or a spreadsheet.** In P7a it is typed. Reading a spreadsheet is the slice after it (P7a2), always checked by the person before saving. A PDF comes later. How often the list changes was not said: its first and last day answer for it.

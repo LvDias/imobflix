@@ -46,6 +46,7 @@ const card: Schemas["DealCardDto"] = {
   assignees: [],
   checklist: { done: 0, total: 0 },
   is_late: false,
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   updated_at: "2026-12-20T15:00:00Z",
 };
@@ -1090,6 +1091,27 @@ describe("losing and reopening", () => {
     expect(await screen.findByText("Negócio reaberto.")).toBeInTheDocument();
     expect(sent).toEqual([{ path: "reopen", body: { version: 3, reason: "Banco pediu outro contrato", stage_id: "visita" } }]);
   });
+});
+
+it("leads from the closing to the development, and asks nothing about an owner", async () => {
+  deal = {
+    ...ready,
+    fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
+    missing: { deal: [], contacts: [] },
+    linked_development: { id: "empreendimento", name: "Residencial Inventado", developer_name: "Construtora Exemplo", is_removed: false },
+  };
+  open("close", "fechado", [...everything, "property:read"], { properties: true });
+  // The field is there before the deal, which says what is linked.
+  await waitFor(() =>
+    expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
+      "Escreva o número da unidade na descrição, não no título.",
+    ),
+  );
+  expect(screen.queryByText(/proprietário/)).not.toBeInTheDocument();
+  await confirm();
+  expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+  await press("Ver empreendimento");
+  expect(push).toHaveBeenLastCalledWith("/imoveis/empreendimentos/empreendimento");
 });
 
 describe("the owner of the linked property", () => {

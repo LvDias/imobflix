@@ -163,6 +163,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        has_developments: auth.developments_enabled(),
     });
     let customers = CustomersContext {
         property_directory: properties.clone(),

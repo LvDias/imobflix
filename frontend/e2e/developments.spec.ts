@@ -1,0 +1,231 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
+const longName = "Residencial Inventado das Palmeiras Imperiais do Setor Bueno";
+const longPlan = "Planta com nome comprido ".repeat(5).slice(0, 120).trim();
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#7aa"/></svg>')}`;
+const photo = (n: number, status: Schemas["PropertyPhotoDto"]["status"], caption: string | null = null) => ({
+  id: `0193e0a0-0000-7000-8000-00000000f0${String(n).padStart(2, "0")}`,
+  status,
+  caption,
+  is_cover: n === 1,
+  created_at: "2026-12-20T15:00:00Z",
+  versions: status === "ready" ? [{ width: 640, height: 480, url: picture }] : [],
+});
+const album = (photos: unknown[]) => ({ data: photos, meta: { version: 1 } });
+const priceList: Schemas["PriceListDetailDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  starts_on: "2026-11-01",
+  ends_on: "2026-11-30",
+  state: "expired",
+  can_remove: false,
+  saved_at: "2026-11-01T15:00:00Z",
+  saved_by: null,
+  catalog_version: 1,
+  prices: [
+    {
+      floor_plan_id: twoBedrooms.id,
+      floor_plan_name: longPlan,
+      is_floor_plan_removed: false,
+      price_cents: 99_999_999_999,
+      down_payment_cents: 9_999_999_999,
+      installment_cents: 999_999_999,
+    },
+  ],
+};
+const record: Schemas["DevelopmentDto"] = {
+  ...inventado,
+  name: longName,
+  registration_number: null,
+  is_delivery_overdue: true,
+  floor_plans: [
+    { ...twoBedrooms, name: longPlan, price: priceList.prices[0], photos_count: 5 },
+    { ...twoBedrooms, id: "0193e0a0-0000-7000-8000-0000000000a2", name: "Loja", category: "store", availability: "few_units", price: null },
+  ],
+  price_list: priceList,
+  price_lists_count: 1,
+  missing: ["registration", "address", "photos", "description"],
+};
+const list = [
+  developmentSummary({ name: longName, price_list_state: "expired" }),
+  developmentSummary({ id: "0193e0a0-0000-7000-8000-0000000000e2", name: "Loteamento Fictício", works: null, delivery_month: null, area_range: null, bedrooms_range: null, lowest_price_cents: null }),
+];
+
+async function serve(page: Page, enabled = true) {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          ...owner,
+          properties_enabled: true,
+          developments_enabled: enabled,
+          workspace: { ...owner.workspace, permissions },
+        },
+      },
+    }),
+  );
+  const asked: string[] = [];
+  const rows = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  const answers: Record<string, unknown> = {
+    "/api/developments": rows(list),
+    "/api/developments/places": { data: [{ state: "GO", city: "Goiânia", districts: ["Setor Bueno"] }] },
+    "/api/developments/removed": rows([
+      { ...record, developer_name: record.developer.name, removed_at: "2026-12-20T15:00:00Z", removed_by: null },
+    ]),
+    "/api/developers": rows([record.developer]),
+    [`/api/developments/${record.id}`]: { data: record },
+    [`/api/developments/${record.id}/price-lists`]: rows([priceList]),
+    [`/api/developments/${record.id}/price-lists/${priceList.id}`]: { data: priceList },
+    [`/api/developments/${record.id}/price-lists/${priceList.id}/changes`]: rows([]),
+    [`/api/developments/${record.id}/photos`]: album([
+      photo(1, "ready", "Perspectiva da fachada, imagem ilustrativa"),
+      photo(2, "failed"),
+      photo(3, "preparing"),
+    ]),
+    [`/api/developments/${record.id}/floor-plans/${twoBedrooms.id}/photos`]: album(
+      [1, 2, 3, 4, 5].map((n) => photo(n + 10, "ready", n === 2 ? "a".repeat(120) : null)),
+    ),
+    [`/api/developments/${record.id}/history`]: rows([
+      { kind: "registered", changed_at: record.created_at, changed_by: { name: "Ana Exemplo" } },
+    ]),
+  };
+  await page.route(/\/api\/develop(ments|ers)/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    asked.push(path);
+    if (route.request().method() !== "GET" || !answers[path]) {
+      return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado." } } });
+    }
+    return route.fulfill({ json: answers[path] });
+  });
+  return asked;
+}
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the developments have no axe violations, ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/imoveis/empreendimentos");
+      const card = page.getByRole("link", { name: longName });
+      await expect(card).toBeVisible();
+      await expect(page.getByRole("link", { name: "Empreendimentos", exact: true })).toHaveAttribute("aria-current", "page");
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+      const sheet = page.getByRole("dialog", { name: "Cadastrar empreendimento" });
+      await sheet.getByRole("button", { name: "Salvar" }).click();
+      await expect(sheet.getByText("Informe a construtora.")).toBeVisible();
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: "Cancelar" }).click();
+      await expect(sheet).toBeHidden();
+
+      await card.click();
+      await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+      await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Editar Dados do empreendimento" }).click();
+      const data = page.getByRole("dialog", { name: "Editar Dados do empreendimento" });
+      await data.getByLabel("Construtora").fill("Construtora Modelo");
+      await expect(data.getByRole("button", { name: "Mudar o nome em todos" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await data.getByRole("button", { name: "Cancelar" }).click();
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(data).toBeHidden();
+      await page.getByRole("button", { name: "Editar Loja" }).click();
+      await expect(page.getByRole("dialog", { name: "Editar planta" }).getByLabel("Salas")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.keyboard.press("Escape");
+
+      const plans = page.getByRole("region", { name: "Plantas e preços" });
+      await plans.getByRole("button", { name: "Nova tabela" }).click();
+      const newList = page.getByRole("dialog", { name: "Nova tabela" });
+      await newList.getByLabel("Preço").first().fill("610000");
+      await newList.getByRole("button", { name: "Salvar tabela" }).click();
+      await expect(newList.getByText("Informe a partir de quando a tabela vale.")).toBeVisible();
+      await expectAccessible(page, width);
+      await newList.getByRole("button", { name: "Cancelar" }).click();
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(newList).toBeHidden();
+      await plans.getByRole("button", { name: "Todas as tabelas (1)" }).click();
+      const all = page.getByRole("dialog", { name: "Todas as tabelas" });
+      await all.getByRole("button", { name: "Preços da tabela de 01/11/2026" }).click();
+      await expect(all.getByText("R$ 999.999.999,99")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.keyboard.press("Escape");
+      await expect(all).toBeHidden();
+
+      await plans.getByRole("button", { name: "Imagens (5)" }).click();
+      const images = page.getByRole("dialog", { name: `Imagens da planta ${longPlan}` });
+      await expect(images.getByRole("listitem", { name: "Imagem 5 de 5" })).toBeVisible();
+      await expect(images.getByText("Já são 5 imagens nesta planta.")).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.goto("/imoveis/empreendimentos/removidos");
+      await expect(page.getByText(longName).first()).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("without the key the address shows nothing and asks for nothing", async ({ page }) => {
+  const asked = await serve(page, false);
+  await page.goto("/imoveis/empreendimentos");
+  await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+test("a floor plan is added and removed with the keyboard alone", async ({ page }) => {
+  await serve(page);
+  const plan = { ...twoBedrooms, name: "Studio" };
+  let plans: Schemas["FloorPlanDto"][] = [];
+  await page.route(`**/api/developments/${record.id}`, (route) =>
+    route.fulfill({ json: { data: { ...record, floor_plans: plans, price_list: null, price_lists_count: 0 } } }),
+  );
+  await page.route(`**/api/developments/${record.id}/floor-plans**`, (route) => {
+    plans = [plan];
+    return route.fulfill({ status: 201, json: { data: plan } });
+  });
+  await page.route(`**/api/developments/${record.id}/floor-plans/${plan.id}?*`, (route) => {
+    plans = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  const add = page.getByRole("button", { name: "Adicionar planta" });
+  await add.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Adicionar planta" });
+  await sheet.getByLabel("Nome da planta").press("S");
+  await page.keyboard.type("tudio");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("heading", { level: 3, name: "Studio" })).toBeFocused();
+  await page.getByRole("button", { name: "Remover Studio" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(page.getByText("Nenhuma planta ainda.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeFocused();
+});
+
+test("the new price list fits beside the page at 768 px", async ({ page }) => {
+  await serve(page);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await page
+    .getByRole("region", { name: "Plantas e preços" })
+    .getByRole("button", { name: "Nova tabela" })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Nova tabela" });
+  const [price, down] = [sheet.getByLabel("Preço").first(), sheet.getByLabel("Entrada (opcional)").first()];
+  await expect(price).toHaveValue("999.999.999,99");
+  await expectAccessible(page, 768);
+  const [above, below] = [await price.boundingBox(), await down.boundingBox()];
+  expect(below!.y).toBeGreaterThan(above!.y + above!.height);
+});

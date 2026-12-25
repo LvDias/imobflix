@@ -157,3 +157,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON properties.rentals TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON properties.rental_parties, properties.rental_files TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (undone_at) ON properties.rental_adjustments TO imobflix_app;
 GRANT SELECT, INSERT ON properties.rental_events TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+    properties.developers,
+    properties.price_lists,
+    properties.price_list_prices
+    TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE ON properties.developments, properties.floor_plans TO imobflix_app;
+GRANT SELECT, INSERT ON properties.price_list_changes, properties.development_history TO imobflix_app;

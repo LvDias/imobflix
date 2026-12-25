@@ -102,7 +102,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 
 Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is drawn, nor asked for, when `usePropertyAccess` says no.
 
-- **Properties gives two pieces to the open card:** `app/` passes `property` (`PropertySlots`, in `shared/components/property-slots.ts`) to `DealPage`: the search and the title of today with its link. `deal/components/property-link.tsx` links, changes and takes away.
+- **Properties gives two pieces to the open card:** `app/` passes `property` (`PropertySlots`, in `shared/components/property-slots.ts`) to `DealPage`: the search and the title of today with its link. `deal/components/property-link.tsx` links, changes and takes away. A development comes the same way, in `development` (`DevelopmentSlots`): the search and the choice of the floor plan, used by `development-link.tsx`. A deal has one or the other, so only one of the two blocks shows. `what-changes.tsx` is the preview of both.
 - **The link and the owners who were ticked go in one `PATCH`** (`property_id` and `parties`): either both are saved or none, so there is no notice of half a save.
 - **Owners:** `OwnerChoice` (`shared/components`) for the sheets and for the closing. They never enter ticked.
 - **The closing** warns with `OwnerNotice`, which never stops it.

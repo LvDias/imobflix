@@ -2,16 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { refusalOf } from "@/components/shared/use-refused-record";
 import { isOfProperties } from "../../shared/api/forget-properties";
-import { propertyKey } from "../../shared/api/use-properties";
 
-// What was read of a property that the API refuses leaves the memory: of this one when it is gone, and of all of them for
-// who may not see properties any more.
-export function useForgetRefused(id: string, refusal: ReturnType<typeof refusalOf>) {
+// What was read of a record that the API refuses leaves the memory: of this one when it is gone, and of all of them for
+// who may not see properties any more. `recordKey` ends with the id.
+export function useForgetRefused(recordKey: string[], refusal: ReturnType<typeof refusalOf>) {
   const queryClient = useQueryClient();
+  const address = recordKey.join();
   useEffect(() => {
     if (!refusal) return;
+    const queryKey = address.split(",");
+    const id = queryKey.at(-1);
     const cache = queryClient.getQueryCache();
-    const record = cache.find({ queryKey: propertyKey(id) });
+    const record = cache.find({ queryKey });
     const refused = cache.findAll({
       predicate: (query) =>
         query !== record &&
@@ -24,5 +26,5 @@ export function useForgetRefused(id: string, refusal: ReturnType<typeof refusalO
       if (query.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 });
     }
     for (const query of refused) cache.remove(query);
-  }, [id, queryClient, refusal]);
+  }, [address, queryClient, refusal]);
 }

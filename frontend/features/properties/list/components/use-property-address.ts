@@ -1,9 +1,10 @@
-import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
 import { usePlaces, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
+import { knownPlace, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
 
 type StatusFilter = PropertyStatus | "all";
 
@@ -24,30 +25,14 @@ export const authorizationLabels = {
 type Sort = keyof typeof sortLabels;
 export const isPriceSort = (sort: Sort) => sort === "price_asc" || sort === "price_desc";
 
-export type City = { state: string; city: string };
-
-// Two states can have a city with the same name.
-const parseAsCity = createParser<City>({
-  parse: (value) => {
-    const [, city, state] = /^(.+)-([A-Z]{2})$/.exec(value) ?? [];
-    return city && state ? { city, state } : null;
-  },
-  serialize: ({ city, state }) => `${city}-${state}`,
-  eq: (one, other) => one.city === other.city && one.state === other.state,
-});
-export const cityValue = parseAsCity.serialize;
-
 const parsers = {
-  busca: createParser({
-    parse: (value) => (staysOutOfAddress(value) ? null : value),
-    serialize: String,
-  }).withDefault(""),
+  busca: parseAsSearch,
   finalidade: parseAsOption(priceKindLabels),
   situacao: parseAsOption(statusLabels),
   autorizacao: parseAsOption(authorizationLabels),
   categoria: parseAsOption(categoryLabels),
   cidade: parseAsCity,
-  bairro: createParser({ parse: (value) => value || null, serialize: String }),
+  bairro: parseAsText,
   de: parseAsInteger,
   ate: parseAsInteger,
   quartos: parseAsInteger,
@@ -79,14 +64,9 @@ export function usePropertyAddress() {
 
   const search = hiddenSearch || address.busca;
   const { finalidade, situacao, autorizacao, categoria } = address;
-  const place = places.data?.find(({ city, state }) => address.cidade?.city === city && address.cidade.state === state);
-  const cidade = places.data && !place ? null : address.cidade;
-  const bairro = !cidade || (place && address.bairro && !place.districts.includes(address.bairro)) ? null : address.bairro;
-  const inRange = (cents: number | null) => (finalidade && cents !== null && cents >= 0 ? cents : null);
-  const de = inRange(address.de);
-  const last = inRange(address.ate);
-  const ate = last !== null && de !== null && last < de ? null : last;
-  const quartos = address.quartos && address.quartos >= 1 && address.quartos <= 5 ? address.quartos : null;
+  const { cidade, bairro } = knownPlace(places.data, address);
+  const { de, ate } = finalidade ? validRange(address) : { de: null, ate: null };
+  const quartos = validBedrooms(address.quartos);
   const ordem = !finalidade && isPriceSort(address.ordem) ? "updated" : address.ordem;
 
   const filters: PropertyFilters = {

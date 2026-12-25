@@ -1,0 +1,225 @@
+# Developments, P7a: development, floor plans, price list, images, deal
+
+Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50. **Approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
+
+With `DEVELOPMENTS_ENABLED` or `PROPERTIES_ENABLED` off, in an agency, or without `property:read`: no tab, no block in the deal nor on Início, no request, and the address answers as the one of a property does. A deal already linked keeps its link while the flag is off: saving it does not drop the development, and "Ligar a um imóvel" there shows the refusal of the API, which does not name the development.
+
+## Vocabulary
+
+| Concept | Say | Never |
+|---|---|---|
+| Development | "empreendimento" | "lançamento", which is an entry of Financeiro |
+| Developer | "construtora" | "incorporadora", "cliente" |
+| Floor plan | "planta" | "tipologia", "modelo" |
+| Price list | "tabela de preços", then "tabela" | "espelho" |
+| Works | "obra": "Na planta", "Em obras", "Pronto" | "status" |
+| Availability | "Disponível", "Poucas unidades", "Indisponível" | "vago", "livre" |
+
+Tab titles: "Empreendimentos · {brand}" in the list, "Empreendimento · {brand}" in the record.
+
+## Formats
+
+- Price: "R$ 596.000,00"; the lowest of a development, "a partir de R$ 596.000,00"; none, "Preço não informado"; prices, but every floor plan "Indisponível", "Nenhuma planta disponível". With an expired list, the lowest price goes on, beside the mark "Tabela vencida".
+- Down payment and installment, under the price: "Entrada R$ 60.000,00 · Parcela R$ 2.500,00 por mês". A missing one is left out.
+- Ranges: "65 a 116 m²", "2 a 4 quartos"; equal ends, "65 m²", "2 quartos". Delivery: "Entrega em 12/2028".
+
+| Badge | Icon | Tone |
+|---|---|---|
+| Disponível | `CircleCheck` | success |
+| Poucas unidades | `Clock` | warning |
+| Indisponível | `CircleOff` | muted |
+| Tabela vencida | `TriangleAlert` | warning |
+
+`StatusBadge`, always icon and word.
+
+## 1. List (`/imoveis/empreendimentos`)
+
+**Under the `h1` "Imóveis", two links, "Imóveis" and "Empreendimentos",** as the areas of Financeiro (`aria-current="page"`). The menu goes on with one entry, "Imóveis".
+
+- Header button: "Cadastrar empreendimento" (`Plus`).
+- "Buscar por empreendimento ou construtora" (`busca`), "Cidade", "Bairro", "Obra" ("Todas" and the three), "Quartos", "Preço de" / "até". Price needs no purpose here: everything is for sale. "Ordenar": "Alterados por último" (default), "Menor preço", "Entrega mais próxima".
+- With bedrooms or price chosen, under the filters: "Quartos e preço valem para a mesma planta." The search refuses a CPF or CNPJ with the text of the list of properties, without the part about the code.
+- After a change, polite: "4 empreendimentos encontrados."
+- **Cards at every width,** one column at 360 px, two from md, three from xl; the whole card is one link: cover, name (2 lines), developer, "{bairro}, {cidade}", "Em obras · Entrega em 12/2028", "65 a 116 m² · 2 a 4 quartos", lowest price and, when it is so, "Tabela vencida". Without a cover, the icon `Building2` on a muted background, hidden from screen readers.
+
+| State | Content |
+|---|---|
+| Loading | 6 cards |
+| Empty | "Nenhum empreendimento ainda", "Cadastre os lançamentos que você vende, com as plantas e a tabela de preços. Depois, crie o negócio sem digitar tudo de novo.", "Cadastrar empreendimento" |
+| Filters | "Nada encontrado com estes filtros", "Limpar filtros" |
+| Error | "Não foi possível carregar os empreendimentos." + "Tentar novamente" |
+
+"Lançamentos" is only said in the empty state, because it is the word that the broker looks for.
+
+Below the list: "Empreendimentos removidos".
+
+## 2. Registering (`FormSheet`, `?novo=1`)
+
+1. "Nome do empreendimento". "Informe o nome."
+2. "Construtora": input with a `<datalist>` of the ones of the account. Help: "Só o nome da empresa. O contato de quem trabalha lá fica em Clientes." "Informe a construtora."
+3. "Categoria principal": the groups of the properties, starting at "Escolha". Each floor plan may have another one.
+4. "Estado (UF)", "Cidade", "Bairro".
+
+Under the button: "O resto você completa depois." Success: the new record, focus on the `h1`, toast "Empreendimento cadastrado."
+
+**Same name in the same city:** nothing is saved at the first press. `Alert` with the focus: "**Este empreendimento já está cadastrado?**", the link in a new tab, "Residencial Inventado, Setor Bueno. Construtora Exemplo." The button becomes "Salvar mesmo assim".
+
+## 3. Record (`/imoveis/empreendimentos/{id}`)
+
+Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
+
+**Header:** "← Empreendimentos"; name; "Construtora Exemplo · Setor Bueno, Goiânia"; "Em obras · Entrega em 12/2028"; the lowest price; "Criar negócio" (without a floor plan).
+
+**Notices of the header,** `Alert`, only for who can edit, except the first, which everybody reads:
+
+- "Tabela vencida em 31/01/2027. Confirme com a construtora." + "Nova tabela".
+- "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." + "Preencher" **[confirmar]**
+- "A entrega prevista já passou. Confirme com a construtora." + "Mudar entrega"
+
+**"Falta preencher":** plantas, tabela de preços, registro de incorporação, obra, entrega, CEP e número, imagens, descrição. "Nada disso impede usar o empreendimento."
+
+| Section | Fields and texts |
+|---|---|
+| **"Dados do empreendimento"** | name, developer, category; "Obra" (radios, with "Não informada"); "Entrega prevista": month and year, "Informe o mês e o ano, como 12/2028."; "Registro de incorporação ou do loteamento", help "É o número no Registro de Imóveis. A construtora informa."; "Diferenciais" (three inputs, "Exemplo: piscina aquecida") |
+| **"Localização"** | as in the property, without "Bloco", "Unidade" and "Condomínio" |
+| **"Descrição"** | as in the property |
+| **"Anotações internas"** | as in the property, with "Não escreva sobre clientes aqui: isto não é apagado quando um cliente é anonimizado." |
+
+**Changing the developer:** "Construtora" here chooses another one. Correcting the name of all: "Mudar o nome em todos" † opens a `ConfirmDialog` with the new name typed: "Mudar “Construtora Exenplo” para “Construtora Exemplo”?", "Muda em todos os empreendimentos dela (3). Os negócios continuam com o texto que já têm.", "Mudar". A name that already exists: "Já existe uma construtora com este nome. Escolha-a na lista." When only removed developments use it: "Já existe uma construtora com este nome, num empreendimento removido." Nothing is joined.
+
+### "Plantas e preços"
+
+**Above the plans, the price list in force,** one line and its buttons:
+
+| Case | Text |
+|---|---|
+| With an end | "Tabela de 01/01/2027 a 31/01/2027" |
+| Without an end | "Tabela de 01/01/2027, sem data para acabar" |
+| Expired | "Tabela vencida em 31/01/2027. Confirme com a construtora." |
+| Another waiting | under it, "Nova tabela a partir de 01/02/2027." + "Ver" |
+| Only one waiting | "A primeira tabela vale a partir de 01/02/2027." + "Ver". The plans say "Preço não informado" |
+| None | "Nenhuma tabela de preços." |
+| No floor plan yet | "Cadastre uma planta para informar os preços.", without "Nova tabela" |
+
+Buttons: "Nova tabela" (`outline`), "Corrigir tabela", "Todas as tabelas (4)". Always, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
+
+**The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons: "Criar negócio", "Conferi agora", "Editar", "Imagens (2)", "Remover", each with the name of the plan for screen readers. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
+
+- **"Adicionar planta" / "Editar planta",** `FormSheet`: "Nome da planta" (help "Exemplo: 2 quartos com suíte. Use o tipo, não o número da unidade." †), "Categoria" (starts at the one of the development), the fields of that category, "Disponibilidade" (radios; a new one starts at "Disponível"). No price here: "O preço fica na tabela." Same name: "Já existe uma planta com este nome." Toasts "Planta adicionada." and "Planta salva."
+- **"Conferi agora"** saves at once: toast "Conferência de hoje anotada." The focus stays. Changing the availability also renews the day.
+- **"Remover",** for who may remove the development, `ConfirmDialog`: "Remover a planta {nome}?", "Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar." Toast "Planta removida." Focus on the next one or on the heading.
+- At 100: "Este empreendimento já tem o máximo de plantas."
+- Who only reads sees everything, without buttons of change.
+
+### "Nova tabela" and "Corrigir tabela"
+
+One `FormSheet`, wider from lg.
+
+1. "Vale a partir de" (required, empty) and "Vale até (opcional)", help "O último dia ainda vale."
+2. One `fieldset` for each floor plan, with its name and features in the legend: "Preço", "Entrada (opcional)", "Parcela por mês (opcional)". One below the other, side by side from lg. "Indisponível" is said in the legend.
+3. A new list starts with the values of the last one, and says which: "Os valores vieram da tabela de 01/01/2027. Mude o que mudou." With another one waiting, they come from the one that waits: "Os valores vieram da tabela que começa em 01/02/2027. Mude o que mudou." A changed price says under it "Antes: R$ 596.000,00", tied to the field by `aria-describedby`, as its error is.
+4. Above the button, always visible: "Mudaram 3 preços. 1 planta sem preço.", "Mudou 1 preço. 2 plantas sem preço." or "Nenhum preço mudou.", the part of the plans only when there is any, and "Os negócios já criados não mudam."
+
+| Problem | Text |
+|---|---|
+| No first day | "Informe a partir de quando a tabela vale." |
+| End before the start | "O último dia não pode ser antes do primeiro." |
+| No price at all | "Informe o preço de pelo menos uma planta." |
+| Down payment above the price | "A entrada não pode passar do preço." |
+| Down payment or installment alone | "Informe também o preço." |
+| Same first day of another | "Já existe uma tabela que começa em 01/02/2027. Corrija aquela." |
+
+- "Salvar tabela". Toast: "Tabela salva. Vale desde 01/01/2027." or, in the future, "Tabela salva. Ela entra em 01/02/2027." With a last day that already passed: "Tabela salva. Ela já venceu em 31/01/2027." With a first day before the one in force: "Tabela salva em Todas as tabelas."
+- With errors, the focus goes to the first field with one; with no price at all, to the first "Preço".
+- **409,** the list or the plans changed elsewhere: the shared pattern. After "Recarregar", a new plan appears without a price and what was typed in the others stays.
+- Lost answer with the sheet closed: "Não deu para confirmar se a tabela foi salva. Confira em Plantas e preços antes de digitar de novo."
+- "Corrigir tabela" has the same fields, for the list in force, and says "Use para consertar um erro ou pôr o preço de uma planta nova. Se a construtora mudou os preços, crie uma nova tabela." "Corrigir" is on each one of "Todas as tabelas" too.
+- Emptying a price: "Esta planta fica sem preço nesta tabela.", polite.
+
+**"Todas as tabelas",** `Sheet`, each with "Corrigir": the one in force is marked "Em vigor" or "Vencida", the others newest first, "01/12/2026 a 31/12/2026", who saved and when; opened, the prices of each plan, and "Alterações" with old and new values: "2 quartos com suíte: R$ 590.000,00 → R$ 596.000,00". Read "de … para …". "Carregar mais". A list that did not start yet comes first, under "Ainda não começou", with "Remover" too: "Remover a tabela de 01/02/2027?", "Ela ainda não começou. A atual continua.", or only "Ela ainda não começou." when it is the only one. Toast "Tabela removida." The focus goes to the next list, or to the title of the sheet when none is left.
+
+### "Imagens"
+
+"Fotos" of the property with these differences:
+
+- Button "Adicionar imagens"; help "Fotos e perspectivas do empreendimento. JPG, PNG ou WebP, até 20 MB cada. Até 40 imagens. A primeira é a capa." and "Diga na legenda quando for perspectiva ou imagem ilustrativa." **[confirmar]**
+- **"Imagens da planta {nome}",** `Sheet` opened from the plan, up to 5: "O desenho da planta e fotos dela. A primeira aparece na lista." The preparation keeps the drawing readable. Pressing an image opens it whole, in a new tab.
+- Alternative text: the caption; without it, "Imagem 2 de Residencial Inventado" or "Planta 2 quartos com suíte, imagem 1".
+- Closing the sheet of a plan while it sends asks "Parar o envio das imagens?" †, with the words of the property. "Imagens" in "Falta preencher" leads to "Adicionar imagens", with no sheet.
+- Caption: "Não escreva nome, telefone nem o número da unidade." †
+- "Já são 40 imagens neste empreendimento. Remova alguma antes de enviar outra." and "Já são 5 imagens nesta planta. Remova alguma antes de enviar outra."
+
+### "Negócios", history, removing
+
+- **"Negócios":** the block of the property, with the floor plan in each row, "Planta removida" † or "Planta não escolhida". Only the ones that the person may see, also in every count. Empty: "Nenhum negócio com este empreendimento." + "Criar negócio".
+- **"Histórico":** creation, data changed (only the name of the section), plans added, changed and removed, price lists, removal and restoration.
+- **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas e as imagens. Você pode restaurar depois em Empreendimentos removidos." Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
+
+**States:** 404, "Não encontramos este empreendimento", "Ele pode ter sido removido.", "Ver empreendimentos". 403, "Acesso não permitido", "Você não tem permissão para ver este empreendimento." What was read leaves the memory as in the property. Error: "Não foi possível carregar este empreendimento." Images, deals and history fail alone.
+
+**"Empreendimentos removidos"** (`/imoveis/empreendimentos/removidos`): as "Imóveis removidos". "Nenhum empreendimento removido". Toast "Empreendimento restaurado." with "Abrir".
+
+## 4. In the deal
+
+### "Imóvel e valores"
+
+- **Not linked:** "Ligar a um imóvel" and "Ligar a um empreendimento", beside it, and under it at 320 and 360 px.
+- **Linked:** "Empreendimento cadastrado": name as link, developer, floor plan or "Planta não escolhida" + "Escolher planta"; "Trocar" and "Desligar". The sentence of today: "Estes dados são do negócio. Mudar o empreendimento depois não muda aqui."
+- **The unit,** in every deal with a development, under it: "Escreva o número da unidade na descrição, não no título." † Also as the help of "Título" while the deal has one.
+- **The price of today,** only in an open deal with a floor plan: "Na tabela atual: R$ 610.000,00." when it differs from the value of the deal. Expired: "Na última tabela: R$ 596.000,00, vencida em 31/01/2027." Nothing changes by itself.
+- Removed: "O empreendimento ligado foi removido." Only the plan: "A planta ligada foi removida." + "Escolher planta".
+
+### Sheet "Ligar a um empreendimento"
+
+1. "Buscar por empreendimento ou construtora", 5 results: name, developer, neighborhood, lowest price. Last item: "Cadastrar empreendimento", in a new tab. "Nenhum empreendimento encontrado."
+2. **"Planta",** radios: each with features, price and availability, and last "Ainda não sei". Nothing chosen: "Escolha a planta ou Ainda não sei."; while they load, "Espere as plantas carregarem." †, and when they fail, "Para continuar, é preciso carregar as plantas." † An unavailable one can be chosen: "Esta planta está marcada como Indisponível. Confirme com a construtora."
+3. **"O que muda no negócio",** as in the property: title, "Empreendimento", "Planta", "Uso", "Tipo" and the value.
+   - Value empty and price in force: "Valor: R$ 596.000,00".
+   - Value empty and list expired: "O valor não foi preenchido: a tabela venceu em 31/01/2027. O último preço era R$ 596.000,00."
+   - Value filled and different: "O valor do negócio continua R$ 590.000,00. Na tabela, a planta está por R$ 596.000,00."
+4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays, and the title is only the name of the development.
+
+"Escolher planta" opens the sheet at step 2, with its own name as the title and "Salvar". If that development is refused, the search comes back, and "Escolher outro" with it. **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
+
+### "Criar negócio"
+
+The sheet of the property, with development and floor plan fixed at the top. "Valor" is filled only from a price in force; from an expired one it is empty, with the sentence of 3. Unavailable: the sentence of 2.
+
+**Closing:** nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
+
+## 5. Início, Auditoria and privacy
+
+- **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. Loading and failing show nothing.
+- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
+- **Anonimizar:** no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
+
+## Keyboard and screen readers
+
+- As in `properties.md`. After saving a price list, focus on "Corrigir tabela"; when the only list did not start yet, on "Ver" of its line; saved from "Todas as tabelas", on its "Corrigir" there. After a plan, on its heading.
+- In the price list, Tab goes price, down payment, installment, and then the next plan. Enter saves only on the button: in a long form it would save half of it.
+- The count above the button is polite and waits for the typing to stop.
+- 320x256: the sheet scrolls whole, and its footer does not cover the field with the focus.
+
+**New components:** `DevelopmentSearch` (copies `PropertySearch`) and the form of the price list. The rest exists.
+
+## Gaps
+
+| # | Gap | Recommendation | Who |
+|---|---|---|---|
+| 1 | Which price list is in force, expired or waiting | The API says it, with the day of São Paulo: the screen never compares dates to choose a price | Forja |
+| 2 | Lowest price and ranges | They come calculated, in the list and in the record | Forja |
+| 3 | A plan removed or added while the price list is being typed | 409 with the new version, and the screen keeps the values by the id of the plan | Forja |
+| 4 | Photos of three kinds of record | The same answer and the same routes in shape, so that `PhotosSection` serves the three | Forja |
+| 5 | Installment with intermediate payments and keys | Out of P7a; whoever needs it writes in "Anotações internas" | Maestro |
+| 6 | "Construtora" for who sells and who builds | One field; two only if somebody needs both | Product owner |
+
+## Checks
+
+- 320, 360, 768, 1024 and 1280 px, light and dark, axe: list (full, empty, filtered), record almost empty and full, 1 and 100 plans, each case of the price list (also only one waiting, already expired when saved, and every plan "Indisponível"), new list with 30 plans, images, removed ones, deal linked with and without a plan.
+- Name, developer and plan of 200, 120 and 120 characters, and R$ 999.999.999,99, without a horizontal scroll.
+- 65 m² at R$ 596.000,00, 116 m² at R$ 1.050.000,00 and 48 m² unavailable at R$ 540.000,00: "a partir de R$ 596.000,00" and "48 a 116 m²".
+- A list until 31/01/2027 on 31 January and on 1 February; the next one entering on 1 February.
+- Deal from an expired list: empty value and the sentence. New list: the deal does not change and shows the price of today.
+- Two tabs save a price list: 409, nothing typed is lost.
+- Titular, admin, broker, assistant and finance; agency; each flag off: no tab, no block, no request. A linked deal saved with the flag off still has its development after it is on.
+- No CPF, CNPJ or name of a customer in an address, tab title or toast.

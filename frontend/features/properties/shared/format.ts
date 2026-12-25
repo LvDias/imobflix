@@ -18,7 +18,12 @@ export function formatArea(area: string, unit: AreaUnit) {
 export const formatPlace = ({ district, city }: Pick<Property, "district" | "city">) =>
   [district, city].filter(Boolean).join(", ");
 
-export function mainFeatures(property: PropertySummary) {
+type Featured = Pick<
+  PropertySummary,
+  "bedrooms" | "category" | "parking_spaces" | "private_area" | "rooms" | "total_area" | "total_area_unit"
+>;
+
+export function mainFeatures(property: Featured) {
   const { bedrooms, category, parking_spaces, private_area, rooms, total_area, total_area_unit } = property;
   const family = familyOf(category);
   const area =

@@ -554,6 +554,7 @@ CREATE TEMP TABLE guessed_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_developments (id uuid) ON COMMIT DROP;
 -- A merge made after the backup is undone, so what it moved goes back to who had it in the backup.
 CREATE TEMP TABLE undone_merges ON COMMIT DROP AS
 WITH RECURSIVE undone AS (
@@ -562,7 +563,35 @@ WITH RECURSIVE undone AS (
     UNION
     SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
 SELECT * FROM undone;
+-- Developments: all of them as they are now, so that no old price is in force again. They have nobody's personal data.
 DO $$ BEGIN
+    IF to_regclass('was_properties.developments') IS NULL THEN
+        RETURN;
+    END IF;
+    IF to_regclass('properties.developments') IS NULL THEN
+        INSERT INTO lost_developments SELECT w.id FROM was_properties.developments w;
+        RETURN;
+    END IF;
+    DELETE FROM properties.photos WHERE development_id IS NOT NULL OR floor_plan_id IS NOT NULL;
+    DELETE FROM properties.development_history;
+    DELETE FROM properties.price_lists;
+    DELETE FROM properties.floor_plans;
+    DELETE FROM properties.developments;
+    CALL pg_temp.replace_rows('properties.developers', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('properties.developments', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('properties.floor_plans', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.price_lists', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    INSERT INTO lost_developments
+    SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
+    UPDATE properties.developments SET photos_version = photos_version + 1;
+    UPDATE properties.floor_plans SET photos_version = photos_version + 1;
+END $$;
+DO $$ DECLARE
+    photo_owner text := 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)';
+BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
@@ -574,7 +603,12 @@ DO $$ BEGIN
         SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
         IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
-            CALL pg_temp.replace_rows('properties.photos', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+            -- Without its row, the API erases the image for good in less than an hour.
+            IF to_regclass('properties.developments') IS NOT NULL AND to_regclass('was_properties.developments') IS NOT NULL THEN
+                photo_owner := photo_owner || ' OR EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)
+                    OR EXISTS (SELECT 1 FROM properties.floor_plans f WHERE f.id = w.floor_plan_id)';
+            END IF;
+            CALL pg_temp.replace_rows('properties.photos', photo_owner);
             UPDATE properties.properties t SET photos_version = greatest(t.photos_version, w.photos_version) + 1
               FROM was_properties.properties w WHERE w.id = t.id;
         END IF;
@@ -790,7 +824,9 @@ SELECT 'rental left without somebody', id FROM partyless_rentals
 UNION ALL
 SELECT 'rental to check who is in it', id FROM guessed_rentals
 UNION ALL
-SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals;
+SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals
+UNION ALL
+SELECT 'development that was lost', id FROM lost_developments;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

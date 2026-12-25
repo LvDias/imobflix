@@ -1,21 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { photosOf } from "./files";
 import { bucketUrl } from "./stack";
 import { expect, region, send, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
-
-/** A real photo for the server to prepare, each one of its color. */
-async function photosOf(context: BrowserContext, ...colors: string[]) {
-  const page = await context.newPage();
-  const files = [];
-  for (const color of colors) {
-    await page.setContent(`<body style="background: ${color}">`);
-    files.push({ name: `foto-${color}.png`, mimeType: "image/png", buffer: await page.screenshot() });
-  }
-  await page.close();
-  return files;
-}
 
 const photos = (page: Page) => region(page, "Fotos").getByRole("listitem", { name: /^Foto \d de \d$/ });
 const idsOf = (page: Page) => photos(page).evaluateAll((rows) => rows.map(({ id }) => id));

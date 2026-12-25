@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import {
   createContext,
   Fragment,
@@ -35,9 +36,25 @@ import { TermsChanged } from "./terms-watch";
 export const SheetPage = createContext<string | undefined>(undefined);
 // A new number closes every sheet of the page, without asking about what was typed.
 export const SheetsClosed = createContext(0);
-const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
+const AskBeforeClosing = createContext<(asks: boolean) => void>(() => {});
 const SheetState = createContext({ open: true, asking: false, title: "", startOver: () => {} });
 const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
+
+const discardQuestion = {
+  title: "Descartar o que você digitou?",
+  description: "O que você digitou será perdido.",
+  leaveLabel: "Descartar",
+};
+
+// The sheet around asks before closing. A question on the screen leaves when there is nothing to ask any more.
+export function useAskBeforeClosing(asks: boolean) {
+  const setAsks = useContext(AskBeforeClosing);
+  useLayoutEffect(() => {
+    if (!asks) return;
+    setAsks(true);
+    return () => setAsks(false);
+  }, [asks, setAsks]);
+}
 
 // Closed, or asking whether to discard.
 export function useLeavingSheet() {
@@ -159,8 +176,11 @@ export function FormSheet({
   startsAtTitle = false,
   returnsToChoice = false,
   readOnly = false,
+  roomy = false,
+  question = discardQuestion,
   onOpenChange,
   onCloseAutoFocus,
+  titleRef: givenRef,
   children,
 }: {
   trigger?: React.ReactElement;
@@ -172,12 +192,18 @@ export function FormSheet({
   returnsToChoice?: boolean;
   // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
   readOnly?: boolean;
+  // Fields side by side, when the screen has room.
+  roomy?: boolean;
+  question?: { title: string; description: string; leaveLabel: string; stayLabel?: string };
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
+  // For who takes the focus there.
+  titleRef?: React.RefObject<HTMLHeadingElement | null>;
   children: React.ReactNode;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const ownRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
   const [turn, setTurn] = useState(0);
@@ -200,6 +226,10 @@ export function FormSheet({
     seen.current = closed;
   });
   useEffect(() => close(), [closed]);
+  const setAsks = useCallback((asks: boolean) => {
+    dirty.current = asks;
+    if (!asks) setAsking(false);
+  }, []);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);
   return (
@@ -213,7 +243,7 @@ export function FormSheet({
       {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side={wide ? "right" : "bottom"}
-        className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
+        className={cn("max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]", roomy && "lg:max-w-[48rem]")}
         onOpenAutoFocus={(event) => {
           // Also when Next shows the page again: a failure that arrived meanwhile comes first.
           const content = event.target instanceof HTMLElement ? event.target : undefined;
@@ -243,9 +273,9 @@ export function FormSheet({
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
           <SheetState value={{ open, asking, title, startOver }}>
-            <DirtyRef value={dirty}>
+            <AskBeforeClosing value={setAsks}>
               <Fragment key={turn}>{children}</Fragment>
-            </DirtyRef>
+            </AskBeforeClosing>
           </SheetState>
         </div>
         <LeaveDialog
@@ -256,9 +286,7 @@ export function FormSheet({
             onOpenChange(false);
           }}
           fallbackFocus={titleRef}
-          title="Descartar o que você digitou?"
-          description="O que você digitou será perdido."
-          leaveLabel="Descartar"
+          {...question}
         />
       </SheetContent>
     </Sheet>
@@ -288,13 +316,7 @@ export function FormSheetFooter({
   children?: React.ReactNode;
 }) {
   const page = useContext(SheetPage);
-  const dirtyRef = useContext(DirtyRef);
-  useLayoutEffect(() => {
-    dirtyRef.current = dirty;
-    return () => {
-      dirtyRef.current = false;
-    };
-  }, [dirty, dirtyRef]);
+  useAskBeforeClosing(dirty);
   return (
     <>
       <TermsChanged dirty={dirty} />

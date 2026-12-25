@@ -21,7 +21,7 @@ import {
 import { BirthdaysView } from "./birthdays-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
-import { ViewLink } from "@/features/customers/shared/components/view-link";
+import { ViewLink } from "@/components/shared/view-link";
 
 const mine = "meus";
 const everyone = "todos";

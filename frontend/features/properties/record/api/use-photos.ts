@@ -3,10 +3,10 @@ import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
-import { propertiesKey, propertyKey } from "../../shared/api/use-properties";
+import type { PhotoAlbum } from "./photo-album";
 
 export type Photo = components["schemas"]["PropertyPhotoDto"];
-type Album = components["schemas"]["PropertyPhotoListResponse"] & { signedAt: Record<string, number> };
+type Loaded = components["schemas"]["PropertyPhotoListResponse"] & { signedAt: Record<string, number> };
 export type PhotoKeys = { action_id: string; batch_id: string; place: number };
 
 const preparingInterval = 3_000;
@@ -15,8 +15,8 @@ const addressLasts = 8 * 60_000;
 const shortestWait = 30_000;
 
 // A new signature would download again a photo that is already on the screen.
-function keepAddresses(next: Omit<Album, "signedAt">, last: Album | undefined): Album {
-  const signedAt: Album["signedAt"] = {};
+function keepAddresses(next: Omit<Loaded, "signedAt">, last: Loaded | undefined): Loaded {
+  const signedAt: Loaded["signedAt"] = {};
   const data = next.data.map((photo) => {
     const known = last?.data.find(({ id }) => id === photo.id);
     const at = last?.signedAt[photo.id] ?? 0;
@@ -27,18 +27,19 @@ function keepAddresses(next: Omit<Album, "signedAt">, last: Album | undefined): 
   return { ...next, data, signedAt };
 }
 
-const photosKey = (propertyId: string) => [...propertyKey(propertyId), "photos"];
+// The families of routes take the same bodies and give the same answers: the types of one serve them all.
+const routeOf = ({ route }: PhotoAlbum) => route as "/api/properties/{id}/photos";
 
-export function usePhotos(propertyId: string) {
+export function usePhotos(album: PhotoAlbum) {
   const queryClient = useQueryClient();
-  const queryKey = photosKey(propertyId);
+  const queryKey = album.photosKey;
   return useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
-      const params = { path: { id: propertyId } };
-      const { data, error, response } = await api.GET("/api/properties/{id}/photos", { params, signal });
+      const params = { path: album.path };
+      const { data, error, response } = await api.GET(routeOf(album), { params, signal });
       if (!data) throw new ApiError(response, error);
-      return keepAddresses(data, queryClient.getQueryData<Album>(queryKey));
+      return keepAddresses(data, queryClient.getQueryData<Loaded>(queryKey));
     },
     refetchInterval: ({ state: { data } }) => {
       if (data?.data.some(({ status }) => status === "preparing")) return preparingInterval;
@@ -48,13 +49,16 @@ export function usePhotos(propertyId: string) {
   });
 }
 
-export function usePhotoWrites(propertyId: string) {
+export function usePhotoWrites(album: PhotoAlbum) {
   const queryClient = useQueryClient();
   const reload = async () => {
-    void queryClient.invalidateQueries({ queryKey: [...propertiesKey, "list"] });
-    await queryClient.invalidateQueries({ queryKey: photosKey(propertyId) });
+    for (const shown of album.alsoShown) void queryClient.invalidateQueries(shown);
+    await queryClient.invalidateQueries({ queryKey: album.photosKey });
+    return queryClient.getQueryData<Loaded>(album.photosKey);
   };
-  const photoPath = (photo_id: string) => ({ path: { id: propertyId, photo_id } });
+  const route = routeOf(album);
+  const photoRoute = `${route}/{photo_id}` as const;
+  const photoPath = (photo_id: string) => ({ path: { ...album.path, photo_id } });
 
   async function reloading<Result>(request: Promise<Result>) {
     try {
@@ -66,10 +70,11 @@ export function usePhotoWrites(propertyId: string) {
 
   return {
     reload,
+    readRecord: () => queryClient.invalidateQueries({ queryKey: album.recordKey, exact: true }),
     send: (file: File, query: PhotoKeys, options: { onProgress: (fraction: number) => void; signal: AbortSignal }) =>
       answer(
-        api.POST("/api/properties/{id}/photos", {
-          params: { path: { id: propertyId }, query },
+        api.POST(route, {
+          params: { path: album.path, query },
           body: "",
           bodySerializer: () => file,
           headers: { "Content-Type": "application/octet-stream" },
@@ -80,8 +85,8 @@ export function usePhotoWrites(propertyId: string) {
     reorder: (version: number, photo_ids: string[]) =>
       reloading(
         answer(
-          api.PUT("/api/properties/{id}/photos/order", {
-            params: { path: { id: propertyId } },
+          api.PUT(`${route}/order` as const, {
+            params: { path: album.path },
             body: { version, photo_ids },
           }),
         ),
@@ -89,17 +94,17 @@ export function usePhotoWrites(propertyId: string) {
     saveCaption: (id: string, caption: string) =>
       reloading(
         answer(
-          api.PATCH("/api/properties/{id}/photos/{photo_id}", {
+          api.PATCH(photoRoute, {
             params: photoPath(id),
             body: { caption: caption.trim() || null },
           }),
         ),
       ),
     prepareAgain: (id: string) =>
-      reloading(answer(api.POST("/api/properties/{id}/photos/{photo_id}/preparation", { params: photoPath(id) }))),
+      reloading(answer(api.POST(`${photoRoute}/preparation` as const, { params: photoPath(id) }))),
     remove: (id: string) =>
       reloading(
-        api.DELETE("/api/properties/{id}/photos/{photo_id}", { params: photoPath(id) }).then(({ error, response }) => {
+        api.DELETE(photoRoute, { params: photoPath(id) }).then(({ error, response }) => {
           if (!response.ok) throw new ApiError(response, error);
         }),
       ),

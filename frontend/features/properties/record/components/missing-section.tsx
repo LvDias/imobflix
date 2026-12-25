@@ -12,10 +12,12 @@ export function MissingSection({
   id,
   title,
   missing,
+  what = "o imóvel",
 }: {
   id: string;
   title: string;
   missing: MissingItem[];
+  what?: string;
 }) {
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -50,7 +52,7 @@ export function MissingSection({
               </li>
             ))}
           </ul>
-          <p className="text-muted-foreground">Nada disso impede usar o imóvel.</p>
+          <p className="text-muted-foreground">{`Nada disso impede usar ${what}.`}</p>
         </div>
       </Card>
     </section>

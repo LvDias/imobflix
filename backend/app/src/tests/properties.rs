@@ -7,10 +7,19 @@ pub(super) fn body() -> Value {
 }
 
 pub(super) fn turned_off(pool: &PgPool) -> Router {
+    switched(pool, false, true)
+}
+
+pub(super) fn switched(
+    pool: &PgPool,
+    properties_enabled: bool,
+    developments_enabled: bool,
+) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {
-            properties_enabled: false,
+            properties_enabled,
+            developments_enabled,
             ..auth_config()
         },
         Arc::new(InMemoryEmailGateway::default()),
@@ -78,6 +87,94 @@ async fn each_role_does_what_the_matrix_says_with_the_api_role(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn each_role_changes_the_developments_as_the_matrix_says_with_the_api_role(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "broker").await;
+    let body = || {
+        json!({ "action_id": Uuid::now_v7(), "name": "Residencial Inventado",
+            "developer_name": "Construtora Exemplo", "category": "apartment", "state": "GO",
+            "city": "Goiânia", "district": "Setor Bueno", "accepts_same_name": true })
+    };
+    let session = owner.sign_in(&router).await;
+    let (status, created) = call(&router, &session, "POST", "/api/developments", body()).await;
+    assert_eq!(status, 201, "{created}");
+    let uri = format!(
+        "/api/developments/{}",
+        created["data"]["id"].as_str().unwrap()
+    );
+    // Another developer erases the one that nothing uses, with the grants of the API.
+    let other = json!({ "version": 1, "developer_name": "Outra Exemplo" });
+    let (status, saved) = call(&router, &session, "PATCH", &uri, other).await;
+    assert_eq!(status, 200, "{saved}");
+    let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": "Da titular",
+        "category": "apartment", "availability": "available" } });
+    let plans = format!("{uri}/floor-plans");
+    let (status, owner_plan) = call(&router, &session, "POST", &plans, plan).await;
+    assert_eq!(status, 201, "{owner_plan}");
+    let owner_plan = owner_plan["data"]["id"].clone();
+    let owner_session = session;
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(owner.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let session = bia.sign_in(&router).await;
+    for (role, read, write, remove) in [
+        ("broker", 200, 201, 403),
+        ("assistant", 200, 201, 403),
+        ("finance", 403, 403, 403),
+        ("admin", 200, 201, 204),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let got = get_as(&router, &session, &uri).await.0;
+        let wrote = call(&router, &session, "POST", "/api/developments", body()).await;
+        let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": role,
+            "category": "apartment", "availability": "available" } });
+        let plans = format!("{uri}/floor-plans");
+        let (planned, answer) = call(&router, &session, "POST", &plans, plan).await;
+        if let Some(id) = answer["data"]["id"].as_str() {
+            let removal = format!("{plans}/{id}?version=1");
+            let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(removed.0, remove, "{role}");
+        }
+        let (_, shown) = call(&router, &owner_session, "GET", &uri, Value::Null).await;
+        let version = shown["data"]["catalog_version"].as_i64().unwrap();
+        let prices = json!([{ "floor_plan_id": owner_plan, "price_cents": 100 }]);
+        let mut list = json!({ "action_id": Uuid::now_v7(), "catalog_version": version,
+            "starts_on": format!("2999-01-{:02}", version), "prices": prices });
+        let lists = format!("{uri}/price-lists");
+        let (listed, answer) = call(&router, &session, "POST", &lists, list.clone()).await;
+        assert_eq!(listed, write, "{role} {answer}");
+        if let Some(id) = answer["data"]["id"].as_str() {
+            let one = format!("{lists}/{id}");
+            list["catalog_version"] = json!(version + 1);
+            list["prices"][0]["price_cents"] = json!(200);
+            let (corrected, answer) = call(&router, &session, "PUT", &one, list).await;
+            assert_eq!(corrected, 200, "{role} {answer}");
+            let removal = format!("{one}?catalog_version={}", version + 2);
+            let (erased, answer) = call(&router, &session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(erased, 204, "{role} {answer}");
+        }
+        let removal = format!("{uri}?version=2");
+        let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+        assert_eq!(
+            [got.as_u16(), wrote.0, planned, removed.0],
+            [read, write, write, remove],
+            "{role}"
+        );
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
@@ -86,7 +183,24 @@ async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool:
     let session = owner.sign_in(&router).await;
     let (_, created) = call(&router, &session, "POST", "/api/properties", body()).await;
     let id = created["data"]["id"].as_str().unwrap();
-    let photos = format!("/api/properties/{id}/photos");
+    let new = json!({ "action_id": Uuid::now_v7(), "name": "Residencial Inventado",
+        "developer_name": "Construtora Exemplo", "category": "apartment", "state": "GO",
+        "city": "Goiânia", "district": "Setor Bueno" });
+    let (status, created) = call(&router, &session, "POST", "/api/developments", new).await;
+    assert_eq!(status, 201, "{created}");
+    let development = created["data"]["id"].as_str().unwrap();
+    let development = format!("/api/developments/{development}");
+    let plans = format!("{development}/floor-plans");
+    let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": "2 quartos",
+        "category": "apartment", "availability": "available" } });
+    let (status, added) = call(&router, &session, "POST", &plans, plan).await;
+    assert_eq!(status, 201, "{added}");
+    let plan = added["data"]["id"].as_str().unwrap();
+    let albums = [
+        format!("/api/properties/{id}/photos"),
+        format!("{development}/photos"),
+        format!("{plans}/{plan}/photos"),
+    ];
     sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
         .bind(owner.workspace_id)
         .bind(bia.user_id)
@@ -111,47 +225,49 @@ async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool:
                 .unwrap();
         }
         let doer = if as_bia { &bia_session } else { &session };
-        let send = async |session: &str| {
-            let key = Uuid::now_v7();
-            let route = format!("{photos}?action_id={key}&batch_id={key}&place=1");
-            let bytes = [JPG, key.as_bytes()].concat();
-            upload(&router, session, ("POST", &route), bytes).await.0
-        };
-        assert_eq!(send(&session).await, 201);
-        let (_, album) = get_as(&router, &session, &photos).await;
-        let photo = album["data"][0]["id"].as_str().unwrap();
-        let uri = format!("{photos}/{photo}");
-        let order = json!({ "version": album["meta"]["version"], "photo_ids": [photo] });
-        let answers = [
-            get_as(&router, doer, &photos).await.0.as_u16(),
-            call(&router, doer, "PUT", &format!("{photos}/order"), order)
+        for photos in &albums {
+            let send = async |session: &str| {
+                let key = Uuid::now_v7();
+                let route = format!("{photos}?action_id={key}&batch_id={key}&place=1");
+                let bytes = [JPG, key.as_bytes()].concat();
+                upload(&router, session, ("POST", &route), bytes).await.0
+            };
+            assert_eq!(send(&session).await, 201);
+            let (_, album) = get_as(&router, &session, photos).await;
+            let photo = album["data"][0]["id"].as_str().unwrap();
+            let uri = format!("{photos}/{photo}");
+            let order = json!({ "version": album["meta"]["version"], "photo_ids": [photo] });
+            let answers = [
+                get_as(&router, doer, photos).await.0.as_u16(),
+                call(&router, doer, "PUT", &format!("{photos}/order"), order)
+                    .await
+                    .0,
+                call(&router, doer, "PATCH", &uri, json!({ "caption": "Sala" }))
+                    .await
+                    .0,
+                call(
+                    &router,
+                    doer,
+                    "POST",
+                    &format!("{uri}/preparation"),
+                    Value::Null,
+                )
                 .await
                 .0,
-            call(&router, doer, "PATCH", &uri, json!({ "caption": "Sala" }))
+                call(&router, doer, "DELETE", &uri, Value::Null).await.0,
+                send(doer).await,
+            ];
+            let expected = if writes {
+                [200, 200, 200, 200, 204, 201]
+            } else {
+                [403; 6]
+            };
+            assert_eq!(answers, expected, "{role} {photos}");
+            sqlx::query("DELETE FROM properties.photos")
+                .execute(&pool)
                 .await
-                .0,
-            call(
-                &router,
-                doer,
-                "POST",
-                &format!("{uri}/preparation"),
-                Value::Null,
-            )
-            .await
-            .0,
-            call(&router, doer, "DELETE", &uri, Value::Null).await.0,
-            send(doer).await,
-        ];
-        let expected = if writes {
-            [200, 200, 200, 200, 204, 201]
-        } else {
-            [403; 6]
-        };
-        assert_eq!(answers, expected, "{role}");
-        sqlx::query("DELETE FROM properties.photos")
-            .execute(&pool)
-            .await
-            .unwrap();
+                .unwrap();
+        }
     }
     app.close().await;
 }
@@ -207,7 +323,8 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
     ] {
         let mut answered = 0;
         for (route, status, body) in answers_of_every_account_route(&router, session, shown).await {
-            if !route.contains(" /api/properties") {
+            let (_, path) = route.split_once(' ').unwrap();
+            if !assistant_locks::of_properties(path) {
                 continue;
             }
             let (expected, code) = if route.starts_with("get ") {
@@ -219,7 +336,25 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 57);
+        assert_eq!(answered, 91);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn developments_exist_only_with_their_switch_and_the_one_of_the_properties(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    for (properties, developments) in [(true, true), (true, false), (false, true), (false, false)] {
+        let router = switched(&pool, properties, developments);
+        let session = ana.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        let expected = properties && developments;
+        assert_eq!(me["data"]["developments_enabled"], expected);
+        // Without a name: refused by the route, when there is one.
+        let sent = call(&router, &session, "POST", "/api/developments", json!({})).await;
+        assert_eq!(sent.0, if expected { 422 } else { 404 }, "{}", sent.1);
+        let (status, _) = get_as(&router, &session, "/api/properties").await;
+        assert_eq!(status, if properties { 200 } else { 404 });
     }
 }
 

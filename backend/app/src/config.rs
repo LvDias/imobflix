@@ -100,6 +100,7 @@ impl Config {
                 departures_enabled,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
                 properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
+                developments_enabled: is_on(env::var("DEVELOPMENTS_ENABLED").ok().as_deref()),
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,

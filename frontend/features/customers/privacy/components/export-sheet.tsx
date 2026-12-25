@@ -84,7 +84,7 @@ function ExportForm({
   runningRef: React.RefObject<AbortController | undefined>;
 }) {
   const inAgency = useIsInAgency();
-  const { canRead: readsProperties } = usePropertyAccess();
+  const { canRead: readsProperties, canReadDevelopments } = usePropertyAccess();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [unopenable, setUnopenable] = useState(0);
@@ -187,6 +187,7 @@ function ExportForm({
             partes.
           </p>
         )}
+        {canReadDevelopments && <p>Os negócios vão com o empreendimento e a planta.</p>}
         <p>A exportação fica registrada na auditoria.</p>
       </div>
       {/* The files of a removed customer cannot be listed. */}

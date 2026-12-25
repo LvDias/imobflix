@@ -8,13 +8,13 @@ import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
-import { usePropertyWrites, type Property } from "../../shared/api/use-properties";
+import { usePlaces, usePropertyWrites, type Property } from "../../shared/api/use-properties";
 import { CategorySelect } from "../../shared/components/category-select";
 import { DetailFields } from "../../shared/components/detail-fields";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
@@ -42,7 +42,7 @@ export function NewPropertyForm({
   const { control, formState, register } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const [purpose, category, state, city] = useWatch({ control, name: ["purpose", "category", "state", "city"] });
-  const { suggestions, lists } = usePlaceSuggestions(state, city);
+  const { suggestions, lists } = usePlaceSuggestions(usePlaces().data, state, city);
 
   // An error in a closed part would leave the person without an explanation.
   const showMore = () => flushSync(() => setMore(true));
@@ -81,7 +81,11 @@ export function NewPropertyForm({
           if (!isSubmitting) void submit();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure error={failure}>
+            {isUnconfirmed(failure) && <p>Confira em Imóveis antes de salvar de novo.</p>}
+          </SaveFailure>
+        )}
         <Controller
           control={control}
           name="purpose"

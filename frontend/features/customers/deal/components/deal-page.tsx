@@ -25,7 +25,7 @@ import { useCanSeeDocuments } from "@/features/customers/shared/components/ident
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
-import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
@@ -56,11 +56,13 @@ export function DealPage({
   EndingSheet,
   MergeSheet,
   property,
+  development,
 }: {
   id: string;
   EndingSheet?: EndingSheetType;
   MergeSheet?: MergeSheetType;
   property?: PropertySlots;
+  development?: DevelopmentSlots;
 }) {
   const query = useDeal(id);
   const stages = useStages();
@@ -160,6 +162,7 @@ export function DealPage({
               stages={stages.data}
               MergeSheet={MergeSheet}
               property={property}
+              development={development}
               askFirst={askFirst}
               erasedDescriptions={erasedDescriptions}
             />
@@ -175,6 +178,7 @@ function OpenDeal({
   stages,
   MergeSheet,
   property,
+  development,
   askFirst,
   erasedDescriptions,
 }: {
@@ -182,6 +186,7 @@ function OpenDeal({
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
   property?: PropertySlots;
+  development?: DevelopmentSlots;
   askFirst: AskFirst;
   erasedDescriptions: number;
 }) {
@@ -259,6 +264,7 @@ function OpenDeal({
             first={first}
             headingRef={propertyRef}
             slots={property}
+            developmentSlots={development}
             onEdit={editProperty}
           />
           <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />

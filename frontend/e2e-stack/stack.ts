@@ -110,6 +110,11 @@ export const expirePreview = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE finance.statement_imports SET expires_at = now() - interval '1 minute' WHERE id = '${id}'`);
 
+/** As if the availability of the floor plan had been checked 30 days ago. */
+export const checkedLongAgo = (floorPlanId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.floor_plans SET checked_on = checked_on - 30 WHERE id = '${floorPlanId}'`);
+
 /** The 7 days of an invitation are over. */
 export const expireInvitation = (id: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",

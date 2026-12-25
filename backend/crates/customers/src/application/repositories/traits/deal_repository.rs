@@ -3,7 +3,7 @@ use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::{ErasureRequestAudit, HoldTakes};
-use crate::application::ports::{AccountPeople, RegisteredProperty};
+use crate::application::ports::{AccountPeople, RegisteredDevelopment, RegisteredProperty};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::{Origin, Placement};
@@ -24,19 +24,47 @@ impl From<&RegisteredProperty> for PropertyCopied {
     }
 }
 
+/// A development linked now, at the versions its fields were copied from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DevelopmentCopied {
+    pub id: Uuid,
+    pub version: i64,
+    pub catalog_version: i64,
+    /// Its id and version.
+    pub floor_plan: Option<(Uuid, i64)>,
+}
+
+impl From<&RegisteredDevelopment> for DevelopmentCopied {
+    fn from(development: &RegisteredDevelopment) -> Self {
+        let plan = development.floor_plan.as_ref();
+        Self {
+            id: development.id,
+            version: development.version,
+            catalog_version: development.catalog_version,
+            floor_plan: plan.map(|plan| (plan.id, plan.version)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkCopied {
+    Property(PropertyCopied),
+    Development(DevelopmentCopied),
+}
+
 pub struct NewCard {
     pub contact: Option<Contact>,
     pub origin: Option<Origin>,
     pub deal: Deal,
     pub lead: Lead,
-    pub property: Option<PropertyCopied>,
+    pub linked: Option<LinkCopied>,
 }
 
 pub struct DealEdit<'a> {
     pub receivers: &'a [Uuid],
     pub before: &'a Deal,
     pub after: &'a Deal,
-    pub property: Option<PropertyCopied>,
+    pub linked: Option<LinkCopied>,
     pub event: &'a OutboxEvent,
 }
 

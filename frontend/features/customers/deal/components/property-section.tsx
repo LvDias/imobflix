@@ -16,8 +16,10 @@ import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/sh
 import { useCurrentUser } from "@/lib/session";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { propertySchema, propertyUseLabels } from "../schemas/deal";
-import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { DevelopmentLink } from "./development-link";
+import { unitInDescription } from "@/features/customers/shared/components/development-texts";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { PropertyLink } from "./property-link";
@@ -52,6 +54,7 @@ export function PropertySection({
   first,
   headingRef,
   slots,
+  developmentSlots,
   onEdit,
   ...section
 }: {
@@ -62,10 +65,11 @@ export function PropertySection({
   first: PropertyField | undefined;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   slots: PropertySlots | undefined;
+  developmentSlots: DevelopmentSlots | undefined;
   onEdit: (opener: HTMLElement) => void;
 }) {
   const canClose = useCanClose();
-  const { canRead } = usePropertyAccess();
+  const { canRead, canReadDevelopments } = usePropertyAccess();
   const { closed_on, days_to_close, fee, property_use, value_cents } = deal;
   return (
     <RecordSection
@@ -73,7 +77,14 @@ export function PropertySection({
       headingRef={headingRef}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
-      {slots && canRead && <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />}
+      {slots && canRead && (
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />
+          {developmentSlots && canReadDevelopments && (
+            <DevelopmentLink deal={deal} slots={developmentSlots} headingRef={headingRef} />
+          )}
+        </div>
+      )}
       <Values>
         <Value label="Título do imóvel" wide>
           {deal.property_title}
@@ -140,7 +151,12 @@ function PropertyForm({
       }
     >
       {lineFields.map(({ name, label }) => (
-        <FormField key={name} label={label} error={errors[name]?.message}>
+        <FormField
+          key={name}
+          label={label}
+          help={name === "property_title" && deal.linked_development ? unitInDescription : undefined}
+          error={errors[name]?.message}
+        >
           {(control) => <Input {...control} {...register(name)} autoComplete="off" autoFocus={first === name} />}
         </FormField>
       ))}

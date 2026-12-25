@@ -164,6 +164,10 @@ fn routes(
         true => properties::router(&properties_context),
         false => Router::new(),
     };
+    let developments = match auth.developments_enabled() {
+        true => properties::developments_router(&properties_context),
+        false => Router::new(),
+    };
     Router::new()
         .route("/health", get(health))
         .route("/openapi.json", get(openapi))
@@ -176,6 +180,7 @@ fn routes(
         .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)
+        .merge(developments)
 }
 
 async fn no_store(mut response: Response) -> Response {

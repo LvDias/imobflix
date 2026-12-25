@@ -32,6 +32,7 @@ const user: components["schemas"]["CurrentUserDto"] = {
   agency_creation_enabled: false,
   departures_enabled: false,
   properties_enabled: false,
+  developments_enabled: false,
   workspace: { id: "0193e0a0-0000-7000-8000-000000000002", role: "owner", permissions: [] },
 };
 const fail = (status: number) => HttpResponse.json({ error: { code: "error", message: "Erro" } }, { status });

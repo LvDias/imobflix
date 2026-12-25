@@ -104,6 +104,7 @@ describe("switcher", () => {
       agency_creation_enabled,
       departures_enabled: false,
       properties_enabled: false,
+      developments_enabled: false,
     };
     expect(newAccountsFor(person)).toEqual(kinds);
   });

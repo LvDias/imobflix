@@ -17,9 +17,11 @@ pub use infra::database::ownership::{
     list_owned, list_party_rental_files, list_party_rentals, lock_owned, move_owner, owns_any,
 };
 pub use infra::database::{
-    DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,
+    DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, OwnerLock, deal_copy, developer_names,
+    development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
+    property_owners,
 };
-pub use infra::http::{ApiDoc, router};
+pub use infra::http::{ApiDoc, developments_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

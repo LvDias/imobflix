@@ -31,6 +31,7 @@ const card = (n: number, more: Partial<Card> = {}): Card => ({
   assignees: [{ id: "membro-ana", name: "Ana Exemplo" }],
   checklist: { done: 0, total: 0 },
   is_late: false,
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   updated_at: "2026-12-20T15:00:00Z",
   ...more,
