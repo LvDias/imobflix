@@ -7661,6 +7661,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            seen?: components["schemas"]["SeenFollowUpBody"] | null;
         };
         /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
@@ -10751,6 +10752,20 @@ export interface components {
         SecurityEventListResponseBody: {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
+        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
+        SeenFollowUpBody: {
+            action: string;
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
         };
         /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
         SeenInstallmentBody: {
@@ -24977,7 +24992,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description conflict: already completed; refused, with the message to show: it is no longer as in seen */
             409: {
                 headers: {
                     [name: string]: unknown;

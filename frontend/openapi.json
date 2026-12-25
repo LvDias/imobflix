@@ -17932,7 +17932,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "conflict: already completed; refused, with the message to show: it is no longer as in seen",
             "content": {
               "application/json": {
                 "schema": {
@@ -41779,6 +41779,16 @@
               "null"
             ],
             "example": "14:30"
+          },
+          "seen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenFollowUpBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -53017,6 +53027,49 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "SeenFollowUpBody": {
+        "type": "object",
+        "description": "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins",
+        "required": [
+          "action",
+          "due_on",
+          "contact_id"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "14:30"
           }
         }
       },
