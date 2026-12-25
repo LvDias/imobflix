@@ -1,18 +1,25 @@
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use serde_json::{Value, json};
 use shared_kernel::{Actor, AuditAction, InMemoryStorage};
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::*;
 use crate::application::audit::deal_event;
-use crate::application::ports::fakes::InMemoryPropertyDirectory;
+use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
 use crate::application::repositories::traits::{HoldTakes, StageRepository};
 use crate::application::scope::Scope;
+use crate::context::CustomersContext;
 use crate::enterprise::entities::{
     Closing, Contact, DealData, DealEnding, DealParty, Lead, LeadData, Stage, Utm,
 };
 use crate::enterprise::value_objects::{LeadIntent, PartyRole};
 use crate::infra::database::PostgresStageRepository;
 use crate::test_support::{
-    actor, buyer, deal_with, encryption, insert_contact, insert_deal, no_properties,
+    actor, both_past_the_first_reading, buyer, deal_with, encryption, insert_contact, insert_deal,
+    member, no_properties,
 };
 
 struct Scene {
@@ -84,6 +91,7 @@ impl Scene {
                 Scope::everything_in(card.deal.workspace_id()),
                 &card,
                 self.writer.user_id(),
+                None,
                 &[self.event(&card.deal)],
             )
             .await
@@ -170,10 +178,12 @@ async fn a_new_card_goes_to_the_top_and_a_failure_stores_nothing(pool: PgPool) {
                 Scope::everything_in(card.deal.workspace_id()),
                 &card,
                 scene.writer.user_id(),
+                None,
                 &[scene.event(&card.deal)],
             )
             .await
-            .unwrap_err();
+            .err()
+            .unwrap();
         assert_eq!(error.status().as_u16(), 422);
         assert_eq!(error.body().error.field.as_deref(), Some(field));
     }
@@ -430,29 +440,7 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
     assert_eq!(scene.count("kernel.outbox").await, 0);
 }
 
-#[sqlx::test(migrations = "./migrations")]
-async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool) {
-    use axum::Router;
-    use axum::body::{Body, to_bytes};
-    use axum::http::Request;
-    use serde_json::{Value, json};
-    use tower::ServiceExt;
-
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
-    use crate::context::CustomersContext;
-    use crate::test_support::member;
-
-    shared_kernel::migrate(&pool).await.unwrap();
-    let all = [
-        "customer:read",
-        "customer:write",
-        "customer:document",
-        "workspace:write",
-    ];
-    let ana = actor(Uuid::now_v7(), &all);
-    let bia = actor(Uuid::now_v7(), &all);
-    let ana_member = member("Ana Inventada", true);
-    let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
+fn app(pool: &PgPool, members: InMemoryMemberDirectory) -> Router {
     let context = CustomersContext {
         property_directory: Arc::new(
             crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
@@ -472,22 +460,42 @@ async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool)
         departures: Default::default(),
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };
-    let app: Router = crate::infra::http::router(&context);
-    let send = async |who: &Actor, method: &str, uri: &str, body: Value| -> (u16, Value) {
-        let request = Request::builder()
-            .method(method)
-            .uri(uri)
-            .header("content-type", "application/json")
-            .extension(who.clone())
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = app.clone().oneshot(request).await.unwrap();
-        let status = response.status().as_u16();
-        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        (
-            status,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
+    crate::infra::http::router(&context)
+}
+
+async fn send(app: &Router, who: &Actor, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .extension(who.clone())
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_workspace_reaches_no_deal_lead_or_stage_over_http(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let all = [
+        "customer:read",
+        "customer:write",
+        "customer:document",
+        "workspace:write",
+    ];
+    let ana = actor(Uuid::now_v7(), &all);
+    let bia = actor(Uuid::now_v7(), &all);
+    let ana_member = member("Ana Inventada", true);
+    let members = InMemoryMemberDirectory::default().with(ana.workspace_id(), ana_member.clone());
+    let app = app(&pool, members);
+    let send = async |who: &Actor, method: &str, uri: &str, body: Value| {
+        send(&app, who, method, uri, body).await
     };
 
     let card = json!({ "name": "Ana Inventada", "whatsapp": "62900000001", "intent": "buy" });
@@ -669,4 +677,144 @@ async fn two_closings_of_the_same_version_store_and_publish_only_the_first(pool:
     assert_eq!(scene.count(closed).await, 1);
     let history = "customers.activities WHERE kind = 'deal_closed'";
     assert_eq!(scene.count(history).await, 1);
+}
+
+const BROKER: &[&str] = &["customer:read", "customer:write"];
+
+/// Contacts, deals, leads, history and events.
+async fn stored(pool: &PgPool) -> [i64; 5] {
+    sqlx::query_scalar::<_, Vec<i64>>(
+        "SELECT ARRAY[(SELECT count(*) FROM customers.contacts), (SELECT count(*) FROM customers.deals), \
+         (SELECT count(*) FROM customers.leads), (SELECT count(*) FROM customers.activities), \
+         (SELECT count(*) FROM kernel.outbox)]",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .try_into()
+    .unwrap()
+}
+
+fn new_deal(action_id: Option<Uuid>) -> Value {
+    json!({
+        "action_id": action_id,
+        "name": "Ana Inventada",
+        "whatsapp": "62900000001",
+        "intent": "buy",
+        "value_cents": 35_000_000,
+    })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_deal_sent_again_is_the_first_one_with_its_customer(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let app = app(&pool, InMemoryMemberDirectory::default());
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let post = async |who: &Actor, body: Value| send(&app, who, "POST", "/deals", body).await;
+    let code = Some(Uuid::now_v7());
+
+    let first = post(&broker, new_deal(code)).await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let once = stored(&pool).await;
+    assert_eq!(once[..3], [1, 1, 1]);
+    assert_eq!(post(&broker, new_deal(code)).await, first);
+    assert_eq!(stored(&pool).await, once);
+
+    for (field, value) in [
+        ("name", json!("Bia Inventada")),
+        ("whatsapp", json!("62900000002")),
+        ("value_cents", json!(1)),
+        ("whatsapp", json!("123")),
+    ] {
+        let mut other = new_deal(code);
+        other[field] = value;
+        let (status, answer) = post(&broker, other).await;
+        assert_eq!(status, 409, "{field}: {answer}");
+        assert_eq!(answer["error"]["code"], "refused");
+        assert!(!answer.to_string().contains("Inventada"));
+    }
+    let colleague = actor(broker.workspace_id(), BROKER);
+    assert_eq!(post(&colleague, new_deal(code)).await.0, 404);
+    let reader = actor(broker.workspace_id(), &["customer:read"]);
+    assert_eq!(post(&reader, new_deal(code)).await.0, 403);
+    let mut invalid = new_deal(None);
+    invalid["action_id"] = json!("abc");
+    assert_eq!(post(&broker, invalid).await.0, 422);
+    assert_eq!(stored(&pool).await, once);
+
+    // Another account never meets it, and without a code, or with another one, each request is another deal.
+    let stranger = actor(Uuid::now_v7(), BROKER);
+    for (who, code) in [
+        (&stranger, code),
+        (&broker, None),
+        (&broker, None),
+        (&broker, Some(Uuid::now_v7())),
+    ] {
+        let (status, other) = post(who, new_deal(code)).await;
+        assert_eq!(status, 201, "{other}");
+        assert_ne!(other["data"]["id"], first.1["data"]["id"]);
+    }
+    assert_eq!(stored(&pool).await[..3], [5, 5, 5]);
+
+    // As it is now: moved meanwhile, and then removed.
+    let stages = send(&app, &broker, "GET", "/stages", json!({})).await.1;
+    let deal = format!("/deals/{}", first.1["data"]["id"].as_str().unwrap());
+    let place = json!({ "version": first.1["data"]["version"], "stage_id": stages["data"][1]["id"], "place": "first" });
+    let moved = send(&app, &broker, "POST", &format!("{deal}/place"), place).await;
+    assert_eq!(moved.0, 200, "{}", moved.1);
+    let again = post(&broker, new_deal(code)).await;
+    assert_eq!(again.0, 201);
+    assert_eq!(again.1["data"]["stage_id"], stages["data"][1]["id"]);
+    sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let before = stored(&pool).await;
+    assert_eq!(post(&broker, new_deal(code)).await.0, 404);
+    assert_eq!(stored(&pool).await, before);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_same_deal_at_the_same_time_is_registered_once(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let app = app(&pool, InMemoryMemberDirectory::default());
+    let broker = actor(Uuid::now_v7(), BROKER);
+    // The stages of a new account are written by the first reading.
+    let stages = send(&app, &broker, "GET", "/stages", json!({})).await;
+    assert_eq!(stages.0, 200);
+    for round in 1..=5 {
+        let body = new_deal(Some(Uuid::now_v7()));
+        let (one, other) = both_past_the_first_reading(
+            &pool,
+            send(&app, &broker, "POST", "/deals", body.clone()),
+            send(&app, &broker, "POST", "/deals", body.clone()),
+        )
+        .await;
+        assert_eq!(one.0, 201, "{}", one.1);
+        assert_eq!(one, other);
+        assert_eq!(stored(&pool).await[..3], [round, round, round]);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn neither_the_code_nor_the_content_of_an_attempt_is_kept(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
+    let app = app(&pool, InMemoryMemberDirectory::default());
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let codes = [Uuid::now_v7(), Uuid::now_v7()];
+    for code in codes {
+        let sent = send(&app, &broker, "POST", "/deals", new_deal(Some(code))).await;
+        assert_eq!(sent.0, 201, "{}", sent.1);
+    }
+    let rows: Vec<(String, Vec<u8>)> =
+        sqlx::query_as("SELECT d::text, action_content_hash FROM customers.deals d")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    // The same content under two codes looks like two contents.
+    assert_ne!(rows[0].1, rows[1].1);
+    for (row, _) in rows {
+        assert!(!row.contains("Ana") && !row.contains("62900000001"));
+        assert!(codes.iter().all(|code| !row.contains(&code.to_string())));
+    }
 }
