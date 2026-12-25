@@ -22,6 +22,10 @@ export const whyNobodyEnters = (owners: Owner[]) =>
     ? "O cadastro do proprietário foi removido de Clientes."
     : "Peça ao titular ou a um administrador para incluir.";
 
+// In an agency who reads only what the team reads has no owners to ask for.
+export type SeenProperty = { listing?: { sees_everything: boolean } | null };
+export const seesOwners = ({ listing }: SeenProperty) => listing?.sees_everything ?? true;
+
 // Also the ones removed from Clientes, who cannot enter a deal but do own the property.
 // Read every time it is needed, because the owners change on the page of the property.
 export function useLinkedOwners(propertyId: string | undefined) {
