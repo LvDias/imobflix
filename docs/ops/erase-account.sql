@@ -74,10 +74,11 @@ BEGIN
             SELECT 1 FROM auth.account_closures WHERE user_id = request.person AND withdrawn_at IS NULL) THEN
             RAISE EXCEPTION 'nothing changed: nobody has this id, or the account is already closed';
         END IF;
-        -- Null for who only takes part in accounts of others: then only the login closes.
+        -- Null for who only takes part in accounts of others: then only the login closes. Also an account that already lost
+        -- its owner: a plain restore takes away again who had left, before this step.
         SELECT m.workspace_id INTO account FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id
          WHERE m.user_id = request.person AND m.role = 'owner' AND m.kind = 'individual'
-           AND (was_closed OR m.deleted_at IS NULL AND w.deleted_at IS NULL);
+         ORDER BY m.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL LIMIT 1;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
         END IF;
@@ -104,11 +105,9 @@ BEGIN
             UPDATE auth.members SET deleted_at = now(), updated_at = now()
              WHERE workspace_id = account AND deleted_at IS NULL RETURNING id
         ) SELECT coalesce(array_agg(id), '{}') INTO members FROM closed;
-        IF was_closed THEN
-            -- Nobody knows any more who else was in it: a withdrawal gives it back to the owner.
-            SELECT coalesce(array_agg(id), '{}') INTO members FROM auth.members
-             WHERE workspace_id = account AND user_id = request.person;
-        END IF;
+        -- After a restore nobody knows any more who else was in it: a withdrawal gives it back at least to the owner.
+        SELECT members || coalesce(array_agg(id), '{}') INTO members FROM auth.members m
+         WHERE workspace_id = account AND user_id = request.person AND id <> ALL (members);
         INSERT INTO done VALUES ('other people who lose the account', greatest(cardinality(members) - 1, 0));
 
         UPDATE auth.users SET deleted_at = now(), updated_at = now() WHERE id = request.person AND NOT was_closed;

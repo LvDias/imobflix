@@ -1194,3 +1194,37 @@ async fn the_profile_files_of_others_in_the_folder_of_the_account_are_counted_an
     change(&pool, &replaced).await;
     assert_eq!(shown(&pool, preview, theirs).await, Some(1));
 }
+
+/// Step 4 of the plain restore takes out who had left, and the login of the copy is open.
+#[sqlx::test(migrations = false)]
+async fn an_account_that_a_restore_left_without_its_owner_is_closed_and_erased_too(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &bia, ana.workspace_id).await;
+    let nobody_in = format!(
+        "UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '{}'",
+        ana.workspace_id
+    );
+    change(&pool, &nobody_in).await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    let account: Option<Uuid> =
+        sqlx::query_scalar("SELECT workspace_id FROM auth.account_closures")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(account, Some(ana.workspace_id));
+    step(&pool, "reopen", &ana).await.unwrap();
+    assert_eq!(members_in(&pool, ana.workspace_id).await, 1);
+
+    change(&pool, &nobody_in).await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM auth.workspaces WHERE id = $1")
+        .bind(ana.workspace_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(name, "Conta removida");
+    assert_eq!(members_in(&pool, bia.workspace_id).await, 1);
+}
