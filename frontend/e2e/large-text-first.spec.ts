@@ -1124,6 +1124,9 @@ const ofDepartures: typeof answers = [
       { contact_id: id(30), customer_name: longName, departure_id: left.id, broker_name: caio.name, left_on: left.left_on },
       { contact_id: id(31), customer_name: null, departure_id: left.id, broker_name: caio.name, left_on: left.left_on },
     ] satisfies Schemas["ErasureToConfirmDto"][],
+    waits_for_property_copy: [
+      { contact_id: id(32), customer_name: longName, departure_id: left.id, broker_name: caio.name, left_on: left.left_on },
+    ] satisfies Schemas["ErasureToConfirmDto"][],
   }],
   [/^contacts\/[^/]+\/erasure-items$/, { data: itemsOfErasure }],
   [/^member-departures\/[^/]+$/, { data: theirs, deals: [{ ...heldDeal, contest }, { ...lostDeal, contest }], properties: departed }],
