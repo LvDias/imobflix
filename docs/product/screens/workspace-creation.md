@@ -22,7 +22,8 @@ Open the workspace of a verified person. It is where they land until they have o
 - The type is a choice, not guessed, so CPF users get the numeric keypad.
 - Why we ask, right under the field: "Usamos o documento para identificar o titular e evitar contas repetidas. Ele é privado e não aparece nos anúncios."
 - Button: "Criar conta" / "Criando…"
-- Below, separated by a border: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.", the link "Segurança do seu acesso" (`security-activity.md`) and the button "Sair".
+- Before the form, only for who has no account at all and while sign-up is open: "Recebeu um convite? Não crie outra conta: abra de novo o link do e-mail, neste navegador." † The invitation lives in the browser that opened it, and who signed up in another one arrives here. The page says it to everybody, because it does not know whether there is an invitation. Its place is kept until the answer arrives.
+- Below, separated by a border, unless the text above is there: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.", the link "Segurança do seu acesso" (`security-activity.md`) and the button "Sair".
 
 ## Kind of account
 

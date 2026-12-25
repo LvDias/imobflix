@@ -51,6 +51,42 @@ describe("CreateWorkspacePage", () => {
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  describe("who was invited and signed up in another browser", () => {
+    const warning = /^Recebeu um convite\? Não crie outra conta/;
+    const below = /^Recebeu um convite\? Abra o link/;
+    const serveSignUp = (open: boolean) =>
+      server.use(
+        http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open } })),
+        http.get("*/api/opened-invitation", () => fail(404)),
+      );
+
+    it("is warned before the form, only once", async () => {
+      serveSignUp(true);
+      await openForm();
+      const notice = await screen.findByText(warning);
+      await waitFor(() => expect(notice).not.toHaveClass("invisible"));
+      expect(notice.compareDocumentPosition(screen.getByLabelText("Nome da conta"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(screen.queryByText(below)).not.toBeInTheDocument();
+    });
+
+    it("is not warned while sign-up is closed", async () => {
+      serveSignUp(false);
+      await openForm();
+      await waitFor(() => expect(screen.queryByText(warning)).not.toBeInTheDocument());
+      expect(screen.getByText(below)).toBeInTheDocument();
+    });
+
+    it("is not warned with an account already, and sign-up is not asked about", async () => {
+      const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
+      const account = { id: "conta", role: "owner", permissions: [] };
+      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency" }]), http.get("*/api/sign-ups", asked));
+      renderPage(<CreateWorkspacePage kind="individual" />);
+      await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   it("keeps the form when the terms become required, and says where to accept them", async () => {
     let answer = () => fail(403, null, "Erro", "terms_outdated");
     server.use(create(() => answer()));
