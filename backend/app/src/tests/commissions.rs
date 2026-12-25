@@ -41,6 +41,19 @@ pub(super) async fn business_book(router: &Router, session: &str) -> (Value, Val
     (id, income.unwrap()["id"].clone())
 }
 
+async fn give_access(pool: &PgPool, workspace_id: Uuid, book: &Value, member_id: Uuid) {
+    let book_id: Uuid = book.as_str().unwrap().parse().unwrap();
+    sqlx::query(
+        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",
+    )
+    .bind(workspace_id)
+    .bind(book_id)
+    .bind(member_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn list(router: &Router, session: &str, view: &str) -> Value {
     let uri = format!("/api/finance/commissions?view={view}");
     let (status, body) = get_as(router, session, &uri).await;
@@ -145,16 +158,7 @@ async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(poo
         .fetch_one(&pool)
         .await
         .unwrap();
-    let book_id: Uuid = book.as_str().unwrap().parse().unwrap();
-    sqlx::query(
-        "INSERT INTO finance.book_access (workspace_id, book_id, member_id) VALUES ($1, $2, $3)",
-    )
-    .bind(ana.workspace_id)
-    .bind(book_id)
-    .bind(member_id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    give_access(&pool, ana.workspace_id, &book, member_id).await;
     for (role, granted, buyer) in [
         ("owner", false, json!("Cliente Inventado")),
         ("broker", true, json!("Cliente Inventado")),
@@ -208,5 +212,67 @@ async fn the_deal_names_a_commission_and_the_buyer_only_with_customer_access(poo
     let uri = "/api/finance/commissions?view=to_review";
     let (status, _) = get_as(&router, &session, uri).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    app.close().await;
+}
+
+/// Who has the access to Financeiro reads every commission, also of a deal they do not see.
+#[sqlx::test(migrations = false)]
+async fn the_deal_of_a_colleague_tells_a_broker_as_little_as_one_that_left(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, caio]) = customer_ownership::agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let (book, _) = business_book(&router, &of_ana).await;
+    let member_id = customer_ownership::member_of(&pool, &bia).await;
+    sqlx::query("UPDATE auth.members SET finance_granted = true WHERE id = $1")
+        .bind(member_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    give_access(&pool, workspace_id, &book, member_id).await;
+
+    let mut deals = Vec::new();
+    for session in [&of_bia, &of_bia, &of_caio] {
+        let name = "Cliente Inventado";
+        let contact = customer_ownership::register(&router, session, name, Some("me")).await;
+        let card = json!({ "contact_id": contact, "property_title": "Casa Inventada" });
+        let (status, deal) = call(&router, session, "POST", "/api/deals", card).await;
+        assert_eq!(status, 201, "{deal}");
+        let id = deal["data"]["id"].clone();
+        let [mut closed, _] = closing(workspace_id, 910_000);
+        closed.payload["deal_id"] = id.clone();
+        publish(&app, &[closed]).await;
+        deals.push(id);
+    }
+    dispatch_all(&app).await;
+    let [own, left, of_a_colleague] = &deals[..] else {
+        panic!("three deals");
+    };
+    let sql = "UPDATE customers.deals SET transferred_at = now() WHERE id = $1::uuid";
+    let changed = sqlx::query(sql).bind(left.as_str().unwrap());
+    assert_eq!(changed.execute(&pool).await.unwrap().rows_affected(), 1);
+
+    let whole = |id: &Value| {
+        json!({
+            "id": id, "property_title": "Casa Inventada", "buyer_name": "Cliente Inventado",
+            "can_open": true,
+        })
+    };
+    let nothing = |id: &Value| json!({ "id": id, "property_title": null, "buyer_name": null, "can_open": false });
+    for (session, colleague) in [
+        (&of_bia, nothing(of_a_colleague)),
+        (&of_ana, whole(of_a_colleague)),
+    ] {
+        let listed = list(&router, session, "to_review").await;
+        assert_eq!(listed["meta"]["total"], 3);
+        let rows = listed["data"].as_array().unwrap();
+        for expected in [whole(own), nothing(left), colleague] {
+            let mut read = rows.iter().map(|row| &row["deal"]);
+            let read = read.find(|deal| deal["id"] == expected["id"]);
+            assert_eq!(read, Some(&expected));
+        }
+    }
     app.close().await;
 }
