@@ -10,37 +10,6 @@ fn code_number(text: &str) -> Option<i32> {
     number.trim_start_matches(['-', ' ']).parse().ok()
 }
 
-/// What the filters of the properties and of the developments have in common.
-pub fn check_ranges(
-    [price_from, price_to]: [Option<i64>; 2],
-    bedrooms_from: Option<i16>,
-    [state, city, district]: [&Option<String>; 3],
-) -> Result<(), UseCaseError> {
-    if let (Some(from), Some(to)) = (price_from, price_to)
-        && to < from
-    {
-        return Err(UseCaseError::validation(
-            "price_to",
-            "O preço final deve ser igual ou maior que o inicial.",
-        ));
-    }
-    if bedrooms_from.is_some_and(|bedrooms| !(1..=5).contains(&bedrooms)) {
-        return Err(UseCaseError::validation(
-            "bedrooms_from",
-            "Escolha de 1 a 5 quartos.",
-        ));
-    }
-    for (whole, part, field, message) in [
-        (state, city, "state", "Escolha o estado da cidade."),
-        (city, district, "city", "Escolha a cidade do bairro."),
-    ] {
-        if part.is_some() && whole.is_none() {
-            return Err(UseCaseError::validation(field, message));
-        }
-    }
-    Ok(())
-}
-
 fn checked(filter: PropertyFilter) -> Result<PropertyFilter, UseCaseError> {
     let filter = PropertyFilter {
         text: text::line("text", filter.text, text::TITLE)?,
@@ -61,11 +30,41 @@ fn checked(filter: PropertyFilter) -> Result<PropertyFilter, UseCaseError> {
             "Escolha venda ou locação para usar o preço.",
         ));
     }
-    check_ranges(
-        [filter.price_from, filter.price_to],
-        filter.bedrooms_from,
-        [&filter.state, &filter.city, &filter.district],
-    )?;
+    if let (Some(from), Some(to)) = (filter.price_from, filter.price_to)
+        && to < from
+    {
+        return Err(UseCaseError::validation(
+            "price_to",
+            "O preço final deve ser igual ou maior que o inicial.",
+        ));
+    }
+    if filter
+        .bedrooms_from
+        .is_some_and(|bedrooms| !(1..=5).contains(&bedrooms))
+    {
+        return Err(UseCaseError::validation(
+            "bedrooms_from",
+            "Escolha de 1 a 5 quartos.",
+        ));
+    }
+    for (whole, part, field, message) in [
+        (
+            &filter.state,
+            &filter.city,
+            "state",
+            "Escolha o estado da cidade.",
+        ),
+        (
+            &filter.city,
+            &filter.district,
+            "city",
+            "Escolha a cidade do bairro.",
+        ),
+    ] {
+        if part.is_some() && whole.is_none() {
+            return Err(UseCaseError::validation(field, message));
+        }
+    }
     Ok(PropertyFilter {
         code_number: filter.text.as_deref().and_then(code_number),
         ..filter

@@ -4,10 +4,9 @@ use uuid::Uuid;
 use super::{PhotoDesk, PhotoView};
 use crate::application::audit::photo_event;
 use crate::application::usecases::property::WRITE;
-use crate::enterprise::value_objects::PhotoOwner;
 
 pub struct PreparePhotoAgainRequest {
-    pub owner: PhotoOwner,
+    pub property_id: Uuid,
     pub id: Uuid,
 }
 
@@ -31,7 +30,7 @@ impl PreparePhotoAgainUseCase {
     ) -> Result<PreparePhotoAgainResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let shown = self.desk.photo(actor, request.owner, request.id);
+        let shown = self.desk.photo(actor, request.property_id, request.id);
         let photo = shown.await?.photo;
         let changes = AuditChanges::new().changed("preparation");
         let audit = photo_event(actor, AuditAction::Updated, &photo, changes)?;
@@ -39,7 +38,10 @@ impl PreparePhotoAgainUseCase {
             .photo_repository
             .prepare_again(&photo, audit)
             .await?;
-        let data = self.desk.photo(actor, request.owner, request.id).await?;
+        let data = self
+            .desk
+            .photo(actor, request.property_id, request.id)
+            .await?;
         Ok(PreparePhotoAgainResponse { data })
     }
 }

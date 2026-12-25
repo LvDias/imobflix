@@ -88,7 +88,7 @@ impl SiteLead {
                 origin: self.is_in_agency.then_some(Origin::SiteForm),
                 lead: self.lead.attached_to(contact_id, deal.id()),
                 deal,
-                linked: None,
+                property: None,
             }),
         })
     }

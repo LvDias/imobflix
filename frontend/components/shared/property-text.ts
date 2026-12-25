@@ -13,6 +13,14 @@ export const propertyStatuses: Record<Schemas["PropertyStatusDto"], Status> = {
   off_market: { label: "Fora do mercado", icon: CircleOff, tone: "muted" },
 };
 
+export const guaranteeLabels: Record<Schemas["PropertyGuaranteeDto"], string> = {
+  deposit: "Caução",
+  guarantor: "Fiador",
+  rent_insurance: "Seguro-fiança",
+  investment_fund_shares: "Cessão de quotas de fundo de investimento",
+  capitalization_bond: "Título de capitalização",
+};
+
 export function propertyPrices({
   purpose,
   sale_price_cents: sale,

@@ -70,7 +70,7 @@ impl Scene {
             contact: None,
             lead: Lead::new(self.writer.workspace_id(), lead).unwrap(),
             deal,
-            linked: None,
+            property: None,
         }
     }
 
@@ -296,7 +296,7 @@ async fn an_edit_read_before_a_reorder_does_not_bring_the_old_position_back(pool
                 receivers: &[],
                 before: &b,
                 after: &edited,
-                linked: None,
+                property: None,
                 event: &scene.event(&edited),
             },
             scene.writer.user_id(),
@@ -378,7 +378,7 @@ async fn a_party_of_another_workspace_is_422_and_changes_nothing(pool: PgPool) {
                 receivers: &[],
                 before: &deal,
                 after: &after,
-                linked: None,
+                property: None,
                 event: &scene.event(&after),
             },
             scene.writer.user_id(),

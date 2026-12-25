@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import { formatDateTime } from "@/components/shared/date-time";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { propertyFileKinds } from "@/features/customers/shared/components/property-file-kinds";
 import type { components } from "@/lib/api/schema";
@@ -19,6 +20,7 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
     <>
       <Properties id={id} preview={preview} />
       <Authorizations id={`${id}-authorizations`} preview={preview} />
+      <RentalFiles id={`${id}-rentals`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
       {canRead && (
         <p id={`${id}-former`}>
@@ -140,6 +142,37 @@ function countText({ count, signed_files }: AuthorizationCount) {
   if (signed_files === 0) return total;
   if (signed_files < count) return `${total}, ${signed_files} com arquivo assinado`;
   return `${total}, com ${count === 1 ? "o arquivo assinado" : "os arquivos assinados"}`;
+}
+
+const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
+
+// Of rentals that ended more than 5 years ago. The name of the file never comes: it may have the one of another party.
+function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
+  if (files.length === 0) return null;
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-2">
+      <h3 id={`${id}-title`} className="text-base font-semibold">
+        Arquivos de locações
+      </h3>
+      <div id={id} className="space-y-2">
+        <p id={`${id}-erased`}>
+          Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:
+        </p>
+        <ul aria-labelledby={`${id}-erased`} className="list-disc space-y-2 pl-5">
+          {files.map((file) => (
+            <li key={file.id} className="wrap-anywhere">
+              {file.is_property_removed ? (
+                `${file.code} (removido)`
+              ) : (
+                <NewTab id={file.property_id}>{file.code}</NewTab>
+              )}
+              : {rentalFileKinds[file.kind]}, enviado em {formatDateTime(file.sent_at)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
 }
 
 function KeptFiles({ id, preview }: { id: string; preview: Preview }) {

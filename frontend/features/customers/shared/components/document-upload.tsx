@@ -39,7 +39,7 @@ export function fileProblem(file: File) {
   if (file.size > maxBytes) return "O arquivo passa de 20 MB.";
 }
 
-function uploadFailure(error: Error) {
+export function uploadFailure(error: Error) {
   const known =
     error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "refused");
   return known ? failureText(error) : "O envio falhou. Tente de novo.";

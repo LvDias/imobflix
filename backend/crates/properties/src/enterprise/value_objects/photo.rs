@@ -1,59 +1,9 @@
 use shared_kernel::UseCaseError;
-use uuid::Uuid;
 
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_PHOTOS: usize = 40;
 pub const CAPTION: usize = 120;
-/// Of all the versions of a photo together. Held until they are ready, so none may take more.
-pub const MAX_VERSIONS_BYTES: i64 = 6_000_000;
-const WIDTHS: [u32; 4] = [320, 640, 1024, LARGEST];
-const LARGEST: u32 = 1920;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhotoKind {
-    Property,
-    Development,
-    FloorPlan,
-}
-
-impl PhotoKind {
-    pub fn max_photos(self) -> usize {
-        match self {
-            Self::Property | Self::Development => 40,
-            Self::FloorPlan => 5,
-        }
-    }
-
-    /// What the person calls it: a plan or a perspective is not a photo.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Property => "foto",
-            Self::Development | Self::FloorPlan => "imagem",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhotoOwner {
-    Property(Uuid),
-    Development(Uuid),
-    FloorPlan { development_id: Uuid, id: Uuid },
-}
-
-impl PhotoOwner {
-    pub fn kind(self) -> PhotoKind {
-        match self {
-            Self::Property(_) => PhotoKind::Property,
-            Self::Development(_) => PhotoKind::Development,
-            Self::FloorPlan { .. } => PhotoKind::FloorPlan,
-        }
-    }
-
-    pub fn id(self) -> Uuid {
-        match self {
-            Self::Property(id) | Self::Development(id) | Self::FloorPlan { id, .. } => id,
-        }
-    }
-}
+const WIDTHS: [u32; 4] = [320, 640, 1024, 1920];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PhotoVersion {
@@ -62,38 +12,17 @@ pub struct PhotoVersion {
 }
 
 impl PhotoVersion {
-    /// From the smallest to the largest, never larger than the photo. One much taller than wide has
-    /// narrower ones, with the same pixels as one of 2 by 3. The largest may always have the pixels of
-    /// 1920 by 2880, or a narrow photo would lose what it has.
+    /// From the smallest to the largest, never larger than the photo.
     pub fn of(width: u32, height: u32) -> Vec<Self> {
         let mut widths = WIDTHS.map(|target| target.min(width)).to_vec();
         widths.dedup();
-        let last = widths.len() - 1;
         widths
             .into_iter()
-            .enumerate()
-            .map(|(place, target)| {
-                let side = u64::from(if place == last { LARGEST } else { target });
-                Self::within(side * side * 3 / 2, target, (width, height))
+            .map(|target| Self {
+                width: target,
+                height: scaled(height, target, width),
             })
             .collect()
-    }
-
-    fn within(max_pixels: u64, target: u32, (width, height): (u32, u32)) -> Self {
-        let whole = Self {
-            width: target,
-            height: scaled(height, target, width),
-        };
-        if u64::from(whole.width) * u64::from(whole.height) <= max_pixels {
-            return whole;
-        }
-        let narrower = (max_pixels * u64::from(width) / u64::from(height)).isqrt();
-        let narrower = u32::try_from(narrower).unwrap_or(target).max(1);
-        let tallest = u32::try_from(max_pixels / u64::from(narrower)).unwrap_or(u32::MAX);
-        Self {
-            width: narrower,
-            height: scaled(height, narrower, width).min(tallest),
-        }
     }
 }
 
@@ -132,9 +61,9 @@ pub struct PhotoFile {
 }
 
 impl PhotoFile {
-    pub fn parse(bytes: Vec<u8>, kind: PhotoKind) -> Result<Self, UseCaseError> {
+    pub fn parse(bytes: Vec<u8>) -> Result<Self, UseCaseError> {
         if bytes.len() > MAX_PHOTO_BYTES {
-            return Err(Self::too_large(kind));
+            return Err(Self::too_large());
         }
         let photo_type = match bytes.as_slice() {
             [0xFF, 0xD8, 0xFF, ..] => PhotoType::Jpg,
@@ -142,14 +71,13 @@ impl PhotoFile {
             bytes if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") => {
                 PhotoType::Webp
             }
-            bytes => return Err(refused(bytes, kind)),
+            bytes => return Err(refused(bytes)),
         };
         Ok(Self { bytes, photo_type })
     }
 
-    pub fn too_large(kind: PhotoKind) -> UseCaseError {
-        let message = format!("A {} passa de 20 MB.", kind.word());
-        UseCaseError::validation("file", &message)
+    pub fn too_large() -> UseCaseError {
+        UseCaseError::validation("file", "A foto passa de 20 MB.")
     }
 
     pub fn photo_type(&self) -> PhotoType {
@@ -165,7 +93,7 @@ impl PhotoFile {
     }
 }
 
-fn refused(bytes: &[u8], kind: PhotoKind) -> UseCaseError {
+fn refused(bytes: &[u8]) -> UseCaseError {
     let is_heic = bytes.get(4..8) == Some(b"ftyp")
         && bytes.get(8..12).is_some_and(|brand| {
             [
@@ -174,12 +102,10 @@ fn refused(bytes: &[u8], kind: PhotoKind) -> UseCaseError {
             .iter()
             .any(|known| brand == *known)
         });
-    let message = match (is_heic, kind) {
-        (false, _) => "Este arquivo não é JPG, PNG ou WebP.",
-        (true, PhotoKind::Property) => {
-            "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP."
-        }
-        (true, _) => "Imagens HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.",
+    let message = if is_heic {
+        "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP."
+    } else {
+        "Este arquivo não é JPG, PNG ou WebP."
     };
     UseCaseError::validation("file", message)
 }
@@ -195,11 +121,11 @@ mod tests {
             (b"\x89PNG\r\n\x1a\n\0\0", PhotoType::Png),
             (b"RIFF\x24\0\0\0WEBPVP8 ", PhotoType::Webp),
         ] {
-            let file = PhotoFile::parse(bytes.to_vec(), PhotoKind::Property).unwrap();
+            let file = PhotoFile::parse(bytes.to_vec()).unwrap();
             assert_eq!(file.photo_type(), expected);
         }
-        let message = |bytes: &[u8], kind| {
-            let error = PhotoFile::parse(bytes.to_vec(), kind).err().unwrap();
+        let message = |bytes: &[u8]| {
+            let error = PhotoFile::parse(bytes.to_vec()).err().unwrap();
             assert_eq!(error.status().as_u16(), 422);
             error.body().error.message
         };
@@ -210,14 +136,10 @@ mod tests {
             b"<svg/>",
             b"RIFF",
         ] {
-            let message = message(bytes, PhotoKind::Property);
-            assert_eq!(message, "Este arquivo não é JPG, PNG ou WebP.");
+            assert_eq!(message(bytes), "Este arquivo não é JPG, PNG ou WebP.");
         }
         for bytes in [b"\0\0\0\x18ftypheic\0\0", b"\0\0\0\x18ftypmif1\0\0"] {
-            assert!(message(bytes, PhotoKind::Property).starts_with("Fotos HEIC"));
-            for kind in [PhotoKind::Development, PhotoKind::FloorPlan] {
-                assert!(message(bytes, kind).starts_with("Imagens HEIC"));
-            }
+            assert!(message(bytes).starts_with("Fotos HEIC"));
         }
     }
 
@@ -225,15 +147,9 @@ mod tests {
     fn twenty_megabytes_pass_and_one_byte_more_does_not() {
         let mut bytes = vec![0xFF, 0xD8, 0xFF];
         bytes.resize(MAX_PHOTO_BYTES, 0);
-        assert!(PhotoFile::parse(bytes.clone(), PhotoKind::Property).is_ok());
+        assert!(PhotoFile::parse(bytes.clone()).is_ok());
         bytes.push(0);
-        for (kind, expected) in [
-            (PhotoKind::Property, "A foto passa de 20 MB."),
-            (PhotoKind::FloorPlan, "A imagem passa de 20 MB."),
-        ] {
-            let error = PhotoFile::parse(bytes.clone(), kind).err().unwrap();
-            assert_eq!(error.body().error.message, expected);
-        }
+        assert!(PhotoFile::parse(bytes).is_err());
     }
 
     #[test]
@@ -250,44 +166,5 @@ mod tests {
         assert_eq!(sizes(500, 700), [(320, 448), (500, 700)]);
         assert_eq!(sizes(200, 1), [(200, 1)]);
         assert_eq!(sizes(16_383, 1)[0], (320, 1));
-    }
-
-    #[test]
-    fn a_very_tall_photo_is_reduced_whole_and_no_version_passes_its_pixels() {
-        let sizes = |width, height| -> Vec<(u32, u32)> {
-            let versions = PhotoVersion::of(width, height).into_iter();
-            versions.map(|size| (size.width, size.height)).collect()
-        };
-        // An A1 or an A2 standing, and the tallest that keeps the width.
-        assert_eq!(sizes(4961, 7016)[3], (1920, 2715));
-        assert_eq!(
-            sizes(1920, 2880),
-            [(320, 480), (640, 960), (1024, 1536), (1920, 2880)]
-        );
-        assert_eq!(sizes(1920, 16_383)[3], (805, 6869));
-        // Narrow, but with few pixels: it stays as it was sent.
-        assert_eq!(sizes(330, 16_383)[1], (330, 16_383));
-        for (width, height) in [
-            (1920, 2881),
-            (1920, 16_383),
-            (3000, 16_383),
-            (700, 16_383),
-            (321, 16_383),
-            (320, 16_383),
-            (1, 16_383),
-        ] {
-            let versions = sizes(width, height);
-            let largest = versions[versions.len() - 1];
-            assert!(largest.0 * largest.1 <= 1920 * 2880, "{width} {largest:?}");
-            for (one, target) in versions[..versions.len() - 1].iter().zip(WIDTHS) {
-                assert!(one.0 * one.1 <= target * target * 3 / 2, "{width} {one:?}");
-            }
-            // Each one is a file named by its width.
-            assert!(versions.windows(2).all(|pair| pair[0].0 < pair[1].0));
-            for (w, h) in versions {
-                let shape = f64::from(h) / f64::from(w) * f64::from(width) / f64::from(height);
-                assert!((shape - 1.0).abs() < 0.02, "{width} {w}x{h}");
-            }
-        }
     }
 }

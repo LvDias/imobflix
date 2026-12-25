@@ -1,16 +1,13 @@
 mod authorization;
-mod development;
-mod development_photo;
 mod document;
-mod floor_plan;
 mod options;
 mod owner;
 mod photo;
-mod price_list;
 mod property;
 mod registry_number;
 mod rental;
 mod rental_file;
+mod rental_month;
 
 use std::sync::Arc;
 
@@ -38,27 +35,20 @@ impl OpenApi for ApiDoc {
         doc.merge(registry_number::ApiDoc::openapi());
         doc.merge(rental::ApiDoc::openapi());
         doc.merge(rental_file::ApiDoc::openapi());
-        doc.merge(development::ApiDoc::openapi());
-        doc.merge(floor_plan::ApiDoc::openapi());
-        doc.merge(price_list::ApiDoc::openapi());
-        doc.merge(development_photo::ApiDoc::openapi());
+        doc.merge(rental_month::ApiDoc::openapi());
         doc
     }
 }
 
-fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
-    PhotoDesk {
+pub fn router(context: &PropertiesContext) -> Router {
+    let photos = PhotoDesk {
         property_desk: property::desk(context),
         photo_repository: Arc::new(PostgresPhotoRepository::new(
             context.pool.clone(),
             context.photo_space.clone(),
         )),
         storage: context.storage.clone(),
-    }
-}
-
-pub fn router(context: &PropertiesContext) -> Router {
-    let photos = photo_desk(context);
+    };
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
     let routes = property::router(context, covers.clone())
         .merge(photo::router(photos))
@@ -71,16 +61,9 @@ pub fn router(context: &PropertiesContext) -> Router {
     routes.layer(middleware::from_fn(hide_from_agencies))
 }
 
-/// Apart from the properties, because `DEVELOPMENTS_ENABLED` also has to be on.
-pub fn developments_router(context: &PropertiesContext) -> Router {
-    let desk = development::desk(context);
-    let photos = photo_desk(context);
-    let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
-    development::router(desk.clone(), covers.clone())
-        .merge(floor_plan::router(desk.clone(), covers))
-        .merge(price_list::router(desk))
-        .merge(development_photo::router(photos))
-        .layer(middleware::from_fn(hide_from_agencies))
+/// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
+pub fn rental_months_router(context: &PropertiesContext) -> Router {
+    rental_month::router(context).layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

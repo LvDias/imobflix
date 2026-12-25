@@ -155,34 +155,23 @@ options!(RentalField {
     Brokerage = "brokerage",
     EndedOn = "ended_on",
 });
-options!(Works {
-    Planned = "planned",
-    UnderConstruction = "under_construction",
-    Ready = "ready",
+options!(ChargedMonth { Previous = "previous", Current = "current" });
+options!(ChargePayer { Tenant = "tenant", WithRent = "with_rent" });
+options!(MonthRecordKind {
+    Receipt = "receipt",
+    Return = "return",
+    Deduction = "deduction",
+    Transfer = "transfer",
+    Fee = "fee",
 });
-options!(Availability {
-    Available = "available",
-    FewUnits = "few_units",
-    Unavailable = "unavailable",
+options!(DeductionReason {
+    CondominiumFee = "condominium_fee",
+    PropertyTax = "property_tax",
+    Repair = "repair",
+    Brokerage = "brokerage",
+    Other = "other",
 });
-options!(DevelopmentEventKind {
-    Registered = "registered",
-    Updated = "updated",
-    Removed = "removed",
-    Restored = "restored",
-    FloorPlanAdded = "floor_plan_added",
-    FloorPlanChanged = "floor_plan_changed",
-    FloorPlanRemoved = "floor_plan_removed",
-    PriceListAdded = "price_list_added",
-    PriceListCorrected = "price_list_corrected",
-    PriceListRemoved = "price_list_removed",
-});
-options!(DevelopmentSection {
-    Data = "data",
-    Location = "location",
-    Description = "description",
-    PrivateNotes = "private_notes",
-});
+options!(MonthFeeKind { Administration = "administration", Brokerage = "brokerage" });
 options!(PhotoStatus { Preparing = "preparing", Ready = "ready", Failed = "failed" });
 
 impl Purpose {

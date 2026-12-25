@@ -156,8 +156,8 @@ fn routes(
         true => properties::router(&properties_context),
         false => Router::new(),
     };
-    let developments = match auth.developments_enabled() {
-        true => properties::developments_router(&properties_context),
+    let rental_months = match auth.rental_months_enabled() {
+        true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
     Router::new()
@@ -171,7 +171,7 @@ fn routes(
         .merge(customers)
         .merge(finance::router(finance))
         .merge(properties)
-        .merge(developments)
+        .merge(rental_months)
 }
 
 async fn no_store(mut response: Response) -> Response {

@@ -8,10 +8,8 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::{
-    FloorPlanLink, Limit, Limits, Member, MemberDirectory, PasswordCheck, PropertyDirectory,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    Limit, Limits, Member, MemberDirectory, PasswordCheck, PropertyDirectory, RegisteredProperty,
 };
-use crate::application::repositories::traits::DevelopmentCopied;
 use crate::infra::database::PropertyLock;
 
 pub const PASSWORD: &str = "senha inventada";
@@ -145,31 +143,12 @@ async fn members_of_another_workspace_are_absent() {
 #[derive(Default)]
 pub struct InMemoryPropertyDirectory {
     properties: Vec<(Uuid, RegisteredProperty)>,
-    /// With every floor plan of each one. None while they are turned off.
-    developments: Option<Vec<InMemoryDevelopment>>,
 }
-
-type InMemoryDevelopment = (Uuid, RegisteredDevelopment, Vec<RegisteredFloorPlan>);
 
 impl InMemoryPropertyDirectory {
     pub fn with(mut self, workspace_id: Uuid, property: RegisteredProperty) -> Self {
         self.properties.push((workspace_id, property));
         self
-    }
-
-    pub fn with_development(
-        mut self,
-        workspace_id: Uuid,
-        development: RegisteredDevelopment,
-        floor_plans: Vec<RegisteredFloorPlan>,
-    ) -> Self {
-        let developments = self.developments.get_or_insert_default();
-        developments.push((workspace_id, development, floor_plans));
-        self
-    }
-
-    fn developments(&self) -> impl Iterator<Item = &InMemoryDevelopment> {
-        self.developments.iter().flatten()
     }
 }
 
@@ -189,46 +168,6 @@ impl PropertyDirectory for InMemoryPropertyDirectory {
             .map(|(_, property)| property.clone());
         Ok(found)
     }
-
-    fn has_developments(&self) -> bool {
-        self.developments.is_some()
-    }
-
-    async fn find_development(
-        &self,
-        actor: &Actor,
-        id: Uuid,
-        floor_plan_id: Option<Uuid>,
-    ) -> Result<Option<RegisteredDevelopment>, UseCaseError> {
-        let found = self
-            .developments()
-            .find(|(of, one, _)| *of == actor.workspace_id() && one.id == id)
-            .map(|(_, one, plans)| RegisteredDevelopment {
-                floor_plan: plans
-                    .iter()
-                    .find(|plan| Some(plan.id) == floor_plan_id)
-                    .cloned(),
-                ..one.clone()
-            });
-        Ok(found)
-    }
-
-    async fn list_floor_plans(
-        &self,
-        actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<Vec<FloorPlanLink>, UseCaseError> {
-        let plans = self
-            .developments()
-            .filter(|(of, one, _)| *of == actor.workspace_id() && !one.is_removed)
-            .flat_map(|(_, _, plans)| plans)
-            .filter(|plan| ids.contains(&plan.id))
-            .map(|plan| FloorPlanLink {
-                id: plan.id,
-                is_removed: plan.is_removed,
-            });
-        Ok(plans.collect())
-    }
 }
 
 #[async_trait]
@@ -247,22 +186,6 @@ impl PropertyLock for InMemoryPropertyDirectory {
             Ok(())
         } else {
             Err(UseCaseError::Conflict("property".into()))
-        }
-    }
-
-    async fn hold_development(
-        &self,
-        _: &mut PgConnection,
-        workspace_id: Uuid,
-        copied: DevelopmentCopied,
-    ) -> Result<(), UseCaseError> {
-        let is_same = self.developments().any(|(of, one, _)| {
-            *of == workspace_id && one.id == copied.id && one.version == copied.version
-        });
-        if is_same {
-            Ok(())
-        } else {
-            Err(UseCaseError::Conflict("development".into()))
         }
     }
 

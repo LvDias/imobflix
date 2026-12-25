@@ -1,11 +1,11 @@
 use shared_kernel::{Actor, UseCaseError};
+use uuid::Uuid;
 
 use super::{AlbumView, PhotoDesk};
 use crate::application::usecases::property::READ;
-use crate::enterprise::value_objects::PhotoOwner;
 
 pub struct ListPhotosRequest {
-    pub owner: PhotoOwner,
+    pub property_id: Uuid,
 }
 
 pub struct ListPhotosResponse {
@@ -28,7 +28,7 @@ impl ListPhotosUseCase {
     ) -> Result<ListPhotosResponse, UseCaseError> {
         actor.require(READ)?;
 
-        let data = self.desk.album(actor, request.owner).await?;
+        let data = self.desk.album(actor, request.property_id).await?;
         Ok(ListPhotosResponse { data })
     }
 }

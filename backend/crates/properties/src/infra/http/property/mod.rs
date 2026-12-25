@@ -49,7 +49,6 @@ use crate::application::usecases::property::update::{
     UpdatePropertyRequest, UpdatePropertyUseCase,
 };
 use crate::context::PropertiesContext;
-use crate::enterprise::value_objects::PhotoKind;
 use crate::infra::database::PostgresPropertyRepository;
 
 #[derive(OpenApi)]
@@ -177,10 +176,9 @@ pub async fn with_covers(
     actor: &Actor,
     properties: Vec<StoredProperty>,
 ) -> Result<Vec<WithCover>, UseCaseError> {
-    let ids = properties.iter().map(|row| row.property.record().id);
+    let property_ids = properties.iter().map(|row| row.property.record().id);
     let request = ListCoversRequest {
-        kind: PhotoKind::Property,
-        ids: ids.collect(),
+        property_ids: property_ids.collect(),
     };
     let mut covers = list_covers.handle(actor, request).await?.data;
     let rows = properties.into_iter().map(|row| {
@@ -356,7 +354,7 @@ async fn update_property(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, or registered by someone else", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]

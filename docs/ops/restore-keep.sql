@@ -38,6 +38,11 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
     END IF;
+    IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
+            RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
+        END IF;
+    END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
@@ -554,7 +559,10 @@ CREATE TEMP TABLE guessed_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
-CREATE TEMP TABLE lost_developments (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_paid_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE receiverless_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE guessed_transfers (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE guessed_receivers (id uuid) ON COMMIT DROP;
 -- A merge made after the backup is undone, so what it moved goes back to who had it in the backup.
 CREATE TEMP TABLE undone_merges ON COMMIT DROP AS
 WITH RECURSIVE undone AS (
@@ -563,35 +571,7 @@ WITH RECURSIVE undone AS (
     UNION
     SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
 SELECT * FROM undone;
--- Developments: all of them as they are now, so that no old price is in force again. They have nobody's personal data.
 DO $$ BEGIN
-    IF to_regclass('was_properties.developments') IS NULL THEN
-        RETURN;
-    END IF;
-    IF to_regclass('properties.developments') IS NULL THEN
-        INSERT INTO lost_developments SELECT w.id FROM was_properties.developments w;
-        RETURN;
-    END IF;
-    DELETE FROM properties.photos WHERE development_id IS NOT NULL OR floor_plan_id IS NOT NULL;
-    DELETE FROM properties.development_history;
-    DELETE FROM properties.price_lists;
-    DELETE FROM properties.floor_plans;
-    DELETE FROM properties.developments;
-    CALL pg_temp.replace_rows('properties.developers', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
-    CALL pg_temp.replace_rows('properties.developments', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
-    CALL pg_temp.replace_rows('properties.floor_plans', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
-    CALL pg_temp.replace_rows('properties.price_lists', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
-    CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
-    CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
-    CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
-    INSERT INTO lost_developments
-    SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
-    UPDATE properties.developments SET photos_version = photos_version + 1;
-    UPDATE properties.floor_plans SET photos_version = photos_version + 1;
-END $$;
-DO $$ DECLARE
-    photo_owner text := 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)';
-BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
@@ -603,12 +583,7 @@ BEGIN
         SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
         IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
-            -- Without its row, the API erases the image for good in less than an hour.
-            IF to_regclass('properties.developments') IS NOT NULL AND to_regclass('was_properties.developments') IS NOT NULL THEN
-                photo_owner := photo_owner || ' OR EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)
-                    OR EXISTS (SELECT 1 FROM properties.floor_plans f WHERE f.id = w.floor_plan_id)';
-            END IF;
-            CALL pg_temp.replace_rows('properties.photos', photo_owner);
+            CALL pg_temp.replace_rows('properties.photos', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
             UPDATE properties.properties t SET photos_version = greatest(t.photos_version, w.photos_version) + 1
               FROM was_properties.properties w WHERE w.id = t.id;
         END IF;
@@ -677,6 +652,13 @@ BEGIN
             DELETE FROM properties.rental_events;
             DELETE FROM properties.rental_adjustments;
             DELETE FROM properties.rental_parties;
+            IF to_regclass('properties.rental_months') IS NOT NULL THEN
+                CREATE TEMP TABLE backup_transfers ON COMMIT DROP AS
+                SELECT id, contact_id FROM properties.rental_month_records WHERE contact_id IS NOT NULL;
+                DELETE FROM properties.rental_month_events;
+                DELETE FROM properties.rental_month_records;
+                DELETE FROM properties.rental_months;
+            END IF;
             CALL pg_temp.replace_rows('properties.rentals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
             CALL pg_temp.replace_rows('properties.rental_adjustments', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
@@ -706,6 +688,31 @@ BEGIN
              WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
                AND NOT EXISTS (SELECT 1 FROM undone_merges u JOIN properties.rental_parties t ON t.contact_id = u.merged_id
                                 WHERE u.kept_id = w.contact_id AND t.rental_id = w.rental_id AND t.role = w.role);
+            -- What was paid, received and transferred, as it is now. Who was erased does not come back to a transfer.
+            CALL pg_temp.replace_rows('properties.rental_controls', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_months', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_month_records', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_month_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            IF to_regclass('properties.rental_months') IS NOT NULL THEN
+                -- Of an undone merge: who the backup says, or the only landlord among the ones merged.
+                UPDATE properties.rental_month_records t SET contact_id = b.contact_id
+                  FROM backup_transfers b JOIN undone_merges u ON u.merged_id = b.contact_id
+                 WHERE b.id = t.id AND u.kept_id = t.contact_id;
+                CREATE TEMP TABLE late_transfers ON COMMIT DROP AS
+                SELECT t.id, t.rental_id, c.id AS contact_id, EXISTS (SELECT 1 FROM properties.rental_parties p
+                        WHERE p.rental_id = t.rental_id AND p.role = 'landlord' AND p.contact_id = c.id) AS is_landlord
+                  FROM properties.rental_month_records t
+                  JOIN customers.contacts c ON c.id = t.contact_id OR c.id IN (SELECT u.merged_id FROM undone_merges u WHERE u.kept_id = t.contact_id)
+                 WHERE t.contact_id IN (SELECT kept_id FROM undone_merges) AND NOT EXISTS (SELECT 1 FROM backup_transfers b WHERE b.id = t.id);
+                CREATE TEMP TABLE known_receivers ON COMMIT DROP AS
+                SELECT id, min(contact_id::text)::uuid AS contact_id FROM late_transfers WHERE is_landlord GROUP BY id HAVING count(*) = 1;
+                UPDATE properties.rental_month_records t SET contact_id = k.contact_id FROM known_receivers k WHERE k.id = t.id;
+                INSERT INTO guessed_transfers SELECT DISTINCT rental_id FROM late_transfers WHERE id NOT IN (SELECT id FROM known_receivers);
+                INSERT INTO guessed_receivers SELECT DISTINCT contact_id FROM late_transfers WHERE id NOT IN (SELECT id FROM known_receivers);
+                WITH emptied AS (UPDATE properties.rental_month_records t SET contact_id = NULL
+                 WHERE t.contact_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = t.contact_id) RETURNING t.rental_id)
+                INSERT INTO receiverless_rentals SELECT DISTINCT rental_id FROM emptied;
+            END IF;
             -- The purpose of the backup: a rental in force needs one that has rent, and the product does not change it while one is.
             INSERT INTO sale_only_rentals
             SELECT p.id FROM properties.properties p JOIN properties.rentals r ON r.property_id = p.id
@@ -737,6 +744,16 @@ DO $$ BEGIN
     INSERT INTO lost_rental_parties
     SELECT DISTINCT c.id FROM was_properties.rental_parties w JOIN lost_rentals l ON l.id = w.rental_id
       JOIN customers.contacts c ON c.id = w.contact_id OR c.id IN (SELECT u.merged_id FROM undone_merges u WHERE u.kept_id = w.contact_id);
+    IF to_regclass('was_properties.rental_months') IS NULL THEN
+        RETURN;
+    END IF;
+    INSERT INTO lost_paid_rentals
+    SELECT DISTINCT w.rental_id FROM was_properties.rental_month_records w JOIN lost_rentals l ON l.id = w.rental_id WHERE w.removed_at IS NULL;
+    -- Also who received a transfer and left the contract.
+    INSERT INTO lost_rental_parties
+    SELECT DISTINCT c.id FROM was_properties.rental_month_records w JOIN lost_rentals l ON l.id = w.rental_id
+      JOIN customers.contacts c ON c.id = w.contact_id OR c.id IN (SELECT u.merged_id FROM undone_merges u WHERE u.kept_id = w.contact_id)
+     WHERE c.id NOT IN (SELECT id FROM lost_rental_parties);
 END $$;
 
 -- History, and nothing already sent goes out again.
@@ -818,15 +835,21 @@ SELECT 'authorization to check who gave it', id FROM guessed_signers
 UNION ALL
 SELECT 'rental that was lost', id FROM lost_rentals
 UNION ALL
+SELECT 'rental that was lost, with payments recorded', id FROM lost_paid_rentals
+UNION ALL
 SELECT 'customer of a rental that was lost, not to anonymize', id FROM lost_rental_parties
+UNION ALL
+SELECT 'rental with a transfer left without who received it', id FROM receiverless_rentals
+UNION ALL
+SELECT 'rental with a transfer to check who received it', id FROM guessed_transfers
+UNION ALL
+SELECT 'customer who may have received a transfer, not to anonymize, export or merge', id FROM guessed_receivers
 UNION ALL
 SELECT 'rental left without somebody', id FROM partyless_rentals
 UNION ALL
 SELECT 'rental to check who is in it', id FROM guessed_rentals
 UNION ALL
-SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals
-UNION ALL
-SELECT 'development that was lost', id FROM lost_developments;
+SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals;
 
 -- The requests of a customer, with what it takes to ask again: every one to erase, and the lost ones to change
 -- who brought the customer. No name, document or reason: this list is read on the screen of the server.

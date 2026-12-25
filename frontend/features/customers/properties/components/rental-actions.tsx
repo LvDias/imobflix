@@ -1,0 +1,122 @@
+"use client";
+
+import { formatMoney } from "@/components/shared/money";
+import { formatDay } from "@/features/customers/shared/components/dates";
+import { useCurrentUser } from "@/lib/session";
+import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
+import { ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
+import { endedRentalId, rentalSection } from "./rental-places";
+
+type Heading = React.RefObject<HTMLElement | null>;
+type Props = { propertyId: string; rental: Rental; about?: string; headingRef: Heading };
+
+export function GoOnWithoutEnd({ propertyId, rental, about, headingRef }: Props) {
+  const { changeEnd } = useRentalWrites(propertyId);
+  return (
+    <ConfirmedWrite
+      label="Segue sem prazo"
+      about={about}
+      pendingLabel="Salvando…"
+      title="A locação segue sem prazo?"
+      description="Ela fica em vigor até você encerrar."
+      confirmLabel="Segue sem prazo"
+      destructive={false}
+      write={() => changeEnd(rental, null)}
+      notice="A locação segue sem prazo."
+      landing={rentalSection}
+      headingRef={headingRef}
+    />
+  );
+}
+
+export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
+  const { remove } = useRentalWrites(propertyId);
+  const permissions = useCurrentUser().data?.workspace?.permissions;
+  const canRemove = permissions?.includes("property:manage") && permissions.includes("customer:document");
+  if (!canRemove || !rental.can_remove) return null;
+  return (
+    <ConfirmedWrite
+      label="Excluir registro"
+      about={about}
+      pendingLabel="Excluindo…"
+      title="Excluir o registro desta locação?"
+      description={`Use só se ela foi registrada por engano. Se a locação acabou, use Encerrar. O contrato, o histórico e os arquivos dela são apagados de vez.${rental.state === "ended" ? "" : " O imóvel vai para Fora do mercado, a não ser que já esteja Vendido."} Não dá para desfazer.`}
+      confirmLabel="Excluir registro"
+      write={() => remove(rental)}
+      notice="Registro da locação excluído."
+      landing={rentalSection}
+      headingRef={headingRef}
+    />
+  );
+}
+
+export function UndoAdjustment({
+  adjustment,
+  propertyId,
+  rental,
+  headingRef,
+}: Props & { adjustment: NonNullable<Rental["last_adjustment"]> }) {
+  const { undoAdjustment } = useRentalWrites(propertyId);
+  const previous = `R$ ${formatMoney(adjustment.old_rent_cents)}`;
+  return (
+    <ConfirmedWrite
+      label="Desfazer reajuste"
+      pendingLabel="Desfazendo…"
+      title="Desfazer este reajuste?"
+      description={`O aluguel volta para ${previous}. O histórico guarda os dois.`}
+      confirmLabel="Desfazer"
+      write={() => undoAdjustment(rental, adjustment.id)}
+      notice={`Reajuste desfeito. O aluguel voltou para ${previous}.`}
+      // The row of the history stays.
+      landing={(button) => button.closest("li")}
+      headingRef={headingRef}
+    />
+  );
+}
+
+// The last one, while the ending can be undone. Said from what the API answers, so it is the same wherever it was ended.
+export function EndedRental({ property, rental, headingRef }: { property: RentalProperty; rental: Rental; headingRef: Heading }) {
+  const { putOnMarket, undoEnding } = useRentalWrites(property.id);
+  const { isPending, run } = useReportedWrite();
+  const isOffMarket = property.status === "off_market";
+  return (
+    <div id={endedRentalId} tabIndex={-1} className="space-y-3 rounded-lg border p-4 text-sm">
+      <p>
+        <strong className="font-semibold">
+          Locação encerrada{rental.ending && ` em ${formatDay(rental.ending.ended_on)}`}.
+        </strong>
+        {isOffMarket && " O imóvel está Fora do mercado."}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {isOffMarket && (
+          <WriteButton
+            isPending={isPending}
+            onClick={async ({ currentTarget }) => {
+              const wasSaved = await run(() => putOnMarket(property.version), "Situação alterada para Disponível.");
+              const { activeElement } = document;
+              if (wasSaved && (activeElement === document.body || activeElement === currentTarget)) rentalSection()?.focus();
+            }}
+          >
+            {isPending ? "Salvando…" : "Marcar como Disponível"}
+          </WriteButton>
+        )}
+        <ConfirmedWrite
+          label="Desfazer encerramento"
+          pendingLabel="Desfazendo…"
+          title="Desfazer o encerramento?"
+          description={
+            property.status === "sold"
+              ? "A locação volta a valer."
+              : "A locação volta a valer, e o imóvel volta para Alugado."
+          }
+          confirmLabel="Desfazer"
+          destructive={false}
+          write={() => undoEnding(rental)}
+          notice="Encerramento desfeito. A locação está em vigor."
+          landing={rentalSection}
+          headingRef={headingRef}
+        />
+      </div>
+    </div>
+  );
+}

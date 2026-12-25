@@ -31,7 +31,6 @@ pub struct DealFilter {
     pub customer: Option<String>,
     pub contact_id: Option<Uuid>,
     pub property_id: Option<Uuid>,
-    pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped_since: Option<OffsetDateTime>,
 }
@@ -79,7 +78,6 @@ pub struct DealCard {
     pub contact_id: Uuid,
     pub customer_name: String,
     pub property_title: Option<String>,
-    pub floor_plan_id: Option<Uuid>,
     pub value_cents: Option<i64>,
     pub ending: Option<DealEnding>,
     pub due_on: Option<Date>,

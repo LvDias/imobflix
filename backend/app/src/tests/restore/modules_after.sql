@@ -65,25 +65,3 @@ SELECT id('iz', n), id('a', 1), id('i', CASE n WHEN 3 THEN 3 ELSE 5 END), id('iy
 INSERT INTO properties.authorization_signers VALUES (id('a', 1), id('iz', 3), id('c', 99)), (id('a', 1), id('iz', 4), id('c', 5));
 INSERT INTO properties.authorization_events
 SELECT id('ix', n), id('a', 1), id('iz', CASE n WHEN 5 THEN 2 ELSE n END), CASE n WHEN 5 THEN 'file_sent' ELSE 'registered' END, '{}', id('m', 3), '2026-01-02T12:00Z' FROM generate_series(3, 5) n;
-
--- The development gets another price list, loses the one that waited and floor plan 2, and its developer another name.
-UPDATE properties.developers SET name = 'new', version = 2;
-UPDATE properties.developments SET name = 'new', version = 2, photos_version = 3;
-DELETE FROM properties.photos WHERE id IN (id('if', 11), id('if', 14));
-UPDATE properties.floor_plans SET deleted_at = now(), version = 2 WHERE id = id('fp', 2);
-DELETE FROM properties.price_lists WHERE id = id('pl', 2);
-UPDATE properties.price_list_prices SET price_cents = 150;
-INSERT INTO properties.price_list_changes (id, workspace_id, development_id, price_list_id, floor_plan_id, from_price_cents, to_price_cents, changed_by_member_id, changed_at)
-VALUES (id('pc', 1), id('a', 1), id('dv', 1), id('pl', 1), id('fp', 1), 100, 150, id('m', 3), now());
-INSERT INTO properties.price_lists (id, workspace_id, development_id, action_id, starts_on, saved_by_member_id, created_at)
-VALUES (id('pl', 3), id('a', 1), id('dv', 1), id('la', 3), '2026-02-01', id('m', 3), now());
-INSERT INTO properties.price_list_prices (workspace_id, development_id, price_list_id, floor_plan_id, price_cents)
-VALUES (id('a', 1), id('dv', 1), id('pl', 3), id('fp', 1), 200);
--- 2 was registered after the backup, and stays. 3 is of an account that is lost.
-INSERT INTO properties.developers (id, workspace_id, name, created_at) VALUES (id('dd', 3), id('a', 99), 'lost', now());
-INSERT INTO properties.developments (id, workspace_id, action_id, developer_id, registered_by_member_id, name, category, state, city, district, created_at, updated_at)
-SELECT id('dv', n), id('a', CASE n WHEN 2 THEN 1 ELSE 99 END), id('da', n), id('dd', CASE n WHEN 2 THEN 1 ELSE 3 END), id('m', 3), 'after', 'apartment', 'GO', 'Cidade', 'Bairro', now(), now() FROM generate_series(2, 3) n;
-INSERT INTO properties.photos (id, workspace_id, development_id, floor_plan_id, file_id, action_id, sent_by_member_id, batch_id, batch_place, position, status,
-    content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
-SELECT id('if', n), id('a', CASE n WHEN 15 THEN 1 ELSE 99 END), id('dv', n - 13), NULL, id('ig', n), id('ij', n), id('m', 3), id('ik', 2), n - 10, 1, 'preparing',
-       'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(15, 16) n;

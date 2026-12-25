@@ -31,7 +31,7 @@ use crate::application::usecases::photo::set_caption::{
     SetPhotoCaptionRequest, SetPhotoCaptionUseCase,
 };
 use crate::application::usecases::property::WRITE;
-use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile, PhotoKind, PhotoOwner};
+use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -44,9 +44,8 @@ use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoFile, PhotoKind, Ph
 ))]
 pub struct ApiDoc;
 
-/// The same answers for the photos of a property, of a development and of a floor plan.
 #[derive(Clone)]
-pub struct PhotoState {
+struct PhotoState {
     list: Arc<ListPhotosUseCase>,
     send: Arc<SendPhotoUseCase>,
     reorder: Arc<ReorderPhotosUseCase>,
@@ -55,99 +54,15 @@ pub struct PhotoState {
     prepare_again: Arc<PreparePhotoAgainUseCase>,
 }
 
-impl PhotoState {
-    pub fn new(desk: PhotoDesk) -> Self {
-        Self {
-            list: Arc::new(ListPhotosUseCase::new(desk.clone())),
-            send: Arc::new(SendPhotoUseCase::new(desk.clone())),
-            reorder: Arc::new(ReorderPhotosUseCase::new(desk.clone())),
-            set_caption: Arc::new(SetPhotoCaptionUseCase::new(desk.clone())),
-            remove: Arc::new(RemovePhotoUseCase::new(desk.clone())),
-            prepare_again: Arc::new(PreparePhotoAgainUseCase::new(desk)),
-        }
-    }
-
-    pub async fn list(
-        &self,
-        actor: &Actor,
-        owner: PhotoOwner,
-    ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-        let response = self.list.handle(actor, ListPhotosRequest { owner }).await?;
-        Ok(Json(response.data.into()))
-    }
-
-    /// After the permission, because it reads the whole file.
-    pub async fn send(
-        &self,
-        actor: &Actor,
-        owner: PhotoOwner,
-        query: SendPropertyPhotoQuery,
-        request: Request,
-    ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
-        let bytes = Bytes::from_request(request, &())
-            .await
-            .map_err(|rejection| unreadable_file(&rejection, owner.kind()))?;
-        let request = SendPhotoRequest {
-            owner,
-            action_id: query.action_id,
-            batch_id: query.batch_id,
-            batch_place: query.place,
-            bytes: bytes.into(),
-        };
-        let data = self.send.handle(actor, request).await?.data.into();
-        Ok((StatusCode::CREATED, Json(PropertyPhotoResponse { data })))
-    }
-
-    pub async fn order(
-        &self,
-        actor: &Actor,
-        owner: PhotoOwner,
-        body: OrderPropertyPhotosBody,
-    ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-        let request = ReorderPhotosRequest {
-            owner,
-            version: body.version,
-            photo_ids: body.photo_ids,
-        };
-        let response = self.reorder.handle(actor, request).await?;
-        Ok(Json(response.data.into()))
-    }
-
-    pub async fn update(
-        &self,
-        actor: &Actor,
-        (owner, id): (PhotoOwner, Uuid),
-        body: UpdatePropertyPhotoBody,
-    ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-        let caption = body.caption;
-        let request = SetPhotoCaptionRequest { owner, id, caption };
-        let data = self.set_caption.handle(actor, request).await?.data.into();
-        Ok(Json(PropertyPhotoResponse { data }))
-    }
-
-    pub async fn remove(
-        &self,
-        actor: &Actor,
-        (owner, id): (PhotoOwner, Uuid),
-    ) -> Result<StatusCode, UseCaseError> {
-        let request = RemovePhotoRequest { owner, id };
-        self.remove.handle(actor, request).await?;
-        Ok(StatusCode::NO_CONTENT)
-    }
-
-    pub async fn prepare_again(
-        &self,
-        actor: &Actor,
-        (owner, id): (PhotoOwner, Uuid),
-    ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-        let request = PreparePhotoAgainRequest { owner, id };
-        let data = self.prepare_again.handle(actor, request).await?.data;
-        let data = data.into();
-        Ok(Json(PropertyPhotoResponse { data }))
-    }
-}
-
 pub fn router(desk: PhotoDesk) -> Router {
+    let state = PhotoState {
+        list: Arc::new(ListPhotosUseCase::new(desk.clone())),
+        send: Arc::new(SendPhotoUseCase::new(desk.clone())),
+        reorder: Arc::new(ReorderPhotosUseCase::new(desk.clone())),
+        set_caption: Arc::new(SetPhotoCaptionUseCase::new(desk.clone())),
+        remove: Arc::new(RemovePhotoUseCase::new(desk.clone())),
+        prepare_again: Arc::new(PreparePhotoAgainUseCase::new(desk)),
+    };
     Router::new()
         .route(
             "/properties/{id}/photos",
@@ -164,19 +79,17 @@ pub fn router(desk: PhotoDesk) -> Router {
             "/properties/{id}/photos/{photo_id}/preparation",
             post(prepare_property_photo_again),
         )
-        .with_state(PhotoState::new(desk))
+        .with_state(state)
 }
 
-fn photo_ids(
-    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
-) -> Result<(PhotoOwner, Uuid), UseCaseError> {
-    ids.map(|Path((property_id, id))| (PhotoOwner::Property(property_id), id))
+fn photo_ids(ids: Result<Path<(Uuid, Uuid)>, PathRejection>) -> Result<(Uuid, Uuid), UseCaseError> {
+    ids.map(|Path(ids)| ids)
         .map_err(|_| UseCaseError::NotFound("photo"))
 }
 
-fn unreadable_file(rejection: &BytesRejection, kind: PhotoKind) -> UseCaseError {
+fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        PhotoFile::too_large(kind)
+        PhotoFile::too_large()
     } else {
         UseCaseError::validation("file", "O envio falhou. Tente de novo.")
     }
@@ -200,8 +113,11 @@ async fn list_property_photos(
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-    let owner = PhotoOwner::Property(property_id(id)?);
-    state.list(&actor, owner).await
+    let request = ListPhotosRequest {
+        property_id: property_id(id)?,
+    };
+    let response = state.list.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
 }
 
 #[utoipa::path(
@@ -230,9 +146,21 @@ async fn send_property_photo(
     request: Request,
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
-    let owner = PhotoOwner::Property(property_id(id)?);
+    let property_id = property_id(id)?;
     let Query(query) = query?;
-    state.send(&actor, owner, query, request).await
+    let bytes = Bytes::from_request(request, &state)
+        .await
+        .map_err(unreadable_file)?;
+    let request = SendPhotoRequest {
+        property_id,
+        action_id: query.action_id,
+        batch_id: query.batch_id,
+        batch_place: query.place,
+        bytes: bytes.into(),
+    };
+    let response = state.send.handle(&actor, request).await?;
+    let data = response.data.into();
+    Ok((StatusCode::CREATED, Json(PropertyPhotoResponse { data })))
 }
 
 #[utoipa::path(
@@ -257,9 +185,15 @@ async fn order_property_photos(
     id: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<OrderPropertyPhotosBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
-    let owner = PhotoOwner::Property(property_id(id)?);
+    let property_id = property_id(id)?;
     let Json(body) = body?;
-    state.order(&actor, owner, body).await
+    let request = ReorderPhotosRequest {
+        property_id,
+        version: body.version,
+        photo_ids: body.photo_ids,
+    };
+    let response = state.reorder.handle(&actor, request).await?;
+    Ok(Json(response.data.into()))
 }
 
 #[utoipa::path(
@@ -283,9 +217,16 @@ async fn update_property_photo(
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<UpdatePropertyPhotoBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-    let ids = photo_ids(ids)?;
+    let (property_id, id) = photo_ids(ids)?;
     let Json(body) = body?;
-    state.update(&actor, ids, body).await
+    let request = SetPhotoCaptionRequest {
+        property_id,
+        id,
+        caption: body.caption,
+    };
+    let response = state.set_caption.handle(&actor, request).await?;
+    let data = response.data.into();
+    Ok(Json(PropertyPhotoResponse { data }))
 }
 
 #[utoipa::path(
@@ -306,7 +247,10 @@ async fn remove_property_photo(
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    state.remove(&actor, photo_ids(ids)?).await
+    let (property_id, id) = photo_ids(ids)?;
+    let request = RemovePhotoRequest { property_id, id };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -327,5 +271,9 @@ async fn prepare_property_photo_again(
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
-    state.prepare_again(&actor, photo_ids(ids)?).await
+    let (property_id, id) = photo_ids(ids)?;
+    let request = PreparePhotoAgainRequest { property_id, id };
+    let response = state.prepare_again.handle(&actor, request).await?;
+    let data = response.data.into();
+    Ok(Json(PropertyPhotoResponse { data }))
 }

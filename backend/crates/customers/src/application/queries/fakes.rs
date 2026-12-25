@@ -18,7 +18,6 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         contact_id: Uuid::now_v7(),
         customer_name: "Ana Inventada".into(),
         property_title: None,
-        floor_plan_id: None,
         value_cents: None,
         ending: None,
         due_on: None,

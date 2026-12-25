@@ -13,6 +13,8 @@ const MAX_AREA: Decimal = Decimal::from_parts(1_000_000_000, 0, 0, false, 0);
 const REFERENCE_POINTS: usize = 3;
 /// Of a change that a rental does not allow.
 pub const RENTAL_IN_FORCE: &str = "Este imóvel tem uma locação em vigor. Encerre a locação antes.";
+/// For who may not know that there is money in a rental.
+pub const NOT_REMOVED_NOW: &str = "Este imóvel não pode ser removido agora.";
 const ANONYMIZED: &str =
     "Os dados deste imóvel foram apagados com os do proprietário. Ele não muda mais.";
 
@@ -149,7 +151,12 @@ impl PropertyData {
     }
 
     fn checked(mut self, today: Date) -> Result<Self, UseCaseError> {
-        self.check_measures()?;
+        if let Some(field) = self.unfit_fields().first() {
+            return Err(invalid(
+                field.as_str(),
+                "Este campo não existe para esta finalidade ou categoria.",
+            ));
+        }
         let price = "Informe um valor maior que zero, até R$ 999.999.999,99.";
         within(
             "sale_price_cents",
@@ -176,6 +183,36 @@ impl PropertyData {
             return Err(invalid(
                 "property_tax_period",
                 "Informe o valor do IPTU e se ele é por mês ou por ano.",
+            ));
+        }
+        area("private_area", self.private_area, AreaUnit::SquareMeter)?;
+        area(
+            "total_area",
+            self.total_area,
+            self.category.total_area_unit(),
+        )?;
+        for (field, count) in [
+            ("bedrooms", self.bedrooms),
+            ("suites", self.suites),
+            ("bathrooms", self.bathrooms),
+            ("parking_spaces", self.parking_spaces),
+            ("rooms", self.rooms),
+            ("floors", self.floors),
+        ] {
+            within(
+                field,
+                count,
+                (0, MAX_COUNT),
+                "Informe um número de 0 a 999.",
+            )?;
+        }
+        if self
+            .suites
+            .is_some_and(|suites| suites > self.bedrooms.unwrap_or(suites))
+        {
+            return Err(invalid(
+                "suites",
+                "As suítes não podem passar do número de quartos.",
             ));
         }
         within(
@@ -233,47 +270,6 @@ impl PropertyData {
         self.manual_title = text::line("title", self.manual_title, text::TITLE)?
             .filter(|title| *title != automatic_title);
         Ok(self)
-    }
-
-    /// The fields of the category, the areas and what is counted.
-    pub(super) fn check_measures(&self) -> Result<(), UseCaseError> {
-        if let Some(field) = self.unfit_fields().first() {
-            return Err(invalid(
-                field.as_str(),
-                "Este campo não existe para esta finalidade ou categoria.",
-            ));
-        }
-        area("private_area", self.private_area, AreaUnit::SquareMeter)?;
-        area(
-            "total_area",
-            self.total_area,
-            self.category.total_area_unit(),
-        )?;
-        for (field, count) in [
-            ("bedrooms", self.bedrooms),
-            ("suites", self.suites),
-            ("bathrooms", self.bathrooms),
-            ("parking_spaces", self.parking_spaces),
-            ("rooms", self.rooms),
-            ("floors", self.floors),
-        ] {
-            within(
-                field,
-                count,
-                (0, MAX_COUNT),
-                "Informe um número de 0 a 999.",
-            )?;
-        }
-        if self
-            .suites
-            .is_some_and(|suites| suites > self.bedrooms.unwrap_or(suites))
-        {
-            return Err(invalid(
-                "suites",
-                "As suítes não podem passar do número de quartos.",
-            ));
-        }
-        Ok(())
     }
 
     pub fn unfit_fields(&self) -> Vec<Field> {

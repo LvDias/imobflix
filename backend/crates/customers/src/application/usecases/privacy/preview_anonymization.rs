@@ -24,6 +24,8 @@ pub struct PreviewAnonymizationResponse {
     pub properties: Vec<OwnedProperty>,
     pub same_person: Vec<SamePerson>,
     pub in_properties: PropertiesPreview,
+    /// The money of the rentals is only for who reads the contract.
+    pub reads_documents: bool,
     /// The last day to contest a request made today; None when erasing needs no request.
     pub contest_until: Option<Date>,
     /// Where this person may tell the agency that the customer asked it too.
@@ -99,6 +101,7 @@ impl PreviewAnonymizationUseCase {
             properties,
             same_person,
             in_properties,
+            reads_documents: actor.require("customer:document").is_ok(),
             contest_until: takes_a_request.then_some(terms.contest_until),
             arrived_from,
         })

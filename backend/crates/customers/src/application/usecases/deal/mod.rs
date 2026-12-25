@@ -1,6 +1,4 @@
 pub mod board;
-#[cfg(test)]
-mod development_tests;
 pub mod get;
 pub mod list;
 pub mod place;
@@ -13,7 +11,7 @@ use shared_kernel::{Actor, UseCaseError};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::ports::{FloorPlanLink, Member};
+use crate::application::ports::Member;
 use crate::application::queries::{AssigneeFilter, DealCard, DealFilter, SourceFilter};
 use crate::enterprise::value_objects::text::{self, TITLE};
 
@@ -64,8 +62,6 @@ pub struct CardView {
     pub assignees: Vec<Member>,
     pub is_late: bool,
     pub stopped_days: Option<i64>,
-    /// None too when the reader does not see developments.
-    pub floor_plan: Option<FloorPlanLink>,
 }
 
 impl CardView {
@@ -74,13 +70,8 @@ impl CardView {
         members: &[Member],
         now: OffsetDateTime,
         stopped_after: Duration,
-        floor_plans: &[FloorPlanLink],
     ) -> Self {
         Self {
-            floor_plan: floor_plans
-                .iter()
-                .find(|plan| Some(plan.id) == card.floor_plan_id)
-                .copied(),
             assignees: card
                 .assignees
                 .iter()

@@ -426,7 +426,7 @@ async fn the_link_starts_empty_and_changes_no_customer_or_deal_that_existed(pool
         let mut rows: Vec<String> = Vec::new();
         for table in &tables {
             let sql = format!(
-                "SELECT concat('{table} ', ctid, xmin, to_jsonb(t) - '{{property_id,development_id,floor_plan_id,action_id,action_user_id}}'::text[]) FROM {table} t ORDER BY 1"
+                "SELECT concat('{table} ', ctid, xmin, to_jsonb(t) - '{{property_id,action_id,action_user_id}}'::text[]) FROM {table} t ORDER BY 1"
             );
             let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             rows.extend(of_table.fetch_all(&pool).await.unwrap());

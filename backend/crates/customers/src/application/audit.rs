@@ -458,16 +458,6 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             json!(new.property.id),
         ),
         (
-            "development_id",
-            old.map(|data| json!(data.property.development_id)),
-            json!(new.property.development_id),
-        ),
-        (
-            "floor_plan_id",
-            old.map(|data| json!(data.property.floor_plan_id)),
-            json!(new.property.floor_plan_id),
-        ),
-        (
             "property_use",
             old.map(|data| json!(data.property.property_use.map(PropertyUse::as_str))),
             json!(new.property.property_use.map(PropertyUse::as_str)),

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
-    OwnedProperty, PersonRental, PropertiesPreview,
+    ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -235,15 +235,6 @@ impl OwnedProperties for NoProperties {
         Ok(())
     }
 
-    async fn developer_names(
-        &self,
-        _: &mut PgConnection,
-        _: Uuid,
-        _: &[Uuid],
-    ) -> Result<Vec<(Uuid, String)>, UseCaseError> {
-        Ok(Vec::new())
-    }
-
     async fn list_rentals(
         &self,
         _: &mut PgConnection,
@@ -259,6 +250,15 @@ impl OwnedProperties for NoProperties {
         _: Uuid,
         _: Uuid,
     ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn export_rental_transfers(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<Exported<ExportedRentalTransfer>>, UseCaseError> {
         Ok(Vec::new())
     }
 

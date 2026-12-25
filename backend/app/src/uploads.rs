@@ -10,12 +10,10 @@ use time::Duration;
 use uuid::Uuid;
 
 const PROPERTY_PHOTOS: &str = "/api/properties/{id}/photos";
-const DEVELOPMENT_PHOTOS: &str = "/api/developments/{id}/photos";
-const FLOOR_PLAN_PHOTOS: &str = "/api/developments/{id}/floor-plans/{floor_plan_id}/photos";
 const STATEMENTS: &str = "/api/finance/books/{book_id}/statement-imports";
 pub const STATEMENT_CONFIRMATION: &str =
     "/api/finance/books/{book_id}/statement-imports/{id}/confirmation";
-pub const FILE_ROUTES: [(&str, &str, Option<&str>); 14] = [
+pub const FILE_ROUTES: [(&str, &str, Option<&str>); 12] = [
     ("POST", "/api/contact-documents", Some("customer:document")),
     (
         "POST",
@@ -48,8 +46,6 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 14] = [
         Some("customer:document"),
     ),
     ("POST", PROPERTY_PHOTOS, Some("property:write")),
-    ("POST", DEVELOPMENT_PHOTOS, Some("property:write")),
-    ("POST", FLOOR_PLAN_PHOTOS, Some("property:write")),
     ("POST", STATEMENTS, Some("finance:access")),
     ("POST", STATEMENT_CONFIRMATION, Some("finance:access")),
     ("PUT", "/api/profile/photo", None),
@@ -180,9 +176,7 @@ async fn before_the_body(
         uploads.limits.per_account_per_day,
     );
     let limits = match path {
-        PROPERTY_PHOTOS | DEVELOPMENT_PHOTOS | FLOOR_PLAN_PHOTOS => {
-            vec![(of_photos, person.as_str())]
-        }
+        PROPERTY_PHOTOS => vec![(of_photos, person.as_str())],
         STATEMENTS | STATEMENT_CONFIRMATION => Vec::new(),
         _ => vec![
             (per_person, person.as_str()),

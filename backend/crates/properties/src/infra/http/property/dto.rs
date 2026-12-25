@@ -29,7 +29,7 @@ fn date(value: String) -> Result<Date, UseCaseError> {
         .map_err(|_| UseCaseError::validation("available_from", "Informe uma data válida."))
 }
 
-pub fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
+fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
     let is_plain = value
         .bytes()
         .all(|byte| byte.is_ascii_digit() || byte == b'.');
@@ -40,11 +40,11 @@ pub fn area(field: &str, value: String) -> Result<Decimal, UseCaseError> {
         .ok_or_else(|| UseCaseError::validation(field, "Informe a área, como 82,5."))
 }
 
-pub fn small(field: &str, value: i64) -> Result<i16, UseCaseError> {
+fn small(field: &str, value: i64) -> Result<i16, UseCaseError> {
     i16::try_from(value).map_err(|_| UseCaseError::validation(field, "Informe um número válido."))
 }
 
-pub fn parsed<A, B>(
+fn parsed<A, B>(
     value: Option<Option<A>>,
     parse: impl Fn(A) -> Result<B, UseCaseError>,
 ) -> Result<Option<Option<B>>, UseCaseError> {
@@ -388,7 +388,7 @@ impl ListPropertiesQuery {
     }
 }
 
-pub fn shown_area(area: Option<Decimal>) -> Option<String> {
+fn shown_area(area: Option<Decimal>) -> Option<String> {
     area.map(|area| area.normalize().to_string())
 }
 

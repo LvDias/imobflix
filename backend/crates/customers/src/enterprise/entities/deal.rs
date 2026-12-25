@@ -16,10 +16,6 @@ const MAX_PARTIES_PER_ROLE: usize = 20;
 pub struct Property {
     /// The registered property these fields were copied from.
     pub id: Option<Uuid>,
-    /// The registered development they were copied from. Never together with `id`.
-    pub development_id: Option<Uuid>,
-    /// Only with `development_id`.
-    pub floor_plan_id: Option<Uuid>,
     pub title: Option<String>,
     pub development: Option<String>,
     pub floor_plan: Option<String>,
@@ -69,12 +65,12 @@ impl DealData {
         assignees.retain(|user_id| seen.insert(*user_id));
         Ok(Self {
             property: Property {
+                id: self.property.id,
                 title: text::line("property_title", self.property.title, TITLE)?,
                 development: text::line("development", self.property.development, SHORT)?,
                 floor_plan: text::line("floor_plan", self.property.floor_plan, SHORT)?,
                 property_type: text::line("property_type", self.property.property_type, SHORT)?,
                 property_use: self.property.property_use,
-                ..self.property
             },
             value_cents: text::cents("value_cents", self.value_cents)?,
             fee: match self.fee {

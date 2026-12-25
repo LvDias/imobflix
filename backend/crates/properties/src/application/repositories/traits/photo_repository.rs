@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::application::ports::PreparedVersion;
 use crate::enterprise::entities::Photo;
-use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoAlbum {
@@ -28,7 +27,7 @@ pub enum Registered {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Recorded {
     Saved,
-    /// Its owner takes no photos now, or somebody else already recorded them.
+    /// The property takes no photos now, or somebody else already recorded them.
     Ignored,
     /// Nothing points to the files any more.
     PhotoGone,
@@ -39,22 +38,21 @@ pub trait PhotoRepository: Send + Sync {
     async fn album(
         &self,
         workspace_id: Uuid,
-        owner: PhotoOwner,
+        property_id: Uuid,
     ) -> Result<PhotoAlbum, UseCaseError>;
     async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError>;
     async fn register(&self, photo: &Photo, audit: OutboxEvent)
     -> Result<Registered, UseCaseError>;
-    /// The first ready photo of each one that has some.
+    /// The first ready photo of each property that has one.
     async fn covers(
         &self,
         workspace_id: Uuid,
-        kind: PhotoKind,
-        owner_ids: &[Uuid],
+        property_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError>;
     async fn reorder(
         &self,
         workspace_id: Uuid,
-        owner: PhotoOwner,
+        property_id: Uuid,
         order: PhotoOrder,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
@@ -79,7 +77,7 @@ pub trait PhotoRepository: Send + Sync {
     async fn record_failure(&self, photo: &Photo) -> Result<(), UseCaseError>;
     /// Of every account, originals and versions.
     async fn used_bytes(&self) -> Result<i64, UseCaseError>;
-    /// Every account that has or had a property or a development.
+    /// Every account that has or had a property.
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
     async fn file_ids(&self, workspace_id: Uuid) -> Result<HashSet<Uuid>, UseCaseError>;
 }

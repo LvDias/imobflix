@@ -124,7 +124,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
         { id: deal.id, property_title: deal.property_title, is_removed: false },
         { id: "removido", property_title: "Casa Exemplo Removida", is_removed: true },
       ];
-      return route.fulfill({ json: { data: { deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
+      return route.fulfill({ json: { data: { rentals: [], erased_rental_files: [], deals_with_other_people, properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [{ departure_id: "saida", contact_id: "la" }] } } });
     }
     if (action === "anonymize") {
       if (retained) return refuse(409, { code: "retention_period", closed_on: "2026-12-22", allowed_on: "2031-12-22" });

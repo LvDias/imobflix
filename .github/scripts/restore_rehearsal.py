@@ -6,7 +6,9 @@ All the data is invented.
 
 Limits: the version does not change on the way back, nobody left an agency, and the files of the photos of who was
 erased are only looked at in the database after a plain restore, because the API erases them up to an hour later.
+The developments, and the months of the rentals, enter when this version has them.
 """
+import glob
 import hashlib
 import http.client
 import json
@@ -40,6 +42,11 @@ CLOSE, COPY = "1. Close the site", "4. Copy the current database"
 BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
 CHECK = "4. Check"
 
+MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
+HAS_DEVELOPMENTS = bool(glob.glob(f"{MIGRATIONS}/*_developments.sql"))
+HAS_MONTHS = bool(glob.glob(f"{MIGRATIONS}/*_rental_months.sql"))
+PAYMENTS = "FROM properties.rental_month_records"
+
 # Where a restore passes, each command must be run or be here.
 NOT_NEEDED = {
     (PLAIN, RESTORE): ["RENAME TO imobflix_failed_", "ALTER DATABASE imobflix_before RENAME TO imobflix'"],
@@ -71,6 +78,7 @@ USED = {
         "docker stop <rustfs container>",
         "SELECT id, name, document",
         "FROM properties.rentals r",
+        *([PAYMENTS] if HAS_MONTHS else []),
         "DROP DATABASE imobflix_before",
     ],
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
@@ -319,7 +327,8 @@ def prepare():
     values = {name: secrets.token_hex(32 if name.startswith("AUTH_") else 16) for name in required}
     values |= {name: secrets.token_hex(8) for name in required if name.endswith("ACCESS_KEY")}
     values |= {name: "operation@example.com" for name in required if name.endswith("EMAIL") or name == "EMAIL_FROM"}
-    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "PROPERTIES_ENABLED": "true", "DEVELOPMENTS_ENABLED": "true"}
+    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "PROPERTIES_ENABLED": "true", "DEVELOPMENTS_ENABLED": "true",
+               "RENTAL_MONTHS_ENABLED": "true"}
     with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
         file.writelines(f"{name}={value}\n" for name, value in values.items())
     # On Mondays backup.sh writes to the operation. Here nothing leaves.
@@ -347,7 +356,8 @@ def turn_the_backup_on(terminal, commit):
 
 def newest_copy():
     copies = json.loads(shell(f"{BACKUPS}/backup.sh", "snapshots", "--json"))
-    return max(copies, key=lambda copy: copy["time"])["short_id"]
+    newest = max(copies, key=lambda copy: copy["time"])
+    return newest["short_id"], newest["time"]
 
 
 class Account:
@@ -403,13 +413,40 @@ class Account:
                 "starts_on": starts_on, "prices": [{"floor_plan_id": self.plan, "price_cents": price_cents}]}
         self.ana.ok("POST", f"{self.development}/price-lists", body)
 
-    def price(self):
-        [plan] = self.ana.ok("GET", self.development)["floor_plans"]
-        return plan["price"]["price_cents"]
+    def expect_price(self, wanted, when):
+        if HAS_DEVELOPMENTS:
+            [plan] = self.ana.ok("GET", self.development)["floor_plans"]
+            expect(plan["price"]["price_cents"], wanted, when)
 
     def rental_now(self):
         [rental] = self.ana.ok("GET", f"{self.house}/rentals")
         return rental
+
+    def pay(self, month, kind, amount_cents, **data):
+        address = f"{self.rental}/months/{month}"
+        body = {"action_id": key(), "rental_version": self.rental_now()["version"],
+                "month_version": self.ana.ok("GET", address)["version"],
+                "record": {"kind": kind, "on": today(), "amount_cents": amount_cents, **data}}
+        self.ana.ok("POST", f"{address}/records", body)
+
+    def expect_months(self, wanted, when):
+        """For January and February: what is missing from the tenant, and what is to be transferred to Olga."""
+        if HAS_MONTHS:
+            months = [self.ana.ok("GET", f"{self.rental}/months/{month}") for month in ("2026-01", "2026-02")]
+            expect([(one["missing_cents"], one["to_transfer_cents"]) for one in months], wanted, f"{when}, the months are right")
+
+    def launch(self):
+        ana = self.ana
+        body = {"action_id": key(), "name": "Residencial Inventado", "developer_name": "Construtora Exemplo",
+                "category": "apartment", "state": "GO", "city": "Goiânia", "district": "Setor Bueno"}
+        self.development = f"/developments/{ana.ok('POST', '/developments', body)['id']}"
+        plan = {"name": "2 quartos", "category": "apartment", "private_area": "65.50", "bedrooms": 2, "availability": "available"}
+        self.plan = ana.ok("POST", f"{self.development}/floor-plans", {"action_id": key(), "floor_plan": plan})["id"]
+        self.save_prices("2026-01-01", 40_000_000)
+        self.albums |= {"images of a development": f"{self.development}/photos",
+                        "images of a floor plan": f"{self.development}/floor-plans/{self.plan}/photos"}
+        self.send_photo(self.albums["images of a development"], 20)
+        self.send_photo(self.albums["images of a floor plan"], 30)
 
     def fill(self):
         ana, mark = self.ana, self.mark
@@ -419,7 +456,9 @@ class Account:
         self.contents = {"file of a customer": pdf("rg"), "file of a rental": pdf("contrato")}
         document = ana.upload(f"/contact-documents?kind=identity&contact_id={self.lia}", "rg.pdf", self.contents["file of a customer"])
         terms = {"kind": "residential", "landlord_ids": [self.olga], "tenant_ids": [self.lia], "starts_on": "2026-01-01",
-                 "has_no_end": True, "rent_cents": 250_000, "due_day": 5}
+                 "has_no_end": True, "rent_cents": 250_000, "due_day": 5,
+                 "management": {"rent_receiver": "broker", "fee_cents": 25_000, "fee_percentage": None, "fee_base": None,
+                                "transfer_day": 5}}
         body = {"property_version": ana.ok("GET", self.house)["version"], "terms": terms}
         rental = ana.ok("POST", f"{self.house}/rentals?action_id={key()}", body)
         self.rental = f"{self.house}/rentals/{rental['id']}"
@@ -427,17 +466,15 @@ class Account:
         self.files = {"file of a customer": f"/contact-documents/{document['id']}",
                       "file of a rental": f"{self.rental}/files/{contract['id']}"}
         self.send_photo(f"{self.house}/photos", 10)
+        if HAS_MONTHS:
+            control = {"rental_version": self.rental_now()["version"], "first_month": "2026-01", "charged_month": "current"}
+            ana.ok("PUT", f"{self.rental}/month-control", control)
+            self.pay("2026-01", "receipt", 250_000)
+        self.expect_months([(0, 225_000), (250_000, 0)], "before the copy")
 
-        body = {"action_id": key(), "name": "Residencial Inventado", "developer_name": "Construtora Exemplo",
-                "category": "apartment", "state": "GO", "city": "Goiânia", "district": "Setor Bueno"}
-        self.development = f"/developments/{ana.ok('POST', '/developments', body)['id']}"
-        plan = {"name": "2 quartos", "category": "apartment", "private_area": "65.50", "bedrooms": 2, "availability": "available"}
-        self.plan = ana.ok("POST", f"{self.development}/floor-plans", {"action_id": key(), "floor_plan": plan})["id"]
-        self.save_prices("2026-01-01", 40_000_000)
-        self.albums = {"photos of a property": f"{self.house}/photos", "images of a development": f"{self.development}/photos",
-                       "images of a floor plan": f"{self.development}/floor-plans/{self.plan}/photos"}
-        self.send_photo(self.albums["images of a development"], 20)
-        self.send_photo(self.albums["images of a floor plan"], 30)
+        self.albums = {"photos of a property": f"{self.house}/photos"}
+        if HAS_DEVELOPMENTS:
+            self.launch()
         self.images = {name: self.photos(album) for name, album in self.albums.items()}
         expect_that(all(len(photo) and all(isinstance(version, str) for version in photo)
                         for album in self.images.values() for photo in album), "every version of every photo opens")
@@ -499,7 +536,11 @@ class Account:
         self.expect_no_trace_of_rui("before any restore")
         expect_erased(self.photos_of_rui, "before any restore, no photo of Rui is in the storage")
         self.late = self.customer("Nina Inventada")
-        self.save_prices(today(), 45_000_000)
+        if HAS_DEVELOPMENTS:
+            self.save_prices(today(), 45_000_000)
+        if HAS_MONTHS:
+            self.pay("2026-01", "transfer", 225_000, contact_id=self.olga)
+            self.pay("2026-02", "receipt", 100_000)
         self.ana.ok("POST", f"{self.rental}/ending", {"version": self.rental_now()["version"], "ended_on": today()})
         self.send_photo(self.albums["photos of a property"], 50)
         self.images_now = {**self.images, "photos of a property": self.photos(self.albums["photos of a property"])}
@@ -551,8 +592,9 @@ def go_back_after_changes(terminal, account, copy):
     expect(account.ana.ok("GET", f"/contacts/{account.rui}")["name"], "Pessoa removida", f"{when}, Rui stays anonymized")
     expect_that(account.ana.ok("GET", account.gone)["anonymized_at"], f"{when}, the property of Rui stays empty")
     account.expect_files(when)
-    expect(account.price(), 45_000_000, f"{when}, the newest price is in force")
+    account.expect_price(45_000_000, f"{when}, the newest price is in force")
     expect(account.rental_now()["state"], "ended", f"{when}, the rental stays ended")
+    account.expect_months([(0, 0), (150_000, 90_000)], when)
     status, answer = account.anonymize(account.olga, "Olga Inventada")
     expect((status, answer and answer["error"]["code"]), (409, "retention_period"), f"{when}, the ended rental still holds the owner")
     expect(account.ana.call("GET", f"/contacts/{account.late}")[0], 404, f"{when}, a customer from after the copy is lost, as the guide says")
@@ -561,7 +603,7 @@ def go_back_after_changes(terminal, account, copy):
     terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
 
 
-def restore_the_copy(terminal, account, copy):
+def restore_the_copy(terminal, account, copy, copied_at):
     print("\n=== Restore, with the files lost too", flush=True)
     shell(f"{BACKUPS}/backup.sh")
     storage = container("imobflix-rustfs")
@@ -598,8 +640,14 @@ def restore_the_copy(terminal, account, copy):
     expect(ana.call("GET", account.gone)[0], 404, f"{when}, the property of Rui does not open")
     account.images["photos of a property"] = account.images["photos of a property"][:1]
     account.expect_files(when)
-    expect(account.price(), 40_000_000, f"{when}, the price of the copy is in force, as the guide says")
+    account.expect_price(40_000_000, f"{when}, the price of the copy is in force, as the guide says")
     expect(account.rental_now()["state"], "in_force", f"{when}, the rental is in force again, as the guide says")
+    account.expect_months([(0, 225_000), (250_000, 0)], when)
+    if HAS_MONTHS:
+        lost = terminal.run(PLAIN, RESTORE, PAYMENTS, copy=copied_at)
+        found = re.findall(r"\| (2026-\d\d) +\| (receipt|transfer) +\|[^|]*\|[^|]*\| +(\d+) ", lost)
+        wanted = [("2026-01", "transfer", "225000"), ("2026-02", "receipt", "100000")]
+        expect(sorted(found), wanted, "the guide lists the payments of after the copy, and only them")
     expect(ana.call("GET", f"/contacts/{account.late}")[0], 404, f"{when}, a customer from after the copy is lost, as the guide says")
     removed = ana.ok("GET", "/contacts/removed")
     expect([one["id"] for one in removed], [account.rui], f"{when}, Rui is in Clientes removidos")
@@ -627,10 +675,10 @@ def main():
     account = Account()
     account.fill()
     turn_the_backup_on(terminal, commit)
-    copy = newest_copy()
+    copy, copied_at = newest_copy()
     account.change()
     go_back_after_changes(terminal, account, copy)
-    restore_the_copy(terminal, account, copy)
+    restore_the_copy(terminal, account, copy, copied_at)
     print("\nBoth guides brought back what they say, and Rui did not come back.")
 
 

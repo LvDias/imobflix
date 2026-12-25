@@ -11,7 +11,7 @@ use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
-use crate::enterprise::value_objects::{MAX_VERSIONS_BYTES, PhotoKind, PhotoOwner};
+use crate::enterprise::value_objects::MAX_PHOTOS;
 
 pub struct PostgresPhotoRepository {
     pool: PgPool,
@@ -24,137 +24,59 @@ impl PostgresPhotoRepository {
     }
 }
 
-/// The table and the column of who has the photo.
-fn names(kind: PhotoKind) -> (&'static str, &'static str) {
-    match kind {
-        PhotoKind::Property => ("properties.properties", "property_id"),
-        PhotoKind::Development => ("properties.developments", "development_id"),
-        PhotoKind::FloorPlan => ("properties.floor_plans", "floor_plan_id"),
-    }
+/// Held for the versions until they are ready. Those of a photo full of detail take about 2 MB.
+const VERSIONS_BYTES: i64 = 3_000_000;
+
+fn takes_no_photos() -> UseCaseError {
+    UseCaseError::Refused(
+        "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais fotos."
+            .into(),
+    )
 }
 
-fn takes_no_photos(kind: PhotoKind) -> UseCaseError {
-    let message = match kind {
-        PhotoKind::Property => {
-            "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais fotos."
-        }
-        PhotoKind::Development => "Este empreendimento foi removido e não recebe mais imagens.",
-        PhotoKind::FloorPlan => "Esta planta foi removida e não recebe mais imagens.",
-    };
-    UseCaseError::Refused(message.into())
-}
-
-/// Every write of a photo waits here, and so does the removal of what has it. Gives the version
-/// of the photos.
-async fn lock_owner(
+/// Every write of a photo waits here, and so does the removal of its property.
+async fn lock_property(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    owner: PhotoOwner,
+    property_id: Uuid,
 ) -> Result<i64, UseCaseError> {
-    let found: Option<(i64, bool)> = match owner {
-        PhotoOwner::Property(id) => {
-            sqlx::query_as(
-                "SELECT photos_version, deleted_at IS NOT NULL OR anonymized_at IS NOT NULL \
-                 FROM properties.properties WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-            )
-            .bind(workspace_id)
-            .bind(id)
-            .fetch_optional(conn)
-            .await?
-        }
-        PhotoOwner::Development(id) => lock_development(conn, workspace_id, id).await?,
-        PhotoOwner::FloorPlan { development_id, id } => {
-            match lock_development(conn, workspace_id, development_id).await? {
-                Some((_, false)) => {}
-                Some((_, true)) => return Err(takes_no_photos(PhotoKind::Development)),
-                None => return Err(UseCaseError::NotFound("development")),
-            }
-            // Every write of a floor plan holds its development, so nothing changes it now.
-            sqlx::query_as(
-                "SELECT photos_version, deleted_at IS NOT NULL FROM properties.floor_plans \
-                 WHERE workspace_id = $1 AND id = $2 AND development_id = $3",
-            )
-            .bind(workspace_id)
-            .bind(id)
-            .bind(development_id)
-            .fetch_optional(conn)
-            .await?
-        }
-    };
+    let found: Option<(i64, bool)> = sqlx::query_as(
+        "SELECT photos_version, deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_optional(conn)
+    .await?;
     match found {
-        None => Err(UseCaseError::NotFound("owner of the photos")),
-        Some((_, true)) => Err(takes_no_photos(owner.kind())),
+        None => Err(UseCaseError::NotFound("property")),
+        Some((_, true)) => Err(takes_no_photos()),
         Some((version, false)) => Ok(version),
     }
-}
-
-async fn lock_development(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    id: Uuid,
-) -> Result<Option<(i64, bool)>, UseCaseError> {
-    let found = sqlx::query_as(
-        "SELECT photos_version, deleted_at IS NOT NULL FROM properties.developments \
-         WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
-    );
-    let found = found.bind(workspace_id).bind(id);
-    Ok(found.fetch_optional(conn).await?)
-}
-
-/// Without the removed ones, and the floor plan only in its own development.
-async fn read_version(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    owner: PhotoOwner,
-) -> Result<i64, UseCaseError> {
-    let sql = match owner {
-        PhotoOwner::Property(_) => {
-            "SELECT photos_version FROM properties.properties \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL"
-        }
-        PhotoOwner::Development(_) => {
-            "SELECT photos_version FROM properties.developments \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL"
-        }
-        PhotoOwner::FloorPlan { .. } => {
-            "SELECT f.photos_version FROM properties.floor_plans f JOIN properties.developments d \
-             ON d.workspace_id = f.workspace_id AND d.id = f.development_id \
-             WHERE f.workspace_id = $1 AND f.id = $2 AND f.deleted_at IS NULL \
-             AND d.deleted_at IS NULL AND d.id = $3"
-        }
-    };
-    let version = sqlx::query_scalar(sql).bind(workspace_id).bind(owner.id());
-    let version = match owner {
-        PhotoOwner::FloorPlan { development_id, .. } => version.bind(development_id),
-        _ => version,
-    };
-    let version = version.fetch_optional(conn).await?;
-    version.ok_or(UseCaseError::NotFound("owner of the photos"))
 }
 
 async fn write_order(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    owner: PhotoOwner,
+    property_id: Uuid,
     ids: &[Uuid],
 ) -> Result<(), UseCaseError> {
-    let (table, column) = names(owner.kind());
-    sqlx::query(AssertSqlSafe(format!(
+    sqlx::query(
         "UPDATE properties.photos ph SET position = o.position::smallint \
          FROM unnest($3::uuid[]) WITH ORDINALITY AS o (id, position) \
-         WHERE ph.workspace_id = $1 AND ph.{column} = $2 AND ph.id = o.id"
-    )))
+         WHERE ph.workspace_id = $1 AND ph.property_id = $2 AND ph.id = o.id",
+    )
     .bind(workspace_id)
-    .bind(owner.id())
+    .bind(property_id)
     .bind(ids)
     .execute(&mut *conn)
     .await?;
-    sqlx::query(AssertSqlSafe(format!(
-        "UPDATE {table} SET photos_version = photos_version + 1 \
-         WHERE workspace_id = $1 AND id = $2"
-    )))
+    sqlx::query(
+        "UPDATE properties.properties SET photos_version = photos_version + 1 \
+         WHERE workspace_id = $1 AND id = $2",
+    )
     .bind(workspace_id)
-    .bind(owner.id())
+    .bind(property_id)
     .execute(conn)
     .await?;
     Ok(())
@@ -163,15 +85,14 @@ async fn write_order(
 async fn places(
     conn: &mut PgConnection,
     workspace_id: Uuid,
-    owner: PhotoOwner,
+    property_id: Uuid,
 ) -> Result<Vec<PhotoPlace>, UseCaseError> {
-    let (_, column) = names(owner.kind());
-    let rows: Vec<(Uuid, Uuid, i16)> = sqlx::query_as(AssertSqlSafe(format!(
+    let rows: Vec<(Uuid, Uuid, i16)> = sqlx::query_as(
         "SELECT id, batch_id, batch_place FROM properties.photos \
-         WHERE workspace_id = $1 AND {column} = $2 ORDER BY position"
-    )))
+         WHERE workspace_id = $1 AND property_id = $2 ORDER BY position",
+    )
     .bind(workspace_id)
-    .bind(owner.id())
+    .bind(property_id)
     .fetch_all(conn)
     .await?;
     let places = rows
@@ -200,21 +121,12 @@ async fn hold_space(
     .bind(photo.record().workspace_id)
     .fetch_one(conn)
     .await?;
-    let kind = photo.record().owner.kind();
-    let needed = photo.record().size_bytes + MAX_VERSIONS_BYTES;
+    let needed = photo.record().size_bytes + VERSIONS_BYTES;
     if account + needed > space.account_bytes {
         return Err(no_space(
             "photo_space_full",
-            match kind {
-                PhotoKind::Property => {
-                    "O espaço de fotos desta conta acabou, contando as dos imóveis removidos. \
-                     Nenhuma foto foi apagada. Remova as que não usa para enviar outras."
-                }
-                _ => {
-                    "O espaço de imagens desta conta acabou, contando as fotos dos imóveis e o que \
-                     foi removido. Nenhuma imagem foi apagada. Remova as que não usa para enviar outras."
-                }
-            },
+            "O espaço de fotos desta conta acabou, contando as dos imóveis removidos. \
+             Nenhuma foto foi apagada. Remova as que não usa para enviar outras.",
         ));
     }
     if total + needed > space.total_bytes
@@ -222,16 +134,8 @@ async fn hold_space(
     {
         return Err(no_space(
             "photo_server_full",
-            match kind {
-                PhotoKind::Property => {
-                    "O envio de fotos está parado por falta de espaço no Imobflix. \
-                     Nenhuma foto foi apagada. Tente de novo mais tarde."
-                }
-                _ => {
-                    "O envio de imagens está parado por falta de espaço no Imobflix. \
-                     Nenhuma imagem foi apagada. Tente de novo mais tarde."
-                }
-            },
+            "O envio de fotos está parado por falta de espaço no Imobflix. \
+             Nenhuma foto foi apagada. Tente de novo mais tarde.",
         ));
     }
     Ok(())
@@ -251,15 +155,13 @@ async fn hold_room(
     space: &PhotoSpace,
 ) -> Result<Registered, UseCaseError> {
     let record = photo.record();
-    lock_owner(conn, record.workspace_id, record.owner).await?;
-    let kind = record.owner.kind();
-    let (_, column) = names(kind);
-    let repeated: Option<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
-        "SELECT id FROM properties.photos WHERE workspace_id = $1 AND {column} = $2 \
-         AND sent_by_member_id = $3 AND action_id = $4"
-    )))
+    lock_property(conn, record.workspace_id, record.property_id).await?;
+    let repeated: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM properties.photos WHERE workspace_id = $1 AND property_id = $2 \
+         AND sent_by_member_id = $3 AND action_id = $4",
+    )
     .bind(record.workspace_id)
-    .bind(record.owner.id())
+    .bind(record.property_id)
     .bind(record.sent_by_member_id)
     .bind(record.action_id)
     .fetch_optional(&mut *conn)
@@ -267,32 +169,25 @@ async fn hold_room(
     if let Some(id) = repeated {
         return Ok(Registered::Repeated(id));
     }
-    let (count, has_same): (i64, bool) = sqlx::query_as(AssertSqlSafe(format!(
+    let (count, has_same): (i64, bool) = sqlx::query_as(
         "SELECT count(*), coalesce(bool_or(sha256 = $3), false) FROM properties.photos \
-         WHERE workspace_id = $1 AND {column} = $2"
-    )))
+         WHERE workspace_id = $1 AND property_id = $2",
+    )
     .bind(record.workspace_id)
-    .bind(record.owner.id())
+    .bind(record.property_id)
     .bind(&record.sha256[..])
     .fetch_one(&mut *conn)
     .await?;
     if has_same {
-        let message = match kind {
-            PhotoKind::Property => "Esta foto já está neste imóvel.",
-            PhotoKind::Development => "Esta imagem já está neste empreendimento.",
-            PhotoKind::FloorPlan => "Esta imagem já está nesta planta.",
-        };
-        return Err(UseCaseError::Refused(message.into()));
+        return Err(UseCaseError::Refused(
+            "Esta foto já está neste imóvel.".into(),
+        ));
     }
-    let most = kind.max_photos();
-    if count.unsigned_abs() >= most as u64 {
-        let there = match kind {
-            PhotoKind::Property => "fotos neste imóvel",
-            PhotoKind::Development => "imagens neste empreendimento",
-            PhotoKind::FloorPlan => "imagens nesta planta",
-        };
-        let message = format!("Já são {most} {there}. Remova alguma antes de enviar outra.");
-        return Err(UseCaseError::validation("file", &message));
+    if count.unsigned_abs() >= MAX_PHOTOS as u64 {
+        return Err(UseCaseError::validation(
+            "file",
+            "Já são 40 fotos neste imóvel. Remova alguma antes de enviar outra.",
+        ));
     }
     hold_space(conn, photo, space).await?;
     Ok(Registered::New)
@@ -303,20 +198,27 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn album(
         &self,
         workspace_id: Uuid,
-        owner: PhotoOwner,
+        property_id: Uuid,
     ) -> Result<PhotoAlbum, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             .execute(&mut *tx)
             .await?;
-        let version = read_version(&mut tx, workspace_id, owner).await?;
-        let (_, column) = names(owner.kind());
+        let version: i64 = sqlx::query_scalar(
+            "SELECT photos_version FROM properties.properties \
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(property_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("property"))?;
         let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM properties.photos ph \
-             WHERE ph.workspace_id = $1 AND ph.{column} = $2 ORDER BY ph.position"
+             WHERE ph.workspace_id = $1 AND ph.property_id = $2 ORDER BY ph.position"
         )))
         .bind(workspace_id)
-        .bind(owner.id())
+        .bind(property_id)
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -344,19 +246,18 @@ impl PhotoRepository for PostgresPhotoRepository {
         if let Registered::Repeated(id) = hold_room(&mut tx, photo, &self.space).await? {
             return Ok(Registered::Repeated(id));
         }
-        let places = places(&mut tx, record.workspace_id, record.owner).await?;
-        let (_, column) = names(record.owner.kind());
-        sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO properties.photos (id, workspace_id, {column}, file_id, action_id, \
+        let places = places(&mut tx, record.workspace_id, record.property_id).await?;
+        sqlx::query(
+            "INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, \
              sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
              sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
              next_attempt_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '{{}}', '{{}}', \
-             0, now(), $16, $16)"
-        )))
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '{}', '{}', 0, \
+             now(), $16, $16)",
+        )
         .bind(record.id)
         .bind(record.workspace_id)
-        .bind(record.owner.id())
+        .bind(record.property_id)
         .bind(record.file_id)
         .bind(record.action_id)
         .bind(record.sent_by_member_id)
@@ -368,7 +269,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         .bind(record.photo_type.as_str())
         .bind(&record.sha256[..])
         .bind(record.size_bytes)
-        .bind(MAX_VERSIONS_BYTES)
+        .bind(VERSIONS_BYTES)
         .bind(record.created_at)
         .execute(&mut *tx)
         .await?;
@@ -378,7 +279,7 @@ impl PhotoRepository for PostgresPhotoRepository {
             batch_place: record.batch_place,
         };
         let ids = placed(&places, new);
-        write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
+        write_order(&mut tx, record.workspace_id, record.property_id, &ids).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(Registered::New)
@@ -387,17 +288,15 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn covers(
         &self,
         workspace_id: Uuid,
-        kind: PhotoKind,
-        owner_ids: &[Uuid],
+        property_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError> {
-        let (_, column) = names(kind);
         let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT DISTINCT ON (ph.{column}) {COLUMNS} FROM properties.photos ph \
-             WHERE ph.workspace_id = $1 AND ph.{column} = ANY ($2) AND ph.status = 'ready' \
-             ORDER BY ph.{column}, ph.position"
+            "SELECT DISTINCT ON (ph.property_id) {COLUMNS} FROM properties.photos ph \
+             WHERE ph.workspace_id = $1 AND ph.property_id = ANY ($2) AND ph.status = 'ready' \
+             ORDER BY ph.property_id, ph.position"
         )))
         .bind(workspace_id)
-        .bind(owner_ids)
+        .bind(property_ids)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(TryInto::try_into).collect()
@@ -406,30 +305,27 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn reorder(
         &self,
         workspace_id: Uuid,
-        owner: PhotoOwner,
+        property_id: Uuid,
         order: PhotoOrder,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let version = lock_owner(&mut tx, workspace_id, owner).await?;
+        let version = lock_property(&mut tx, workspace_id, property_id).await?;
         if version != order.version {
-            return Err(UseCaseError::Conflict("photos".into()));
+            return Err(UseCaseError::Conflict("property photos".into()));
         }
-        let places = places(&mut tx, workspace_id, owner).await?;
+        let places = places(&mut tx, workspace_id, property_id).await?;
         let mut current: Vec<Uuid> = places.iter().map(|photo| photo.id).collect();
         let mut sent = order.ids.clone();
         current.sort_unstable();
         sent.sort_unstable();
         if current != sent {
-            let all = match owner.kind() {
-                PhotoKind::Property => "fotos do imóvel",
-                PhotoKind::Development => "imagens do empreendimento",
-                PhotoKind::FloorPlan => "imagens da planta",
-            };
-            let message = format!("Envie todas as {all}, cada uma uma vez.");
-            return Err(UseCaseError::validation("photo_ids", &message));
+            return Err(UseCaseError::validation(
+                "photo_ids",
+                "Envie todas as fotos do imóvel, cada uma uma vez.",
+            ));
         }
-        write_order(&mut tx, workspace_id, owner, &order.ids).await?;
+        write_order(&mut tx, workspace_id, property_id, &order.ids).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -443,7 +339,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET caption = $3, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2",
@@ -464,7 +360,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET status = 'preparing', attempts = 0, \
              next_attempt_at = now(), updated_at = now() \
@@ -484,7 +380,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
         let removed =
             sqlx::query("DELETE FROM properties.photos WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)
@@ -494,9 +390,9 @@ impl PhotoRepository for PostgresPhotoRepository {
         if removed.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("photo"));
         }
-        let places = places(&mut tx, record.workspace_id, record.owner).await?;
+        let places = places(&mut tx, record.workspace_id, record.property_id).await?;
         let ids: Vec<Uuid> = places.iter().map(|photo| photo.id).collect();
-        write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
+        write_order(&mut tx, record.workspace_id, record.property_id, &ids).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -507,15 +403,10 @@ impl PhotoRepository for PostgresPhotoRepository {
             "UPDATE properties.photos ph SET attempts = ph.attempts + 1, \
              next_attempt_at = now() + interval '5 minutes' \
              WHERE ph.id = (SELECT due.id FROM properties.photos due \
-                 LEFT JOIN properties.properties p \
+                 JOIN properties.properties p \
                    ON p.workspace_id = due.workspace_id AND p.id = due.property_id \
-                 LEFT JOIN properties.floor_plans f \
-                   ON f.workspace_id = due.workspace_id AND f.id = due.floor_plan_id \
-                 LEFT JOIN properties.developments d ON d.workspace_id = due.workspace_id \
-                   AND d.id = coalesce(due.development_id, f.development_id) \
                  WHERE due.status = 'preparing' AND due.next_attempt_at <= now() \
                  AND p.deleted_at IS NULL AND p.anonymized_at IS NULL \
-                 AND f.deleted_at IS NULL AND d.deleted_at IS NULL \
                  ORDER BY due.next_attempt_at, due.id LIMIT 1 FOR UPDATE OF due SKIP LOCKED) \
              RETURNING {COLUMNS}"
         )))
@@ -535,7 +426,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<Recorded, UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        let locked = lock_owner(&mut tx, record.workspace_id, record.owner).await;
+        let locked = lock_property(&mut tx, record.workspace_id, record.property_id).await;
         let is_there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM properties.photos WHERE workspace_id = $1 AND id = $2)",
         )
@@ -609,10 +500,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     }
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
-        let ids = sqlx::query_scalar(
-            "SELECT workspace_id FROM properties.properties \
-             UNION SELECT workspace_id FROM properties.developments",
-        );
+        let ids = sqlx::query_scalar("SELECT DISTINCT workspace_id FROM properties.properties");
         Ok(ids.fetch_all(&self.pool).await?)
     }
 

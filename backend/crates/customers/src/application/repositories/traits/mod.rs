@@ -42,8 +42,7 @@ pub use contact_repository::{
     LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
 };
 pub use deal_repository::{
-    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
-    RequestsToErase,
+    DealEdit, DealOutcome, DealRepository, NewCard, PropertyCopied, RequestsToErase,
 };
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{
@@ -89,12 +88,13 @@ pub use ownership_request_repository::{
 pub use privacy_repository::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasedProperties,
     ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
-    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordTerms, ExportedOwnershipRequest,
-    ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
-    ExportedRentAdjustment, ExportedRental, KeptPropertyFile, KeptPropertyPhotos, KeptValue,
-    MergeResult, OwnedProperty, PersonRental, PersonRentalFile, PrivacyRepository,
-    PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
-    ShownToErase,
+    ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
+    ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations, RemovedContact,
+    RentalLink, SamePerson, SharedDeal, ShownToErase,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

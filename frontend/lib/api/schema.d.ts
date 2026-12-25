@@ -3047,6 +3047,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/rental-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/rentals-of/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRentalsOfContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}": {
         parameters: {
             query?: never;
@@ -3361,6 +3393,214 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["revealPropertyRegistryNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentals"];
+        put?: never;
+        post: operations["registerPropertyRental"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/situation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyRentalSituation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["correctPropertyRental"];
+        post?: never;
+        delete: operations["removePropertyRental"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adjustPropertyRental"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["undoPropertyRentalAdjustment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePropertyRentalEnd"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/ending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endPropertyRental"];
+        delete: operations["undoPropertyRentalEnding"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyRentalFiles"];
+        put?: never;
+        post: operations["sendPropertyRentalFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePropertyRentalFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revealPropertyRentalFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/penalty-previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewPropertyRentalPenalty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/rentals/{rental_id}/renewal-dismissal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["dismissPropertyRentalRenewal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3802,6 +4042,25 @@ export interface components {
         ActivityResponse: {
             data: components["schemas"]["ActivityDto"];
         };
+        /** @description One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice */
+        AdjustPropertyRentalBody: {
+            /** Format: int64 */
+            agreed_rent_cents?: number | null;
+            /** @description Needed with a percentage less than one year after the start of the rental, or of the last adjustment. */
+            confirms_early_adjustment?: boolean;
+            /** @description Needed when the new rent is lower. */
+            confirms_lower_rent?: boolean;
+            /** Format: int64 */
+            from_rent_cents: number;
+            /** Format: date */
+            next_adjustment_on?: string | null;
+            /** @example 4.82 */
+            percentage?: string | null;
+            /** Format: date */
+            starts_on: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description current: what the agency asks for now, null while it has no deadline. accepted: the last one the caller accepted, always null for the owner */
         AgencyRuleDto: {
             accepted?: components["schemas"]["RuleAcceptanceDto"] | null;
@@ -3821,6 +4080,8 @@ export interface components {
             deals_with_other_people: components["schemas"]["SharedDealDto"][];
             /** @description The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files. */
             erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
+            /** @description The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them. */
+            erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
             /** @description The authorizations that the person gave with somebody else, by property. They stay, without the person. Never one of erased_property_authorizations. */
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             /** @description Every file that stays, of their properties and of the ones they gave an authorization for. They have to be reviewed by hand. An authorization that nobody else gave is erased with its file. */
@@ -3829,6 +4090,8 @@ export interface components {
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
+            /** @description The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago. */
+            rentals: components["schemas"]["HoldingRentalDto"][];
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
             same_person: components["schemas"]["SamePersonDto"][];
         };
@@ -3841,9 +4104,11 @@ export interface components {
             erased_authorization_ids?: string[];
             /** @description The ids of the properties that the preview showed with has_other_owners false. Without it, a customer who is the only owner of any answers 409 conflict. */
             erased_property_ids?: string[];
+            /** @description The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict. */
+            erased_rental_file_ids?: string[];
             name: string;
         };
-        /** @description closed_on, allowed_on and as_owner come only with the code retention_period; every other 409 has the usual shape */
+        /** @description closed_on, allowed_on, as_owner and of_rental come only with the code retention_period; every other 409 has the usual shape */
         AnonymizeContactErrorBody: {
             error: components["schemas"]["AnonymizeContactErrorDetail"];
         };
@@ -3858,6 +4123,8 @@ export interface components {
             code: string;
             field?: string | null;
             message: string;
+            /** @description What holds the data is a rental that ended, and closed_on is its end. */
+            of_rental?: boolean;
         };
         AnswerBrokerRequestBody: {
             /** @description refused: only an erasure. */
@@ -4346,6 +4613,14 @@ export interface components {
         ChangePhoneBody: {
             phone?: string;
         };
+        /** @description One of ends_on, which renews the rental from 60 days before its end, and has_no_end, only after the end passed. ends_on is after the current end; a vacation still has at most 90 days from the start. The rent does not change */
+        ChangePropertyRentalEndBody: {
+            /** Format: date */
+            ends_on?: string | null;
+            has_no_end?: boolean;
+            /** Format: int64 */
+            version: number;
+        };
         ChangedDataDto: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: date-time */
@@ -4787,6 +5062,7 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -4834,6 +5110,29 @@ export interface components {
         };
         /** @enum {string} */
         ContactProfileDto: "buyer" | "seller" | "investor";
+        /** @description roles: the ones of this customer. Nothing about the other parties. ended_on is null while it is in force */
+        ContactRentalDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: uuid */
+            rental_id: string;
+            roles: components["schemas"]["PropertyRentalRoleDto"][];
+            /** Format: date */
+            starts_on: string;
+            state: components["schemas"]["PropertyRentalStateDto"];
+            title: string;
+        };
+        ContactRentalListResponse: {
+            data: components["schemas"]["ContactRentalDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         ContactResponse: {
             data: components["schemas"]["ContactDto"];
         };
@@ -4952,6 +5251,15 @@ export interface components {
         ConversationStatusDto: "open" | "read_only" | "unavailable";
         CorrectPropertyAuthorizationBody: {
             terms: components["schemas"]["PropertyAuthorizationTerms"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it */
+        CorrectPropertyRentalBody: {
+            confirms_new_ended_on?: boolean;
+            /** Format: date */
+            ended_on?: string | null;
+            terms: components["schemas"]["PropertyRentalTerms"];
             /** Format: int64 */
             version: number;
         };
@@ -5374,6 +5682,16 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description ended_on is today or earlier, and never before the start. agreed_penalty_cents is the whole penalty of the contract, only before the end of a rental that has one. The penalty in proportion is a calculation kept in the history, and not a charge */
+        EndPropertyRentalBody: {
+            /** Format: int64 */
+            agreed_penalty_cents?: number | null;
+            /** Format: date */
+            ended_on: string;
+            reason?: string | null;
+            /** Format: int64 */
+            version: number;
+        };
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
@@ -5484,6 +5802,19 @@ export interface components {
             property_id: string;
             /** Format: int64 */
             signed_files: number;
+        };
+        /** @description Without the name of the file, which may have the one of another party. */
+        ErasedRentalFileDto: {
+            /** @example IM-0042 */
+            code: string;
+            /** Format: uuid */
+            id: string;
+            is_property_removed: boolean;
+            kind: components["schemas"]["RentalFileKindDto"];
+            /** Format: uuid */
+            property_id: string;
+            /** Format: date-time */
+            sent_at: string;
         };
         /** @description id when it was asked; the two dates when a closed deal keeps the data */
         ErasureAttemptDto: {
@@ -5771,6 +6102,41 @@ export interface components {
         } & {
             is_removed: boolean;
         };
+        ExportedDto_ExportedRentalDto: {
+            adjustment_index?: string | null;
+            adjustments: components["schemas"]["ExportedRentAdjustmentDto"][];
+            /** Format: int64 */
+            agreed_penalty_cents?: number | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            guarantee?: string | null;
+            /** Format: date */
+            guarantee_ends_on?: string | null;
+            has_ending_reason: boolean;
+            kind: string;
+            landlord?: components["schemas"]["ExportedLandlordTermsDto"] | null;
+            /** Format: date */
+            next_adjustment_on?: string | null;
+            /** Format: int64 */
+            penalty_cents?: number | null;
+            /** @example IM-0042 */
+            property_code: string;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            roles: string[];
+            /** Format: date */
+            starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
         ExportedDto_LabelTagDto: {
             /** @example blue */
             color: string;
@@ -5819,6 +6185,18 @@ export interface components {
             status: components["schemas"]["ErasureStatusDto"];
             target: string;
         };
+        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
+        ExportedLandlordTermsDto: {
+            /** Format: int64 */
+            brokerage_cents?: number | null;
+            fee_base?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            rent_receiver?: string | null;
+            /** Format: int32 */
+            transfer_day?: number | null;
+        };
         ExportedOwnerClosingDto: {
             /** Format: date */
             closed_on: string;
@@ -5849,6 +6227,19 @@ export interface components {
             caption?: string | null;
             /** Format: date-time */
             sent_at: string;
+        };
+        ExportedRentAdjustmentDto: {
+            /** Format: int64 */
+            new_rent_cents: number;
+            /** Format: int64 */
+            old_rent_cents: number;
+            /**
+             * @description Null when the rent was agreed.
+             * @example 4.5
+             */
+            percentage?: string | null;
+            /** Format: date */
+            starts_on: string;
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -5977,6 +6368,23 @@ export interface components {
         HoldReasonDto: "proposal" | "documentation";
         /** @enum {string} */
         HoldStateDto: "in_progress" | "closed" | "returned" | "ended";
+        /** @description Nothing about the other parties. ends_on is null without an end, and ended_on and allowed_on while it is in force. */
+        HoldingRentalDto: {
+            /** Format: date */
+            allowed_on?: string | null;
+            /** @example IM-0042 */
+            code: string;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            /** @description In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended. */
+            has_end_passed: boolean;
+            /** @description The page of the property does not open. */
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+        };
         IdentificationBody: {
             document?: components["schemas"]["TypedValueBody"] | null;
             full_name?: string | null;
@@ -6800,6 +7208,15 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        PreviewPropertyRentalPenaltyBody: {
+            /**
+             * Format: int64
+             * @description The whole penalty of the contract.
+             */
+            agreed_penalty_cents: number;
+            /** Format: date */
+            ended_on: string;
+        };
         PreviousContactDto: {
             email?: string | null;
             name?: string | null;
@@ -7209,6 +7626,263 @@ export interface components {
         PropertyPriceKindDto: "sale" | "rent";
         /** @enum {string} */
         PropertyPurposeDto: "sale" | "rent" | "sale_and_rent";
+        /**
+         * @description Who receives the rent from the tenant: the broker, who passes it on, or the landlord, directly.
+         * @enum {string}
+         */
+        PropertyRentReceiverDto: "broker" | "landlord";
+        /** @description percentage is null when the rent was agreed */
+        PropertyRentalAdjustmentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            new_rent_cents: number;
+            /** Format: int64 */
+            old_rent_cents: number;
+            percentage?: string | null;
+            /** Format: date */
+            starts_on: string;
+        };
+        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account */
+        PropertyRentalChangeDto: {
+            adjustment?: components["schemas"]["PropertyRentalAdjustmentDto"] | null;
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            fields: components["schemas"]["PropertyRentalFieldDto"][];
+            kind: components["schemas"]["PropertyRentalEventKindDto"];
+            /** Format: int64 */
+            penalty_cents?: number | null;
+        };
+        PropertyRentalChangeListResponse: {
+            data: components["schemas"]["PropertyRentalChangeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description until only comes with renewal: the last day for the tenant to ask for it in court. is_past: date has already gone by */
+        PropertyRentalDateDto: {
+            /** Format: date */
+            date: string;
+            is_past: boolean;
+            kind: components["schemas"]["PropertyRentalNoticeKindDto"];
+            /** Format: date */
+            until?: string | null;
+        };
+        /** @description rent_cents is the one of today, and last_adjustment may only start later. removed_parties: how many people were anonymized. ends_on is null without an end, and term_started_on is the start, or the day after the previous end once renewed. notices are the ones that listPropertyRentalNotices gives for it. ending only comes with the state ended */
+        PropertyRentalDto: {
+            adjustment_index?: string | null;
+            /** Format: int64 */
+            brokerage_cents?: number | null;
+            can_adjust: boolean;
+            can_correct: boolean;
+            can_end: boolean;
+            can_go_on_without_end: boolean;
+            can_remove: boolean;
+            can_renew: boolean;
+            can_undo_adjustment: boolean;
+            can_undo_ending: boolean;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            due_day: number;
+            ending?: components["schemas"]["PropertyRentalEndingDto"] | null;
+            /** Format: date */
+            ends_on?: string | null;
+            guarantee?: components["schemas"]["PropertyRentalGuaranteeDto"] | null;
+            /** Format: date */
+            guarantee_ends_on?: string | null;
+            guarantors: components["schemas"]["PropertyRentalPartyDto"][];
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PropertyRentalKindDto"];
+            landlords: components["schemas"]["PropertyRentalPartyDto"][];
+            last_adjustment?: components["schemas"]["PropertyRentalAdjustmentDto"] | null;
+            management?: components["schemas"]["PropertyRentalManagementDto"] | null;
+            /** Format: date */
+            next_adjustment_on?: string | null;
+            notices: components["schemas"]["PropertyRentalDateDto"][];
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int32 */
+            removed_parties: number;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: date */
+            starts_on: string;
+            state: components["schemas"]["PropertyRentalStateDto"];
+            tenants: components["schemas"]["PropertyRentalPartyDto"][];
+            /** Format: date */
+            term_started_on: string;
+            /** Format: int64 */
+            version: number;
+        };
+        PropertyRentalEndingDto: {
+            /** Format: int64 */
+            agreed_penalty_cents?: number | null;
+            /** Format: date */
+            ended_on: string;
+            /** Format: int64 */
+            penalty_cents?: number | null;
+            reason?: string | null;
+        };
+        /** @enum {string} */
+        PropertyRentalEventKindDto: "registered" | "corrected" | "adjusted" | "adjustment_undone" | "renewed" | "went_on_without_end" | "ended" | "ending_undone";
+        /** @enum {string} */
+        PropertyRentalFeeBaseDto: "rent" | "rent_and_charges";
+        /** @enum {string} */
+        PropertyRentalFieldDto: "kind" | "landlords" | "tenants" | "guarantors" | "start" | "end" | "rent" | "condominium_fee" | "property_tax" | "due_day" | "guarantee" | "guarantee_end" | "adjustment_index" | "next_adjustment" | "management" | "brokerage" | "ended_on";
+        /** @description sent_by is null when the person left the account */
+        PropertyRentalFileDto: {
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            file_name: string;
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PropertyRentalFileKindDto"];
+            sent_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: int64 */
+            size_bytes: number;
+        };
+        /** @enum {string} */
+        PropertyRentalFileKindDto: "contract" | "inspection";
+        /** @description can_send and can_remove: what this person may do now. After a customer of the rental was anonymized, or the property lost the data of its owner, nothing is sent any more */
+        PropertyRentalFileListResponse: {
+            can_remove: boolean;
+            can_send: boolean;
+            data: components["schemas"]["PropertyRentalFileDto"][];
+        };
+        PropertyRentalFileResponse: {
+            data: components["schemas"]["PropertyRentalFileDto"];
+        };
+        /**
+         * @description `none`: the parties agreed on no guarantee. One that was not informed is null.
+         * @enum {string}
+         */
+        PropertyRentalGuaranteeDto: "none" | "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
+        /** @enum {string} */
+        PropertyRentalKindDto: "residential" | "commercial" | "vacation";
+        /** @description can_register: the person may register one now, which needs a property for rent, not removed, with an owner and without a rental in force */
+        PropertyRentalListResponse: {
+            can_register: boolean;
+            data: components["schemas"]["PropertyRentalDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description terms is what was typed. monthly_fee_cents is the fee in money, and rent_minus_fee_cents the rent without it, null without a fee: both only to read, and never what the landlord receives, which depends on who pays the charges */
+        PropertyRentalManagementDto: {
+            /** Format: int64 */
+            monthly_fee_cents?: number | null;
+            /** Format: int64 */
+            rent_minus_fee_cents?: number | null;
+            terms: components["schemas"]["PropertyRentalManagementTerms"];
+        };
+        /** @description Only when the person manages the rental. At most one of fee_cents and fee_percentage, which has up to 2 decimal places. fee_base comes with the percentage, and rent_and_charges needs the condominium fee or the property tax of the rental. A fee above the rent is refused in fee. transfer_day, from 1 to 31, is optional with the receiver broker, and refused with landlord */
+        PropertyRentalManagementTerms: {
+            fee_base?: components["schemas"]["PropertyRentalFeeBaseDto"] | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            /** @example 10 */
+            fee_percentage?: string | null;
+            rent_receiver: components["schemas"]["PropertyRentReceiverDto"];
+            /** Format: int32 */
+            transfer_day?: number | null;
+        };
+        PropertyRentalNoticeDto: {
+            /** @example IM-0042 */
+            code: string;
+            notice: components["schemas"]["PropertyRentalDateDto"];
+            /** Format: uuid */
+            property_id: string;
+            /** Format: uuid */
+            rental_id: string;
+            /**
+             * Format: int64
+             * @description For the dismissal of the renewal.
+             */
+            rental_version: number;
+            title: string;
+        };
+        /** @enum {string} */
+        PropertyRentalNoticeKindDto: "adjustment" | "guarantee_end" | "end" | "renewal";
+        PropertyRentalNoticeListResponse: {
+            data: components["schemas"]["PropertyRentalNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        PropertyRentalPartyDto: {
+            /** Format: uuid */
+            contact_id: string;
+            is_removed: boolean;
+            name: string;
+        };
+        /** @description has_penalty: false without an end, or from the end on, and then the rest is null. The months are decimal text with a dot, of the current term, with a part of a month counted in days over 30 */
+        PropertyRentalPenaltyDto: {
+            has_penalty: boolean;
+            /** @example 18 */
+            months_left?: string | null;
+            /** Format: int64 */
+            penalty_cents?: number | null;
+            /** @example 30 */
+            total_months?: string | null;
+        };
+        PropertyRentalPenaltyResponse: {
+            data: components["schemas"]["PropertyRentalPenaltyDto"];
+        };
+        PropertyRentalResponse: {
+            data: components["schemas"]["PropertyRentalDto"];
+        };
+        /** @enum {string} */
+        PropertyRentalRoleDto: "landlord" | "tenant" | "guarantor";
+        /** @description Of the rental in force, which may still start: ends_on is null when it has no end. When is_rented is false there is none, and the rest is null */
+        PropertyRentalSituationDto: {
+            /** Format: date */
+            ends_on?: string | null;
+            is_rented: boolean;
+            /** Format: date */
+            starts_on?: string | null;
+        };
+        PropertyRentalSituationResponse: {
+            data: components["schemas"]["PropertyRentalSituationDto"];
+        };
+        /**
+         * @description By calendar days in `America/Sao_Paulo`. With `end_passed` the rental is still in force, until somebody answers.
+         * @enum {string}
+         */
+        PropertyRentalStateDto: "starts_later" | "in_force" | "end_passed" | "ended";
+        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee */
+        PropertyRentalTerms: {
+            adjustment_index?: string | null;
+            /** Format: int64 */
+            brokerage_cents?: number | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ends_on?: string | null;
+            guarantee?: components["schemas"]["PropertyRentalGuaranteeDto"] | null;
+            /** Format: date */
+            guarantee_ends_on?: string | null;
+            guarantor_ids?: string[];
+            has_no_end?: boolean;
+            kind: components["schemas"]["PropertyRentalKindDto"];
+            landlord_ids: string[];
+            management?: components["schemas"]["PropertyRentalManagementTerms"] | null;
+            /** Format: date */
+            next_adjustment_on?: string | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            /** Format: date */
+            starts_on: string;
+            tenant_ids: string[];
+        };
         PropertyResponse: {
             data: components["schemas"]["PropertyDto"];
         };
@@ -7614,6 +8288,14 @@ export interface components {
             unit?: string | null;
             zip_code?: string | null;
         };
+        RegisterPropertyRentalBody: {
+            /**
+             * Format: int64
+             * @description The one of the property.
+             */
+            property_version: number;
+            terms: components["schemas"]["PropertyRentalTerms"];
+        };
         RegisterSubcategoryBody: {
             /** Format: uuid */
             category?: string | null;
@@ -7690,6 +8372,8 @@ export interface components {
             data: components["schemas"]["RemovedPropertyDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @enum {string} */
+        RentalFileKindDto: "contract" | "inspection";
         ReopenDealBody: {
             reason: string;
             /** Format: uuid */
@@ -10806,7 +11490,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it */
+            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10986,7 +11670,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed. conflict: it would erase a property that is not in erased_property_ids or an authorization that is not in erased_authorization_ids, and nothing changed; read the preview again */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23439,6 +24123,126 @@ export interface operations {
             };
         };
     };
+    listPropertyRentalNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What comes up or has gone by, by date: adjustment and end of the guarantee from 30 days before, end of the rental from 60, and the renewal of a commercial one while it can be asked for. None of a rental that ended. Without customer:document only the ones of the end come */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listRentalsOfContact: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where this customer is a landlord, a tenant or a guarantor, the last to start first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactRentalListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getProperty: {
         parameters: {
             query?: never;
@@ -23535,7 +24339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved it first */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23606,7 +24410,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved it first */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24609,7 +25413,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved the property first */
+            /** @description conflict: someone else saved the property first. refused, with the message to show: it takes out a landlord of the rental in force, which the message only says to who has customer:document */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25246,6 +26050,1153 @@ export interface operations {
             };
         };
     };
+    listPropertyRentals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The one in force first, and then the last to start */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerPropertyRental: {
+        parameters: {
+            query: {
+                /** @description Repeating it gives the rental already registered. */
+                action_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPropertyRentalBody"];
+            };
+        };
+        responses: {
+            /** @description Registered, and the property is rented, unless it was sold. Its asked rent does not change */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyRentalSituation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All that who only reads properties may know of the rentals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalSituationResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    correctPropertyRental: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectPropertyRentalBody"];
+            };
+        };
+        responses: {
+            /** @description Corrected. The history keeps the names of the fields */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyRental: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For a rental registered by mistake: it, its history and its files are gone, with nothing to undo it, and it no longer holds its parties. The property is off the market if this one was in force, unless it was sold */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:manage or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    adjustPropertyRental: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustPropertyRentalBody"];
+            };
+        };
+        responses: {
+            /** @description Adjusted. The rent asked in the property does not change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read, or from_rent_cents is not the rent any more. refused: the rental ended, or is a vacation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field percentage, agreed_rent_cents, starts_on, next_adjustment_on, confirms_lower_rent or confirms_early_adjustment, the one that is missing */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoPropertyRentalAdjustment: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                adjustment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rent and the date of the next adjustment are the ones before it. The history keeps both */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read. refused: it is not the last one, or the rental ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalChangeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changePropertyRentalEnd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePropertyRentalEndBody"];
+            };
+        };
+        responses: {
+            /** @description Renewed, or going on without an end */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read. refused: the rental ended, or its end is more than 60 days away */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field ends_on */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    endPropertyRental: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPropertyRentalBody"];
+            };
+        };
+        responses: {
+            /** @description Ended, and the property is off the market, unless it was sold. Nothing goes to the finances */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read. refused: it had already ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field ended_on, reason or agreed_penalty_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoPropertyRentalEnding: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In force again, and the property is rented, unless it was sold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, somebody of the rental was, or a landlord does not own the property any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyRentalFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every file of the rental, newest first; not paginated, because it has at most 50. Also of a rental that ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalFileListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sendPropertyRentalFile: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["PropertyRentalFileKindDto"];
+            };
+            header: {
+                /** @description Name of the file, percent-encoded (encodeURIComponent). It is a header because addresses reach logs */
+                "X-File-Name": string;
+            };
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Raw bytes of a PDF, JPG, PNG or WebP up to 20 MB */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Saved, next to the ones already there: to replace a file, send the new one and then remove the old one. Also for a rental that ended */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalFileResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: the property was removed or lost the data of its owner, or a customer of the rental was anonymized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field kind. Field file: wrong type, too large or already 50 files. Field file_name: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many files today or at the same time, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyRentalFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. There is no restore, so the page asks first */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revealPropertyRentalFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed URL valid for 2 minutes; writes an audit record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyFileLinkResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewPropertyRentalPenalty: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewPropertyRentalPenaltyBody"];
+            };
+        };
+        responses: {
+            /** @description The penalty in proportion to the time left, with nothing saved, not even in the audit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyRentalPenaltyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: the rental ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field ended_on or agreed_penalty_cents */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    dismissPropertyRentalRenewal: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                rental_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notice of the renewal leaves for the whole account, until the end of the rental changes */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:document, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the rental changed after the page was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     restoreProperty: {
         parameters: {
             query?: never;
@@ -25355,7 +27306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved it first */
+            /** @description conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold */
             409: {
                 headers: {
                     [name: string]: unknown;

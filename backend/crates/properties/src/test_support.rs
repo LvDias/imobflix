@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
-use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
-use crate::enterprise::value_objects::{Availability, Category, Purpose};
+use crate::enterprise::entities::PropertyData;
+use crate::enterprise::value_objects::{Category, Purpose};
 use crate::infra::database::OwnerLock;
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
@@ -21,32 +21,6 @@ pub fn flat() -> PropertyData {
         Category::Apartment,
         ["GO", "Goiânia", "Setor Bueno"].map(String::from),
     )
-}
-
-pub fn tower() -> DevelopmentData {
-    DevelopmentData::new(
-        "Residencial Inventado".into(),
-        "Construtora Exemplo".into(),
-        Category::Apartment,
-        ["GO", "Goiânia", "Setor Bueno"].map(String::from),
-    )
-}
-
-pub fn two_bedrooms() -> FloorPlanData {
-    FloorPlanData {
-        name: "2 quartos".into(),
-        category: Category::Apartment,
-        private_area: Some(65.into()),
-        total_area: None,
-        bedrooms: Some(2),
-        suites: None,
-        bathrooms: None,
-        parking_spaces: None,
-        rooms: None,
-        floors: None,
-        private_bathroom: None,
-        availability: Availability::Available,
-    }
 }
 
 pub async fn migrated(pool: &PgPool) {

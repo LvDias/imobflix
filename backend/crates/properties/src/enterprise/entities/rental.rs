@@ -15,11 +15,11 @@ use crate::enterprise::value_objects::{
 };
 
 const MAX_PARTIES: usize = 10;
-const YEARS: std::ops::RangeInclusive<i32> = 1950..=2100;
+pub(super) const YEARS: std::ops::RangeInclusive<i32> = 1950..=2100;
 const NOTICE: Duration = Duration::days(30);
 const NOTICE_OF_END: Duration = Duration::days(60);
-const PRICE: &str = "Informe um valor maior que zero, até R$ 999.999.999,99.";
-const CHARGE: &str = "Informe um valor de zero até R$ 999.999.999,99.";
+pub(super) const PRICE: &str = "Informe um valor maior que zero, até R$ 999.999.999,99.";
+pub(super) const CHARGE: &str = "Informe um valor de zero até R$ 999.999.999,99.";
 const DAY: &str = "Informe um dia de 1 a 31.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -298,6 +298,12 @@ pub struct RentalNotice {
 pub struct Rental(RentalRecord);
 
 impl Rental {
+    /// Whether the person follows it month by month: they manage it, and it is not paid at once.
+    pub fn has_new_months(&self) -> bool {
+        let terms = &self.0.terms;
+        terms.management.is_some() && terms.kind != RentalKind::Vacation
+    }
+
     pub fn new(record: RentalRecord) -> Result<Self, UseCaseError> {
         let terms = record.terms.checked()?;
         if terms.kind == RentalKind::Vacation && terms.ends_on.is_none() {

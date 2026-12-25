@@ -2,29 +2,23 @@ mod deal_copies;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;
-mod postgres_development_repository;
 mod postgres_document_repository;
 mod postgres_owner_repository;
 mod postgres_photo_repository;
 mod postgres_property_repository;
 mod postgres_registry_number_repository;
 mod postgres_rental_file_repository;
+mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod property_row;
 
-pub use deal_copies::{
-    DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
-    development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
-    property_owners,
-};
+pub use deal_copies::{DealCopy, deal_copy, hold_property, hold_property_owners, property_owners};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
-pub use postgres_development_repository::{
-    PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
-};
 pub use postgres_document_repository::PostgresDocumentRepository;
 pub use postgres_owner_repository::{OwnerLock, PostgresOwnerRepository};
 pub use postgres_photo_repository::PostgresPhotoRepository;
 pub use postgres_property_repository::PostgresPropertyRepository;
 pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;
 pub use postgres_rental_file_repository::PostgresRentalFileRepository;
+pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
