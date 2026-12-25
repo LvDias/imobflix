@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
+import { erasedIds } from "@/features/customers/shared/api/use-erasures";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -100,12 +101,7 @@ export async function anonymizeContact(
 ): Promise<{ retention?: Retention }> {
   const { error, response } = await api.POST("/api/contacts/{id}/anonymize", {
     params: { path: { id } },
-    body: {
-      name,
-      erased_property_ids: shown.properties.filter(({ has_other_owners }) => !has_other_owners).map(({ id }) => id),
-      erased_rental_file_ids: shown.erased_rental_files.map(({ id }) => id),
-      erased_authorization_ids: shown.erased_property_authorizations.flatMap(({ ids }) => ids),
-    },
+    body: { name, ...erasedIds(shown) },
   });
   if (response.ok) return {};
   const detail = error?.error;

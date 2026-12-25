@@ -119,6 +119,9 @@ async function serve(
     const own = await special(path, call.method(), url.searchParams);
     if (own) return route.fulfill(own);
     const reply = (data: unknown) => route.fulfill({ json: { data } });
+    if (path.endsWith("/erasure-items")) {
+      return reply({ properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } satisfies Schemas["ErasureItemsDto"]);
+    }
     const list = (data: unknown[]) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     if (path === "me") {
       const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role: reader.role }];
