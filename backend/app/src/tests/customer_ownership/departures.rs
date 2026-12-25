@@ -2425,6 +2425,16 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     let cards = listed["data"].as_array().unwrap();
     assert_eq!(cards.len(), 3);
     assert!(cards.iter().all(|card| card["held_until"] == until));
+    assert!(cards.iter().all(|card| card.get("contact_role").is_none()));
+    let (_, listed) = get_as(&router, &of_ana, &format!("/api/deals?contact_id={held}")).await;
+    assert_eq!(listed["meta"]["total"], 2, "{listed}");
+    for card in listed["data"].as_array().unwrap() {
+        assert_eq!(card["held_until"], until);
+        let uri = format!("/api/deals/{}", card["id"].as_str().unwrap());
+        let (_, read) = get_as(&router, &of_ana, &uri).await;
+        assert_eq!(card["contact_role"], "buyer", "{card}");
+        assert_eq!(card["contact_role"], read["data"]["parties"][0]["role"]);
+    }
     let lose = json!({ "reason": "gave_up" });
     let confirmed = json!({ "reason": "gave_up", "confirms_deal_leaves": true });
     let read_before = format!("/api/deals/{two}");

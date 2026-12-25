@@ -1608,6 +1608,10 @@ async fn a_deal_opens_only_itself_and_a_customer_only_the_deals_the_broker_sees(
         (&party["access"], &party["name"]),
         (&json!("deal"), &json!("Cliente"))
     );
+    let deals_of_contact = format!("/api/deals?contact_id={contact}");
+    let listed = api(&of_caio, "GET", &deals_of_contact, Value::Null, 200).await;
+    assert_eq!(listed["data"][0]["contact_role"], "buyer", "{listed}");
+    assert_eq!(listed["data"][0]["contact_role"], party["role"]);
     let text = shown.to_string().to_lowercase();
     // Whole values: a few digits also turn up inside an id or a time.
     for secret in [
@@ -1689,6 +1693,8 @@ async fn a_deal_opens_only_itself_and_a_customer_only_the_deals_the_broker_sees(
     let left = api(&of_ana, "GET", nobody, Value::Null, 200).await;
     assert_eq!(left["data"][0]["id"], json!(own));
     api(&of_caio, "GET", &uri, Value::Null, 404).await;
+    let listed = api(&of_caio, "GET", &deals_of_contact, Value::Null, 200).await;
+    assert_eq!(listed["data"], json!([]), "{listed}");
 
     let secret = json!({ "contact_id": contact, "property_title": "Casa Secreta" });
     let secret = id_of(&api(&of_ana, "POST", "/api/deals", secret, 201).await);

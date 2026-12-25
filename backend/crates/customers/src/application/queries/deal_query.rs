@@ -101,6 +101,8 @@ pub struct DealCard {
     pub possible_duplicate: bool,
     /// The last day of the hold, while a broker who left holds it.
     pub held_until: Option<Date>,
+    /// Of the customer of `DealFilter::contact_id`, and only in the list.
+    pub contact_role: Option<PartyRole>,
     pub last_movement_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }
