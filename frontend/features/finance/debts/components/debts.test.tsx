@@ -607,12 +607,25 @@ describe("net worth", () => {
     ]);
     expect(within(statement).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "#bens",
-      "/financeiro/lancamentos?livro=empresa&mes=todos&grupo=investimento%2Cresgate&situacao=efetivado",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=todos&grupo=investimento%2Cresgate&situacao=efetivado",
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
     expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["2027-01-01T02:59:00Z", "2026"],
+    ["2027-01-01T03:00:00Z", "2026"],
+    ["2027-01-05T15:00:00Z", "2026"],
+    ["2027-02-01T03:00:00Z", "2027"],
+  ])("says which year of the investments it opens, at %s", async (now, year) => {
+    vi.setSystemTime(new Date(now));
+    openNetWorth();
+    const link = await screen.findByRole("link", { name: /^Ver os de \d{4}\s?, Investimentos acumulados$/ });
+    expect(link).toHaveTextContent(`Ver os de ${year}`);
+    expect(link.getAttribute("href")).toContain(`&ano=${year}&mes=todos&`);
   });
 
   it("explains a negative net worth", async () => {

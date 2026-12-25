@@ -337,6 +337,24 @@ describe("lists", () => {
     expect(await screen.findByText("Nenhum par em 2026")).toBeInTheDocument();
   });
 
+  it.each([
+    ["2027-01-01T02:59:00Z", 2026],
+    ["2027-01-01T03:00:00Z", 2027],
+    ["2027-01-05T15:00:00Z", 2027],
+  ])("leads from an empty current year to the one before, at %s", async (now, year) => {
+    vi.setSystemTime(new Date(now));
+    unpaired = [];
+    open("?livro=empresa&pagina=2");
+    await screen.findByText(`Nenhuma retirada ou aporte em ${year}`);
+    await press(`Ver ${year - 1}`);
+    await screen.findByText(`Nenhuma retirada ou aporte em ${year - 1}`);
+    expect(reads.at(-1)).toMatchObject({ year: String(year - 1), page: "1" });
+    expect(address.get("pagina")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    // Only from the current year: an empty past one does not lead further back.
+    expect(screen.queryByRole("button", { name: /^Ver 20/ })).not.toBeInTheDocument();
+  });
+
   it("goes to the last page when the open one no longer exists", async () => {
     total = 21;
     open("?livro=empresa&pagina=3");

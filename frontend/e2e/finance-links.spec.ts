@@ -203,7 +203,7 @@ const links: {
   {
     from: "the investments of Patrimônio",
     address: "/financeiro/patrimonio?livro=empresa&ano=2026",
-    link: "Investimentos acumulados",
+    link: /^Ver os de 2026/,
     asked: { year: "2026", group: "investment,redemption", status: "settled" },
   },
   {

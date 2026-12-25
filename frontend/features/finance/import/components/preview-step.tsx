@@ -25,6 +25,8 @@ import {
   askedFilter,
   fitsFilter,
   formatCount,
+  heldText,
+  importedDays,
   linesPerPage,
   rowsOf,
   situationFilters,
@@ -105,6 +107,9 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
+  const days = useMemo(() => importedDays(lines), [lines]);
+  const held = rows.filter((row) => row.held).length;
+  const othersAreTicked = held < countOf("novas");
   // Only the switch of the account: nothing here looks at any rental.
   const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
 
@@ -140,9 +145,17 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             <TriangleAlert className="text-warning!" aria-hidden />
             <AlertTitle>Deixe de fora o que contaria duas vezes</AlertTitle>
             <AlertDescription>
+              {flow.isReopened && (
+                <p className="mb-1 leading-5!">
+                  Se você já tinha escolhido linhas aqui, as escolhas não ficaram guardadas. Confira as linhas marcadas antes
+                  de importar.
+                </p>
+              )}
+              {days && held > 0 && <p className="mb-1 leading-5!">{heldText(held, days)}</p>}
               <p className="leading-5!">
-                As Novas começam marcadas. Entre elas pode haver um valor que você já lançou, o pagamento da fatura do cartão ou
-                um movimento entre as suas contas.
+                {held === 0 && "As Novas começam marcadas. Entre elas"}
+                {held > 0 && (othersAreTicked ? "As outras Novas começam marcadas. Entre elas" : "Entre as Novas")} pode haver
+                um valor que você já lançou, o pagamento da fatura do cartão ou um movimento entre as suas contas.
               </p>
               {hasCommissions && (
                 <p className="mt-1 leading-5!">
@@ -153,7 +166,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {hasRentalMonths && (
                 <p className="mt-1 leading-5!">
                   Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
-                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
+                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi
+                  descontada do aluguel, ela não tem linha própria: lance à mão.
                 </p>
               )}
               {awaited > 0 && (
@@ -178,7 +192,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
                   {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
-                  marca pode errar: confira também as Novas antes de importar.
+                  marca pode errar: confira também as Novas antes de importar. Se o lançamento parecido ainda está em
+                  Aguardando, em Lançamentos, toque em Marcar como efetivado.
                 </p>
               )}
             </AlertDescription>
