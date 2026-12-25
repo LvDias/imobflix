@@ -66,6 +66,22 @@ test("a suspended account at 320 px with large text", async ({ page, context }) 
   await expectInReach(page.getByRole("button", { name: "Sair" }));
 });
 
+test("who only takes part in a suspended account reaches the form of their own, at 320 px with large text", async ({ page, context }) => {
+  const workspaces = [{ ...mine, role: "broker" as const, is_suspended: true }];
+  await context.route("**/api/me", (route) =>
+    route.fulfill({ json: { data: { ...owner, workspaces, workspace: { ...owner.workspace!, id: mine.id, role: "broker" } } } }),
+  );
+  await largeText(page);
+  await page.goto("/");
+  await expect(heading(page)).toBeVisible();
+  await expectNothingLost(page);
+  await expectInReach(page.getByRole("link", { name: "Criar conta individual" }));
+  await page.getByRole("link", { name: "Criar conta individual" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Criar conta individual" })).toBeVisible();
+  await expect(page.getByLabel("CPF")).toBeEnabled();
+  await expect(page).toHaveURL("/criar-conta?tipo=individual");
+});
+
 test("suspended with text being typed: nothing of the account stays, not even in the page left behind", async ({ page, context }) => {
   const session = await serve(context, { suspended: false });
   await page.goto("/clientes");
