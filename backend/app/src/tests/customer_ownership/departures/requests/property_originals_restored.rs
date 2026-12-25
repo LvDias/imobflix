@@ -208,6 +208,36 @@ async fn a_property_whose_package_was_lost_comes_from_the_original_of_the_backup
     restored.dropped(&asked).await;
 }
 
+/// The backup is from before the customer and the property were registered, and the term erased both originals: the
+/// packages are the only copy there is, and nothing in the agency points to them.
+#[sqlx::test(migrations = false)]
+async fn a_property_registered_after_the_backup_arrives_from_the_only_copy(pool: PgPool) {
+    let asked = left(pool).await;
+    let mut restored = asked.backup().await;
+    run(
+        &restored.pool,
+        "TRUNCATE customers.contacts, properties.properties CASCADE",
+    )
+    .await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, ERASED);
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.puts_back(&lists, &Bucket::new()).await, 0);
+    let in_the_agency = "SELECT concat_ws(' ', (SELECT count(*) FROM customers.contacts), \
+        (SELECT count(*) FROM properties.properties))";
+    assert_eq!(text(&restored.pool, in_the_agency).await, "0 0");
+    restored.clean_up().await;
+    restored.originals(32).await;
+    assert_eq!(restored.files().await, 6);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, ALL);
+    restored.dropped(&asked).await;
+}
+
 /// The backup is from before the departure. Nothing delivers the property by itself, and a person is told.
 #[sqlx::test(migrations = false)]
 async fn a_property_with_nowhere_to_come_from_is_listed(pool: PgPool) {
