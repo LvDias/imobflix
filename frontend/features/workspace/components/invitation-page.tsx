@@ -169,7 +169,6 @@ function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitatio
       <>
         <PageHeader title={titleOf(invitation)} description="Faça seu cadastro com o e-mail que recebeu o convite." />
         <p className="text-sm">{apartText}</p>
-        {continueSignUp}
         <div className="space-y-3">
           <Button asChild className="h-11 w-full">
             <Link href="/cadastro">Fazer cadastro</Link>
@@ -178,6 +177,7 @@ function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitatio
             <Link href={signInPath({ returnTo: invitationPath })}>Entrar</Link>
           </Button>
         </div>
+        {continueSignUp}
       </>
     );
   }
@@ -187,7 +187,6 @@ function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitatio
         title={titleOf(invitation)}
         description={`O convite é para o papel de ${roles[invitation.role].label}. Entre ou faça seu cadastro com o e-mail que recebeu o convite.`}
       />
-      {continueSignUp}
       <div className="space-y-3">
         <Button asChild className="h-11 w-full">
           <Link href={signInPath({ returnTo: invitationPath })}>Entrar</Link>
@@ -196,6 +195,7 @@ function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitatio
           <Link href="/cadastro">Fazer cadastro</Link>
         </Button>
       </div>
+      {continueSignUp}
     </>
   );
 }
