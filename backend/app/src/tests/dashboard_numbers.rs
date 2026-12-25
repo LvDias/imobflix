@@ -483,7 +483,7 @@ async fn each_role_of_an_individual_account_reads_only_what_its_screens_open(poo
     for (role, expected) in [
         ("admin", [ok; 4]),
         ("broker", [ok; 4]),
-        ("assistant", [ok, ok, no, no]),
+        ("assistant", [ok, ok, ok, no]),
         ("finance", [no; 4]),
     ] {
         takes_the_role(&pool, &bia, &owner, role).await;

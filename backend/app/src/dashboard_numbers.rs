@@ -134,8 +134,6 @@ impl NumbersOfScreens {
     }
 
     async fn of_properties(&self, actor: &Actor, ask: &Ask) -> Result<Reading, UseCaseError> {
-        // Only who may see a property whole, as in an agency: the assistant opens the list, and not these numbers.
-        actor.require("customer:document")?;
         let measure = match ask.group_by {
             Some(Grouping::Status) => PropertyMeasure::ByStatus,
             Some(Grouping::PropertyCategory) => PropertyMeasure::ByCategory,

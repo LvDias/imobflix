@@ -93,11 +93,13 @@ impl ReadNumbersUseCase {
             let Some(asked) = asked(place, card, today) else {
                 continue;
             };
+            // A book is read once for all of its cards. The others are read card by card, so that one that fails
+            // does not lose the ones already read.
             let same = |batch: &&mut Vec<Asked>| {
                 let first = batch
                     .first()
                     .map(|first| (first.now.source, first.now.book_id));
-                first == Some((asked.now.source, asked.now.book_id))
+                asked.now.book_id.is_some() && first == Some((asked.now.source, asked.now.book_id))
             };
             match batches.iter_mut().find(same) {
                 Some(batch) => batch.push(asked),
@@ -299,6 +301,16 @@ mod tests {
             if asks[0].source == Source::OpenDeals {
                 return Err(UseCaseError::Forbidden);
             }
+            if asks[0].source == Source::LostDeals {
+                let one = Reading {
+                    totals: vec![Some(1)],
+                    ..Reading::default()
+                };
+                return match asks.iter().any(|ask| ask.group_by.is_some()) {
+                    true => Err(UseCaseError::Internal("statement timeout".into())),
+                    false => Ok(vec![Some(one); asks.len()]),
+                };
+            }
             if book_id == self.removed {
                 return Err(UseCaseError::NotFound("book"));
             }
@@ -402,6 +414,24 @@ mod tests {
         assert_eq!(ids, ["a", "b", "c", "d", "e", "f", "g"]);
         // The two cards of a book are one reading, each with its month before. Nothing starts after the time ends.
         assert_eq!(*books.asks.lock().unwrap(), [4, 1, 2, 2, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_card_that_fails_loses_no_other_of_the_same_screen() {
+        let (books, use_case) = use_case(Books::default());
+        let lost = |id: &str| CardData {
+            source: Some(Source::LostDeals),
+            ..numbers(id)
+        };
+        let failing = CardData {
+            group_by: Some(Grouping::Reason),
+            chart: Some(Chart::Bar),
+            ..lost("b")
+        };
+        let cards = vec![lost("a"), failing, lost("c")];
+        let read = use_case.handle(&person(), cards).await.unwrap();
+        assert_eq!(states(&read), ["ok", "failed", "ok"]);
+        assert_eq!(*books.asks.lock().unwrap(), [1, 1, 1]);
     }
 
     #[tokio::test]
