@@ -361,3 +361,68 @@ it("says where the last months are after the rental ended", async () => {
     await screen.findByText("Os meses até 12/02/2027 continuam em Locações anteriores para você completar."),
   ).toBeInTheDocument();
 });
+
+it("closes to the months when the control was turned on elsewhere", async () => {
+  control = { ...on, is_on: false, charged_month: null };
+  answerToWrite = () => {
+    control = on;
+    const error = { code: "conflict", field: null, message: "A locação mudou.", reason: "month_changed" };
+    return HttpResponse.json({ error }, { status: 409 });
+  };
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
+  const reload = await screen.findByRole("button", { name: "Recarregar" });
+  // The refusal read the control again, and the sheet is still the one that was opened.
+  expect(screen.getByRole("dialog", { name: "Controlar o mês a mês" })).toBeInTheDocument();
+  await userEvent.click(reload);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(async () => expect(await heading()).toHaveFocus());
+  await waitFor(() => expect(rows()).toHaveLength(3));
+});
+
+const goTo = (locacao: string, mes: string) =>
+  vi.mocked(useSearchParams).mockReturnValue(
+    new URLSearchParams({ locacao, mes }) as ReturnType<typeof useSearchParams>,
+  );
+
+it("says that the month of the address is not there, after looking in every page", async () => {
+  goTo("locacao", "2019-01");
+  open();
+  const notice = (await screen.findByText("O mês deste link não aparece mais nesta locação.")).closest("[role=note]");
+  expect(notice).toHaveFocus();
+  expect(rows()).toHaveLength(3);
+});
+
+it("says nothing when the month of the address leaves after it was shown", async () => {
+  goTo("locacao", names[0]!);
+  const { client } = open();
+  await waitFor(() => expect(rows()[0]).toHaveFocus());
+  list = names.slice(1);
+  await act(() => client.invalidateQueries({ queryKey: ["customers", "property-rentals"] }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: /^Janeiro de 2027/ })).not.toBeInTheDocument());
+  expect(screen.queryByText(/deste link/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ["is not in the property", 1, "A locação deste link não está mais neste imóvel."],
+  [
+    "is on a later page",
+    21,
+    "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais.",
+  ],
+])("says that the rental of the address %s", async (_, total, text) => {
+  const ended = { ...rental, id: "outra", state: "ended", can_end: false };
+  server.use(
+    http.get(rentals, () =>
+      HttpResponse.json({ data: [ended], meta: { page: 1, per_page: 20, total }, can_register: false }),
+    ),
+    http.get(`${rentals}/outra/files`, () => HttpResponse.json({ data: [], can_send: true, can_remove: true })),
+    http.get(`${rentals}/outra/month-control`, () => HttpResponse.json({ data: { ...on, is_on: false } })),
+  );
+  goTo("locacao", "2027-01");
+  open();
+  expect((await screen.findByText(text)).closest("[role=note]")).toHaveFocus();
+  expect(screen.queryAllByRole("button", { name: "Carregar mais" })).toHaveLength(total > 1 ? 1 : 0);
+});

@@ -158,7 +158,7 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
   "De proprietários com você" leaves when no rental goes through the account.
 - **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
-- **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?locacao={rental}&mes=2027-01`, because two rentals of one property may have the same month), with the focus on its row. Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
+- **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?locacao={rental}&mes=2027-01`, because two rentals of one property may have the same month), with the focus on its row. When it is not there any more, "O mês deste link não aparece mais nesta locação." or "A locação deste link não está mais neste imóvel.", in "Locação", takes the focus; when the rental is on a later page, "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais." † Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
 
 | Case | Text |
 |---|---|
@@ -196,7 +196,7 @@ No amount and no name in the rows. The row opens the month in the property. Load
 - Sums and changes of the month are announced once, by the toast; the list is not a live region. Notices of a refusal take the focus only when it was in that sheet.
 - `aria-describedby` ties to each amount what is missing, the help and the error. "Mês anterior" and "Próximo mês" keep the focus, and the new month is announced ("Fevereiro de 2027, 8 aluguéis").
 - 320 px: month and badge in one line that may wrap, amounts below, nothing cut. `Values` in one column. Up to three buttons, one under the other, at full width; the rest in "Mais ações". The sums in one column, the first three before the list. The filters wrap. No table and no sideways scrolling.
-- Playwright at 320, 360 and 1280 px, light and dark, with axe: turning on; two receipts and a transfer; advanced; a late month from Início to paid; an excess returned; removed; the second way.
+- Playwright at 320, 360, 768 and 1280 px, light and dark, with axe: turning on; two receipts and a transfer; advanced; a late month from Início to paid; an excess returned; removed; the second way; the month recorded elsewhere, a lost answer and a person anonymized meanwhile.
 
 ## What the API answers
 

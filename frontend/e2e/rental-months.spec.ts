@@ -10,6 +10,7 @@ type Change = Schemas["PropertyRentalMonthChangeDto"];
 const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
 const title = "Apartamento de 3 quartos no Residencial Inventado, com título bem comprido para caber em duas linhas";
 const created = "2026-12-22T15:00:00Z";
+const erasedText = "Uma pessoa desta locação foi anonimizada, e nada mais é registrado nela.";
 const property: Schemas["PropertyDto"] = {
   id: "imovel",
   code: "IM-0042",
@@ -114,7 +115,19 @@ const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
 });
 
 // One month with the arithmetic of a rent of R$ 2.500,00 and a fee of 10%: only what the scenes need of the API.
-async function serve(page: Page, { isOn = true, receiver = "broker" as Schemas["PropertyRentReceiverDto"], month = {} as Partial<Detail> } = {}) {
+async function serve(
+  page: Page,
+  {
+    isOn = true,
+    receiver = "broker" as Schemas["PropertyRentReceiverDto"],
+    month = {} as Partial<Detail>,
+    // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
+    first = undefined as "changed" | "lost" | "erased" | undefined,
+  } = {},
+) {
+  let happens = first;
+  let hasRemovedParty = false;
+  const recorded = new Set<string>();
   let on = isOn;
   let november = monthOf("2026-11", { rent_receiver: receiver, ...month });
   let changes: Change[] = [];
@@ -164,6 +177,28 @@ async function serve(page: Page, { isOn = true, receiver = "broker" as Schemas["
     };
   }
 
+  function keep(record: Schemas["PropertyRentalMonthRecordBody"]) {
+    changes = [
+      {
+        id: `registro-${changes.length}`,
+        changed_at: created,
+        changed_by: { name: "Ana Exemplo" },
+        content: {
+          type: "record",
+          version: 1,
+          is_removed: false,
+          kind: record.kind,
+          on: record.on,
+          amount_cents: record.amount_cents,
+          late_charges_cents: record.kind === "receipt" ? (record.late_charges_cents ?? 0) : 0,
+          landlord_name: record.kind === "transfer" ? longName : null,
+        },
+      },
+      ...changes,
+    ];
+    calculate();
+  }
+
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -193,8 +228,8 @@ async function serve(page: Page, { isOn = true, receiver = "broker" as Schemas["
         rental_version: 1,
         is_on: on,
         is_managed: true,
-        has_removed_party: false,
-        can_change: true,
+        has_removed_party: hasRemovedParty,
+        can_change: !hasRemovedParty,
         rent_receiver: receiver,
         first_month: "2026-09",
         earliest_month: "2026-01",
@@ -229,30 +264,27 @@ async function serve(page: Page, { isOn = true, receiver = "broker" as Schemas["
         calculate();
         return reply(november);
       }
-      const { record } = request.postDataJSON() as Schemas["RecordPropertyRentalMonthBody"];
+      const { action_id, month_version, record } = request.postDataJSON() as Schemas["RecordPropertyRentalMonthBody"];
+      const now = happens;
+      happens = undefined;
+      if (now === "erased") {
+        hasRemovedParty = true;
+        november = { ...november, actions: [] };
+        return refuse(409, { code: "refused", field: null, message: erasedText, reason: "person_erased" });
+      }
+      if (now === "changed") keep({ kind: "receipt", on: "2026-12-20", amount_cents: 150_000 });
+      // As the API: the action comes before the versions.
+      if (recorded.has(action_id)) return reply(november);
+      if (month_version !== november.version) {
+        return refuse(409, { code: "conflict", field: null, message: "O mês mudou.", reason: "month_changed" });
+      }
       const isAdvance = record.kind === "transfer" && record.amount_cents > november.to_transfer_cents;
       if (isAdvance && !record.confirms_advance) {
         return refuse(422, { code: "validation_error", field: "confirms_advance", message: "Confirme que adiantou o resto." });
       }
-      changes = [
-        {
-          id: `registro-${changes.length}`,
-          changed_at: created,
-          changed_by: { name: "Ana Exemplo" },
-          content: {
-            type: "record",
-            version: 1,
-            is_removed: false,
-            kind: record.kind,
-            on: record.on,
-            amount_cents: record.amount_cents,
-            late_charges_cents: record.kind === "receipt" ? (record.late_charges_cents ?? 0) : 0,
-            landlord_name: record.kind === "transfer" ? longName : null,
-          },
-        },
-        ...changes,
-      ];
-      calculate();
+      recorded.add(action_id);
+      keep(record);
+      if (now === "lost") return route.abort("connectionfailed");
       return reply(november);
     }
     if (path === "properties/rental-months/summary") {
@@ -289,7 +321,7 @@ const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
 const row = (page: Page) => page.getByRole("button", { name: /^Novembro de 2026/ });
 const month = (page: Page) => page.getByRole("region", { name: "Novembro de 2026", exact: true });
 
-for (const width of [320, 360, 1280]) {
+for (const width of [320, 360, 768, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the months of a rental and the rents of the month have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
@@ -414,4 +446,72 @@ test("when the owner receives the rent, only the fee is recorded", async ({ page
   await month(page).getByRole("button", { name: /^Registrar taxa/ }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Salvar taxa" }).press("Enter");
   await expect(row(page)).not.toContainText("Taxa a receber");
+});
+
+// Types an amount in the sheet of what came in and saves it by keyboard.
+async function receive(page: Page, amount: string) {
+  await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Registrar recebimento" });
+  await sheet.getByLabel("Valor", { exact: true }).fill(amount);
+  const save = sheet.getByRole("button", { name: "Salvar recebimento" });
+  await save.press("Enter");
+  return { save, sheet };
+}
+
+for (const width of [320, 1280]) {
+  test(`a month recorded elsewhere meanwhile keeps what was typed at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "changed" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "400,00");
+    const notice = sheet.locator("[tabindex='-1']").filter({ hasText: "Este mês mudou. Confira o que falta antes de salvar." });
+    await expect(notice.last()).toBeFocused();
+    await expect(notice.last()).toBeInViewport();
+    await expect(sheet.getByText("Faltam R$ 1.000,00")).toBeVisible();
+    await expect(sheet.getByLabel("Valor", { exact: true })).toHaveValue("400,00");
+    await expectAccessible(page, width);
+    await save.press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(row(page)).toContainText("Faltam R$ 600,00");
+    await expect(month(page).getByRole("button", { name: /^Registrar recebimento/ })).toBeFocused();
+  });
+
+  test(`a record whose answer was lost is checked, and repeating it records nothing twice at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "lost" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "1.000,00");
+    await expect(sheet.getByText("Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Conferir" }).press("Enter");
+    const notice = sheet.locator("[tabindex='-1']").filter({ hasText: "O mês foi atualizado. Confira antes de salvar de novo." });
+    await expect(notice.last()).toBeFocused();
+    await expect(sheet.getByText("Faltam R$ 1.500,00")).toBeVisible();
+    await expect(sheet.getByLabel("Valor", { exact: true })).toHaveValue("1.000,00");
+    await save.press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(row(page)).toContainText("Faltam R$ 1.500,00");
+    await expect(month(page).getByRole("button", { name: /^Remover este recebimento/ })).toHaveCount(1);
+  });
+
+  test(`a person anonymized meanwhile leaves the sheet with only a way out at ${width}px`, async ({ page }) => {
+    await serve(page, { first: "erased" });
+    await open(page, address, width);
+    const { save, sheet } = await receive(page, "1.000,00");
+    await expect(sheet.getByText(erasedText)).toBeVisible();
+    await expect(save).toHaveCount(0);
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Fechar", exact: true }).first().press("Enter");
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText("Os dados de uma pessoa desta locação foram apagados. Os meses ficam só para leitura.")).toBeVisible();
+    await expect(month(page).getByRole("button", { name: /^Registrar/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
+  });
+}
+
+test("a link to a month that is not there any more says so", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis/imovel?locacao=locacao&mes=2025-01", 320);
+  const notice = page.getByRole("note").filter({ hasText: "O mês deste link não aparece mais nesta locação." });
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport();
+  await expectAccessible(page, 320);
 });

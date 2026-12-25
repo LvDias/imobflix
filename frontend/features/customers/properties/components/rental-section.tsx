@@ -25,6 +25,7 @@ import {
   type RentalProperty,
 } from "../api/use-rentals";
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
+import { AddressNotice, useIsMissing } from "./address-notice";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
 import { RentalMonths } from "./rental-months";
@@ -67,14 +68,23 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
   // From "Aluguéis do mês" and from Início. Null out of the router.
   const address = useSearchParams() as URLSearchParams | null;
   const wantedRental = address?.get("locacao");
+  const isLoaded = query.data?.rows.some(({ id }) => id === wantedRental);
+  const isMissing = useIsMissing(query.data && wantedRental, isLoaded);
 
   return (
     <>
+      {isMissing && (
+        <AddressNotice>
+          {query.hasNextPage
+            ? "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais."
+            : "A locação deste link não está mais neste imóvel."}
+        </AddressNotice>
+      )}
       <RecordBlock query={query} headingRef={headingRef} what="as locações">
         {({ rows, total }) => {
           const current = rows.filter(({ state }) => state !== "ended");
           const earlier = rows.filter(({ state }) => state === "ended");
-          const showsEarlier = choice ?? earlier.some(({ id }) => id === wantedRental);
+          const showsEarlier = choice ?? (isMissing || earlier.some(({ id }) => id === wantedRental));
           const undoable = canChange && earlier.find(({ can_undo_ending }) => can_undo_ending);
           const draw = (rental: Rental) => (
             <RentalItem
