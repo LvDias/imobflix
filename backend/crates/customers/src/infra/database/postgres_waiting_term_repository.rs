@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{UseCaseError, clock};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -74,18 +74,25 @@ impl From<WaitingRow> for Waiting {
     }
 }
 
-#[async_trait]
-impl WaitingTermRepository for PostgresWaitingTermRepository {
-    async fn waiting(&self) -> Result<Vec<Waiting>, UseCaseError> {
-        let mut conn = self.pool.acquire().await?;
-        // Before the packages: a copy checked in between only starts to count in the next run.
-        let copies: HashMap<_, _> = self
-            .properties
-            .last_copies(&mut conn, None)
-            .await?
-            .into_iter()
-            .collect();
-        let rows: Vec<WaitingRow> = sqlx::query_as(
+/// `departures`: pairs of the account and the departure, and all of them without it.
+pub(super) async fn waiting_of(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departures: Option<&[(Uuid, Uuid)]>,
+) -> Result<Vec<Waiting>, UseCaseError> {
+    let accounts: BTreeSet<_> = match departures {
+        Some(of) => of
+            .iter()
+            .map(|(workspace_id, _)| Some(*workspace_id))
+            .collect(),
+        None => BTreeSet::from([None]),
+    };
+    // Before the packages: a copy checked in between only starts to count in the next run.
+    let mut copies = HashMap::new();
+    for account in accounts {
+        copies.extend(properties.last_copies(conn, account).await?);
+    }
+    let rows: Vec<WaitingRow> = sqlx::query_as(
             "SELECT p.id, p.workspace_id, p.departure_id, p.contact_id, d.user_id, l.left_at, p.told_days, \
              p.refused_since, p.warned_on, tries.refused_days, tries.days_without_provider \
              FROM customers.departure_packages p JOIN customers.departures d ON d.id = p.departure_id \
@@ -95,19 +102,28 @@ impl WaitingTermRepository for PostgresWaitingTermRepository {
              FROM customers.departure_wait_emails m \
              WHERE m.user_id = d.user_id AND m.day >= p.refused_since AND m.sent_at IS NULL) AS tries \
              WHERE p.content IS NOT NULL AND p.documents_erased_on IS NULL AND l.left_at IS NOT NULL \
+             AND ($1::uuid[] IS NULL OR p.departure_id = ANY ($1)) \
              AND (EXISTS (SELECT FROM customers.departure_package_files f WHERE f.package_id = p.id) \
              OR EXISTS (SELECT FROM customers.departure_package_fields f WHERE f.package_id = p.id \
              AND f.block NOT IN ('name', 'whatsapp', 'email'))) ORDER BY l.left_at, p.id",
         )
+        .bind(departures.map(|of| of.iter().map(|(_, id)| *id).collect::<Vec<_>>()))
         .fetch_all(&mut *conn)
         .await?;
-        let counted = rows.into_iter().filter_map(|mut row| {
-            if let Some(last_copy) = copies.get(&row.contact_id) {
-                row.left_at = row.left_at.max((*last_copy)?);
-            }
-            Some(Waiting::from(row))
-        });
-        Ok(counted.collect())
+    let counted = rows.into_iter().filter_map(|mut row| {
+        if let Some(last_copy) = copies.get(&row.contact_id) {
+            row.left_at = row.left_at.max((*last_copy)?);
+        }
+        Some(Waiting::from(row))
+    });
+    Ok(counted.collect())
+}
+
+#[async_trait]
+impl WaitingTermRepository for PostgresWaitingTermRepository {
+    async fn waiting(&self) -> Result<Vec<Waiting>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        waiting_of(&mut conn, self.properties.as_ref(), None).await
     }
 
     async fn claim_email(

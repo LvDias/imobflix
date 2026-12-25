@@ -247,3 +247,105 @@ async fn a_photo_that_the_broker_sent_again_does_not_repeat(pool: PgPool) {
     assert_eq!(asked.there().await, ALL);
     assert_eq!((asked.stored_there().await, asked.files().await), (3, 0));
 }
+
+/// What the list says of what is on the way: customers, properties, late, and the term of the documents.
+async fn on_the_way(asked: &Asked, router: &Router) -> Value {
+    let session = asked.people[1].sign_in(router).await;
+    let (status, listed) = get_as(router, &session, "/api/departures").await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let one = &listed["data"][0];
+    let says = |field: &str| one[field].clone();
+    json!([
+        [says("customers_waiting"), says("customers_arrived")],
+        [says("properties_total"), says("properties_arrived")],
+        says("is_late"),
+        [says("documents_until"), says("documents_until_customers")],
+    ])
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_reads_what_waits_and_what_arrived_and_the_agency_does_not(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let page = async || {
+        let session = asked.people[1].sign_in(&asked.router).await;
+        let uri = asked.departure_of(&asked.people[1]).await;
+        let uri = uri.trim_end_matches("/requests");
+        let (_, page) = get_as(&asked.router, &session, uri).await;
+        page["properties"][0]["arrived_as"].clone()
+    };
+    let says = async || on_the_way(&asked, &asked.router).await;
+    let waits = json!([[1, 0], [1, 0], false, [null, 0]]);
+    assert_eq!(says().await, waits, "not copied yet");
+    asked.copy().await;
+    asked.copy_properties().await;
+    // Nothing is late while there is nowhere to arrive.
+    asked
+        .run("UPDATE customers.departure_packages SET checked_at = now() - interval '2 days'")
+        .await;
+    asked
+        .run("UPDATE properties.departure_packages SET checked_at = now() - interval '2 days'")
+        .await;
+    assert_eq!(says().await, waits);
+    asked.open_account(&asked.people[1]).await;
+    assert_eq!(says().await, waits);
+    asked
+        .run("UPDATE auth.members SET created_at = now() - interval '2 days' WHERE kind = 'individual'")
+        .await;
+    assert_eq!(says().await, json!([[1, 0], [1, 0], true, [null, 0]]));
+    asked.arrive().await;
+    assert_eq!(
+        says().await,
+        json!([[0, 1], [1, 0], true, [null, 0]]),
+        "the property is still late"
+    );
+    assert_eq!(page().await, Value::Null);
+
+    asked.arrive_properties().await;
+    assert_eq!(says().await, json!([[0, 1], [1, 1], false, [null, 0]]));
+    let there = "SELECT concat(id, ' IM-', lpad(code_number::text, 4, '0')) FROM properties.properties p \
+                 WHERE EXISTS (SELECT FROM properties.arrivals a WHERE a.property_id = p.id)";
+    let there = text(&asked.pool, there).await;
+    let (id, code) = there.split_once(' ').unwrap();
+    assert_eq!(page().await, json!({ "property_id": id, "code": code }));
+
+    let uri = asked.departure_of(&asked.people[1]).await;
+    let uri = uri.replace("/departures/", "/member-departures/");
+    let uri = uri.trim_end_matches("/requests");
+    let (status, of_agency) = get_as(&asked.router, &asked.of_ana, uri).await;
+    assert_eq!(status, StatusCode::OK, "{of_agency}");
+    let said = of_agency.to_string();
+    for never in ["arrived", "waiting", "is_late", "documents_until", id] {
+        assert!(!said.contains(never), "{never}: {said}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_page_says_the_day_of_the_documents_only_while_the_term_runs(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let auth = auth_context(asked.app.clone(), Arc::default(), Arc::default());
+    let mut context = customers_context(&asked.app, &auth);
+    context.departures.waits = true;
+    let with_term = http::router(
+        asked.app.clone(),
+        auth,
+        context,
+        assistant_on(),
+        roomy(),
+        UploadLimits::default(),
+        BodyLimits::default(),
+    );
+    let with_term = showing_the_active_account(with_term);
+    let until = async |router: &Router| on_the_way(&asked, router).await[3].clone();
+    asked.copy().await;
+    assert_eq!(
+        until(&with_term).await,
+        json!([null, 0]),
+        "the property has no copy yet"
+    );
+    asked.copy_properties().await;
+    let day = clock::business_date(clock::now()) + time::Duration::days(90);
+    assert_eq!(until(&with_term).await, json!([day.to_string(), 1]));
+    assert_eq!(until(&asked.router).await, json!([null, 0]), "off");
+    asked.open_account(&asked.people[1]).await;
+    assert_eq!(until(&with_term).await, json!([null, 0]), "it arrives");
+}

@@ -108,9 +108,10 @@ const DECIDED: [(&str, &[Decision]); 21] = [
             ("captor_leaves", 4, "is what makes it leave"),
             (
                 "list_departed",
-                2,
-                "says only its code, on the page of the departure",
+                3,
+                "says only its code, on the page of the departure, and there the one it has in the new account",
             ),
+            ("on_the_way", 1, "only counts, for the page of who left"),
             (
                 "lock_waiting",
                 2,

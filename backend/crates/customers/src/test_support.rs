@@ -435,6 +435,14 @@ impl OwnedProperties for NoProperties {
         Ok(Vec::new())
     }
 
+    async fn on_the_way(
+        &self,
+        _: &mut PgConnection,
+        _: &[Uuid],
+    ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn is_in_the_only_copy(
         &self,
         _: &mut PgConnection,

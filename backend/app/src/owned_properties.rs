@@ -1,13 +1,14 @@
 use async_trait::async_trait;
 use customers::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
     DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
     ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
     ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
     ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
     OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesLeaving, PropertiesPreview, PropertyArrival, PropertyAuthorizations, PropertyFile,
-    PropertyFileArriving, PropertyPackage, PropertyToCopy, RentalLink,
+    PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
+    PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
+    RentalLink,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
@@ -201,7 +202,32 @@ impl OwnedProperties for PropertiesOfCustomers {
         let departed = properties::list_departed(conn, workspace_id, departure_id).await?;
         let departed = departed.into_iter();
         Ok(departed
-            .map(|(code, has_left)| DepartedProperty { code, has_left })
+            .map(|property| DepartedProperty {
+                code: property.code,
+                has_left: property.has_left,
+                arrived_as: property
+                    .arrived_as
+                    .map(|(property_id, code)| ArrivedAs { property_id, code }),
+            })
+            .collect())
+    }
+
+    async fn on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError> {
+        let counted = properties::on_the_way(conn, departure_ids).await?;
+        let counted = counted.into_iter();
+        Ok(counted
+            .map(|(departure_id, total, arrived, waiting_since)| {
+                let on_the_way = PropertiesOnTheWay {
+                    total,
+                    arrived,
+                    waiting_since,
+                };
+                (departure_id, on_the_way)
+            })
             .collect())
     }
 

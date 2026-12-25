@@ -5,7 +5,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    Contest, DepartedProperty, RecordedCommission, SettledDeal, SettledHold,
+    ArrivedAs, Contest, DepartedProperty, RecordedCommission, SettledDeal, SettledHold,
 };
 use crate::application::usecases::departure::record::{
     DepartureView, GetDepartureResponse, ListDeparturesResponse,
@@ -34,8 +34,24 @@ pub struct MyDepartureResponse {
     data: MyDepartureDto,
     /// The held ones first. At most 500.
     deals: Vec<SettledDealDto>,
-    /// Of the broker, by code. Nothing else is said of them.
+    /// Of the broker, by code.
     properties: Vec<MyDepartedPropertyDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ArrivedAsDto {
+    property_id: Uuid,
+    #[schema(example = "IM-0007")]
+    code: String,
+}
+
+impl From<ArrivedAs> for ArrivedAsDto {
+    fn from(there: ArrivedAs) -> Self {
+        Self {
+            property_id: there.property_id,
+            code: there.code,
+        }
+    }
 }
 
 /// Apart from the one of the agency, so that what is said here of a copy never reaches it.
@@ -44,6 +60,9 @@ struct MyDepartedPropertyDto {
     code: String,
     /// False while it waits for a held customer.
     has_left: bool,
+    /// In the individual account of this person. Null also for one that will never arrive, without saying so.
+    #[schema(required = true)]
+    arrived_as: Option<ArrivedAsDto>,
 }
 
 impl From<DepartedProperty> for MyDepartedPropertyDto {
@@ -51,6 +70,7 @@ impl From<DepartedProperty> for MyDepartedPropertyDto {
         Self {
             code: property.code,
             has_left: property.has_left,
+            arrived_as: property.arrived_as.map(Into::into),
         }
     }
 }
@@ -92,6 +112,20 @@ struct MyDepartureDto {
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
     requests_until: Option<Date>,
+    /// They left the agency, and are not in the individual account.
+    customers_waiting: i64,
+    customers_arrived: i64,
+    /// Of the broker, the ones that wait for a held customer included. It never changes.
+    properties_total: i64,
+    properties_arrived: i64,
+    /// There is an individual account, and a customer or a property that was ready is still not there after a day.
+    is_late: bool,
+    /// The nearest day until which the documents of a customer wait for an individual account. Null when no term runs. It is never of a property.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    documents_until: Option<Date>,
+    /// The customers with exactly this day.
+    documents_until_customers: usize,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -284,6 +318,10 @@ impl SettledDealDto {
 impl From<DepartureView> for MyDepartureDto {
     fn from(view: DepartureView) -> Self {
         let summary = view.summary;
+        let (progress, is_late, documents_until) = match view.arrival {
+            Some(arrival) => (arrival.progress, arrival.is_late, arrival.documents_until),
+            None => Default::default(),
+        };
         Self {
             id: summary.id,
             agency_name: view.name,
@@ -295,6 +333,13 @@ impl From<DepartureView> for MyDepartureDto {
             without_commission: summary.without_commission,
             open_requests: summary.open_requests,
             requests_until: summary.requests_until,
+            customers_waiting: progress.customers_waiting,
+            customers_arrived: progress.customers_arrived,
+            properties_total: progress.properties.total,
+            properties_arrived: progress.properties.arrived,
+            is_late,
+            documents_until: documents_until.map(|(day, _)| day),
+            documents_until_customers: documents_until.map_or(0, |(_, customers)| customers),
         }
     }
 }

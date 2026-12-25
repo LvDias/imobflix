@@ -21,8 +21,8 @@ pub use copy::{
     list_to_copy, package_keys_in_use, people_to_copy, store_package,
 };
 pub use departure::{
-    CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,
-    list_departed, lock_waiting, waiting_leave, would_waiting_leave,
+    CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, is_in_the_only_copy,
+    list_captured, list_departed, lock_waiting, on_the_way, waiting_leave, would_waiting_leave,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,

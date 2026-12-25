@@ -8,8 +8,8 @@ use crate::application::ports::Member;
 use crate::application::repositories::traits::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
     DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
-    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
-    PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
+    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
+    PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
 
@@ -119,6 +119,13 @@ pub trait OwnedProperties: Send + Sync {
         workspace_id: Uuid,
         departure_id: Uuid,
     ) -> Result<Vec<DepartedProperty>, UseCaseError>;
+
+    /// Of each departure that has some.
+    async fn on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError>;
 
     /// Whether the person is in a property of a broker who left, which has no copy outside yet.
     async fn is_in_the_only_copy(

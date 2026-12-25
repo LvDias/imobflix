@@ -52,9 +52,9 @@ pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
 };
 pub use departure_record_repository::{
-    CommissionAnswer, Contest, ContestAnswer, DepartedProperty, DepartureRecordRepository,
-    DepartureSide, DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold,
-    SettlementKey,
+    ArrivalProgress, ArrivedAs, CommissionAnswer, Contest, ContestAnswer, DepartedProperty,
+    DepartureRecordRepository, DepartureSide, DepartureSummary, HoldState, PropertiesOnTheWay,
+    RecordedCommission, SettledDeal, SettledHold, SettlementKey,
 };
 pub use departure_repository::{
     DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureProperty,
