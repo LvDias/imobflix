@@ -268,7 +268,9 @@ describe("invoice", () => {
     open(view);
     await press("Próxima fatura");
     await waitFor(async () => expect(await title("fevereiro de 2026")).toHaveFocus());
-    expect(screen.getByText("Nenhuma compra nesta fatura.")).toBeInTheDocument();
+    expect(screen.getByText(
+        "Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão. Depois do fechamento, o botão Registrar pagamento aparece aqui.",
+      )).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar pagamento" })).not.toBeInTheDocument();
   });
 

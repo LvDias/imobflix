@@ -132,7 +132,8 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                   Lançamentos, toque em Marcar como efetivado no que já está lá.
                 </li>
                 <li>
-                  Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes.
+                  Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes. O
+                  pagamento da fatura se registra em Cartões.
                 </li>
                 <li>
                   Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que
@@ -174,6 +175,12 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
             ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
           ]}
         />
+        {rows.filter((row) => row.selectable).length > 1 && (
+          <p className="text-sm">
+            Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez
+            as selecionadas que estão sem.
+          </p>
+        )}
         {canImport && (
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             {selectable.length > 0 && (

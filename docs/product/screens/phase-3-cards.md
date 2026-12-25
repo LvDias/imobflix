@@ -49,7 +49,7 @@ An **Aberta** invoice has no payment button: "Você pode registrar o pagamento d
 ## States
 
 - **No card:** icon `CreditCard`, "Nenhum cartão neste livro", "Cadastre um cartão para acompanhar o limite e as faturas.", button "Cadastrar cartão" → Ajustes.
-- **Invoice with no entries:** "Nenhuma compra nesta fatura."
+- **Invoice with no entries:** "Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão. Depois do fechamento, o botão Registrar pagamento aparece aqui." †
 - **No bank account when paying:** "Cadastre uma conta bancária para registrar o pagamento." with a link to Ajustes; the button is not rendered.
 - **An entry was added while the payment sheet was open:** 409: "A fatura mudou. O total agora é R$ 1.250,00. Confira antes de registrar." The sheet stays open with the new total.
 - **Error:** "Não foi possível carregar os cartões." / "Não foi possível carregar a fatura."

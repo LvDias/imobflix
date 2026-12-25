@@ -280,13 +280,22 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
-test("says that what already waits in the book is not imported", async () => {
+test("says what to leave out and how to choose the categories", async () => {
   openPreview();
   await row(1);
+  expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const items = within(screen.getByRole("note")).getAllByRole("listitem");
   expect(items[0]).toHaveTextContent(
     "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
   );
+  expect(items[1]).toHaveTextContent("O pagamento da fatura se registra em Cartões.");
+});
+
+test("a single line has no shortcut to explain", async () => {
+  scene.lines = [line(1), line(4, { situation: "already_imported" })];
+  openPreview();
+  await row(1);
+  expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
 });
 
 test("a category for many lines spares the ones that already have it", async () => {

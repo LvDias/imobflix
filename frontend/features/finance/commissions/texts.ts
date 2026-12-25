@@ -21,7 +21,7 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
   return `${settled_count} de ${total} ${total === 1 ? "recebida" : "recebidas"}`;
 }
 
-export const confirmed = "Comissão confirmada.";
+export const confirmed = "Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.";
 
 export function confirmationText({ status, amount, book }: Commission, asked: Confirmation) {
   if (status === "reopened") return "O negócio foi reaberto, e os lançamentos desta comissão passaram para Cancelado.";

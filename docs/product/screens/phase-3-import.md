@@ -36,7 +36,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 - **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of three:
   - "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá." †
-  - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes."
+  - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes. O pagamento da fatura se registra em Cartões." †
   - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
   The system does not recognize these lines: the person unticks them. An entry in Aguardando already counts in the totals, and the line of the bank only becomes "Parece repetida" with the same amount and up to 3 days apart: a commission received later than its date comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
@@ -50,6 +50,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
 - **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
+- **How to choose,** above the list, with two lines or more that can go in: "Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez as selecionadas que estão sem." †
 - **In bulk:** "Selecionar as {N} linhas deste filtro" and, for the ticked ones, "Definir categoria": sheet with a category for "Entradas ({N})" and another for "Saídas ({N})". "Só nas linhas sem categoria" starts ticked.
 - **Fixed footer:** "98 selecionadas · entradas R$ 12.000,00 · saídas R$ 8.400,00" and the button "Importar 98 lançamentos". When a ticked row has no category, the button takes the person there instead of failing: "Falta a categoria de 12 linhas." + "Mostrar essas linhas" (`?situacao=sem-categoria`).
 - The entries go in as Efetivado: said above the list.

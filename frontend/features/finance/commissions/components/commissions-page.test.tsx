@@ -430,7 +430,7 @@ describe("the review", () => {
       return saved();
     };
     await confirm();
-    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
     expect(sent).toEqual([
       {
         path: "a/confirmation",
@@ -580,7 +580,7 @@ describe("the review", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
     answer = () => saved();
     await confirm();
-    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
     expect(sent).toHaveLength(2);
     expect(sent[0]).toEqual(sent[1]);
     expect(sent[0].body).toMatchObject({ amount: 800_000, accepts_difference: true });
@@ -625,7 +625,7 @@ describe("the review", () => {
     answer = () => saved({ status });
     await confirm();
     expect((await screen.findByText(text)).closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
-    expect(screen.queryByText("Comissão confirmada.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Comissão confirmada\./)).not.toBeInTheDocument();
   });
 
   it("shows the refusal and reloads the list behind the sheet", async () => {
@@ -686,7 +686,7 @@ describe("the review", () => {
     await review("b");
     fill("Valor da comissão em reais", "7.500,00");
     arrive();
-    expect(await screen.findByText("Comissão confirmada.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Revisar comissão" })).toHaveTextContent(name("b"));
     expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
   });
