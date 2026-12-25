@@ -209,7 +209,7 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 
 - **Not linked:** "Ligar a um imóvel" and "Ligar a um empreendimento", beside it, and under it at 320 and 360 px.
 - **Linked:** "Empreendimento cadastrado": name as link, developer, floor plan or "Planta não escolhida" + "Escolher planta"; "Trocar" and "Desligar". The sentence of today: "Estes dados são do negócio. Mudar o empreendimento depois não muda aqui."
-- **The unit,** in every deal with a development, under it: "Escreva o número da unidade na descrição, não no título." † Also as the help of "Título" while the deal has one.
+- **The unit,** in every deal with a development, under it: "Escreva o número da unidade na descrição, não no título." † Also in the help of "Título" while the deal has one, before the request not to write the name of a person (`phase-2-deal.md`).
 - **The price of today,** only in an open deal with a floor plan: "Na tabela atual: R$ 610.000,00." when it differs from the value of the deal. Expired: "Na última tabela: R$ 596.000,00, vencida em 31/01/2027." Nothing changes by itself.
 - Removed: "O empreendimento ligado foi removido." Only the plan: "A planta ligada foi removida." + "Escolher planta".
 

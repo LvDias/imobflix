@@ -409,6 +409,9 @@ describe("DealsPage", () => {
     open(`?novo=1&cliente=${id}`);
     const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
     await userEvent.type(await sheet.findByLabelText("Valor em reais (opcional)"), "350.000");
+    expect(sheet.getByLabelText("Imóvel (opcional)")).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));

@@ -19,7 +19,7 @@ import { propertySchema, propertyUseLabels } from "../schemas/deal";
 import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { DevelopmentLink } from "./development-link";
-import { unitInDescription } from "@/features/customers/shared/components/development-texts";
+import { titleHelp } from "@/features/customers/shared/components/development-texts";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { PropertyLink } from "./property-link";
@@ -154,7 +154,7 @@ function PropertyForm({
         <FormField
           key={name}
           label={label}
-          help={name === "property_title" && deal.linked_development ? unitInDescription : undefined}
+          help={name === "property_title" ? titleHelp(Boolean(deal.linked_development)) : undefined}
           error={errors[name]?.message}
         >
           {(control) => <Input {...control} {...register(name)} autoComplete="off" autoFocus={first === name} />}

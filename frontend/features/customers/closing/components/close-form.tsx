@@ -22,7 +22,7 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { useRefusal } from "@/components/shared/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, takesData, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, propertyLeavesText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
-import { developmentPath, unitInDescription } from "@/features/customers/shared/components/development-texts";
+import { developmentPath, titleHelp } from "@/features/customers/shared/components/development-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
@@ -306,7 +306,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         >
           <FormField
             label="Título do imóvel"
-            help={loaded?.linked_development ? unitInDescription : undefined}
+            help={titleHelp(Boolean(loaded?.linked_development))}
             error={errors.property_title?.message}
           >
             {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}

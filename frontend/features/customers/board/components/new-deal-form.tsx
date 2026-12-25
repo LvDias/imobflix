@@ -22,7 +22,7 @@ import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-cont
 import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import { noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
@@ -291,7 +291,7 @@ export function NewDealForm({
         )}
       </FormField>
       {!takesTitle && (
-        <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
+        <FormField label="Imóvel (opcional)" help={titleHelp(false)} error={errors.property_title?.message}>
           {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
         </FormField>
       )}
