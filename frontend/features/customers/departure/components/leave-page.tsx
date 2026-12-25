@@ -179,7 +179,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
   );
 }
 
-function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
+function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until, is_delivery_paused } }: { preview: DeparturePreview }) {
   const { own } = useOwnAccount();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
@@ -198,6 +198,12 @@ function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until }
           <Link href={newAccounts.individual.path} className="text-primary underline">
             Criar conta individual
           </Link>
+        </li>
+      )}
+      {is_delivery_paused && (
+        <li>
+          A entrega está parada no momento: os seus clientes e imóveis saem da imobiliária, mas ainda não chegam à sua
+          conta.
         </li>
       )}
       {attended_by_colleagues > 0 && (

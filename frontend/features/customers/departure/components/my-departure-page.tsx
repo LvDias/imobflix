@@ -20,7 +20,7 @@ import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
 import { dealName, pausedHoldText, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
-import { MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
+import { isWaiting, MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
 import { KnownCustomerSearch } from "./known-customer-search";
 import { commissionText, reasonErased } from "./record-texts";
 import { titleRef } from "./title-ref";
@@ -55,13 +55,14 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
-      {/* Always the same, with an open request or without one. Nothing here may say that what waits is safe. */}
-      {departure?.is_delivery_paused && (
-        <p className="text-sm">
-          A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são
-          apagados.
-        </p>
-      )}
+      {/* The same with a request or without one. Nothing here may say that what waits is safe. */}
+      {departure?.is_delivery_paused &&
+        (isWaiting(departure) || departure.held_deals > 0 || departure.open_requests > 0) && (
+          <p className="text-sm">
+            A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder
+            continua valendo: sem resposta, os dados desse cliente são apagados.
+          </p>
+        )}
       {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
       {departure && data && (
         <>

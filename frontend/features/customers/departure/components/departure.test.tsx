@@ -150,6 +150,11 @@ describe("leaving", () => {
     preview = { ...base, is_delivery_paused: true };
     const second = renderSignedIn(<LeavePage />, broker, "agency");
     expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "A entrega está parada no momento: os seus clientes e imóveis saem da imobiliária, mas ainda não chegam à sua conta.",
+      ),
+    ).toBeInTheDocument();
     second.unmount();
     preview = { ...preview, member: { id: "membro-caio", name: "Caio Teste" } };
     renderSignedIn(<RemovePage memberId="membro-caio" />, admin, "agency");

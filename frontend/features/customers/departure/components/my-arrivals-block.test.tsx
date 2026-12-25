@@ -77,6 +77,12 @@ describe("the page that creates an account", () => {
     expect(screen.getByRole("link", { name: "Ver suas saídas" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas");
   });
 
+  it("does not say that the account brings them while the delivery is paused", async () => {
+    departures = [{ ...nothing, customers_waiting: 3, is_delivery_paused: true }];
+    open(<WaitingForAccount />);
+    expect(await screen.findByText(/Crie a conta individual\.$/)).toBeInTheDocument();
+  });
+
   it("says nothing to who has nothing waiting, and does not ask while departures are off", async () => {
     departures = [{ ...nothing, customers_arrived: 3, properties_arrived: 1, properties_total: 1 }];
     const { container, unmount } = open(<WaitingForAccount />);

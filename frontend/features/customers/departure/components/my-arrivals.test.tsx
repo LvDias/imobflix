@@ -73,15 +73,43 @@ const page = <MyDeparturePage id="saida" />;
 const region = async (name: string) => within(await screen.findByRole("region", { name }));
 
 describe("while the delivery is paused", () => {
-  const promises = /algumas horas|estão chegando|tentando de novo|demorando|continua guardado/;
+  const promises = /algumas horas|estão chegando|tentando de novo|demorando|continua guardado|chegam? na sua conta|chegam? depois|para receber/;
   const paused =
-    "A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são apagados.";
+    "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.";
 
   it("Início says how many arrived, without promising the others", async () => {
     departure = { ...nothing, customers_waiting: 1, customers_arrived: 4, is_delivery_paused: true };
     const { container } = open(<MyArrivalsBlock />);
     expect(await screen.findByText("Chegaram 4 de 5 clientes. Você já pode usar a conta.")).toBeInTheDocument();
     expect(container).not.toHaveTextContent(promises);
+  });
+
+  it("still invites to create the account, without saying that it brings anything", async () => {
+    departure = { ...nothing, customers_waiting: 2, properties_total: 1, is_delivery_paused: true };
+    properties = [place("IM-0042")];
+    for (const ui of [<MyArrivalsBlock key="inicio" />, page]) {
+      const { container, unmount } = open(ui, agency, [agency]);
+      expect(await screen.findByRole("link", { name: "Criar conta individual" })).toBeInTheDocument();
+      expect(container).toHaveTextContent("Crie a sua conta individual, que é grátis.");
+      expect(container).not.toHaveTextContent(promises);
+      unmount();
+    }
+    open(page, agency, [agency]);
+    const shown = await region("Seus imóveis");
+    expect(shown.getByText(/Enquanto espera, ninguém abre os dados dele/)).toBeInTheDocument();
+    expect(shown.getByText(/^Um imóvel com locação em vigor ainda não chega à sua conta\./)).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ held_deals: 1 }, true],
+    [{ open_requests: 1 }, true],
+    [{ properties_total: 1 }, true],
+    [{ customers_arrived: 3, properties_arrived: 1, properties_total: 1 }, false],
+  ])("the page speaks of the term only to who still has something there: %o", async (more, isSaid) => {
+    departure = { ...nothing, ...more, is_delivery_paused: true };
+    open(page);
+    expect(await screen.findByRole("heading", { level: 1, name: "Sua saída de Imobiliária Exemplo" })).toBeInTheDocument();
+    expect(screen.queryAllByText(paused)).toHaveLength(isSaid ? 1 : 0);
   });
 
   it("the page does not leave the term of a hold as if it still ended it", async () => {
@@ -216,6 +244,31 @@ it("reads the page again only while something can arrive", async () => {
     await region("Seus imóveis");
     await vi.advanceTimersByTimeAsync(31_000);
     expect(reads).toBe(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("notices by itself that the delivery is back, and only when something waits for it", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    departure = { ...nothing, customers_arrived: 1, held_deals: 1, is_delivery_paused: true };
+    const { unmount } = open(page);
+    await region("Seus clientes");
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(reads).toBe(1);
+    unmount();
+    departure = { ...departure, customers_waiting: 1 };
+    open(page);
+    await region("Seus clientes");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(reads).toBe(2);
+    departure = { ...departure, is_delivery_paused: false };
+    await vi.advanceTimersByTimeAsync(270_000);
+    await waitFor(() => expect(screen.queryByText(/A entrega está parada/)).not.toBeInTheDocument());
+    expect(reads).toBe(3);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(reads).toBe(4);
   } finally {
     vi.useRealTimers();
   }

@@ -45,17 +45,22 @@ export function useMyDepartures(page: number, enabled = true) {
   });
 }
 
-// The ones that a hold keeps in the agency do not move by themselves, and none does while the delivery is paused.
+// The ones that a hold keeps in the agency do not move by themselves.
 const isOnTheWay = ({ data, properties }: Schemas["MyDepartureResponse"]) =>
-  !data.is_delivery_paused &&
-  (data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as));
+  data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as);
 
-// Without an individual account nothing arrives.
+// Without an individual account nothing arrives. While the delivery is paused, only to know when it is back.
+function readAgainIn(read: Schemas["MyDepartureResponse"] | undefined, hasAccount: boolean) {
+  if (!read || !isOnTheWay(read)) return false;
+  if (read.data.is_delivery_paused) return 5 * 60_000;
+  return hasAccount && 30_000;
+}
+
 export function useMyDeparture(id: string, hasAccount: boolean) {
   return useQuery({
     queryKey: [...recordKey, "mine", "one", id],
     queryFn: ({ signal }) => whole(api.GET("/api/departures/{id}", { params: { path: { id } }, signal })),
-    refetchInterval: ({ state: { data } }) => (hasAccount && data && isOnTheWay(data) ? 30_000 : false),
+    refetchInterval: ({ state: { data } }) => readAgainIn(data, hasAccount),
   });
 }
 

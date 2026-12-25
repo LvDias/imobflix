@@ -194,14 +194,14 @@ for (const width of [320, 360, 1280]) {
         await page.goto(`/configuracoes/seguranca/saidas/${id}`);
         await expect(
           page.getByText(
-            "A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são apagados.",
+            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.",
           ),
         ).toBeVisible();
         await expect(page.getByText("Chegaram 4 de 12 clientes. Você pode sair desta página.")).toBeVisible();
         await expect(page.getByRole("region", { name: "Negócios retidos" })).toContainText(
           "Enquanto a entrega está parada, a retenção não termina pelo prazo.",
         );
-        await expect(page.getByText(/tentando de novo/)).toHaveCount(0);
+        await expect(page.getByText(/tentando de novo|imóvel chega depois|fotos chegam/)).toHaveCount(0);
         await expectAccessible(page, width);
       });
 
