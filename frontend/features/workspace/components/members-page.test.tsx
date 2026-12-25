@@ -229,6 +229,31 @@ describe("invite", () => {
   });
 });
 
+describe("an invitation without a clear answer", () => {
+  const doubt = "Não deu para confirmar se o convite foi enviado.";
+  it.each([
+    ["500", () => fail(500), `${doubt} Toque de novo em Enviar convite: se ele já existir, a tela avisa.`],
+    ["no answer", () => HttpResponse.error(), `${doubt} Verifique sua conexão e toque de novo em Enviar convite: se ele já existir, a tela avisa.`],
+    ["the e-mail did not go", () => fail(502, null, "x", "external_service_error"), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    ["refused", () => fail(403), "Você não tem permissão para fazer isso."],
+  ])("%s: says it in the sheet, and the list is read again", async (_, answer, said) => {
+    server.use(
+      http.post("*/api/invitations", () => {
+        invitations = [pending];
+        return answer();
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(said);
+    expect(within(sheet).getByLabelText("E-mail")).toHaveValue("davi@exemplo.com");
+    expect(await screen.findByText("Convites pendentes")).toBeInTheDocument();
+  });
+});
+
 describe("closing a sheet", () => {
   const typed: [string, () => Promise<HTMLElement>][] = [
     [
@@ -332,14 +357,17 @@ describe("closing a sheet", () => {
 });
 
 describe("a request that fails after its sheet was discarded", () => {
-  it("says that the invitation was not sent", async () => {
-    const { release, fail } = heldRequest();
-    server.use(http.post("*/api/invitations", fail));
+  it.each([
+    ["the e-mail did not go", () => fail(502, null, "x", "external_service_error"), undefined],
+    ["the invitation may have gone", undefined, "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir."],
+  ])("says that %s", async (_, answer, unconfirmed) => {
+    const { held, release, fail: failed } = heldRequest();
+    server.use(http.post("*/api/invitations", answer ? async () => { await held; return answer(); } : failed));
     renderPage(<MembersPage />);
     const sheet = await invite();
     await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
     await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
-    await expectFailureAfterDiscarding(sheet, { send: "Enviar convite", title: "Convidar pessoa", release });
+    await expectFailureAfterDiscarding(sheet, { send: "Enviar convite", title: "Convidar pessoa", release, unconfirmed });
   });
 
   it("says that the role was not changed", async () => {
@@ -356,18 +384,46 @@ describe("pending invitations", () => {
   it("resends, and says when the old link died without a new e-mail", async () => {
     invitations = [pending];
     let status = 200;
+    let code = "error";
     server.use(
       http.post("*/api/invitations/i-davi/resend", () =>
-        status === 200 ? HttpResponse.json({ data: pending }) : fail(status),
+        status === 200 ? HttpResponse.json({ data: pending }) : fail(status, null, "x", code),
       ),
     );
     renderPage(<MembersPage />);
     const resend = within(await invited()).getByRole("button", { name: "Reenviar convite para davi@exemplo.com" });
     await userEvent.click(resend);
     expect(await screen.findByText("Convite reenviado. O link anterior não vale mais.")).toBeInTheDocument();
+    code = "external_service_error";
     status = 502;
     await userEvent.click(resend);
     expect(await screen.findByText(/^O e-mail não foi enviado e o link anterior não vale mais\./)).toBeInTheDocument();
+    // A 502 of the way there says nothing about the e-mail.
+    code = "error";
+    await userEvent.click(resend);
+    expect(
+      await screen.findByText("Não deu para confirmar se o convite foi reenviado. Se ele não chegar, reenvie: só o último link vale."),
+    ).toBeInTheDocument();
+  });
+
+  it("says that a cancelling without an answer may have been done, and keeps the focus when the row leaves", async () => {
+    invitations = [pending];
+    server.use(
+      http.delete("*/api/invitations/i-davi", () => {
+        invitations = [];
+        return HttpResponse.error();
+      }),
+    );
+    renderPage(<MembersPage />);
+    await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira se ele ainda está na lista.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
   });
 
   it("cancels after confirming and moves focus to the members heading when the list is gone", async () => {

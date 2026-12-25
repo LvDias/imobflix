@@ -375,7 +375,7 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`an invitation that fails after being discarded is said on the screen at ${width}px ${colorScheme}`, async ({ page }) => {
+    test(`an invitation that may have gone after being discarded is said on the screen at ${width}px ${colorScheme}`, async ({ page }) => {
       await mockPeople(page);
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
@@ -393,7 +393,7 @@ for (const width of [360, 1280]) {
       await page.getByRole("button", { name: "Descartar" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       release();
-      await expect(page.getByText("O envio de “Convidar pessoa” falhou depois que você fechou.")).toBeVisible();
+      await expect(page.getByText("O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir.")).toBeVisible();
       await expectAccessible(page, width);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/falha-${width}-${colorScheme}.png` });
     });
@@ -401,7 +401,7 @@ for (const width of [360, 1280]) {
 }
 
 for (const status of [500, 201]) {
-  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the failure is there"} on the way back`, async ({ page }) => {
+  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the doubt is there"} on the way back`, async ({ page }) => {
     await mockPeople(page);
     const answer = Promise.withResolvers<void>();
     let sent = 0;
@@ -424,7 +424,7 @@ for (const status of [500, 201]) {
     await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
     answer.resolve();
     await expect(
-      page.getByText(status === 500 ? "O envio de “Convidar pessoa” falhou depois que você saiu da página." : "Convite enviado para bia@exemplo.com."),
+      page.getByText(status === 500 ? "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir." : "Convite enviado para bia@exemplo.com."),
     ).toHaveCount(1);
     await page.goBack();
     await expect(page).toHaveURL(/membros$/);
@@ -433,6 +433,7 @@ for (const status of [500, 201]) {
     else {
       await expect(sheet.getByLabel("E-mail")).toHaveValue("bia@exemplo.com");
       await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+      await expect(sheet.locator("[data-slot=save-failure]")).toContainText("Não deu para confirmar se o convite foi enviado.");
     }
     expect(sent).toBe(1);
   });

@@ -59,7 +59,7 @@ const foldedFields = ["source", "date", "status", "subcategory", "payment_method
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
 const plannedHelp =
-  "Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair.";
+  "Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair. Se entrou com outro valor, volte o Valor para o que você espera receber.";
 const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.";
 
 function defaultsOf(entry: Entry | undefined, draft: EntryDraft | undefined, startingSource: string): EntryInput {

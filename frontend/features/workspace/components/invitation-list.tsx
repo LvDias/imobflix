@@ -3,7 +3,9 @@
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isFocusAround } from "@/components/shared/focus-next";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError } from "@/lib/api/client";
 import {
+  isEmailNotSent,
   isStale,
   useCancelInvitation,
   useReloadPeople,
@@ -112,8 +115,10 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
     resend.mutate(undefined, {
       onSuccess: () => toast.success("Convite reenviado. O link anterior não vale mais."),
       onError: (failure) => {
-        if (failure instanceof ApiError && failure.status === 502) {
+        if (isEmailNotSent(failure)) {
           toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
+        } else if (isUnconfirmed(failure)) {
+          toast.error(maybeDone(failure, "o convite foi reenviado", "se ele não chegar, reenvie: só o último link vale"));
         } else fail(failure);
       },
     });
@@ -126,7 +131,14 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
         focusAfterRemoval.current = onGone;
         toast.success("Convite cancelado.");
       },
-      onError: fail,
+      onError: (failure) => {
+        if (!isUnconfirmed(failure)) return fail(failure);
+        // If it was cancelled, the list that is read again takes the row away, with the focus in it.
+        focusAfterRemoval.current = () => {
+          if (isFocusAround(document.body)) onGone();
+        };
+        toast.error(maybeDone(failure, "o convite foi cancelado", "confira se ele ainda está na lista"));
+      },
     });
   };
 

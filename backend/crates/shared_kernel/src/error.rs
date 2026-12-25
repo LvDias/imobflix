@@ -39,6 +39,8 @@ pub enum UseCaseError {
     InvitationChanged,
     #[error("account suspended")]
     AccountSuspended,
+    #[error("commission changed")]
+    CommissionChanged,
     #[error("terms outdated")]
     TermsOutdated,
     #[error("agency unavailable")]
@@ -119,6 +121,7 @@ impl UseCaseError {
             | UseCaseError::Refused(_)
             | UseCaseError::WorkspaceChanged
             | UseCaseError::InvitationChanged
+            | UseCaseError::CommissionChanged
             | UseCaseError::LimitReached {
                 retry_after: None, ..
             } => StatusCode::CONFLICT,
@@ -204,6 +207,11 @@ impl UseCaseError {
             UseCaseError::AccountSuspended => (
                 "account_suspended",
                 "Esta conta está suspensa. Fale com o suporte.".into(),
+                None,
+            ),
+            UseCaseError::CommissionChanged => (
+                "commission_changed",
+                "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.".into(),
                 None,
             ),
             UseCaseError::TermsOutdated => (
@@ -428,6 +436,12 @@ mod tests {
                 403,
                 "account_suspended",
                 "Esta conta está suspensa. Fale com o suporte.",
+            ),
+            (
+                UseCaseError::CommissionChanged,
+                409,
+                "commission_changed",
+                "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.",
             ),
             (
                 UseCaseError::TermsOutdated,

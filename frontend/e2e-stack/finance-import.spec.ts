@@ -425,3 +425,107 @@ test("a commission settled by the statement of the wrong account is undone, and 
     await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas).toEqual(["10.000,00", "10.000,00"]);
   });
 });
+
+test("a commission that came with another amount is chosen in its line, again after it changed in another tab, and is one income", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  await closedDeal(context, 1_000_000);
+  const [{ id: commission }] = await commissions(context, "to_review");
+  await send(context, "POST", `/finance/commissions/${commission}/confirmation`, {
+    book: company.id,
+    category: company.category("Vendas diretas"),
+    amount: 1_000_000,
+    date: "2026-11-30",
+    installments: 2,
+  });
+  const stored = async () =>
+    (await entriesOf(context, company))
+      .map((entry) => [entry.date, entry.status, entry.amount, entry.account?.id ?? null])
+      .sort(([one], [other]) => String(one).localeCompare(String(other)));
+  const next = ["2026-12-30", "pending", 500_000, null];
+  expect(await stored()).toEqual([["2026-11-30", "pending", 500_000, null], next]);
+  const { description } = (await entriesOf(context, company)).find(({ date }) => date === "2026-11-30")!;
+
+  const received: Line = ["20", "4750.00", "P1", "Pix recebido"];
+  const file: Line[] = [received, ad];
+  const confirmBoth = button(page, "Importar 1 lançamento e efetivar 1 comissão");
+  const pick = async (expected: string, difference: string) => {
+    await button(page, /^É uma comissão, com outro valor: Pix recebido,/).click();
+    const sheet = dialog(page, "Escolher a comissão");
+    await expect(sheet.getByRole("radio")).toHaveCount(2);
+    const first = sheet.getByRole("radio", { name: /Prevista para 30\/11\/2026/ });
+    await expect(sheet.getByText(new RegExp(`^Prevista para 30/11/2026, R\\$\\s${expected}$`))).toBeVisible();
+    await first.click();
+    await sheet.getByRole("button", { name: "Usar esta comissão" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(line(page, received[3])).toContainText(
+      new RegExp(`Esperado R\\$\\s${expected}\\. Entrou R\\$\\s4\\.750,00\\. Diferença de R\\$\\s${difference} a menos\\.`),
+    );
+  };
+
+  await test.step("the system suggests nothing, and the person chooses among the ones that wait", async () => {
+    await openPreview(page, company, file);
+    await expect(line(page, received[3])).toContainText("Nova");
+    await category(page, ad[3]).selectOption("Marketing");
+    await pick("5\\.000,00", "250,00");
+    await expect(category(page, received[3])).toHaveCount(0);
+  });
+
+  await test.step("changed in another tab, it is refused whole, and only that choice is made again", async () => {
+    const other = await context.newPage();
+    await other.goto(place("/lancamentos", company, { ano: "2026", mes: "11" }));
+    await other.getByRole("row").filter({ hasText: "30/11/2026" }).getByRole("button", { name: new RegExp(`^${description}`) }).click();
+    const form = dialog(other, "Editar lançamento");
+    await form.getByLabel("Valor em reais").fill("4800,00");
+    await form.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    const changed = [["2026-11-30", "pending", 480_000, null], next];
+    await expect.poll(stored).toEqual(changed);
+    await other.close();
+
+    const refusal = page.waitForResponse((response) => response.url().endsWith("/confirmation"));
+    await confirmBoth.click();
+    const response = await refusal;
+    expect([response.status(), (await response.json()).error.code]).toEqual([409, "commission_changed"]);
+    await expect(page.getByText("Uma comissão escolhida mudou. Confira e importe de novo.")).toBeVisible();
+    await expect(line(page, received[3]).getByRole("checkbox")).not.toBeChecked();
+    expect(await stored()).toEqual(changed);
+    await page.getByRole("radio", { name: "Todas 2" }).click();
+    await expect(line(page, ad[3]).getByRole("checkbox")).toBeChecked();
+    await expect(category(page, ad[3])).toHaveValue(company.category("Marketing"));
+    await pick("4\\.800,00", "50,00");
+  });
+
+  const settled = [["2026-10-12", "settled", 8_000, account], ["2026-10-20", "settled", 475_000, account], next];
+  await test.step("it takes the amount, the day and the account of the line, and the result keeps the expected one", async () => {
+    await confirmBoth.click();
+    await expect(heading(page, "Importação concluída", 2)).toBeVisible();
+    await expect(page.getByText("1 lançamento importado e 1 comissão efetivada em Conta Exemplo.")).toBeVisible();
+    await expect(page.getByText("Entrou com outro valor:")).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: /Esperado R\$\s4\.800,00\. Entrou R\$\s4\.750,00\./ })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: `${description}: 30/11/2026` })).toBeVisible();
+    expect(await stored()).toEqual(settled);
+  });
+
+  await test.step("Confirmadas shows what came in beside what was confirmed", async () => {
+    await page.goto("/financeiro/comissoes?ver=confirmadas");
+    const list = region(page, "Confirmadas");
+    await expect(list.getByText("1 de 2 recebidas")).toBeVisible();
+    await expect(list).toContainText(/R\$\s10\.000,00/);
+    await expect(list).toContainText(/Recebido:.*R\$\s4\.750,00/);
+  });
+
+  await test.step("the same file brings nothing again, and the month has one income", async () => {
+    await openPreview(page, company, file);
+    for (const [, , , name] of file) {
+      await expect(line(page, name)).toContainText("Já importada");
+      await expect(line(page, name).getByRole("checkbox")).toBeDisabled();
+    }
+    await expect(button(page, /^É uma comissão, com outro valor/)).toHaveCount(0);
+    expect(await stored()).toEqual(settled);
+    await page.goto(place("", company, october));
+    await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas).toEqual(["4.750,00", "4.750,00"]);
+  });
+});

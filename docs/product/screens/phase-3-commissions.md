@@ -50,7 +50,7 @@ A deal reopened **after some of the commission was already received, or with an 
 
 ## Confirmed
 
-Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its entries. Those in books the person cannot see are not listed.
+Newest first, paginated: deal, amount, book, "1 de 3 recebidas", link to its entries. When something was received and it does not add up, with what still waits, to the amount confirmed (a tax, a split, a cancelled installment), "Recebido: R$ 2.500,00" † below the amount. An installment that is only late is not a difference. Those in books the person cannot see are not listed.
 
 ## Closed
 

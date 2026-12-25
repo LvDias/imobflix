@@ -63,6 +63,7 @@ fn everything() -> EntryFilter {
         account_id: None,
         card_id: None,
         commission_id: None,
+        awaited_in: None,
         search: None,
     }
 }
@@ -198,6 +199,68 @@ async fn each_filter_finds_only_what_it_says(pool: PgPool) {
     let batch = EntryBatch::new(&scene.actor).remove(plain.clone());
     scene.entries.save(&batch).await.unwrap();
     assert!(!scene.ids(&everything()).await.contains(&plain.id()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_a_line_of_an_account_may_be_is_the_same_in_the_list_and_in_the_rule(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let catalog = &scene.catalog;
+    let awaited = EntryData {
+        origin: EntryOrigin::Commission(Uuid::now_v7()),
+        status: EntryStatus::Pending,
+        ..catalog.entry(EntryGroup::Income)
+    };
+    let transfer_id = insert_transfer(&pool, catalog.book.workspace_id).await;
+    let mut stored = Vec::new();
+    for data in [
+        awaited.clone(),
+        EntryData {
+            account_id: Some(catalog.account),
+            ..awaited.clone()
+        },
+        EntryData {
+            category_id: catalog.category(EntryGroup::Contribution),
+            ..awaited.clone()
+        },
+        EntryData {
+            category_id: catalog.category(EntryGroup::Expense),
+            ..awaited.clone()
+        },
+        EntryData {
+            transfer_id: Some(transfer_id),
+            ..awaited.clone()
+        },
+        EntryData {
+            status: EntryStatus::Settled,
+            ..awaited.clone()
+        },
+        EntryData {
+            status: EntryStatus::Cancelled,
+            ..awaited.clone()
+        },
+        EntryData {
+            origin: EntryOrigin::Manual,
+            ..awaited
+        },
+    ] {
+        stored.push(scene.store(catalog, data).await);
+    }
+    for (account_id, expected) in [(catalog.account, 3), (Uuid::now_v7(), 2)] {
+        let filter = EntryFilter {
+            awaited_in: Some(account_id),
+            ..everything()
+        };
+        let mut found = scene.ids(&filter).await;
+        found.sort();
+        let mut by_the_rule: Vec<Uuid> = stored
+            .iter()
+            .filter(|entry| entry.is_awaited_in(account_id))
+            .map(Entry::id)
+            .collect();
+        by_the_rule.sort();
+        assert_eq!(found, by_the_rule);
+        assert_eq!(found.len(), expected);
+    }
 }
 
 #[sqlx::test(migrations = false)]

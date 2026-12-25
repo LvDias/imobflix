@@ -13,15 +13,30 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { Category } from "../../shared/api/use-catalog";
 import { CategoryChoices } from "../../shared/components/choices";
 import type { StatementLine } from "../api/imports";
-import { answerOf, dateText, detailOf, groupsOf, nameOf, settlesText, statusOf, type Answer, type ImportRow } from "../lines";
+import {
+  answerOf,
+  dateText,
+  detailOf,
+  groupsOf,
+  nameOf,
+  settlesText,
+  statusOf,
+  type Answer,
+  type Commission,
+  type ImportRow,
+} from "../lines";
+import { OtherAmount, type AwaitedList } from "./other-amount";
 
 type Props = {
   rows: ImportRow[];
   account: string;
+  // Only in a book that has commissions.
+  awaited?: AwaitedList;
   categories: Category[];
   pointsMissing: boolean;
   onTick: (row: ImportRow, ticked: boolean) => void;
   onAnswer: (row: ImportRow, answer: Answer) => void;
+  onOther: (row: ImportRow, commission?: Commission) => void;
   onCategory: (row: ImportRow, category: string) => void;
 };
 
@@ -106,8 +121,8 @@ function AnswerField({ row, account, onAnswer }: Pick<LineProps, "row" | "accoun
 }
 
 function CategorySelect({ row, categories, pointsMissing, onCategory }: Pick<LineProps, "row" | "categories" | "pointsMissing" | "onCategory">) {
-  const { line, selectable, asks, ticked, category } = row;
-  if (!selectable || !line.direction || (asks && answerOf(row) !== "import")) return null;
+  const { line, selectable, asks, ticked, settles, category } = row;
+  if (!selectable || !line.direction || settles || (asks && !ticked)) return null;
   return (
     <NativeSelect
       aria-label={`Categoria de ${line.description}, ${dateText(line)}`}
@@ -118,6 +133,18 @@ function CategorySelect({ row, categories, pointsMissing, onCategory }: Pick<Lin
       <NativeSelectOption value="">Escolha a categoria</NativeSelectOption>
       <CategoryChoices categories={categories} groups={groupsOf[line.direction]} />
     </NativeSelect>
+  );
+}
+
+// What the line asks, and what it says of a commission.
+function Commissions({ row, awaited, onOther, ...props }: Pick<LineProps, "row" | "awaited" | "onOther" | "account" | "onAnswer">) {
+  return (
+    <>
+      {row.asks && !row.other && <AnswerField row={row} {...props} />}
+      {awaited && row.selectable && row.line.direction === "in" && (
+        <OtherAmount {...awaited} row={row} onChoose={(commission) => onOther(row, commission)} />
+      )}
+    </>
   );
 }
 
@@ -173,7 +200,7 @@ function LineBlock({ row, id, ...props }: LineProps) {
         <StatusBadge status={statusOf(line)} />
         {!row.asks && <Detail line={line} id={id} />}
       </div>
-      {row.asks && <AnswerField row={row} {...props} />}
+      <Commissions row={row} {...props} />
       <CategorySelect row={row} {...props} />
     </li>
   );
@@ -194,7 +221,8 @@ function LineRow({ row, id, ...props }: LineProps) {
         <div className="xl:hidden">
           <StatusBadge status={statusOf(line)} />
         </div>
-        {row.asks ? <AnswerField row={row} {...props} /> : <Detail line={line} id={id} />}
+        {!row.asks && <Detail line={line} id={id} />}
+        <Commissions row={row} {...props} />
       </TableCell>
       <TableCell className="max-xl:hidden">
         <StatusBadge status={statusOf(line)} />

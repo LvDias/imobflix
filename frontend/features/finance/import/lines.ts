@@ -8,9 +8,12 @@ import type { StatementLine } from "./api/imports";
 
 export type Situation = StatementLine["situation"];
 export type Direction = NonNullable<StatementLine["direction"]>;
+// An installment as the person saw it in the list.
+export type Commission = { id: string; description: string; date: string; amount: number };
+type Tick = { situation: Situation; similar?: string; ticked: boolean; settles: boolean; other?: Commission };
 export type Choices = {
   // `similar` is the entry that the person saw beside the line.
-  ticks: ReadonlyMap<number, { situation: Situation; similar?: string; ticked: boolean; settles: boolean }>;
+  ticks: ReadonlyMap<number, Tick>;
   categories: ReadonlyMap<number, string>;
 };
 export type ImportRow = {
@@ -19,8 +22,10 @@ export type ImportRow = {
   // It may be the awaited commission: the person answers in the line, never for many at once.
   asks: boolean;
   ticked: boolean;
-  // Ticked to settle the commission beside it, and to create no entry.
+  // Ticked to settle a commission, and to create no entry: the one beside it, or `other`.
   settles: boolean;
+  // Chosen by the person in the list, whatever its amount.
+  other?: Commission;
   category: string;
 };
 export type Answer = "out" | "settle" | "import";
@@ -70,7 +75,9 @@ export function rowsOf(lines: StatementLine[], { ticks, categories }: Choices, c
     const category = categories.get(number) ?? "";
     const group = groups.get(category);
     const fits = Boolean(group && direction && groupsOf[direction].includes(group));
-    return { line, selectable, asks, ticked, settles: asks && ticked && Boolean(decided?.settles), category: fits ? category : "" };
+    const other = ticked ? decided?.other : undefined;
+    const settles = Boolean(other) || (asks && ticked && Boolean(decided?.settles));
+    return { line, selectable, asks, ticked, settles, other, category: fits && !settles ? category : "" };
   });
 }
 
@@ -81,6 +88,17 @@ export function withTicks(choices: Choices, rows: ImportRow[], ticked: boolean, 
   }
   return { ...choices, ticks };
 }
+
+// Without one, the line goes back to how it came.
+export function withOther(choices: Choices, { line }: ImportRow, other?: Commission): Choices {
+  const ticks = new Map(choices.ticks);
+  if (other) ticks.set(line.number, { situation: line.situation, similar: line.similar?.id, ticked: true, settles: false, other });
+  else ticks.delete(line.number);
+  return { ...choices, ticks };
+}
+
+export const commissionOf = ({ line, settles, other }: ImportRow): Commission | undefined =>
+  other ?? (settles ? (line.similar ?? undefined) : undefined);
 
 export const answerOf = ({ ticked, settles }: ImportRow): Answer => (settles ? "settle" : ticked ? "import" : "out");
 export const withAnswer = (choices: Choices, row: ImportRow, answer: Answer) =>
@@ -96,7 +114,7 @@ export function summaryOf(rows: ImportRow[]) {
   const ticked = rows.filter((row) => row.ticked);
   const imported = ticked.filter(({ settles }) => !settles);
   const settled = ticked.filter(({ settles }) => settles);
-  const isOf = (row: ImportRow) => (other: ImportRow) => row !== other && row.line.similar?.id === other.line.similar?.id;
+  const isOf = (row: ImportRow) => (other: ImportRow) => row !== other && commissionOf(row)?.id === commissionOf(other)?.id;
   const total = (direction: Direction) =>
     imported.reduce((sum, { line }) => sum + (line.direction === direction ? (line.amount ?? 0) : 0), 0);
   return {
@@ -132,6 +150,16 @@ export function doneText(entries: number, settled: number) {
 export const settlesText = (line: StatementLine, account: string) =>
   line.similar &&
   `${line.similar.description}, prevista para ${shownDate(line.similar.date)}, passa a Efetivado em ${dateText(line)}, em ${account}. Nenhuma receita nova é criada.`;
+
+export function differenceText(expected: number, amount: number) {
+  const money = (cents: number) => `R$\u00a0${formatMoney(cents)}`;
+  const difference = amount - expected;
+  const text = difference === 0 ? "Sem diferença." : `Diferença de ${money(Math.abs(difference))} a ${difference < 0 ? "menos" : "mais"}.`;
+  return `Esperado ${money(expected)}. Entrou ${money(amount)}. ${text}`;
+}
+
+export const otherAmountText = (line: StatementLine, { description, date, amount }: Commission, account: string) =>
+  `${description}, prevista para ${shownDate(date)}, passa a Efetivado em ${dateText(line)}, em ${account}. ${differenceText(amount, line.amount ?? 0)} Nenhuma receita nova é criada.`;
 
 export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
