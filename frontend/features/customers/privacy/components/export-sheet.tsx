@@ -170,7 +170,12 @@ function ExportForm({
       )}
       <div className="space-y-2 text-sm">
         <p>
-          O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.
+          O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela.
+        </p>
+        <p>
+          Não entram, nem como lista: o contrato e as vistorias de locações
+          {inAgency && ", o pedido escrito da pessoa anexado em Pedir para apagar"} e, quando há outra pessoa no negócio, os arquivos
+          dele que não estão no nome desta.
         </p>
         {readsProperties && (
           <p>

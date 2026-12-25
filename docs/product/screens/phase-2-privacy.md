@@ -31,7 +31,7 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 
 ## Exportar dados
 
-`FormSheet` "Exportar dados de {nome}": "O arquivo reúne tudo o que está guardado sobre esta pessoa, inclusive documentos sem máscara. Entregue só a ela.". Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
+`FormSheet` "Exportar dados de {nome}": "O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela." † Then what the file does not even list, with Imóveis on or off: "Não entram, nem como lista: o contrato e as vistorias de locações [, in an agency: o pedido escrito da pessoa anexado em Pedir para apagar] e, quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta." † Limit: whether the files of rentals should be listed waits for the lawyer (`properties.md`, "For the legal review"). Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.
 
 Below, "Arquivos desta pessoa": the list with "Abrir", as in the record; the JSON lists them but does not contain them. Text: "A exportação fica registrada na auditoria.".
 

@@ -88,7 +88,7 @@ async fn who_received_a_transfer_and_left_the_contract_is_held_and_erased_withou
     let caio = new_contact(&router, &session, "Caio Inventado").await;
     let paid = record(&pool, &one, ("transfer", 1_000, Some(&caio))).await;
 
-    let in_force = "Esta pessoa recebeu repasses da locação em vigor do imóvel IM-0001. Encerre a locação antes.";
+    let in_force = "Esta pessoa recebeu repasses da locação em vigor do imóvel IM-0001. Os dados dela só podem ser apagados depois que a locação acabar.";
     let refused = anonymize(&router, &session, &caio, "Caio Inventado").await;
     assert_eq!(
         (refused.0, &refused.1["error"]["message"]),

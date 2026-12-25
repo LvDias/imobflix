@@ -633,7 +633,10 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
     let (status, refused) = ask_to_erase(&router, &of_ana, contact, &fields).await;
     assert_eq!(status, 409, "{refused}");
     let message = refused["error"]["message"].as_str().unwrap();
-    assert!(message.ends_with("Encerre a locação antes."), "{message}");
+    assert!(
+        message.ends_with("Os dados dela só podem ser apagados depois que a locação acabar."),
+        "{message}"
+    );
     for (years, expected) in [(4, 200), (5, 201)] {
         rental_ended(&pool, Some(years)).await;
         let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
@@ -1127,7 +1130,11 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
             let ((status, answer), ()) = tokio::join!(asks, saves);
             assert_eq!(status, 409, "{answer}");
             let message = answer["error"]["message"].as_str().unwrap();
-            assert!(message.ends_with("Encerre a locação antes."), "{message}");
+            assert!(
+                message
+                    .ends_with("Os dados dela só podem ser apagados depois que a locação acabar."),
+                "{message}"
+            );
             continue;
         }
         // The request holds the customer, and stops at the property they own.

@@ -195,6 +195,8 @@ pub struct PersonRental {
     pub ended_on: Option<Date>,
 }
 
+const WHILE_IT_LASTS: &str = "Os dados dela só podem ser apagados depois que a locação acabar.";
+
 impl PersonRental {
     /// From what day it lets the person be erased. None while it is in force.
     pub fn allowed_on(&self) -> Option<Date> {
@@ -209,7 +211,7 @@ impl PersonRental {
         self.ended_on.is_none() && self.ends_on.is_some_and(|end| end < today)
     }
 
-    /// What to do first, when one in force does not let the person leave.
+    /// Why one in force does not let the person leave. It asks for nothing: with the properties off, nobody can end it.
     pub fn refusal(&self, today: Date) -> Option<String> {
         if self.ended_on.is_some() {
             return None;
@@ -219,22 +221,22 @@ impl PersonRental {
             Some(end) => {
                 let (day, month, year) = (end.day(), u8::from(end.month()), end.year());
                 format!(
-                    "O prazo da locação do imóvel {code} terminou em {day:02}/{month:02}/{year}. \
-                     Diga antes se ela foi renovada, segue sem prazo ou acabou."
+                    "O prazo da locação do imóvel {code} terminou em {day:02}/{month:02}/{year}, \
+                     e não há registro de que ela acabou. {WHILE_IT_LASTS}"
                 )
             }
             None => match self.link {
                 RentalLink::Party => format!(
                     "Esta pessoa está na locação em vigor do imóvel {code}. \
-                     Encerre a locação antes."
+                     {WHILE_IT_LASTS}"
                 ),
                 RentalLink::PaidLandlord => format!(
                     "Esta pessoa recebeu repasses da locação em vigor do imóvel {code}. \
-                     Encerre a locação antes."
+                     {WHILE_IT_LASTS}"
                 ),
                 RentalLink::LastOwner => format!(
                     "O imóvel {code} está alugado e esta pessoa é a única proprietária. \
-                     Encerre a locação antes."
+                     {WHILE_IT_LASTS}"
                 ),
             },
         })
@@ -645,19 +647,19 @@ mod tests {
             (
                 rental(None, None),
                 Some(
-                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes.",
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
                 ),
             ),
             (
                 rental(Some(today), None),
                 Some(
-                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes.",
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
                 ),
             ),
             (
                 rental(Some(end), None),
                 Some(
-                    "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou.",
+                    "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026, e não há registro de que ela acabou. Os dados dela só podem ser apagados depois que a locação acabar.",
                 ),
             ),
             (rental(Some(end), Some(end)), None),
@@ -668,11 +670,11 @@ mod tests {
         for (link, expected) in [
             (
                 RentalLink::LastOwner,
-                "O imóvel IM-0042 está alugado e esta pessoa é a única proprietária. Encerre a locação antes.",
+                "O imóvel IM-0042 está alugado e esta pessoa é a única proprietária. Os dados dela só podem ser apagados depois que a locação acabar.",
             ),
             (
                 RentalLink::PaidLandlord,
-                "Esta pessoa recebeu repasses da locação em vigor do imóvel IM-0042. Encerre a locação antes.",
+                "Esta pessoa recebeu repasses da locação em vigor do imóvel IM-0042. Os dados dela só podem ser apagados depois que a locação acabar.",
             ),
         ] {
             let one = PersonRental {

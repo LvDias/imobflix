@@ -97,7 +97,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
   await test.step("the record of who left has only the codes", async () => {
     const own = region(page, "Seus imóveis");
     await expect(own.getByRole("listitem")).toHaveText([
-      `${going.code}: saiu com você`,
+      `${going.code}: ainda não chegou`,
       `${waiting.code}: espera um negócio retido terminar`,
     ]);
     for (const { title } of [going, staying, waiting]) await expect(page.getByRole("main")).not.toContainText(title);
@@ -179,7 +179,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
     await expect(record.getByRole("listitem")).toHaveText([going, waiting].map(({ code }) => `${code}: saiu da imobiliária`));
     await page.reload();
     await expect(region(page, "Seus imóveis").getByRole("listitem")).toHaveText(
-      [going, waiting].map(({ code }) => `${code}: saiu com você`),
+      [going, waiting].map(({ code }) => `${code}: ainda não chegou`),
     );
     await opensNothing();
   });

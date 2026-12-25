@@ -26,7 +26,6 @@ const copiedTitle = (
 const kindNames: Record<string, string | undefined> = { ...propertyFileKinds, authorization: "Autorização assinada" };
 
 export function WhatHappensToProperties({ id, preview }: { id: string; preview: Preview }) {
-  const { canRead } = usePropertyAccess();
   return (
     <>
       <Properties id={id} preview={preview} />
@@ -39,17 +38,16 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
       <RentalFiles id={`${id}-rentals`} preview={preview} />
       <RentalMoney id={`${id}-money`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
-      {canRead && (
-        <p id={`${id}-former`}>
-          Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos
-          deles podem ainda citar o nome dela.
-        </p>
-      )}
+      <p id={`${id}-former`}>
+        Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles
+        podem ainda citar o nome dela.
+      </p>
     </>
   );
 }
 
 function Properties({ id, preview }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   const { properties, kept_property_files, erased_property_authorizations } = preview;
   if (properties.length === 0) return null;
   const erased = properties.filter(({ has_other_owners }) => !has_other_owners);
@@ -87,7 +85,8 @@ function Properties({ id, preview }: { id: string; preview: Preview }) {
         <div className="space-y-2">
           <p id={`${id}-kept`}>
             Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos
-            {losesAuthorization && ", menos as autorizações apagadas da lista abaixo"}. Confira se citam quem pediu:
+            {losesAuthorization && ", menos as autorizações apagadas da lista abaixo"}.{" "}
+            {canRead ? "Confira se citam quem pediu:" : "Eles podem citar esta pessoa:"}
           </p>
           <ul aria-labelledby={`${id}-kept`} className="list-disc space-y-2 pl-5">
             {kept.map((property) => (
@@ -165,6 +164,7 @@ const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
 
 // Of rentals that ended more than 5 years ago. The name of the file never comes: it may have the one of another party.
 function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
+  const { canRead } = usePropertyAccess();
   if (files.length === 0) return null;
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2">
@@ -173,7 +173,9 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
       </h3>
       <div id={id} className="space-y-2">
         <p id={`${id}-erased`}>
-          Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:
+          {canRead
+            ? "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:"
+            : "Estes arquivos são apagados, também para as outras pessoas da locação. Você não consegue abri-los agora. Se precisar de uma cópia, não apague ainda:"}
         </p>
         <ul aria-labelledby={`${id}-erased`} className="list-disc space-y-2 pl-5">
           {files.map((file) => (
@@ -262,7 +264,12 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
             )}
           </>
         ) : (
-          <p>Ficam porque não são só desta pessoa, e podem ter dados dela.</p>
+          <p>
+            {files.length === 0
+              ? "Estas fotos continuam guardadas"
+              : `Estes arquivos${photos.length > 0 ? " e fotos" : ""} continuam guardados`}{" "}
+            e podem ter dados desta pessoa.
+          </p>
         )}
       </div>
       <ul aria-labelledby={`${id}-title`} className="space-y-3">
