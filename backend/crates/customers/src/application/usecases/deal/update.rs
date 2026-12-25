@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::assigned_users;
 use super::property_link::{
     ONE_LINK, PLAN_WITHOUT_DEVELOPMENT, copy_of, development_to_link, price_of, property_to_link,
-    require_developments, sees_developments,
+    require_developments, sees_developments, typed_floor_plan,
 };
 use crate::application::audit::deal_event;
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
@@ -150,13 +150,11 @@ impl UpdateDealUseCase {
         }
         let is_moved = development_id != had.development_id;
         match development_id {
-            Some(id)
-                if is_moved || floor_plan_id.is_some_and(|id| had.floor_plan_id != Some(id)) =>
-            {
+            Some(id) if is_moved || floor_plan_id != had.floor_plan_id => {
                 let properties = self.properties.as_ref();
                 let found = development_to_link(properties, actor, id, floor_plan_id).await?;
                 linked = Some(LinkCopied::Development(DevelopmentCopied::from(&found)));
-                let typed = had.floor_plan.filter(|_| had.floor_plan_id.is_none());
+                let typed = typed_floor_plan(properties, actor, &had).await?;
                 old.property = copy_of(&found, typed);
                 old.value_cents = old.value_cents.or(price_of(&found));
             }

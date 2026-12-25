@@ -162,6 +162,20 @@ describe("linking a deal to a development", () => {
     await waitFor(() => expect(changes).toEqual([{ version: 4, development_id: palms.id, floor_plan_id: null }]));
   });
 
+  it.each([
+    ["the one copied from the linked floor plan goes", plan.name, true],
+    ["one typed over it stays", "2 quartos, com lavabo", false],
+  ])("without a floor plan, %s", async (_, floor_plan, goes) => {
+    deal = { ...deal, floor_plan, linked_development: linked };
+    open();
+    await press("Trocar o empreendimento ligado");
+    await press(palms.name);
+    await press("Ainda não sei");
+    const dialog = screen.getByRole("dialog");
+    if (goes) expect(dialog).toHaveTextContent("Planta: de “2 quartos com suíte” → para não informado");
+    else expect(dialog).not.toHaveTextContent("Planta: de");
+  });
+
   it("goes back to the search when the development is refused", async () => {
     const gone = "Este empreendimento não está mais cadastrado.";
     server.use(http.patch("*/api/deals/:id", () => refuse(422, "validation_error", "development_id", gone)));

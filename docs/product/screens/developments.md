@@ -177,7 +177,7 @@ One `FormSheet`, wider from lg.
    - Value empty and price in force: "Valor: R$ 596.000,00".
    - Value empty and list expired: "O valor não foi preenchido: a tabela venceu em 31/01/2027. O último preço era R$ 596.000,00."
    - Value filled and different: "O valor do negócio continua R$ 590.000,00. Na tabela, a planta está por R$ 596.000,00."
-4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays, and the title is only the name of the development.
+4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays, the name copied from the plan it had goes ("Planta: “3 quartos” → não informado"), and the title is only the name of the development.
 
 "Escolher planta" opens the sheet at step 2, with its own name as the title and "Salvar". If that development is refused, the search comes back, and "Escolher outro" with it. **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
 

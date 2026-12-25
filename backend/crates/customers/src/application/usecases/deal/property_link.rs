@@ -123,6 +123,22 @@ pub async fn linked_floor_plans(
     properties.list_floor_plans(actor, &ids).await
 }
 
+/// What the person wrote as the floor plan. The name of the linked one, also of a removed one, was copied.
+pub async fn typed_floor_plan(
+    properties: &dyn PropertyDirectory,
+    actor: &Actor,
+    link: &Property,
+) -> Result<Option<String>, UseCaseError> {
+    let linked = linked_development(properties, actor, link).await?;
+    let copied = linked
+        .and_then(|development| development.floor_plan)
+        .map(|plan| clipped(&plan.name, SHORT));
+    Ok(link
+        .floor_plan
+        .clone()
+        .filter(|_| link.floor_plan != copied))
+}
+
 /// `typed` is the floor plan that the deal keeps while none is chosen.
 pub fn copy_of(development: &RegisteredDevelopment, typed: Option<String>) -> Property {
     let plan = development.floor_plan.as_ref();
