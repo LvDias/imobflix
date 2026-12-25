@@ -189,7 +189,9 @@ A version from before the e-mails of a departure must never send the notices of 
 
 **If the problem is only in Empreendimentos,** take only `DEVELOPMENTS_ENABLED` out and press **Deploy**, on the same version: Imóveis and Locação stay on, and nothing is erased.
 
-For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Empreendimentos goes off too, even with `DEVELOPMENTS_ENABLED=true`. Turning it off erases nothing: properties, photos, files, rentals and developments come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
+**If it is only in the months of the rentals,** take only `RENTAL_MONTHS_ENABLED` out, the same way. Nothing is erased, and the contracts stay on. What cannot be done until it is on again is in its row, in section 2.
+
+For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Empreendimentos and the months of the rentals go off too, even with their variables at `true`. Turning it off erases nothing: properties, photos, files, rentals, their months and developments come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
 
 **While it is off,** two things still reach the properties, without anybody being able to open them:
 
@@ -205,13 +207,14 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos 
 | E-mails of the departure of a broker | `20261226101700` | `auth/migrations/20261226101700_departure_notices.sql` |
 | Locação | `20261228100000` | `properties/migrations/20261228100000_properties_rentals.sql` |
 | Empreendimentos | `20261228110000`, `20261228110100`, `20261228110200` | `properties/migrations/20261228110000_properties_developments.sql`, `properties/migrations/20261228110100_properties_development_photos.sql`, `customers/migrations/20261228110200_customers_deal_development.sql` |
+| Months of the rentals | `20261228120000` | `properties/migrations/20261228120000_properties_rental_months.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
-| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration |
 | a commit before `343ee25b` | never | |
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
