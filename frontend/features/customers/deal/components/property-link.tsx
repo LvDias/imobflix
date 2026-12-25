@@ -29,10 +29,12 @@ export function PropertyLink({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const control = useSheet(headingRef);
-  const { closed_on, linked_property: linked } = deal;
-  if (!linked && (closed_on || deal.linked_development)) return null;
+  const { closed_on, is_link_unavailable: isUnavailable, linked_property: linked } = deal;
+  const isLinked = Boolean(linked) || isUnavailable;
+  if (!isLinked && (closed_on || deal.linked_development)) return null;
   return (
     <div className="space-y-3 text-sm">
+      {isUnavailable && <p>O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.</p>}
       {linked && (
         <div className="space-y-1">
           <h3 className="font-semibold">Imóvel cadastrado</h3>
@@ -42,7 +44,7 @@ export function PropertyLink({
       )}
       {!closed_on && (
         <div className="flex flex-wrap gap-2">
-          {linked ? (
+          {isLinked ? (
             <>
               <EditButton label="Trocar" of="o imóvel ligado" onClick={(event) => control.show(event.currentTarget)} />
               <Unlink deal={deal} headingRef={headingRef} />
@@ -76,7 +78,7 @@ function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<
     } catch (error) {
       const current = await report(error);
       // Read again, the deal may no longer have the property, and then the place still serves.
-      if (!current || current.linked_property) landingRef.current = null;
+      if (!current || current.linked_property || current.is_link_unavailable) landingRef.current = null;
       return;
     }
     toast.success("Imóvel desligado.");

@@ -333,6 +333,7 @@ Without a name, the row says "por pessoa que saiu da conta": today it is only mi
 - **Not linked:** first in the section, "Ligar a um imóvel" (`outline`). The typed fields stay as today.
 - **Linked:** "Imóvel cadastrado": title of today as link, code, `StatusBadge`; "Trocar" and "Desligar". Below, the fields of the deal, with: "Estes dados são do negócio. Mudar o imóvel depois não muda aqui."
 - Property removed: no link, "O imóvel ligado foi removido.", "Trocar" and "Desligar".
+- **In an agency** (`is_link_unavailable`), removed or not visible to the reader any more, with one text for both: "O imóvel ligado não está mais disponível para você. Os dados do negócio continuam." The title stays as text, "Trocar" and "Desligar" stay, and no development is offered.
 - Closed deal: the link stays, both buttons leave.
 
 ### Sheet "Ligar a um imóvel"
