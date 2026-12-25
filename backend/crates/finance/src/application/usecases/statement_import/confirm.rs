@@ -867,9 +867,11 @@ mod tests {
     #[tokio::test]
     async fn what_a_line_with_another_amount_cannot_be_is_said_on_its_field() {
         let scene = Scene::new();
-        let id = scene.upload(OFX).await.unwrap().statement.id;
+        // Money that came in: of an outgoing line, only that is said.
+        let file = OFX.replace("-35,90", "35,90");
+        let id = scene.upload(&file).await.unwrap().statement.id;
         scene
-            .confirm(id, vec![scene.line(3, EntryGroup::Expense)])
+            .confirm(id, vec![scene.line(3, EntryGroup::Income)])
             .await
             .unwrap();
         let other = scene
@@ -877,7 +879,7 @@ mod tests {
             .await
             .id();
         let before = scene.entries.entries();
-        let id = scene.upload(OFX).await.unwrap().statement.id;
+        let id = scene.upload(&file).await.unwrap().statement.id;
         for (line, expected) in [
             (
                 scene.settling_other(2, other, 160_000),

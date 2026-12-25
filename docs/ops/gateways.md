@@ -61,7 +61,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 `ALERT_EMAIL` receives "a fila de eventos está parada", once a day, while an event waits for more than 1 hour or has left the queue without being delivered. A failing event is tried for about 4 hours, and then nobody tries it again. Until it is delivered, its record of the audit, commission or subscription is missing.
 
-1. **Find the cause and fix it.** Search the log of the API for `outbox`: each line has the `event_id`. An event that only waits is then delivered by itself, within 1 hour.
+1. **Find the cause and fix it.** Search the log of the API for `outbox`: each line has the `event_id` and the cause, in `error`. An event that only waits is then delivered by itself, within 1 hour.
 2. **See which ones left the queue:**
 
    ```
@@ -93,10 +93,12 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 ## What to watch in the logs
 
-No line has an address, phone, code or key. A Meta message id contains the phone number, so the log shows a hash of it (`message`), the same in the send and in its status.
+No line has an address, phone, code or key. A line of a request has its `method` and the model of its `route`, such as `/api/contacts/{id}`; `unknown` is a path that is no route. A Meta message id contains the phone number, so the log shows a hash of it (`message`), the same in the send and in its status.
 
 | Log | Level | Do |
 |---|---|---|
+| `request failed` | error | read `route` and `error`. `external service failed` is a file or a message: for a file, `status` and the code are what the storage answered, and `dispatch failure` means that it was not reached |
+| `Resend accepted the e-mail` | info | not proof that it arrived. Search its `id` in the panel of Resend: a full mailbox, a wrong address and spam are only there |
 | `Resend refused the e-mail` | error | read `status` and `name` (section 2.3): key, domain or quota |
 | `Resend failed for now` | warn | nothing if isolated; the API tries up to 3 times with the same key |
 | `Evolution did not answer` | error | check that Evolution is up. `not_sent=false` means the message may have gone out |
@@ -104,5 +106,7 @@ No line has an address, phone, code or key. A Meta message id contains the phone
 | `WhatsApp message not sent`, other outcomes | warn | number without WhatsApp, or a Meta limit |
 | `the WhatsApp number is disconnected from Evolution` | error | `baileys`: scan the QR code again |
 | `WhatsApp status`, `failed` | warn | Evolution gives no reason; look in Meta's panel |
+
+**Known limit:** a page that breaks in the browser writes nothing here. Only the person who saw it can tell.
 
 Delivery status is only for diagnosis. It never confirms a phone, because Evolution accepts forged Meta statuses.

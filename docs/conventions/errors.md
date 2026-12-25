@@ -53,6 +53,8 @@ Every 429 variant, and `server_busy`, takes `retry_after` (`time::Duration`) and
 
 Internal errors return 500 with a generic message; details go to `tracing`, never to the client, and never with personal data.
 
-Event consumers and repositories never put payload or column values into a `UseCaseError` message: those strings reach logs and `kernel.outbox.last_error`. Use the entity name or a fixed code.
+Event consumers and repositories never put payload or column values into a `UseCaseError` message: those strings reach logs and `kernel.outbox.last_error`. Use the entity name or a fixed code. An error of the database becomes one without the value that it refused or could not read (`From<sqlx::Error>`); of the storage, only the status and the code of its answer.
+
+Each line that a request writes has its method and the model of its route (`/api/contacts/{id}`), never the address: it may have an id, a search or the key of a form. A path that is no route is `unknown`. A task that a request starts keeps this with `.in_current_span()`.
 
 Audit `changes` are built with `shared_kernel::AuditChanges`: `value` for ordinary fields, `masked` for CPF, CNPJ, bank data and Pix keys, `changed` for other private profile fields. Passwords, codes, tokens and secrets are left out entirely.

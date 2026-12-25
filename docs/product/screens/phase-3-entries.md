@@ -64,7 +64,7 @@ Under them, one button (`aria-expanded`) that says what is already filled: "Hoje
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |
-| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças." |
+| `frequency` | "Periodicidade (opcional)" | select: Única, Mensal, Anual. Help: "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.", where "Cobranças" is the link; with something typed, it asks before discarding |
 | `note` | "Observação (opcional)" | textarea |
 
 - **Changing the type** clears the category and subcategory. If a card was chosen and the type is no longer Gasto, it goes back to "Sem conta". Both changes are announced.
@@ -116,6 +116,7 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 - **Loading:** 8 skeleton rows.
 - **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu ou importe o extrato do banco, em OFX ou CSV.", buttons "Novo lançamento" and "Importar extrato", both `outline`. With a filter, no import.
 - **Nothing with these filters:** "Nenhum lançamento com esses filtros", button "Limpar filtros".
+- **Nothing with a search:** it looks only at the period, so the page says which one: "Nada em dezembro de 2026" †, or "Nada em dezembro de 2026 com esses filtros" † when there are others, and "A busca olha só o período escolhido." † The button "Buscar em todo o ano de 2026" † keeps the search and the other filters, and puts the focus on the heading of the list. January offers the year before too, and a whole year with nothing offers the one before it. "Limpar filtros" stays.
 - **No category in the book:** in the sheet, "Este livro ainda não tem categorias de {grupo}." with a link to Ajustes.
 - **Error:** "Não foi possível carregar os lançamentos."
 

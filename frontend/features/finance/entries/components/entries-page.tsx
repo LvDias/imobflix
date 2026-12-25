@@ -13,7 +13,8 @@ import { FinancePage } from "../../shared/components/finance-page";
 import { floatingAction, underFloatingAction } from "../../shared/components/floating-action";
 import { HeaderImportLink, ImportLink } from "../../shared/components/import-link";
 import type { HeadingRef } from "../../shared/components/record-sheet";
-import { periodLabel, type Period } from "../../shared/periods";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { periodLabel, wholeYear, widerPeriods, type Period } from "../../shared/periods";
 import { entriesPerPage, useEntries } from "../api/entries";
 import { EntryFiltersBar } from "./entry-filters";
 import { EntryList, EntryTotals } from "./entry-list";
@@ -71,6 +72,7 @@ function Entries({
   headingRef: HeadingRef;
 }) {
   const { filters, page, change, goTo } = useEntryFilters();
+  const { setAddress } = useFinanceAddress();
   const searchRef = useRef<HTMLInputElement>(null);
   const query = useEntries(book.id, toEntryQuery(filters, period, page));
   const filtered = countOf(filters, filterNames) > 0;
@@ -98,7 +100,7 @@ function Entries({
           </Button>
         </div>
       )}
-      <FilterResult scope={JSON.stringify(filters)} total={total} />
+      <FilterResult scope={JSON.stringify([filters, period])} total={total} />
       <section>
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
           Lista de lançamentos
@@ -111,22 +113,46 @@ function Entries({
           {({ data, meta, totals }) => {
             const pages = Math.max(1, Math.ceil(meta.total / entriesPerPage));
             if (meta.total === 0) {
+              const searched = filters.busca !== "" && !filters.comissao;
+              const others = countOf({ ...filters, busca: "" }, filterNames) > 0;
               return filtered ? (
                 <EmptyState
                   icon={SearchX}
-                  title="Nenhum lançamento com esses filtros"
-                  description="Confira a busca, o período ou tire algum filtro."
+                  title={
+                    searched
+                      ? `Nada em ${periodLabel(period)}${others ? " com esses filtros" : ""}`
+                      : "Nenhum lançamento com esses filtros"
+                  }
+                  description={
+                    searched ? "A busca olha só o período escolhido." : "Confira a busca, o período ou tire algum filtro."
+                  }
                   action={
-                    <Button
-                      variant="outline"
-                      className="h-11 md:h-9"
-                      onClick={() => {
-                        change(noFilters);
-                        searchRef.current?.focus();
-                      }}
-                    >
-                      Limpar filtros
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {searched &&
+                        widerPeriods(period).map(({ year }) => (
+                          <Button
+                            key={year}
+                            variant="outline"
+                            className="h-11 md:h-9"
+                            onClick={() => {
+                              void setAddress({ ano: String(year), mes: wholeYear, pagina: null }, { history: "push" });
+                              headingRef.current?.focus();
+                            }}
+                          >
+                            Buscar em todo o ano de {year}
+                          </Button>
+                        ))}
+                      <Button
+                        variant="outline"
+                        className="h-11 md:h-9"
+                        onClick={() => {
+                          change(noFilters);
+                          searchRef.current?.focus();
+                        }}
+                      >
+                        Limpar filtros
+                      </Button>
+                    </div>
                   }
                 />
               ) : (

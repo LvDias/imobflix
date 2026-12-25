@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -104,7 +105,7 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
       return route.fulfill({ status: 201, json: { data: [entry("novo", { date: request.postDataJSON().date })] } });
     }
     if (request.method() !== "GET") return route.fulfill({ json: { data: entry("mudado") } });
-    const found = searchParams.has("text") ? [] : entries;
+    const found = searchParams.has("text") && searchParams.has("month") ? [] : entries;
     const totals = { income: most * 9, expense: most * 9, investment: most, redemption: most, contribution: most, withdrawal: most };
     return route.fulfill({
       json: { data: found, meta: { page: 1, per_page: 20, total: found.length && 45 }, totals },
@@ -286,11 +287,25 @@ test("the fixed button covers neither the last row nor the focus", async ({ page
 test("the search of a notice opens filtered, and the keyboard clears it", async ({ page }) => {
   await visit(page, "?livro=empresa&ano=2026&mes=9&busca=Aluguel", 1280);
   await expect(page.getByLabel("Buscar")).toHaveValue("Aluguel");
-  await expect(page.getByText("Nenhum lançamento com esses filtros")).toBeVisible();
+  await expect(page.getByText("Nada em setembro de 2026")).toBeVisible();
   await button(page, "Limpar filtros").press("Enter");
   await expect(page.getByLabel("Buscar")).toBeFocused();
   await expect(button(page, "Lançamento dois")).toBeVisible();
   await expect(page).not.toHaveURL(/busca/);
+});
+
+test("a search with nothing in January looks in the year before, at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  await visit(page, "?livro=empresa&ano=2027&mes=1&busca=Aluguel", 320);
+  await expect(page.getByText("Nada em janeiro de 2027")).toBeVisible();
+  await expectNothingLost(page);
+  await expectInReach(button(page, "Buscar em todo o ano de 2027"));
+  await expectAccessible(page, 320);
+  await button(page, "Buscar em todo o ano de 2026").press("Enter");
+  await expect(page.getByRole("heading", { name: "Lista de lançamentos" })).toBeFocused();
+  await expect(button(page, "Lançamento dois")).toBeVisible();
+  await expect(page.getByLabel("Buscar")).toHaveValue("Aluguel");
+  await expect(page).toHaveURL(/ano=2026&mes=todos/);
 });
 
 test("the sheet gives the focus back to what opened it", async ({ page }) => {

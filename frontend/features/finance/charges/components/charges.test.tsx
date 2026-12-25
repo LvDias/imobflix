@@ -178,8 +178,10 @@ describe("Cobranças", () => {
     const upToDate = await region("Em dia (1)");
     expect(within(upToDate).getByText("Sem responsável")).toBeInTheDocument();
     expect(within(upToDate).getByText("Os avisos vão para o titular.")).toBeInTheDocument();
-    expect(within(upToDate).queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
-    expect(within(await region("Desativadas (1)")).getByText("Desativada")).toBeInTheDocument();
+    expect(within(upToDate).getByRole("button", { name: "Registrar pagamento de Anuidade" })).toBeInTheDocument();
+    const deactivated = await region("Desativadas (1)");
+    expect(within(deactivated).getByText("Desativada")).toBeInTheDocument();
+    expect(within(deactivated).queryByRole("button", { name: /^Registrar/ })).not.toBeInTheDocument();
     const summary = await region("Resumo");
     expect(summary).toHaveTextContent("Em atrasoR$ 450,001 cobrança");
     expect(summary).toHaveTextContent("Em atraso em cobranças desativadasR$ 450,001 cobrança. Fora do total acima.");
@@ -201,6 +203,15 @@ describe("Cobranças", () => {
       "Ações",
     ]);
     expect(within(table).getByRole("button", { name: "Registrar pagamento de Aluguel" })).toBeInTheDocument();
+  });
+
+  it.each([false, true])("leads to the expenses that wait in Lançamentos, with charges or without any: %s", async (isEmpty) => {
+    if (isEmpty) charges = [];
+    openPage();
+    expect(await screen.findByRole("link", { name: "Ver gastos aguardando de dezembro" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/financeiro\/lancamentos\?(livro=empresa&)?ano=2026&mes=12&grupo=gasto&situacao=aguardando$/),
+    );
   });
 
   it("offers to register the first charge", async () => {
@@ -294,9 +305,13 @@ describe("the charge form", () => {
     openPage();
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
+    const notice = screen.getByLabelText("Dia do aviso");
+    expect(notice).toHaveAccessibleDescription("A partir deste dia, ela aparece no Início.");
     await type("Dia do vencimento", "3");
     await type("Dia do aviso", "28");
-    expect(screen.getByText("O aviso começa no mês anterior ao vencimento.")).toBeInTheDocument();
+    expect(notice).toHaveAccessibleDescription(
+      "A partir deste dia, ela aparece no Início. O aviso começa no mês anterior ao vencimento.",
+    );
     await userEvent.type(screen.getByLabelText("Pago até (opcional)"), "2026-10-03");
     expect(await screen.findByText("Com esta data, a cobrança já começa com 2 em atraso.")).toBeInTheDocument();
     expect(screen.getByText("Próximo vencimento: 03/11/2026. Aviso a partir de 28/10/2026.")).toBeInTheDocument();
