@@ -579,8 +579,8 @@ async fn insert_deal(
     let position = places::choose(conn, everything, stage_id, id, Placement::Last).await?;
     sqlx::query(
         "INSERT INTO customers.deals (id, workspace_id, version, stage_id, position, property_title, development, \
-         floor_plan, property_use, property_type, value_cents, due_on, loss_reason, created_at, updated_at, simple_stage_since) \
-         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14)",
+         floor_plan, property_use, property_type, value_cents, due_on, loss_reason, created_at, updated_at, simple_stage_since, lost_on) \
+         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13, $14, $15)",
     )
     .bind(id)
     .bind(to.workspace_id)
@@ -596,6 +596,7 @@ async fn insert_deal(
     .bind(&deal.loss_reason)
     .bind(now)
     .bind(deal.simple_stage_since)
+    .bind(deal.lost_on)
     .execute(&mut *conn)
     .await?;
     sqlx::query(
