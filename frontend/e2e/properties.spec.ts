@@ -899,4 +899,120 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();
     await expectNothingLost(page);
   });
+
+  const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
+  const nobodys: Schemas["PropertyListingDto"] = {
+    belongs_to: "agency",
+    captor,
+    is_captor: false,
+    sees_everything: false,
+    can_edit: false,
+    can_change_captor: false,
+  };
+  async function inAgency(page: Page, role: Schemas["RoleDto"], listing: Schemas["PropertyListingDto"]) {
+    const allowed = role === "broker" ? ["customer:read", "property:read", "property:write"] : permissions;
+    const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: allowed, role };
+    const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role }];
+    await page.route("**/api/me", (route) =>
+      route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } }),
+    );
+    await page.route(new RegExp(`/api/properties/${id(1)}(/overview)?$`), (route) =>
+      route.fulfill({ json: { data: { ...record, listing } } }),
+    );
+  }
+
+  test("nothing of what a colleague and the captor read in an agency is lost", async ({ page }) => {
+    await inAgency(page, "broker", nobodys);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
+    await expectNothingLost(page);
+
+    await inAgency(page, "broker", { ...nobodys, following_captor_id: id(9), is_captor: true, sees_everything: true, can_edit: true });
+    await page.route(new RegExp(`/api/properties/${id(1)}/followed-deals`), (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            { stage: "documentation", since: "2026-12-23T15:00:00Z", customer_name: "Nomepróprioinventadobastantecomprido I." },
+            { stage: "not_advanced", since: null, customer_name: null },
+          ],
+          meta: { page: 1, per_page: 20, total: 2 },
+        },
+      }),
+    );
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Negócios de outras pessoas" }).getByRole("listitem")).toHaveCount(2);
+    await expectNothingLost(page);
+  });
+
+  test("nothing of the change of captor and of whose the property is, is lost", async ({ page }) => {
+    await inAgency(page, "admin", { ...nobodys, sees_everything: true, can_edit: true, can_change_captor: true });
+    await page.route("**/api/members?*", (route) =>
+      route.fulfill({
+        json: {
+          data: [{ id: id(9), name: captor.name, is_current_user: false, email: null, role: "broker", finance_granted: false }],
+          meta: { page: 1, per_page: 100, total: 1 },
+        },
+      }),
+    );
+    let requests: Schemas["PropertySideRequestDto"][] = [];
+    await page.route("**/api/properties/side-requests?*", (route) =>
+      route.fulfill({ json: { data: requests, meta: { page: 1, per_page: 1, total: requests.length } } }),
+    );
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const section = page.getByRole("region", { name: "Captação" });
+    const question = page.getByRole("alertdialog");
+    await section.getByRole("button", { name: "Trocar captador" }).click();
+    await expect(sheet(page, "Trocar captador").getByRole("radio", { name: captor.name })).toBeVisible();
+    await expectNothingLost(page, sheet(page, "Trocar captador").getByRole("button", { name: "Salvar" }));
+    await page.keyboard.press("Escape");
+    await expect(sheet(page, "Trocar captador")).toHaveCount(0);
+    await section.getByRole("button", { name: /^Pedir mudança/ }).click();
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: "Enviar pedido" }));
+
+    requests = [
+      {
+        id: id(90),
+        property: { id: id(1), code: "IM-0001", title: record.title },
+        belongs_to: "captor",
+        captor,
+        requested_by: captor,
+        status: "open",
+        created_at: "2026-12-24T15:00:00Z",
+        can_answer: true,
+        can_cancel: false,
+      },
+    ];
+    await page.reload();
+    await expect(section.getByRole("button", { name: "Aceitar" })).toBeVisible();
+    await expectNothingLost(page);
+    await section.getByRole("button", { name: "Aceitar" }).click();
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: "Aceitar pedido" }));
+  });
+
+  test("nothing of the property that arrived from an agency is lost", async ({ page }) => {
+    await serve(page, { list: [summary(1, { is_new_arrival: true })] });
+    const data: Schemas["PropertyArrivalDto"] = {
+      arrived_at: "2026-12-23T15:00:00Z",
+      reviewed_at: null,
+      authorization: "ended_with_departure",
+      missing_files_count: 2,
+      has_rental_without_party: true,
+    };
+    await page.route(`**/api/properties/${id(1)}/arrival`, (route) => route.fulfill({ json: { data } }));
+    await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+      route.fulfill({ json: { data: photos, meta: { version: 3, photos_waiting: { count: 3, reason: "no_space" } } } }),
+    );
+    await open(page, "/", 320);
+    await expect(page.getByRole("region", { name: "Imóveis que chegaram (1)" })).toBeVisible();
+    await expectNothingLost(page);
+    await open(page, "/imoveis?chegada=pendentes", 320);
+    await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
+    await expectNothingLost(page);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("button", { name: "Já conferi" })).toBeVisible();
+    await expect(page.getByText(/^Faltam 3 fotos deste imóvel\./)).toBeVisible();
+    await expectNothingLost(page);
+  });
 });

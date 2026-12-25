@@ -78,6 +78,7 @@ const deal: Schemas["DealDto"] = {
   labels: [label],
   erasure_request_ids: [],
   leads: [],
+  is_link_unavailable: false,
   missing: { deal: ["property_title"], contacts: [{ contact_id: id(30), name: longName, fields: ["document", "rg", "address"] }] },
   parties: [party(id(30), longName, "buyer"), party(id(31), "Caio Teste", "seller")],
   is_late: true,
@@ -564,6 +565,7 @@ const notice: Schemas["OwnerNoticeDto"] = {
   actor_id: caio.id,
   left_deal: false,
   is_seen: false,
+  waits_in_departures: false,
   occurred_at,
   about: {
     contact_id: id(30),
@@ -580,6 +582,7 @@ const erasure: Schemas["ErasureDto"] = {
   contact_name: longName,
   is_contact_removed: false,
   is_only_agency_copy: false,
+  waits_for_property_copy: false,
   broker_id: caio.id,
   requested_by_id: ana.id,
   reason,
@@ -910,6 +913,13 @@ const preview: Schemas["DeparturePreviewDto"] = {
   held_until: "2099-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  properties: {
+    goes: { data: [{ id: id(144), code: "IM-0007", title, city: "Goiânia", has_rental_in_force: true }], total: 130 },
+    held: { data: [{ id: id(145), code: "IM-0003", title, city: "Goiânia", has_rental_in_force: true }], total: 1 },
+    stays: { data: [{ id: id(146), code: "IM-0004", title, city: "Goiânia", has_rental_in_force: false }], total: 1 },
+    removed: 2,
+    leaves_private_notes: true,
+  },
   attended_by_colleagues: 2,
   removed_customers: 1,
   held_deals: [
@@ -990,6 +1000,12 @@ const mine: Schemas["MyDepartureDto"] = {
   without_commission: 0,
   open_requests: 2,
   requests_until: "2099-01-02",
+  customers_arrived: 0,
+  customers_waiting: 0,
+  documents_until_customers: 0,
+  properties_arrived: 0,
+  properties_total: 2,
+  is_late: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
   ...left,
@@ -1051,15 +1067,30 @@ const passedOn: Schemas["BrokerRequestDto"] = {
   contact_id: id(30),
   recorded_on: "2026-12-21",
   is_copy_erased: false,
+  waits_for_property_copy: false,
   customer_name: "Bia I.",
   place: "left",
   kind: "erasure",
   is_late: true,
 };
+const itemsOfErasure: Schemas["ErasureItemsDto"] = {
+  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_other_owners: false }],
+  erased_property_authorizations: [
+    { property_id: id(144), code: "IM-0007", is_removed: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
+  ],
+  erased_rental_files: [],
+  kept_property_authorizations: [],
+  kept_property_files: [],
+  kept_property_photos: [],
+};
+const departed: Schemas["DepartedPropertyDto"][] = [
+  { code: "IM-0007", has_left: true },
+  { code: "IM-0003", has_left: false },
+];
 const ofDepartures: typeof answers = [
   [/^me$/, { data: inAgency("owner") }],
   [/^departures$/, listed([mine])],
-  [/^departures\/[^/]+$/, { data: mine, deals: [heldDeal, lostDeal] }],
+  [/^departures\/[^/]+$/, { data: mine, deals: [heldDeal, lostDeal], properties: departed.map((one) => ({ ...one, arrived_as: null })) }],
   [/^departures\/[^/]+\/requests$/, {
     data: [
       asked,
@@ -1067,7 +1098,14 @@ const ofDepartures: typeof answers = [
     ] satisfies Schemas["CustomerRequestDto"][],
   }],
   [/^member-departures$/, listed([theirs])],
-  [/^member-departures\/[^/]+$/, { data: theirs, deals: [{ ...heldDeal, contest }, { ...lostDeal, contest }] }],
+  [/^member-departures\/erasures-to-confirm$/, {
+    data: [
+      { contact_id: id(30), customer_name: longName, departure_id: left.id, broker_name: caio.name, left_on: left.left_on },
+      { contact_id: id(31), customer_name: null, departure_id: left.id, broker_name: caio.name, left_on: left.left_on },
+    ] satisfies Schemas["ErasureToConfirmDto"][],
+  }],
+  [/^contacts\/[^/]+\/erasure-items$/, { data: itemsOfErasure }],
+  [/^member-departures\/[^/]+$/, { data: theirs, deals: [{ ...heldDeal, contest }, { ...lostDeal, contest }], properties: departed }],
   [/^broker-requests$/, {
     data: [
       passedOn,
@@ -1096,6 +1134,7 @@ const departureSheets: [string, RegExp][] = [
   [myDeparture, /^Apagar dados: os dados de Bia/],
   [theirDeparture, /^Alterar comissão/],
   ["/configuracoes/membros/saidas", /^Apagar dados: pedido de Bia/],
+  ["/configuracoes/membros/saidas", /^Conferir: um cliente/],
 ];
 for (const [path, name] of departureSheets) {
   test(`large text loses nothing in the sheet of ${name.source} in ${path}`, async ({ page }) => {
@@ -1105,3 +1144,29 @@ for (const [path, name] of departureSheets) {
     await expectNothingLost(page, submitOf(page));
   });
 }
+
+test("large text loses nothing in what waits for an individual account, and in what arrived in it", async ({ page }) => {
+  const reads = (departure: Schemas["MyDepartureDto"], rows: Schemas["MyDepartedPropertyDto"][]): typeof answers => [
+    [/^departures$/, listed([departure])],
+    [/^departures\/[^/]+$/, { data: departure, deals: [heldDeal], properties: rows }],
+    ...ofDepartures,
+  ];
+  const rows = departed.map((one) => ({ ...one, arrived_as: null }));
+  const waiting = { ...mine, customers_waiting: 12, documents_until: "2099-03-20", documents_until_customers: 5, is_late: true };
+  await open(page, "/", reads(waiting, rows));
+  await expect(page.getByText(/^12 clientes e 2 imóveis esperam por você\./)).toBeVisible();
+  await expectNothingLost(page);
+  await page.goto(myDeparture);
+  await expect(page.getByRole("link", { name: "Criar conta individual" })).toBeVisible();
+  await expectNothingLost(page);
+
+  const arrived = { ...mine, customers_arrived: 12, properties_arrived: 1 };
+  const [first, second] = rows;
+  // The last answers count: the individual account is the one of the other scenes.
+  await open(page, myDeparture, [
+    [/^me$/, { data: { ...owner, departures_enabled: true } }],
+    ...reads(arrived, [{ ...first!, arrived_as: { property_id: id(149), code: "IM-0001" } }, second!]),
+  ]);
+  await expect(page.getByRole("link", { name: "IM-0001" })).toBeVisible();
+  await expectNothingLost(page);
+});
