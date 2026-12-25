@@ -1,11 +1,10 @@
 "use client";
 
-import { useId } from "react";
 import { ChevronDown } from "lucide-react";
 import { Money } from "@/components/shared/money-text";
 import { formatShare } from "@/features/finance/shared/amounts";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
-import type { CategoryTotal, Totals } from "../api/use-reports";
+import type { CategoryTotal } from "../api/use-reports";
 import { AmountLink } from "./amount-link";
 
 const shownFirst = 8;
@@ -21,17 +20,12 @@ export function ExpenseCategories({
   whole: number;
   period: Period;
 }) {
-  const id = useId();
   const expenses = categories.filter(({ group, totals }) => group === "expense" && totals.counted > 0);
   const others = expenses.slice(shownFirst);
-  const sum = (part: keyof Totals) => others.reduce((total, { totals }) => total + totals[part], 0);
-  const othersTotal = sum("counted");
+  const othersTotal = others.reduce((total, { totals }) => total + totals.counted, 0);
 
   return (
-    <section aria-labelledby={id} className="space-y-4">
-      <h2 id={id} className="text-base font-semibold">
-        Gastos por categoria
-      </h2>
+    <div className="max-w-3xl">
       {expenses.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum gasto neste mês.</p>
       ) : (
@@ -52,9 +46,6 @@ export function ExpenseCategories({
                       <Money cents={othersTotal} /> <Share part={othersTotal} whole={whole} />
                     </span>
                   </span>
-                  <span className="block text-right text-xs text-muted-foreground">
-                    Efetivado: <Money cents={sum("settled")} />
-                  </span>
                   <ShareBar part={othersTotal} whole={whole} />
                 </summary>
                 <ol start={shownFirst + 1} className="space-y-4 pl-4">
@@ -67,7 +58,7 @@ export function ExpenseCategories({
           )}
         </ol>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -81,20 +72,21 @@ function CategoryRow({
   period: Period;
 }) {
   const { href } = useFinanceAddress();
-  const entries = (situacao: string) =>
-    href("/financeiro/lancamentos", { ano: String(year), mes: String(month), categoria: category_id, situacao });
+  const entries = href("/financeiro/lancamentos", {
+    ano: String(year),
+    mes: String(month),
+    categoria: category_id,
+    situacao: "contados",
+  });
   return (
     <li className="space-y-1 text-sm">
       <div className="flex justify-between gap-4 large-text:flex-wrap">
         <span className="min-w-0 leading-6 wrap-anywhere">{name}</span>
         <span className="shrink-0 text-right large-text:shrink">
-          <AmountLink label={name} part="total" cents={totals.counted} href={entries("contados")} />{" "}
+          <AmountLink label={name} part="total" cents={totals.counted} href={entries} />{" "}
           <Share part={totals.counted} whole={whole} />
         </span>
       </div>
-      <p className="text-right text-xs text-muted-foreground">
-        Efetivado: <AmountLink label={name} part="efetivado" cents={totals.settled} href={entries("efetivado")} />
-      </p>
       <ShareBar part={totals.counted} whole={whole} />
     </li>
   );

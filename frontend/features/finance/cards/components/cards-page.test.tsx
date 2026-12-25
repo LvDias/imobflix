@@ -188,11 +188,7 @@ describe("cards", () => {
   it("shows the limit in sentences and the invoice to pay first", async () => {
     open("?livro=empresa&ano=2025&mes=3");
     const card = (await screen.findByRole("heading", { name: "Cartão Azul" })).closest("li")!;
-    expect(card).toHaveTextContent("Fecha dia 5 · Vence dia 12");
-    expect(card).toHaveTextContent("Usado R$ 3.200,00 de R$ 8.000,00");
-    expect(card).toHaveTextContent("Disponível R$ 4.800,00");
-    expect(card).toHaveTextContent("Atrasada");
-    expect(card).toHaveTextContent("Vence em 12/01/2026");
+    expect(card).toHaveTextContent(/Atrasada.*Fecha em 05\/01\/2026 · Vence em 12\/01\/2026.*Disponível R\$ 4\.800,00 de R\$ 8\.000,00/);
     expect(card).not.toHaveTextContent("Limite ultrapassado");
     expect(within(card).getByRole("link", { name: "Ver faturas de Cartão Azul" })).toHaveAttribute(
       "href",
@@ -265,6 +261,30 @@ describe("invoice", () => {
     expect(rowOf("Compra a")).toHaveTextContent("2 de 12");
     expect(within(screen.getByRole("button", { name: "Compra c" })).getByText("Compra c")).toHaveClass("line-through");
     expect(rowOf("Compra c")).toHaveTextContent("Cancelado");
+  });
+
+  it.each([false, true])("marks only the purchases that differ from the invoice (wide: %s)", async (wide) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: wide }) as unknown as MediaQueryList,
+    );
+    const statusOf = (name: string) =>
+      within(screen.getByRole("button", { name }).closest<HTMLElement>("li, tr")!).queryByText(/^(Aguardando|Efetivado)$/);
+    invoice.entries = [entry("a", { status: "settled" }), entry("b", { status: "pending", installment: null })];
+    open(view);
+    await screen.findByRole("button", { name: "Compra b" });
+    expect(statusOf("Compra b")).not.toHaveClass("sr-only");
+    if (wide) expect(statusOf("Compra a")).toHaveClass("sr-only");
+    else expect(statusOf("Compra a")).not.toBeInTheDocument();
+  });
+
+  it("has no column that says the same of every purchase", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList,
+    );
+    invoice.entries = [entry("a", { status: "pending", installment: null })];
+    open(view);
+    expect(await screen.findByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Situação|Parcela/ })).not.toBeInTheDocument();
   });
 
   it("opens the invoice to pay first when the address has none or a wrong one", async () => {

@@ -23,7 +23,7 @@ test("a budget goes from inside the limit to over it, and holds only from its mo
   await form.getByLabel("Categoria").selectOption("Marketing");
   await form.getByLabel("Limite por mês, em reais").fill("500,00");
   await form.getByRole("button", { name: "Salvar" }).click();
-  await expect(month.getByText("Dentro da meta")).toBeVisible();
+  await expect(month.getByText(/Atenção|Estourou/)).toHaveCount(0);
   await expect(month.getByText("79,9%")).toBeVisible();
   await expect(month.getByText(/^Restam R\$\s100,01$/)).toBeVisible();
 

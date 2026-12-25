@@ -8,6 +8,7 @@ import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
+import { openAll } from "./record-rows";
 
 type Schemas = components["schemas"];
 
@@ -490,6 +491,13 @@ for (const [name, path] of Object.entries(pages)) {
     await expectNothingLost(page);
   });
 }
+
+test("large text loses nothing in Visão geral with every row open", async ({ page }) => {
+  await open(page, pages["Visão geral"]);
+  await openAll(page);
+  await expect(page.getByRole("button", { name: "Ver em tabela" })).toBeVisible();
+  await expectNothingLost(page);
+});
 
 for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
   test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {

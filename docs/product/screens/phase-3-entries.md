@@ -32,14 +32,15 @@ Record money in seconds on the phone, and find any entry later.
 
 ### Totals of the filter
 
-Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. With a cancelled one on the page: "Cancelados aparecem na lista, mas não somam."
 
 ### List
 
 Newest date first.
 
-- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
+- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge or, when it can be settled here, "Aguardando" first in that text and "Marcar como efetivado" in place of the badge, so that it takes no line of its own. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
 - **≥ md:** columns "Data", "Descrição", "Categoria" (group icon, category, subcategory in muted), "Conta ou cartão", "Situação", "Valor", actions.
+- **Efetivado has no badge**, on any width: it is the usual one, and only screen readers hear it. Aguardando and Cancelado do.
 - Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
 - Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
 

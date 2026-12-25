@@ -12,10 +12,11 @@ Know how much of the limit is taken, what each invoice adds up to, and record it
 
 One `Card` per credit card, 1 column at 360 px, 2 from md:
 
-- Name (`h2`), "Fecha dia 5 · Vence dia 12". Day 29, 30 or 31: "Fecha no dia 31 ou no último dia do mês".
-- `Meter` and text: "Usado R$ 3.200,00 de R$ 8.000,00" and "Disponível R$ 4.800,00". Help: "O usado soma tudo o que ainda não foi pago, inclusive parcelas futuras."
-- Over the limit: `CircleAlert`, "Limite ultrapassado" and "Disponível −R$ 350,00".
-- Invoice to pay first: status badge, total, "Vence em 12/01/2027", button "Ver faturas".
+- Name (`h2`).
+- Invoice to pay first: status badge, total, "Fecha em 05/01/2027 · Vence em 12/01/2027", button "Ver faturas".
+- Below a line, the limit: "Disponível R$ 4.800,00 de R$ 8.000,00" †, without a bar, which would fill the other way. Over it: `CircleAlert`, "Limite ultrapassado" and "Disponível −R$ 350,00 de R$ 8.000,00".
+
+Above the cards: "O disponível já desconta tudo o que ainda não foi pago, inclusive parcelas futuras." †
 
 "Ver faturas" → `?cartao={id}&fatura=2027-01`.
 
@@ -25,7 +26,7 @@ Same route, below a link "← Todos os cartões". `h2`: "Cartão Azul · Fatura 
 
 - Buttons "Fatura anterior" / "Próxima fatura".
 - Status badge, total, "Fecha em 05/01/2027", "Vence em 12/01/2027". Paid: "Paga em 11/01/2027 pela conta Banco Exemplo."
-- **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through and are not in the total. Opening one uses the entry sheet.
+- **Entries** of the invoice, as in `phase-3-entries.md`, with the purchase date, category and "2 de 12". Cancelled ones show struck through, with their badge, and are not in the total. The others have a badge only in an invoice paid in part, "Aguardando" on what is still to pay: otherwise the badge of the invoice says it for all. From md, "Parcela" and "Situação" are columns only when some purchase has them. Opening one uses the entry sheet.
 - Each entry can be moved to the invoice before or after, in its sheet (`phase-3-entries.md`).
 - "Lançar no cartão" opens Lançamentos, filtered by the card, with the new entry sheet open and the card chosen. While the list is filtered by a card, "Novo lançamento" starts on it too.
 
@@ -45,7 +46,7 @@ An **Aberta** invoice has no payment button: "Você pode registrar o pagamento d
 
 ### Undo (Paga)
 
-"Desfazer pagamento" (`variant="outline"`). `ConfirmDialog` "Desfazer o pagamento?", "Os {N} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.", "Desfazer pagamento". Toast "Pagamento desfeito."
+"Desfazer pagamento" (`variant="link"`). `ConfirmDialog` "Desfazer o pagamento?", "Os {N} lançamentos deste pagamento voltam para Aguardando e a fatura fica pendente de novo.", "Desfazer pagamento". Toast "Pagamento desfeito."
 
 ## States
 

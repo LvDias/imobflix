@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addEntry, createBook, createEntry, dialog, expectStatement, october, place, readBook, type Book } from "./finance";
+import { addEntry, createBook, createEntry, dialog, expectStatement, october, place, readBook, statement, type Book } from "./finance";
 import { button, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
 
 async function createBookOnScreen(page: Page, kind: string, name: string) {
@@ -130,8 +130,7 @@ test("both books are kept on the screens, and every total matches the count by h
       (await get<Schemas["EntryDto"][]>(context, `/finance/books/${company.id}/entries?year=2026&per_page=100`)).length;
     const before = await count();
     await page.goto(place("/cartoes", company));
-    await expect(page.getByText(/^Usado R\$\s700,00 de R\$\s5\.000,00$/)).toBeVisible();
-    await expect(page.getByText(/^Disponível R\$\s4\.300,00$/)).toBeVisible();
+    await expect(page.getByText(/^Disponível R\$\s4\.300,00 de R\$\s5\.000,00$/)).toBeVisible();
     await page.getByRole("link", { name: "Ver faturas de Cartão Azul" }).click();
     await expect(heading(page, "Cartão Azul · Fatura de outubro de 2026", 2)).toBeVisible();
     await expect(button(page, "Anúncio antes do fechamento")).toBeVisible();
@@ -152,7 +151,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await expect(page.getByText("Atrasada", { exact: true })).toBeVisible();
     await pay();
     await page.getByRole("link", { name: "Todos os cartões" }).click();
-    await expect(page.getByText(/^Usado R\$\s100,00 de R\$\s5\.000,00$/)).toBeVisible();
+    await expect(page.getByText(/^Disponível R\$\s4\.900,00 de R\$\s5\.000,00$/)).toBeVisible();
     expect(await count()).toBe(before);
   });
 
@@ -257,7 +256,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await expect(button(page, "Placa de venda")).toHaveCount(0);
 
     await page.goto(place("", personal, october));
-    await expect.poll(async () => (await region(page, "Outubro de 2026").getByRole("link").allTextContents())[0]).toContain("2.500,00");
+    await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas?.[0]).toBe("2.500,00");
     await page.goto(place("", company, october));
     await expectStatement(page, "Outubro de 2026", {
       ...companyOctober,

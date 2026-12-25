@@ -1,9 +1,7 @@
 "use client";
 
-import { useId } from "react";
 import { cn } from "cn";
 import { Money } from "@/components/shared/money-text";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { entryGroups } from "@/features/finance/shared/amounts";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
@@ -14,6 +12,9 @@ import { detailLines, type StatementLine } from "../statement-lines";
 import { AmountLink } from "./amount-link";
 import { OpeningBalanceNote } from "./opening-balance-note";
 
+// With nothing in them, they are said in one line.
+const mayBeStill = new Set<keyof Statement>(["investment", "redemption", "contribution", "withdrawal"]);
+
 type Row = Omit<StatementLine, "key"> & {
   key: string;
   totals: Totals;
@@ -21,7 +22,8 @@ type Row = Omit<StatementLine, "key"> & {
   leadsTo?: "entries" | "cash-flow";
 };
 
-export function StatementSection({
+// Inside a row that has the title.
+export function StatementLines({
   title,
   year,
   month,
@@ -34,11 +36,11 @@ export function StatementSection({
   statement: Statement;
   opening?: OpeningBalance;
 }) {
-  const id = useId();
   const wide = useMediaQuery("(min-width: 768px)");
   const { href } = useFinanceAddress();
+  const still = detailLines.filter(({ key }) => mayBeStill.has(key) && !statement[key].counted && !statement[key].settled);
   const rows: Row[] = [
-    ...detailLines.map((line) => ({
+    ...detailLines.filter((line) => !still.includes(line)).map((line) => ({
       ...line,
       totals: statement[line.key],
       help: line.key === "result" ? "Receitas menos gastos." : undefined,
@@ -88,10 +90,7 @@ export function StatementSection({
     row.help && <span className="block text-sm font-normal whitespace-normal text-muted-foreground">{row.help}</span>;
 
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-base font-semibold">
-        {title}
-      </h2>
+    <div className="max-w-3xl space-y-2">
       {wide ? (
         <Table>
           <caption className="sr-only">{title}</caption>
@@ -138,16 +137,9 @@ export function StatementSection({
           ))}
         </dl>
       )}
-    </section>
-  );
-}
-
-export function StatementSkeleton() {
-  return (
-    <div className="space-y-3">
-      {Array.from({ length: 9 }, (_, index) => (
-        <Skeleton key={index} className="h-8 w-full" />
-      ))}
+      {still.length > 0 && (
+        <p className="text-sm text-muted-foreground">Sem movimento: {still.map(({ label }) => label).join(", ")}.</p>
+      )}
     </div>
   );
 }
