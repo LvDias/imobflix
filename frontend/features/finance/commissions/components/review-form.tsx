@@ -196,7 +196,11 @@ export function ReviewForm({
             income={similarIncome}
             book={book}
             isSame={isSame}
-            onSame={(next) => setQuestion({ asked, isSame: next })}
+            onSame={(next) => {
+              // The last answer is the one that counts: "É outro dinheiro" may have been sent, and failed.
+              otherIncome.current = undefined;
+              setQuestion({ asked, isSame: next });
+            }}
             onOther={confirmOtherIncome}
           />
         )}

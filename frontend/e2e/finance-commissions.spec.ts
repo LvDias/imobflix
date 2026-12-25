@@ -244,7 +244,7 @@ for (const width of [320, 360, 1280]) {
     await expect.poll(() => removed).toBe(true);
     await expect(button(page, income.description)).toHaveCount(0);
     await page.goBack();
-    await expect(steps).toBeVisible();
+    await expect(steps).toBeFocused();
     await expect(sheetOf(page).getByLabel("Receber em")).toHaveValue("2");
     await sheetOf(page).getByLabel("Data da 1ª parcela").fill("2026-12-10");
     await button(page, "Confirmar comissão").click();

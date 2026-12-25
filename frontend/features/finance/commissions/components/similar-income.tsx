@@ -54,8 +54,10 @@ export function SimilarIncomeQuestion({
               <li>Volte aqui e confirme a comissão.</li>
             ) : (
               <>
-                <li>Volte aqui, mude a data da parcela para {shownDate(date)} e confirme a comissão.</li>
-                <li>Em Lançamentos, marque a parcela como Efetivado. Se usa contas, escolha a conta no lançamento.</li>
+                <li>
+                  Volte aqui, ponha a data {shownDate(date)} na parcela que já entrou e confirme a comissão.
+                </li>
+                <li>Em Lançamentos, marque essa parcela como Efetivado. Se usa contas, escolha a conta no lançamento.</li>
               </>
             )}
           </ol>
@@ -78,7 +80,7 @@ export function SimilarIncomeQuestion({
       )}
       <div className="flex flex-col gap-2">
         <Button type="button" variant="outline" className="h-11 w-full" onClick={() => onSame(!isSame)}>
-          {isSame ? "Voltar" : "É esta comissão"}
+          {isSame ? "Voltar à pergunta" : "É esta comissão"}
         </Button>
         {!isSame && (
           <Button type="button" variant="outline" className="h-11 w-full" onClick={onOther}>
