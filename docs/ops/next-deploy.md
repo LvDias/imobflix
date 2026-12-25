@@ -124,7 +124,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/webhook/set/<instance>' < webhook.json
    ```
 
-**If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database (`VersionMissing`), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
+**If `imobflix-migrate` fails, the site stays down until a new deploy works.** The old API was already stopped, and the new one never starts. **Do not go back to the previous code:** it refuses the database, with `was previously applied but is missing in the resolved migrations` in the log (`VersionMissing` in the code), because the migrations before the one that failed stay applied. The one that failed changes nothing, and no data is lost. Read its log, `docker logs <migrate container>`:
 
 - **`attempt N: a table is busy`, and still running:** wait. It tries again by itself for up to 2 minutes. Do not press **Deploy**.
 - **Stopped with `lock timeout`:** the table stayed busy. Only now press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
@@ -132,7 +132,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
 
-**If the new version started and does not work:** read the log of the service that has the error. The previous version refuses the updated database (`VersionMissing`), so going back needs the copy of step 2 and the commit of step 1. **If that commit is from before `343ee25b`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only from `343ee25b` on:
+**If the new version started and does not work:** read the log of the service that has the error, and save it before any other Deploy, which erases it (`deploy.md`, section 6). The previous version refuses the updated database, so going back needs the copy of step 2 and the commit of step 1. **If that commit is from before `343ee25b`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only from `343ee25b` on:
 
 - **Someone already used the new version:** follow `restore-after-changes.md`, which keeps what must not go back.
 - **Nobody did:** "Restore", in `backup.md`. In its step 7, before pressing **Deploy**, choose the commit of step 1 as the Git ref.
