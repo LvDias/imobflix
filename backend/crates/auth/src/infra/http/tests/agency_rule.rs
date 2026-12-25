@@ -333,7 +333,7 @@ async fn the_migration_only_adds_and_keeps_sessions_and_invitations_working(pool
     let rows = async || {
         let mut rows: Vec<String> = Vec::new();
         for sql in [
-            "SELECT concat(ctid, xmin, to_jsonb(t) - 'hold_days') FROM auth.workspaces t ORDER BY id",
+            "SELECT concat(ctid, xmin, to_jsonb(t) - 'hold_days' - 'suspended_at') FROM auth.workspaces t ORDER BY id",
             "SELECT concat(ctid, xmin, to_jsonb(t)) FROM auth.members t ORDER BY id",
             "SELECT concat(ctid, xmin, to_jsonb(t)) FROM auth.invitations t ORDER BY id",
             "SELECT concat(ctid, xmin, to_jsonb(t)) FROM auth.sessions t ORDER BY id",

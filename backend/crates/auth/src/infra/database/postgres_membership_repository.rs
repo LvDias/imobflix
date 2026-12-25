@@ -27,6 +27,7 @@ struct MemberRow {
     finance_granted: bool,
     workspace_name: String,
     workspace_kind: String,
+    is_suspended: bool,
 }
 
 impl TryFrom<MemberRow> for Membership {
@@ -47,6 +48,7 @@ impl TryFrom<MemberRow> for Membership {
             ),
             workspace_name: row.workspace_name,
             workspace_kind,
+            is_suspended: row.is_suspended,
         })
     }
 }
@@ -56,7 +58,8 @@ impl MembershipRepository for PostgresMembershipRepository {
     async fn list(&self, user_id: Uuid) -> Result<Vec<Membership>, UseCaseError> {
         sqlx::query_as::<_, MemberRow>(
             "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, \
-             w.name AS workspace_name, w.kind AS workspace_kind \
+             w.name AS workspace_name, w.kind AS workspace_kind, \
+             w.suspended_at IS NOT NULL AS is_suspended \
              FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
              WHERE m.user_id = $1 AND m.deleted_at IS NULL AND w.deleted_at IS NULL \
              ORDER BY lower(w.name), w.id",

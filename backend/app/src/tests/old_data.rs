@@ -4,7 +4,7 @@ use super::commissions::business_book;
 use super::deal_properties::{change, deal, read};
 use super::property_owners::{anonymize, contact, property, set_owners};
 use super::property_rentals::{Ready, registered};
-use super::restore::migrate_to_one_account;
+use super::restore::{migrate_to_one_account, run};
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -34,7 +34,10 @@ async fn rows(pool: &PgPool) -> Vec<(String, Vec<String>)> {
     let tables: Vec<String> = sqlx::query_scalar(TABLES).fetch_all(pool).await.unwrap();
     let mut rows = Vec::new();
     for table in tables {
-        let sql = format!("SELECT concat(ctid, xmin, to_jsonb(t)) FROM {table} t ORDER BY 1");
+        // Without the empty columns, which a migration may add.
+        let sql = format!(
+            "SELECT concat(ctid, xmin, jsonb_strip_nulls(to_jsonb(t))) FROM {table} t ORDER BY 1"
+        );
         let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .fetch_all(pool)
             .await
@@ -84,6 +87,12 @@ async fn sell(
 #[sqlx::test(migrations = false)]
 async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: PgPool) {
     migrate_to_one_account(&pool).await;
+    // What the API of today reads in every request, and its own migration adds.
+    run(
+        &pool,
+        "ALTER TABLE auth.workspaces ADD COLUMN suspended_at TIMESTAMPTZ",
+    )
+    .await;
     let router = router(pool.clone());
     let ana = Person::insert(
         &pool,
@@ -103,6 +112,11 @@ async fn old_data_stays_as_it_was_and_keeps_working_without_the_old_index(pool: 
     let filled = before.iter().filter(|(_, rows)| !rows.is_empty()).count();
     assert!(filled > 30, "{filled}");
 
+    run(
+        &pool,
+        "ALTER TABLE auth.workspaces DROP COLUMN suspended_at",
+    )
+    .await;
     migrate(&pool).await.unwrap();
 
     let (new, after): (Vec<_>, Vec<_>) = rows(&pool)

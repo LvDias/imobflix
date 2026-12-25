@@ -1059,6 +1059,27 @@ async fn the_chat_follows_the_session_the_account_and_the_role(pool: PgPool) {
     assert!(matches!(refused, UseCaseError::WorkspaceChanged));
     assert!(actor(bia.workspace_id).await.is_ok());
 
+    for (sql, is_open) in [
+        (
+            "UPDATE auth.workspaces SET suspended_at = now() WHERE id = $1",
+            false,
+        ),
+        (
+            "UPDATE auth.workspaces SET suspended_at = NULL WHERE id = $1",
+            true,
+        ),
+    ] {
+        let changed = sqlx::query(sql).bind(bia.workspace_id);
+        changed.execute(&pool).await.unwrap();
+        let answer = actor(bia.workspace_id).await;
+        assert_eq!(answer.is_ok(), is_open);
+        if let Err(refused) = answer {
+            assert!(matches!(refused, UseCaseError::AccountSuspended));
+        }
+        let another = actor(ana.workspace_id).await.unwrap_err();
+        assert!(matches!(another, UseCaseError::WorkspaceChanged));
+    }
+
     sqlx::query(
         "UPDATE auth.members SET role = 'finance' WHERE user_id = $1 AND workspace_id = $2",
     )

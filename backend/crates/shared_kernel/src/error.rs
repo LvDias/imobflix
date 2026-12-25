@@ -37,6 +37,8 @@ pub enum UseCaseError {
     WorkspaceChanged,
     #[error("invitation changed")]
     InvitationChanged,
+    #[error("account suspended")]
+    AccountSuspended,
     #[error("terms outdated")]
     TermsOutdated,
     #[error("agency unavailable")]
@@ -106,6 +108,7 @@ impl UseCaseError {
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
+            | UseCaseError::AccountSuspended
             | UseCaseError::TermsOutdated
             | UseCaseError::AgencyUnavailable
             | UseCaseError::SignUpClosed
@@ -196,6 +199,11 @@ impl UseCaseError {
             UseCaseError::InvitationChanged => (
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
+                None,
+            ),
+            UseCaseError::AccountSuspended => (
+                "account_suspended",
+                "Esta conta está suspensa. Fale com o suporte.".into(),
                 None,
             ),
             UseCaseError::TermsOutdated => (
@@ -414,6 +422,12 @@ mod tests {
                 409,
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
+            ),
+            (
+                UseCaseError::AccountSuspended,
+                403,
+                "account_suspended",
+                "Esta conta está suspensa. Fale com o suporte.",
             ),
             (
                 UseCaseError::TermsOutdated,

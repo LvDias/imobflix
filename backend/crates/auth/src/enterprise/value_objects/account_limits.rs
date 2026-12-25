@@ -8,6 +8,7 @@ pub struct OwnedAccount {
     pub kind: WorkspaceKind,
     pub created_at: OffsetDateTime,
     pub is_active: bool,
+    pub is_suspended: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -23,6 +24,9 @@ impl AccountLimits {
         owned: &[OwnedAccount],
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
+        if owned.iter().any(|account| account.is_suspended) {
+            return Err(UseCaseError::AccountSuspended);
+        }
         let mut same_kind = owned.iter().filter(|account| account.kind == kind);
         if kind == WorkspaceKind::Individual {
             return if same_kind.any(|account| account.is_active) {
@@ -62,6 +66,7 @@ mod tests {
             kind: WorkspaceKind::Agency,
             created_at,
             is_active: false,
+            is_suspended: false,
         };
         vec![agency; count]
     }
@@ -100,6 +105,7 @@ mod tests {
             kind: WorkspaceKind::Individual,
             created_at: NOW,
             is_active,
+            is_suspended: false,
         };
         let admit = |kind, owned| LIMITS.admit(kind, &[owned], NOW);
 
@@ -107,5 +113,19 @@ mod tests {
         assert!(matches!(second, Err(UseCaseError::Conflict(_))));
         assert!(admit(WorkspaceKind::Individual, individual(false)).is_ok());
         assert!(admit(WorkspaceKind::Agency, individual(true)).is_ok());
+    }
+
+    #[test]
+    fn who_owns_a_suspended_account_creates_no_other_of_any_kind() {
+        let suspended = OwnedAccount {
+            kind: WorkspaceKind::Individual,
+            created_at: NOW,
+            is_active: true,
+            is_suspended: true,
+        };
+        for kind in [WorkspaceKind::Individual, WorkspaceKind::Agency] {
+            let refused = LIMITS.admit(kind, &[suspended], NOW);
+            assert!(matches!(refused, Err(UseCaseError::AccountSuspended)));
+        }
     }
 }

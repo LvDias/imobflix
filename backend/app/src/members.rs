@@ -24,6 +24,16 @@ impl MemberDirectory for AuthMemberDirectory {
         list(&mut *self.pool.acquire().await?, workspace_id).await
     }
 
+    async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError> {
+        let is_suspended: Option<bool> = sqlx::query_scalar(
+            "SELECT suspended_at IS NOT NULL FROM auth.workspaces WHERE id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(is_suspended.unwrap_or_default())
+    }
+
     async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {
         let name: Option<Option<String>> = sqlx::query_scalar(
             "SELECT p.professional_name FROM auth.members m \

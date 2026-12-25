@@ -5,6 +5,8 @@ use crate::enterprise::entities::Member;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveAccount {
     Chosen(Member),
+    /// Chosen too, but nothing of it opens.
+    Suspended(Member),
     ChoiceRequired,
     Missing,
 }
@@ -21,6 +23,15 @@ impl ActiveAccount {
                 .find(|member| Some(member.workspace_id()) == recorded),
         };
         chosen.map_or(Self::ChoiceRequired, Self::Chosen)
+    }
+
+    pub fn unless_suspended(self, suspended: &[Uuid]) -> Self {
+        match self {
+            Self::Chosen(member) if suspended.contains(&member.workspace_id()) => {
+                Self::Suspended(member)
+            }
+            account => account,
+        }
     }
 }
 
@@ -56,6 +67,16 @@ mod tests {
             (lost, both(), ActiveAccount::ChoiceRequired),
         ] {
             assert_eq!(ActiveAccount::resolve(recorded, members), expected);
+        }
+
+        let suspended = [b.workspace_id()];
+        for (account, expected) in [
+            (chosen(&a), chosen(&a)),
+            (chosen(&b), ActiveAccount::Suspended(b.clone())),
+            (ActiveAccount::ChoiceRequired, ActiveAccount::ChoiceRequired),
+            (ActiveAccount::Missing, ActiveAccount::Missing),
+        ] {
+            assert_eq!(account.unless_suspended(&suspended), expected);
         }
     }
 }

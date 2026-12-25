@@ -149,7 +149,8 @@ impl InvitationRepository for PostgresInvitationRepository {
     ) -> Result<Option<Invitation>, UseCaseError> {
         sqlx::query_as::<_, InvitationRow>(
             "SELECT id, workspace_id, email, email_normalized, role, token_hash, invited_by, created_at, expires_at \
-             FROM auth.invitations WHERE id = $1 AND accepted_at IS NULL AND deleted_at IS NULL",
+             FROM auth.invitations i WHERE id = $1 AND accepted_at IS NULL AND deleted_at IS NULL \
+             AND EXISTS (SELECT 1 FROM auth.workspaces w WHERE w.id = i.workspace_id AND w.suspended_at IS NULL)",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -273,8 +274,8 @@ impl InvitationRepository for PostgresInvitationRepository {
         if accepted.rows_affected() == 0 {
             return Ok(Acceptance::NoLongerValid);
         }
-        if rule.is_some() {
-            lock_account(&mut tx, member.workspace_id()).await?;
+        if !lock_account(&mut tx, member.workspace_id()).await? {
+            return Ok(Acceptance::NoLongerValid);
         }
         if !insert_member(&mut tx, member, session_id, "members_user_workspace_key").await? {
             return Ok(Acceptance::AlreadyMember);

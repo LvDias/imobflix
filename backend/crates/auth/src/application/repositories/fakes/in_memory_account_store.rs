@@ -161,6 +161,7 @@ impl MembershipRepository for InMemoryAccountStore {
                         .unwrap_or_default(),
                     workspace_kind: workspace
                         .map_or(WorkspaceKind::Individual, |workspace| workspace.kind()),
+                    is_suspended: false,
                 }
             })
             .collect())
@@ -214,6 +215,7 @@ impl WorkspaceRepository for InMemoryAccountStore {
                 kind: workspace.kind(),
                 created_at: workspace.created_at(),
                 is_active: true,
+                is_suspended: false,
             })
             .collect())
     }

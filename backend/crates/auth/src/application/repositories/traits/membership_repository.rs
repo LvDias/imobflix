@@ -10,6 +10,7 @@ pub struct Membership {
     pub member: Member,
     pub workspace_name: String,
     pub workspace_kind: WorkspaceKind,
+    pub is_suspended: bool,
 }
 
 #[async_trait]

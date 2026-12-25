@@ -77,6 +77,7 @@ mod restore;
 mod restore_owners;
 mod site_forms;
 mod stuck_queue;
+mod suspended_accounts;
 mod terms;
 mod uploads;
 

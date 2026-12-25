@@ -40,6 +40,13 @@ DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
     END IF;
+    -- The account would open again without anybody deciding it.
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at') THEN
+        IF EXISTS (SELECT 1 FROM was_auth.workspaces WHERE suspended_at IS NOT NULL) THEN
+            RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
+        END IF;
+    END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
@@ -296,6 +303,13 @@ CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
 -- Who closed their account since the backup goes on waiting, with the same day and what a withdrawal gives back.
 CALL pg_temp.replace_rows('auth.account_closures');
 UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
+-- An account suspended since the backup stays so, and one that opened again stays open.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at')
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at') THEN
+        UPDATE auth.workspaces t SET suspended_at = w.suspended_at FROM was_auth.workspaces w WHERE w.id = t.id;
+    END IF;
+END $$;
 INSERT INTO auth.rule_acceptances
 SELECT w.* FROM was_auth.rule_acceptances w JOIN auth.members m ON m.id = w.member_id ON CONFLICT DO NOTHING;
 -- The proof of each acceptance of the terms, and nothing already told is told again. A version from before these tables has no place for them.

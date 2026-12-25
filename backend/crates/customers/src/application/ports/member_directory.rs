@@ -20,6 +20,9 @@ pub struct Member {
 pub trait MemberDirectory: Send + Sync {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError>;
 
+    /// Nothing enters a suspended account.
+    async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError>;
+
     async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError>;
 
     /// The days of the rule this person accepted last, not the ones the agency has now.

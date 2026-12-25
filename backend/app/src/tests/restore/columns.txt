@@ -27,7 +27,7 @@ auth.terms_notices: seen_at user_id version
 auth.two_factors: created_at enabled_at encrypted_secret id last_used_step user_id
 auth.users: created_at deleted_at email email_normalized email_verified_at id marketing_consent_version marketing_consented_at marketing_revoked_at name password_hash phone phone_verified_at terms_accepted_at terms_version updated_at
 auth.verification_codes: attempts channel code_hash consumed_at created_at expires_at id resend_at resend_block updated_at user_id
-auth.workspaces: created_at deleted_at hold_days holder_document holder_document_type id kind name updated_at
+auth.workspaces: created_at deleted_at hold_days holder_document holder_document_type id kind name suspended_at updated_at
 billing.plans: id monthly_price_cents name published_properties_limit published_properties_unit_price_cents received_leads_limit received_leads_unit_price_cents
 billing.subscriptions: id plan_id started_at status workspace_id
 billing.usage_records: event_id id metric occurred_at period_start workspace_id

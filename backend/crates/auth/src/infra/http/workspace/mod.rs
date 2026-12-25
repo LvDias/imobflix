@@ -91,7 +91,7 @@ struct WorkspaceResponse {
     responses(
         (status = 201, description = "The workspace of the caller; repeating the same kind and document returns the one already created. Without kind, individual", body = WorkspaceResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Agencies cannot be created yet (agency_unavailable)", body = ErrorBody),
+        (status = 403, description = "Agencies cannot be created yet (agency_unavailable), or the caller owns an account that is suspended (account_suspended)", body = ErrorBody),
         (status = 409, description = "conflict: the caller already owns an individual account. refused: the caller reached the number of agencies a person may own. Both whatever the document", body = ErrorBody),
         (status = 422, description = "Invalid kind, name, document_type or document, an agency without a CNPJ, or a document that cannot be used", body = ErrorBody),
         (status = 429, description = "Too many agencies created or too many refused documents today", body = ErrorBody),
