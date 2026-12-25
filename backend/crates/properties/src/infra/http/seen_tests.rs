@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::rental::tests::{ASSISTANT, Scene, WHOLE, in_days};
 use super::*;
 use crate::application::usecases::property::{READ, READ_DOCUMENTS, WRITE};
+use crate::enterprise::entities::{Authorization, Document, Photo, RentalFile};
 use crate::infra::images::tests::jpg;
 
 const PDF: &[u8] = b"%PDF-1.7 inventado";
@@ -291,16 +292,50 @@ impl Hidden {
             .in_agency(member_id)
     }
 
-    /// Everything recorded, also in the audit.
+    /// Everything recorded, also in the audit and in the storage.
     async fn trace(&self) -> (i64, String) {
-        let trace = "SELECT (SELECT count(*) FROM kernel.outbox), \
-                     (SELECT string_agg(p::text, ' ') FROM properties.properties p)";
-        let trace = sqlx::query_as(trace).fetch_one(&self.scene.api.pool);
-        trace.await.unwrap()
+        let rows = [
+            "properties",
+            "owners",
+            "photos",
+            "documents",
+            "authorizations",
+            "authorization_events",
+            "rentals",
+            "rental_adjustments",
+            "rental_events",
+            "rental_files",
+            "rental_month_records",
+            "history",
+        ]
+        .map(|table| {
+            format!("(SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM properties.{table} t)")
+        })
+        .join(", ");
+        let trace =
+            format!("SELECT (SELECT count(*) FROM kernel.outbox), concat_ws(' | ', {rows})");
+        let trace = sqlx::query_as(sqlx::AssertSqlSafe(trace));
+        let (events, mut rows): (i64, String) =
+            trace.fetch_one(&self.scene.api.pool).await.unwrap();
+        let account = self.scene.owner.workspace_id();
+        for folder in [
+            Photo::FOLDER,
+            Document::FOLDER,
+            Authorization::FOLDER,
+            RentalFile::FOLDER,
+        ] {
+            let files = self.scene.api.storage.list(account, folder);
+            let mut files = files.await.unwrap();
+            assert!(!files.is_empty(), "{folder}");
+            files.sort_unstable();
+            rows.push_str(&files.join(" "));
+        }
+        (events, rows)
     }
 }
 
-/// From the contract, so that a new route enters by itself. The ones that erase come last, the deepest first.
+/// From the contract, so that a new route enters by itself, but not one that is served and was left out of
+/// `ApiDoc`. The ones that erase come last, the deepest first.
 fn routes_of(is_theirs: impl Fn(&str) -> bool) -> Vec<String> {
     let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
     let mut routes = Vec::new();
@@ -317,6 +352,20 @@ fn routes_of(is_theirs: impl Fn(&str) -> bool) -> Vec<String> {
     });
     routes
 }
+
+/// They stay closed to the agencies, and still read only by the account.
+const MONTHS: [&str; 3] = [
+    "/properties/rental-months",
+    "/properties/rental-months/summary",
+    "/properties/rental-month-notices",
+];
+const REMOVED: &str = "/properties/removed";
+/// Whole, without pages.
+const WITHOUT_TOTAL: [&str; 3] = [
+    "GET /properties/places",
+    "POST /properties/matches",
+    "POST /properties/matches/registry-number",
+];
 
 const BROKER: [&str; 4] = [READ, WRITE, READ_DOCUMENTS, "customer:read"];
 
@@ -366,12 +415,10 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
     let owner = hidden.person(&WHOLE, Uuid::now_v7());
     let colleague = hidden.person(&BROKER, Uuid::now_v7());
     let of_captor = hidden.person(&BROKER, captor);
-    // The months stay closed to the agencies, the removed ones have a test of their own.
+    // The removed ones have the next test.
     let routes = routes_of(|path| {
-        path.starts_with("/properties")
-            && !path.contains("{id}")
-            && !path.contains("rental-month")
-            && !path.ends_with("/removed")
+        let has_own_test = MONTHS.contains(&path) || path == REMOVED;
+        path.starts_with("/properties") && !path.contains("{id}") && !has_own_test
     });
     for belongs_to in ["captor", "agency"] {
         hidden.belongs(belongs_to, captor).await;
@@ -389,11 +436,137 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
                 assert_eq!(status, 200, "{route} {answer}");
                 let found = answer["data"].as_array().unwrap().len();
                 assert_eq!(found, expected, "{belongs_to} {route} {answer}");
-                if let Some(total) = answer["meta"]["total"].as_u64() {
-                    assert_eq!(total, expected as u64, "{belongs_to} {route}");
-                }
+                let total = answer["meta"]["total"].as_u64();
+                let has_total = !WITHOUT_TOTAL.contains(&route.as_str());
+                let expected = has_total.then_some(expected as u64);
+                assert_eq!(total, expected, "{belongs_to} {route}");
             }
         }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_property_is_listed_and_restored_only_by_who_may_remove_it(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    let people = [
+        ("owner", hidden.person(&WHOLE, Uuid::now_v7())),
+        ("captor", hidden.person(&BROKER, captor)),
+        ("colleague", hidden.person(&BROKER, Uuid::now_v7())),
+        ("assistant", hidden.person(&ASSISTANT, Uuid::now_v7())),
+    ];
+    for (belongs_to, allowed) in [
+        ("captor", &["captor"][..]),
+        ("agency", &["owner", "captor"][..]),
+    ] {
+        hidden.belongs(belongs_to, captor).await;
+        for (role, person) in &people {
+            // Each one finds it removed, also after the one before restored it.
+            sqlx::query(
+                "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = $1",
+            )
+            .bind(captor)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let is_allowed = allowed.contains(role);
+            let listed = hidden.answer(person, "GET /properties/removed", only(""), None);
+            let (status, listed) = listed.await;
+            assert_eq!(status, 200, "{role} {listed}");
+            let found = listed["data"].as_array().unwrap().len();
+            assert_eq!(found, usize::from(is_allowed), "{belongs_to} {role}");
+            assert_eq!(listed["meta"]["total"], found, "{belongs_to} {role}");
+
+            let before = hidden.trace().await;
+            let restored = hidden.answer(person, RESTORATION, only(""), None).await;
+            if is_allowed {
+                assert_eq!(restored.0, 200, "{belongs_to} {role} {}", restored.1);
+                continue;
+            }
+            assert_eq!(restored.0, 404, "{belongs_to} {role} {}", restored.1);
+            let nowhere = Some(Uuid::now_v7());
+            let unknown = hidden.answer(person, RESTORATION, only(""), nowhere).await;
+            assert_eq!(restored, unknown, "{belongs_to} {role}");
+            assert_eq!(hidden.trace().await, before, "{belongs_to} {role}");
+        }
+    }
+}
+
+/// The situation of the authorization is closed to who sees the overview, so its filter finds nothing.
+#[sqlx::test(migrations = false)]
+async fn the_filter_by_authorization_tells_the_team_nothing(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    let knows = [
+        hidden.person(&WHOLE, Uuid::now_v7()),
+        hidden.person(&BROKER, captor),
+    ];
+    let does_not = [
+        hidden.person(&BROKER, Uuid::now_v7()),
+        hidden.person(&ASSISTANT, Uuid::now_v7()),
+    ];
+    let found = async |who: &Actor, filter: &str| {
+        let sent = only(&format!("?authorization={filter}"));
+        let (status, listed) = hidden.answer(who, "GET /properties", sent, None).await;
+        assert_eq!(status, 200, "{listed}");
+        let rows = listed["data"].as_array().unwrap().len();
+        assert_eq!(listed["meta"]["total"], rows, "{filter}");
+        rows
+    };
+    // It ends in 10 days, and then never existed.
+    for expected in [
+        [("in_force", 1), ("expiring", 1), ("missing", 0)],
+        [("in_force", 0), ("expiring", 0), ("missing", 1)],
+    ] {
+        for (filter, expected) in expected {
+            for who in &knows {
+                assert_eq!(found(who, filter).await, expected, "{filter}");
+            }
+            for who in &does_not {
+                assert_eq!(found(who, filter).await, 0, "{filter}");
+            }
+        }
+        sqlx::query("UPDATE properties.authorizations SET starts_on = starts_on + 400, ends_on = ends_on + 400")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+const EMPTIED: &str = "UPDATE properties.properties SET anonymized_at = now(), status = 'off_market', \
+     title_is_manual = false, registry_number = NULL, registry_number_hash = NULL";
+
+#[sqlx::test(migrations = false)]
+async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    let captor = hidden.person(&BROKER, captor);
+    let team = [
+        hidden.person(&BROKER, Uuid::now_v7()),
+        hidden.person(&ASSISTANT, Uuid::now_v7()),
+    ];
+    let overview = "GET /properties/{id}/overview";
+    let total = async |who: &Actor, query: &str| {
+        let listed = hidden
+            .answer(who, "GET /properties", only(query), None)
+            .await;
+        listed.1["meta"]["total"].as_u64().unwrap()
+    };
+    for (is_emptied, status, expected) in [(false, 200, 1), (true, 404, 0)] {
+        if is_emptied {
+            sqlx::query(EMPTIED).execute(&pool).await.unwrap();
+        }
+        for who in &team {
+            let read = hidden.answer(who, overview, only(""), None).await;
+            assert_eq!(read.0, status, "{}", read.1);
+            for query in ["?status=all", "?status=all&without_anonymized=true"] {
+                assert_eq!(total(who, query).await, expected, "{query}");
+            }
+        }
+        let read = hidden.answer(&captor, overview, only(""), None).await;
+        assert_eq!((read.0, total(&captor, "?status=all").await), (200, 1));
     }
 }
 
@@ -419,7 +592,7 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
             ..hidden.scene.api.context.clone()
         };
         hidden.open = crate::router(&context).merge(crate::rental_months_router(&context));
-        let before = hidden.trace().await.1;
+        let before = hidden.trace().await;
         for route in &routes {
             let is_open = agency_properties_enabled && is_open(route);
             for person in &people {
@@ -430,10 +603,12 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                     (false, _) => only(""),
                 };
                 let (status, answer) = hidden.answer(person, route, sample, None).await;
-                assert_eq!(status != 404, is_open, "{route} {status} {answer}");
-                assert!(status < 500, "{route} {status} {answer}");
+                let expected = if is_open { 200 } else { 404 };
+                assert_eq!(status, expected, "{route} {answer}");
             }
         }
-        assert_eq!(hidden.trace().await.1, before);
+        // The four that reveal something are audited, once for each person, and nothing else is recorded.
+        let revealed = if agency_properties_enabled { 8 } else { 0 };
+        assert_eq!(hidden.trace().await, (before.0 + revealed, before.1));
     }
 }

@@ -37,9 +37,9 @@ pub use broker_request_repository::{
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_OWNS_PROPERTIES, ContactFilter,
-    ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm,
-    LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_IS_KEPT, CONTACT_OWNS_PROPERTIES,
+    ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
+    ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
 pub use deal_repository::{
     DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,

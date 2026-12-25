@@ -102,7 +102,8 @@ fn includes(seen: SeenBy, record: &PropertyRecord) -> bool {
         (None, Reach::Registered) => Some(record.registered_by_member_id) == seen.member_id,
         (Some(_), Reach::Agency) => true,
         (Some(listing), Reach::Team) => {
-            listing.belongs_to == BelongsTo::Agency || is_captors(listing)
+            (listing.belongs_to == BelongsTo::Agency && record.anonymized_at.is_none())
+                || is_captors(listing)
         }
         (Some(listing), Reach::Captor) => is_captors(listing),
         _ => false,

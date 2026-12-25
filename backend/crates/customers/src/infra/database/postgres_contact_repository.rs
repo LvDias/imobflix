@@ -14,9 +14,9 @@ use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_OWNS_PROPERTIES, ContactFilter,
-    ContactMatch, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
-    MATCH_LIMIT,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_IS_KEPT, CONTACT_OWNS_PROPERTIES,
+    ContactFilter, ContactMatch, ContactRecord, ContactRepository, ContactSummary, ContactTerm,
+    LabelTag, MATCH_LIMIT, RefusalDetail,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -228,7 +228,7 @@ impl ContactRepository for PostgresContactRepository {
         &self,
         scope: Scope,
         id: Uuid,
-        reads_documents: bool,
+        detail: RefusalDetail,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
@@ -269,14 +269,19 @@ impl ContactRepository for PostgresContactRepository {
         let rentals = self.properties.list_rentals(&mut tx, workspace_id, id);
         let today = clock::business_date(clock::now());
         if let Some(refusal) = rentals.await?.iter().find_map(|one| one.refusal(today)) {
-            return Err(UseCaseError::Refused(match reads_documents {
-                true => refusal,
-                false => CONTACT_IS_HELD.into(),
+            return Err(UseCaseError::Refused(match detail {
+                RefusalDetail::Whole => refusal,
+                RefusalDetail::WithoutRentals => CONTACT_IS_HELD.into(),
+                RefusalDetail::Neutral => CONTACT_IS_KEPT.into(),
             }));
         }
         let owns_any = self.properties.owns_any(&mut tx, workspace_id, id);
         if owns_any.await? {
-            return Err(UseCaseError::Refused(CONTACT_OWNS_PROPERTIES.into()));
+            let message = match detail {
+                RefusalDetail::Neutral => CONTACT_IS_KEPT,
+                _ => CONTACT_OWNS_PROPERTIES,
+            };
+            return Err(UseCaseError::Refused(message.into()));
         }
         sqlx::query(
             "UPDATE customers.contacts SET deleted_at = now(), updated_at = now(), version = version + 1 \

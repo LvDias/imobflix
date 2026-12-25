@@ -100,14 +100,16 @@ impl ListPropertiesUseCase {
         actor.require(READ)?;
 
         let filter = checked(request.filter)?;
+        // The overview says nothing of the authorization, so neither does its filter.
+        let at_least = match filter.authorization {
+            Some(_) => Access::Everything,
+            None => Access::Overview,
+        };
+        let seen = Scope::from(actor).seen(at_least);
         let (data, total) = self
             .desk
             .property_repository
-            .list(
-                Scope::from(actor).seen(Access::Overview),
-                &filter,
-                request.page,
-            )
+            .list(seen, &filter, request.page)
             .await?;
         Ok(ListPropertiesResponse {
             data,
