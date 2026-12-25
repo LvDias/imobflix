@@ -637,7 +637,7 @@ test("asks the tenants of a late month for the payment at 320px", async ({ page 
   await open(page, address, 320);
   const links = month(page).getByRole("link", { name: /^Escrever no WhatsApp: / });
   await expect(links).toHaveCount(2);
-  await expect(links.first()).toHaveAttribute("href", /^https:\/\/wa\.me\/5562999990002\?text=Ol/);
+  await expect(links.first()).toHaveAttribute("href", /^https:\/\/wa\.me\/5562999990002\?text=Ol%C3%A1%2C(\+|%20)Bia(!|%21)/);
   await expect(links.first()).toHaveAccessibleDescription(/^A conversa abre com o texto pronto: leia antes de enviar\./);
   await expectAccessible(page, 320);
 });
