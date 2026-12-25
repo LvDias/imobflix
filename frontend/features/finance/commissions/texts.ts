@@ -21,6 +21,10 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
   return `${settled_count} de ${total} ${total === 1 ? "recebida" : "recebidas"}`;
 }
 
+// A tax, a split or a changed installment. What still waits is not a difference: "1 de 3 recebidas" says it.
+export const cameDifferent = ({ amount, entries: { pending, received, settled_count } }: Commission) =>
+  typeof amount === "number" && settled_count > 0 && received + pending !== amount;
+
 export const confirmed = "Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.";
 
 // The person removed an equal income, which had come in: the installment still waits. It says only what the person typed, and
