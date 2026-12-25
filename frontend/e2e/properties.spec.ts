@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
-import { asAgency, expect, owner, test } from "./test";
+import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
 type Schemas = components["schemas"];
@@ -516,21 +516,6 @@ test("does not exist while it is off", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Imóveis" })).toHaveCount(0);
   expect(asked).toEqual([]);
 });
-
-for (const kind of ["individual", "agency"] as const) {
-  test(`with everything new turned off, the pages of today name none of it: ${kind}`, async ({ page }) => {
-    if (kind === "agency") await asAgency(page);
-    for (const path of ["/", "/clientes", "/negocios", "/agenda", "/financeiro", "/configuracoes", "/configuracoes/membros", "/configuracoes/seguranca"]) {
-      await open(page, path, 360);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await page.waitForLoadState("networkidle");
-      await expect(page.locator('a[href^="/imoveis"], a[href*="/saida"], a[href$="/sair"]')).toHaveCount(0);
-      expect(await page.locator("body").innerText(), path).not.toMatch(
-        /Imóveis|Alugu(el|éis)|Locaç|Empreendimento|Captad|Quem saiu|Suas saídas|Sair da imobiliária/,
-      );
-    }
-  });
-}
 
 test("never puts the address in the title of the tab nor in the history", async ({ page }) => {
   await serve(page);

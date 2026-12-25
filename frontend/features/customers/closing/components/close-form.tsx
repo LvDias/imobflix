@@ -341,10 +341,12 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
             <TriangleAlert className="text-warning!" aria-hidden />
             <AlertDescription className="text-foreground">
               <p>
-                {/* By the account, not by who reads Imóveis: closing keeps the data of the owner for everybody. */}
+                {/* By the account, not by who reads Imóveis: closing keeps the data of the owner for everybody, also with
+                    Imóveis turned off again, when all that is known of the property is that it cannot be opened. */}
                 <strong className="font-semibold">
                   Há um pedido para apagar os dados de quem participa deste negócio
-                  {(user?.properties_enabled || loaded.linked_property) && " ou é proprietário do imóvel"}.
+                  {(user?.properties_enabled || loaded.linked_property || loaded.is_link_unavailable) &&
+                    " ou é proprietário do imóvel"}.
                 </strong>{" "}
                 Fechar este negócio guarda os dados por 5 anos.
               </p>

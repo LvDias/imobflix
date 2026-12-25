@@ -423,7 +423,7 @@ const answers: [RegExp, unknown][] = [
 ];
 
 // What a page asks for and is not above would be measured as an error, and not as the page.
-async function open(page: Page, path: string, own: typeof answers = []) {
+async function load(page: Page, path: string, own: typeof answers = []) {
   const unknown: string[] = [];
   await page.route("**/api/**", (route) => {
     const request = route.request();
@@ -436,12 +436,16 @@ async function open(page: Page, path: string, own: typeof answers = []) {
     unknown.push(`${request.method()} ${address}`);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
-  await largeText(page);
   await page.goto(path);
   await expect(page.locator("h1").filter({ visible: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(page.locator("main [aria-busy=true]").filter({ visible: true })).toHaveCount(0);
   expect.soft(unknown).toEqual([]);
+}
+
+async function open(page: Page, path: string, own?: typeof answers) {
+  await largeText(page);
+  await load(page, path, own);
 }
 
 const pages = {
@@ -649,6 +653,75 @@ for (const [name, path] of Object.entries(agencyPages)) {
     await expectNothingLost(page);
   });
 }
+
+// Not of large text: here because it needs the same full account, and a read of what is turned off would be unknown above.
+// "imóveis" is a word of today, "Imóveis" is the area.
+const areaOfNew = /Imóveis/;
+const nameOfNew = /aluguel|aluguéis|locaç|empreendimento|captador|quem saiu|suas saídas|sair da imobiliária/i;
+// The address, and what only that page shows once it was read.
+const pagesOfToday: [string, string][] = [
+  ["/", "Ligar para confirmar a visita de sábado"],
+  ["/clientes", longName],
+  ["/negocios", longName],
+  ["/agenda", "Ligar para confirmar a visita de sábado"],
+  ["/financeiro?livro=empresa&ano=2026&mes=12", category.name],
+  ["/configuracoes", "Membros"],
+  ["/configuracoes/membros", caio.name],
+  ["/configuracoes/seguranca", "Safari no iPhone"],
+  ["/configuracoes/funil", label.name],
+];
+const ofKind: Record<"individual" | "agency", typeof answers> = {
+  individual: [],
+  agency: [
+    [/^stages$/, { data: stages.map((stage) => ({ ...stage, simple_stage: "visit" })) satisfies Schemas["StageDto"][] }],
+    [/^agency-rule$/, { data: {} } satisfies Schemas["AgencyRuleResponse"]],
+    [/^member-departures$/, listed([])],
+    ...ofAgency,
+  ],
+};
+// The server gives the permissions of Imóveis with the switch on or off.
+async function signIn(page: Page, kind: keyof typeof ofKind, properties_enabled: boolean) {
+  const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
+  const data = {
+    ...owner,
+    properties_enabled,
+    can_register_properties: properties_enabled,
+    workspaces: owner.workspaces?.map((account) => ({ ...account, kind })),
+    workspace: { ...owner.workspace, permissions },
+  };
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data } }));
+  await page.setViewportSize({ width: 360, height: 800 });
+}
+const menuItem = (page: Page) =>
+  page.getByRole("navigation").getByRole("link", { name: "Imóveis", exact: true }).filter({ visible: true });
+
+for (const kind of ["individual", "agency"] as const) {
+  for (const [path, content] of pagesOfToday) {
+    test(`with everything new turned off, nothing of it is named in ${path.split("?")[0]}: ${kind}`, async ({ page }) => {
+      await signIn(page, kind, false);
+      await load(page, path, ofKind[kind]);
+      await expect(page.getByText(content).filter({ visible: true }).first()).toBeVisible();
+      await expect(menuItem(page)).toHaveCount(0);
+      await expect(page.locator('a[href^="/imoveis"], a[href*="/saida"], a[href$="/sair"]')).toHaveCount(0);
+      expect(await page.locator("body").innerText()).not.toMatch(areaOfNew);
+      expect(await page.locator("body").innerText()).not.toMatch(nameOfNew);
+    });
+  }
+
+  // The proof of the scenes above: with the same permissions, only the switch is different.
+  test(`with Imóveis turned on, the menu has it: ${kind}`, async ({ page }) => {
+    await signIn(page, kind, true);
+    await load(page, "/configuracoes", ofKind[kind]);
+    await expect(menuItem(page)).toBeVisible();
+    expect(await page.locator("body").innerText()).toMatch(areaOfNew);
+  });
+}
+
+test("with Imóveis turned on, the stages say what the captor of a property sees", async ({ page }) => {
+  await signIn(page, "agency", true);
+  await load(page, "/configuracoes/funil", ofKind.agency);
+  await expect(page.getByText(/^O captador de um imóvel vê só estas etapas/)).toBeVisible();
+});
 
 const submitOf = (page: Page) => page.getByRole("dialog").locator("[data-slot=form-sheet-footer] button[type=submit]");
 const button = (page: Page, name: string | RegExp) =>
