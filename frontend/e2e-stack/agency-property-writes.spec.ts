@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { choose, photosOf, picture } from "./files";
-import { button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
+import { button, call, expect, get, heading, joinAccount, newPhone, region, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -17,6 +17,18 @@ async function save(page: Page, name: string, message: string, submit = "Salvar"
   await dialog(page, name).getByRole("button", { name: submit, exact: true }).click();
   await expect(page.getByText(message).first()).toBeVisible();
   await expect(dialog(page, name)).toBeHidden();
+}
+
+/** Somebody who is not in Clientes yet. Of an agency, the form also asks who brought them. */
+async function registerNew(form: Locator, person: { name: string; whatsapp: string }, submit: string) {
+  await form.getByLabel("Buscar cliente").fill(person.name);
+  await form.getByRole("button", { name: "Cadastrar novo cliente" }).click();
+  await expect(form.getByLabel("Nome", { exact: true })).toHaveValue(person.name);
+  await form.getByLabel("WhatsApp", { exact: true }).fill(person.whatsapp);
+  await form.getByRole("button", { name: submit, exact: true }).click();
+  const question = form.getByRole("group", { name: "Quem trouxe este cliente?" });
+  await expect(question.getByRole("radio", { name: "Eu trouxe" })).not.toBeChecked();
+  await question.getByRole("radio", { name: "Eu trouxe" }).click();
 }
 
 /** Everything that the API answers to this page, for what may never leave the server. */
@@ -37,8 +49,6 @@ test("a broker registers a property of the agency with its owner, photo, authori
   const captor = (await joinAccount(context, bruno, "Bruno", "broker")).name;
   await joinAccount(context, caio, "Caio", "broker");
   await joinAccount(context, dora, "Dora", "assistant");
-  // In Clientes before: who they are is chosen by the search.
-  for (const person of [owner, tenant]) await send(bruno, "POST", "/contacts", { ...person, ownership: "me" });
   const page = await bruno.newPage();
 
   await test.step("registers it, and has to say to whom the owner gave the authorization", async () => {
@@ -64,12 +74,11 @@ test("a broker registers a property of the agency with its owner, photo, authori
   const id = new URL(page.url()).pathname.split("/").at(-1)!;
   const property = (by: BrowserContext) => get<Property>(by, `/properties/${id}`);
 
-  await test.step("adds the owner, who is a customer of the broker", async () => {
+  await test.step("adds the owner, a new customer that the broker brought", async () => {
     const owners = region(page, "Proprietários");
     await owners.getByRole("button", { name: "Adicionar proprietário" }).click();
     const form = dialog(page, "Adicionar proprietário");
-    await form.getByLabel("Buscar cliente").fill(owner.name);
-    await form.getByRole("list", { name: "Clientes encontrados" }).getByRole("button").click();
+    await registerNew(form, owner, "Salvar");
     await save(page, "Adicionar proprietário", "Proprietário adicionado.");
     await expect(owners.getByRole("link", { name: owner.name })).toBeVisible();
   });
@@ -111,8 +120,8 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await form.getByLabel("Início").fill(businessDate());
     await form.getByRole("radio", { name: "Sem prazo" }).click();
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
-    await form.getByLabel("Buscar cliente").fill(tenant.name);
-    await form.getByRole("list", { name: "Clientes encontrados" }).getByRole("button").click();
+    await registerNew(form, tenant, "Cadastrar e incluir");
+    await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
