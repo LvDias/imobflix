@@ -12,7 +12,8 @@ async fn rows(pool: &PgPool) -> Vec<String> {
         "SELECT * FROM (SELECT (to_jsonb(c) - ARRAY['ownership', 'owner_member_id', 'assignee_member_id', 'transferred_at', \
          'ownership_reviewed_at', 'ownership_reviewed_as_repeated'])::text || c.xmin::text \
          FROM customers.contacts c \
-         UNION ALL SELECT (to_jsonb(d) - ARRAY['transferred_at', 'property_id', 'development_id', 'floor_plan_id'])::text \
+         UNION ALL SELECT (to_jsonb(d) - ARRAY['transferred_at', 'property_id', 'development_id', 'floor_plan_id', \
+         'simple_stage_since'])::text \
          || d.xmin::text FROM customers.deals d \
          UNION ALL SELECT (to_jsonb(f) - 'sender_member_id')::text || f.xmin::text \
          FROM customers.contact_documents f) old (line) ORDER BY line",

@@ -3,7 +3,7 @@ use shared_kernel::Storage;
 
 use super::*;
 use crate::property_members::properties_context;
-use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};
+use crate::tests::customer_ownership::erasure_requests::{days_later, property_of, rental_of};
 use crate::tests::deal_properties;
 use crate::tests::properties::{body, configured_with};
 use crate::tests::property_authorizations::try_to_give;
@@ -1186,6 +1186,101 @@ async fn a_sale_of_the_property_that_waits_records_its_owners_and_then_it_leaves
     waiting.sells(later, waiting.property).await;
     closing_questions::close(router, of_ana, later).await;
     assert_eq!(waiting.recorded().await, "2");
+}
+
+/// The request, whether it asks about a closing, until when the data is kept, and whether its customer left.
+const REQUEST: &str = "SELECT concat_ws(' ', status, question_since IS NOT NULL, \
+    coalesce(retained_until::text, '-'), departed_at IS NOT NULL) FROM customers.erasure_requests";
+
+/// The second owner is only in the second sale, and the first one sells the property.
+async fn asks_about_an_owner_who_leaves(pool: PgPool, keeps_data: bool) {
+    let waiting = Waiting::begin(pool, 2).await;
+    let Waiting {
+        pool,
+        app,
+        router,
+        of_ana,
+        ..
+    } = &waiting;
+    let ([_, owner], [first, second]) = (&waiting.owners[..], &waiting.sales[..]) else {
+        panic!("two owners and two sales")
+    };
+    waiting.sells(*first, waiting.property).await;
+    let request = closing_questions::ask(router, of_ana, *owner).await;
+    assert_eq!(text(pool, REQUEST).await, "open f - f");
+
+    let (status, closed) = waiting.ends(*first, "close", false).await;
+    assert_eq!(status, 200, "{closed}");
+    for id in [&request, owner] {
+        assert!(!closed.to_string().contains(&id.to_string()), "{closed}");
+    }
+    assert_eq!(waiting.recorded().await, "3");
+    assert_eq!(text(pool, REQUEST).await, "open t - f");
+    assert_eq!(text(pool, FATES).await, "1 t f t 2");
+    waiting.takes_the_property(*second, "lose").await;
+    assert_eq!(text(pool, REQUEST).await, "open t - t");
+
+    // The customers have their copy, and the days to contest are over: what still holds it is the property.
+    let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+    let copies = customers::departure_copies(&customers_context(app, &auth));
+    copies.handle(clock::now()).await.unwrap();
+    let copied = "SELECT count(*)::text FROM customers.departure_packages";
+    assert_eq!(text(pool, copied).await, "3");
+    sqlx::query("UPDATE customers.erasure_requests SET contest_until = current_date - 2")
+        .execute(pool)
+        .await
+        .unwrap();
+    // The first run only reminds who answers.
+    for days in [40, 41] {
+        days_later(app, days).await;
+        assert_eq!(text(pool, REQUEST).await, "open t - t", "{days}");
+    }
+    assert!(!closing_questions::is_erased(pool, *owner).await);
+
+    let asked = closing_questions::read(router, of_ana).await;
+    let mut body = json!({
+        "keeps_data": keeps_data, "closing_ids": closing_questions::unanswered(&asked),
+    });
+    if !keeps_data {
+        body["current_password"] = json!(PASSWORD);
+    }
+    let answered = closing_questions::answer(router, of_ana, request, body).await;
+    assert_eq!(answered.0, 204, "{}", answered.1);
+    let expected = match keeps_data {
+        true => "open f 2031-01-10 t",
+        false => "open f - t",
+    };
+    days_later(app, 42).await;
+    assert_eq!(text(pool, REQUEST).await, expected);
+    assert!(!closing_questions::is_erased(pool, *owner).await);
+
+    if keeps_data {
+        closing_questions::reopen(router, of_ana, *first).await;
+        assert_eq!(text(pool, REQUEST).await, "open f - t");
+        closing_questions::close(router, of_ana, *first).await;
+        assert_eq!(waiting.recorded().await, "3");
+        assert_eq!(text(pool, REQUEST).await, "open f - t");
+    }
+    let left = "SELECT count(transferred_at)::text FROM customers.contacts";
+    assert_eq!(text(pool, left).await, "3");
+    assert_eq!(text(pool, FATES).await, "1 t t t 3");
+
+    // Out of the property, nothing holds it any more.
+    let out = "DELETE FROM properties.owners WHERE contact_id = $1";
+    run(pool, out, *owner).await;
+    days_later(app, 43).await;
+    assert_eq!(text(pool, REQUEST).await, "applied f - t");
+    assert!(closing_questions::is_erased(pool, *owner).await);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_sale_asks_about_an_owner_who_then_leaves_with_the_property(pool: PgPool) {
+    asks_about_an_owner_who_leaves(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_no_about_an_owner_who_left_still_waits_for_the_copy_of_the_property(pool: PgPool) {
+    asks_about_an_owner_who_leaves(pool, false).await;
 }
 
 /// In two statements it would hold one that waits and then ask for the one it sells, which comes before.

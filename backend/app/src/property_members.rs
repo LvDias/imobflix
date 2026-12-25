@@ -8,6 +8,7 @@ use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use crate::followed_deals::DealsOfCustomers;
 use crate::property_owners::{CustomersAsOwners, RevealsOfCustomers};
 
 pub struct AuthPropertyMembers(pub AuthContext);
@@ -23,6 +24,7 @@ pub fn properties_context(
         encryption: customers.encryption.clone(),
     });
     PropertiesContext {
+        followed_deals: Arc::new(DealsOfCustomers(pool.clone())),
         pool,
         members: Arc::new(AuthPropertyMembers(auth.clone())),
         owners: owners.clone(),

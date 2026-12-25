@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { newCpf, storeAgencyProperty, webUrl } from "./stack";
+import { businessDate } from "../components/shared/business-date";
+import { databaseDump, endContestTerm, newCpf, storeAgencyProperty, webUrl, withErasuresApplied } from "./stack";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, shownAccount, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
@@ -44,13 +45,14 @@ function answersTo(page: Page) {
   return async () => (await Promise.all(answers)).join();
 }
 
-test("a broker sells the property of a colleague without learning of the request to erase its owner", async ({ context, newContext }) => {
+/** Ana's agency, with a property of it that Bruno captured, of a customer he brought. Caio reads only its overview. */
+async function signUpTeam(ana: BrowserContext, newContext: () => Promise<BrowserContext>, street: string) {
   const [bruno, caio] = [await newContext(), await newContext()];
-  const ana = await signUpAgency(context, "Ana");
-  const captor = await joinAccount(context, bruno, "Bruno", "broker");
-  await joinAccount(context, caio, "Caio", "broker");
-  const workspace = (await get<Schemas["CurrentUserDto"]>(context, "/me")).workspace!.id;
-  const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
+  const { password } = await signUpAgency(ana, "Ana");
+  const captor = await joinAccount(ana, bruno, "Bruno", "broker");
+  await joinAccount(ana, caio, "Caio", "broker");
+  const workspace = (await get<Schemas["CurrentUserDto"]>(ana, "/me")).workspace!.id;
+  const members = await get<Schemas["MemberDto"][]>(ana, "/members?per_page=100");
   const owner = await register(bruno, "Olga Inventada");
   const house = storeAgencyProperty(workspace, 1, {
     belongs_to: "agency",
@@ -60,14 +62,36 @@ test("a broker sells the property of a colleague without learning of the request
     street,
     notes: "Anotação inventada",
   });
+  return { bruno, caio, owner, house, password };
+}
+
+async function askToErase(by: BrowserContext, contactId: string, current_password: string) {
+  const asked = await by.request.post(`${webUrl}/api/contacts/${contactId}/erasure-requests`, {
+    headers: { Origin: webUrl, ...(await shownAccount(by)) },
+    multipart: { reason: "A pessoa pediu", current_password },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+}
+
+/** From the first page to the question about the closed deal. */
+async function openQuestion(page: Page, owner: Contact) {
+  await page.goto("/");
+  const row = page.getByRole("region", { name: /^Pedidos para apagar dados/ }).getByRole("listitem").filter({ hasText: owner.name });
+  await row.getByRole("link", { name: /^Responder/ }).click();
+  await expect(page).toHaveURL(`${webUrl}/clientes/${owner.id}`);
+  await expect(page.getByText(/o cliente participou dele ou era proprietário do imóvel\./)).toBeVisible();
+  await button(page, "Responder").click();
+  const answer = page.getByRole("dialog", { name: "Responder sobre o negócio fechado" });
+  await expect(answer.getByRole("link", { name: title })).toBeVisible();
+  return answer;
+}
+
+test("a broker sells the property of a colleague without learning of the request to erase its owner", async ({ context, newContext }) => {
+  const { bruno, caio, owner, house, password } = await signUpTeam(context, newContext, street);
   const [buyer, other] = [await register(caio, "Bia Inventada"), await register(caio, "Davi Inventado")];
 
   await test.step("the owner of the agency asks to erase who owns the property", async () => {
-    const asked = await context.request.post(`${webUrl}/api/contacts/${owner.id}/erasure-requests`, {
-      headers: { Origin: webUrl, ...(await shownAccount(context)) },
-      multipart: { reason: "A pessoa pediu", current_password: ana.password },
-    });
-    expect(asked.status(), await asked.text()).toBe(201);
+    await askToErase(context, owner.id, password);
     expect(await erasureOf(context, owner.id)).toMatchObject({ status: "open", waits_for_answer: false });
   });
 
@@ -124,7 +148,7 @@ test("a broker sells the property of a colleague without learning of the request
     expect(await get<Erasure[]>(caio, "/erasure-requests")).toEqual([]);
     const answered = await toCaio();
     expect(answered).toContain(title);
-    for (const secret of [owner.id, owner.name, owner.whatsapp, street]) expect(answered).not.toContain(secret);
+    for (const secret of [owner.id, owner.name, owner.whatsapp.slice(-9), street]) expect(answered).not.toContain(secret);
   });
 
   await test.step("the owner of the agency is asked, and the captor only knows that it waits", async () => {
@@ -137,14 +161,7 @@ test("a broker sells the property of a colleague without learning of the request
   });
 
   await test.step("and answers that the data stays", async () => {
-    await ofAna.goto("/");
-    const row = ofAna.getByRole("region", { name: /^Pedidos para apagar dados/ }).getByRole("listitem").filter({ hasText: owner.name });
-    await row.getByRole("link", { name: /^Responder/ }).click();
-    await expect(ofAna).toHaveURL(`${webUrl}/clientes/${owner.id}`);
-    await expect(ofAna.getByText(/o cliente participou dele ou era proprietário do imóvel\./)).toBeVisible();
-    await button(ofAna, "Responder").click();
-    const answer = ofAna.getByRole("dialog", { name: "Responder sobre o negócio fechado" });
-    await expect(answer.getByRole("link", { name: title })).toBeVisible();
+    const answer = await openQuestion(ofAna, owner);
     await answer.getByRole("radio", { name: /^Sim, guardar até/ }).check();
     await answer.getByRole("button", { name: "Responder", exact: true }).click();
     await expect(ofAna.getByText("Resposta registrada. Os dados ficam guardados.")).toBeVisible();
@@ -183,5 +200,64 @@ test("a broker sells the property of a colleague without learning of the request
     await expect(ofCaio.getByText("Imóvel desligado.")).toBeVisible();
     await expect(region(ofCaio, "Imóvel e valores").getByText(unavailable)).toHaveCount(0);
     expect(await dealOf(caio, open)).toMatchObject({ is_link_unavailable: false, property_title: title });
+  });
+});
+
+test("the answer No erases who only owned the sold property, and the deal stays", async ({ context, newContext }) => {
+  // Of this test alone, to look for it in the whole database.
+  const street = `Rua Inventada ${newPhone()}`;
+  const { bruno, caio, owner, house, password } = await signUpTeam(context, newContext, street);
+  const buyer = await register(caio, "Bia Inventada");
+  await askToErase(context, owner.id, password);
+  const { id: sold } = await send<Schemas["SavedDealDto"]>(caio, "POST", "/deals", { contact_id: buyer.id, intent: "buy", property_id: house });
+  const { version } = await dealOf(caio, sold);
+  await send(caio, "POST", `/deals/${sold}/close`, {
+    version,
+    property_title: title,
+    sale_value_cents: 50_000_000,
+    fee: { amount_cents: 2_500_000 },
+    closed_on: businessDate(),
+  });
+  const request = await erasureOf(context, owner.id);
+  expect(request).toMatchObject({ waits_for_answer: true, closings: [{ deal_id: sold, is_confirmed: false }] });
+  endContestTerm(request.id);
+  for (const secret of [owner.whatsapp.slice(-9), street]) expect(databaseDump()).toContain(secret);
+
+  await test.step("the owner of the agency answers No, with the password", async () => {
+    const page = await context.newPage();
+    const answer = await openQuestion(page, owner);
+    await answer.getByRole("radio", { name: "Não, seguir com o pedido" }).check();
+    await answer.getByLabel("Senha atual", { exact: true }).fill(password);
+    await answer.getByRole("button", { name: "Responder e apagar" }).click();
+    await expect(page.getByText("Resposta registrada.", { exact: true })).toBeVisible();
+    await page.close();
+    const answered = await erasureOf(context, owner.id);
+    expect(answered.waits_for_answer).toBe(false);
+    expect(answered.refused_at).not.toBeNull();
+    expect(await erasureOf(bruno, owner.id)).toMatchObject({ waits_for_answer: false, closings: [], refused_at: null });
+  });
+
+  await withErasuresApplied(async () => {
+    await expect.poll(async () => (await erasureOf(context, owner.id)).status, { timeout: 30_000 }).toBe("applied");
+  });
+
+  await test.step("the owner and the property are emptied", async () => {
+    expect(await get<Contact>(context, `/contacts/${owner.id}`)).toMatchObject({ name: "Pessoa removida", whatsapp: "", document: null });
+    const property = await get<Schemas["PropertyDto"]>(context, `/properties/${house}`);
+    expect(property).toMatchObject({ status: "off_market", street: null });
+    expect(property.anonymized_at).not.toBeNull();
+    const left = databaseDump();
+    for (const secret of [owner.whatsapp.slice(-9), street]) expect(left).not.toContain(secret);
+  });
+
+  await test.step("and the deal of the colleague stays closed, with its buyer", async () => {
+    expect(await dealOf(caio, sold)).toMatchObject({ property_title: title, closed_on: businessDate(), is_link_unavailable: true });
+    expect(await get<Contact>(caio, `/contacts/${buyer.id}`)).toMatchObject({ name: buyer.name, whatsapp: buyer.whatsapp });
+    const page = await caio.newPage();
+    await page.goto(`/negocios/${sold}`);
+    await expect(heading(page, buyer.name)).toBeVisible();
+    await expect(region(page, "Imóvel e valores")).toContainText(title);
+    await expect(region(page, "Imóvel e valores")).toContainText(unavailable);
+    await expect(page.getByRole("main")).not.toContainText(owner.name);
   });
 });

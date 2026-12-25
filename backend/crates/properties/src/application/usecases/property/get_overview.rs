@@ -69,6 +69,7 @@ mod tests {
                 let expected = ListingDetails {
                     belongs_to: side,
                     captor: Some("Captadora".into()),
+                    following_captor_id: captor.agency_member_id(),
                     is_captor,
                     sees_everything: true,
                     can_edit: true,

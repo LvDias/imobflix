@@ -1,5 +1,6 @@
 #[cfg(test)]
 pub mod fakes;
+mod followed_deals;
 mod photo_preparer;
 mod photo_space;
 
@@ -7,6 +8,7 @@ use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
+pub use followed_deals::{FollowedDeal, FollowedDeals};
 pub use photo_preparer::{PhotoPreparer, PreparedVersion, UnreadablePhoto};
 pub use photo_space::{Disk, DiskSpace, PhotoSpace, SpaceAlert, SpaceWarning};
 

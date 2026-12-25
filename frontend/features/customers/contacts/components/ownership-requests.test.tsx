@@ -16,9 +16,9 @@ import { ContactsPage } from "./contacts-page";
 import { RequestsPage } from "./requests-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
 
-const { replaceDocument } = vi.hoisted(() => ({ replaceDocument: vi.fn() }));
+const { push, replaceDocument } = vi.hoisted(() => ({ push: vi.fn(), replaceDocument: vi.fn() }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/clientes" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push }), usePathname: () => "/clientes" }));
 
 type Schemas = components["schemas"];
 type Origin = Schemas["ContactOriginDto"];
@@ -74,6 +74,7 @@ const askSheet = async () => {
 };
 
 afterEach(() => {
+  push.mockClear();
   replaceDocument.mockClear();
   toast.dismiss();
 });
@@ -470,7 +471,7 @@ describe("accepting", () => {
 
   it.each([
     ["accepted", () => new HttpResponse(null, { status: 204 }), /você não vê mais o cadastro\.$/],
-    ["refused", () => refuse(429), /chegou depois que você saiu da página\.$/],
+    ["refused", () => refuse(429), /chegou depois que você saiu da página\./],
     ["not confirmed", () => refuse(500), /^Não deu para confirmar se o pedido foi aceito\./],
   ])("only says that it was %s to who already left the page, and keeps nothing of the customer", async (how, reply, said) => {
     team("caio");
@@ -501,7 +502,35 @@ describe("accepting", () => {
     held.release();
     expect(await screen.findByText(said)).toBeInTheDocument();
     expect(replaceDocument).not.toHaveBeenCalled();
-    if (how === "accepted") expect(client?.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+    if (how === "accepted") {
+      expect(client?.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+      expect(screen.queryByText("Abrir ficha")).not.toBeInTheDocument();
+      return;
+    }
+    expect(screen.getByText(/É de um cliente que você abriu antes\. Veja qual em “Abrir ficha”\.$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Abrir ficha"));
+    expect(push).toHaveBeenCalledWith(`/clientes/${bia.id}`);
+  });
+
+  it.each([
+    ["a failure", () => refuse(500)],
+    ["the network", () => HttpResponse.error()],
+  ])("says that the answer was lost to %s also when the customer is not seen any more", async (_, reply) => {
+    team("caio");
+    origin = { ...ofCaio, assignee_id: "davi", open_request: toAnswer };
+    server.use(
+      http.post("*/api/ownership-requests/:id/accept", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+        return reply();
+      }),
+    );
+    openRecord(broker);
+    await userEvent.click((await dialog()).getByRole("button", { name: "Aceitar pedido" }));
+    const said = "Não deu para confirmar se o pedido foi aceito. Você não vê mais o cadastro deste cliente.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    const title = await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(screen.queryByText("Abrir ficha")).not.toBeInTheDocument();
   });
 
   it("cannot accept without knowing who loses access", async () => {

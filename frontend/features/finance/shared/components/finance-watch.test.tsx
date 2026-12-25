@@ -1,6 +1,6 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -94,4 +94,18 @@ it("forgets the reconciliation of the lost book, whichever of the two it is", as
   await later();
   expect(client.getQueryData(reconciliation)).toBeUndefined();
   expect(client.getQueryData(ofCompany)).toBe("read before");
+});
+
+it("reads what is on the screen again after a change of access, and not after a refusal", async () => {
+  const { change, client, fail } = await open();
+  const queryKey = ["finance", "empresa", "entries"];
+  let answer = () => Promise.resolve("read before");
+  const query = new QueryObserver(client, { queryKey, queryFn: () => answer(), retry: false, staleTime: Infinity });
+  onTestFinished(query.subscribe(() => {}));
+  await later();
+  answer = () => Promise.reject(new ApiError(new Response(null, { status: 404 }), { error: { code: "not_found", field: null, message: "Erro" } }));
+  await fail(["finance", "empresa", "loans"], 403, "forbidden");
+  expect(query.getCurrentResult()).toMatchObject({ data: "read before", isError: false });
+  await change({ role: "assistant" });
+  expect(query.getCurrentResult().isError).toBe(true);
 });
