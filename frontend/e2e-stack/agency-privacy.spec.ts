@@ -204,6 +204,8 @@ async function askWithOneMoreAfter(ana: BrowserContext, newContext: () => Promis
 test("the copy of who left with a broker waits in Quem saiu until what leaves is read again", async ({ newContext }) => {
   let asked = await askWithOneMoreAfter(await newContext(), newContext);
   for (let again = 0; asked.isErased && again < 2; again++) {
+    // The request erases only what was confirmed.
+    expect(await isEmptied(asked.ana, asked.second)).toBe(false);
     resetLimits();
     asked = await askWithOneMoreAfter(await newContext(), newContext);
   }

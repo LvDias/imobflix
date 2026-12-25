@@ -584,8 +584,6 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   const password = sheet.getByLabel("Senha atual", { exact: true });
   await expect(sheet.getByText(/^Todos os dados do cliente são apagados/)).toBeVisible();
   await password.fill(owner.password);
-  const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(customer.id));
-  expect(ofTheAgency()).toContain(customer.name);
   await release(context, deal);
   const answers: number[] = [];
   page.on("response", (response) => {
@@ -598,6 +596,9 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   await expect(password).toHaveValue("");
   expect(answers).toEqual([409]);
   expect(await openRequests(context)).toEqual([["Hugo I.", "left"]]);
+  // Before the second yes no routine may erase it, not even with the package ready.
+  const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(customer.id));
+  expect(ofTheAgency()).toContain(customer.name);
 
   await password.fill(owner.password);
   await sheet.getByRole("button", { name: "Apagar dados" }).click();
