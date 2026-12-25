@@ -52,7 +52,7 @@ pub fn router(context: &PropertiesContext) -> Router {
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))
         .merge(registry_number::router(context))
-        .merge(rental::router());
+        .merge(rental::router(context));
     routes.layer(middleware::from_fn(hide_from_agencies))
 }
 

@@ -334,6 +334,11 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "owners: contact_id linked_at linked_by_member_id property_id workspace_id",
             "photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
             "price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id",
+            "rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id",
+            "rental_events: adjustment_id ended_on ends_on fields id kind member_id occurred_at penalty_cents rental_id workspace_id",
+            "rental_files: content_type created_at file_name id kind rental_id sent_by_member_id size_bytes storage_key workspace_id",
+            "rental_parties: contact_id rental_id role workspace_id",
+            "rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id",
         ],
         "decide what the anonymization does with it"
     );

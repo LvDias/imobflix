@@ -60,6 +60,7 @@ mod properties;
 mod property_authorizations;
 mod property_files;
 mod property_owners;
+mod property_rentals;
 mod restore;
 mod restore_owners;
 mod site_forms;

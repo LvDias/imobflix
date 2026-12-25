@@ -4,6 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
@@ -389,6 +390,14 @@ impl PropertyRepository for PostgresPropertyRepository {
         let written = bind_data!(query, after.data).execute(&mut *tx).await?;
         if written.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("property".into()));
+        }
+        let fits_a_rental = change.kind != HistoryKind::Removed
+            && matches!(after.status, Status::Rented | Status::Sold)
+            && after.data.purpose.has_rent();
+        if !fits_a_rental && has_rental_in_force(&mut tx, after.workspace_id, after.id).await? {
+            return Err(UseCaseError::Refused(
+                "Este imóvel tem uma locação em vigor. Encerre a locação antes.".into(),
+            ));
         }
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;

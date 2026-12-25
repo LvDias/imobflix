@@ -1,0 +1,618 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use rust_decimal::Decimal;
+use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use time::{Date, OffsetDateTime};
+use uuid::Uuid;
+
+use super::OwnerLock;
+use super::postgres_property_repository::insert_event;
+use super::property_row::stored;
+use crate::application::repositories::traits::{
+    PropertyMove, RentalRepository, RentalUpdate, RentedProperty,
+};
+use crate::enterprise::entities::{
+    Adjustment, Ending, Management, Rental, RentalFee, RentalRecord, RentalTerms, property_code,
+};
+use crate::enterprise::value_objects::{
+    HistoryKind, RentReceiver, RentalFeeBase, RentalGuarantee, RentalKind, Status,
+};
+
+const IN_FORCE: &str = "Este imóvel já tem uma locação em vigor. Encerre antes de registrar outra.";
+
+pub struct PostgresRentalRepository {
+    pool: PgPool,
+    owner_lock: Arc<dyn OwnerLock>,
+}
+
+impl PostgresRentalRepository {
+    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        Self { pool, owner_lock }
+    }
+
+    /// Customers first, then the property, and only then the rental (ADR 0004).
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        update: &RentalUpdate<'_>,
+    ) -> Result<(), UseCaseError> {
+        let record = update.rental.record();
+        let held = self
+            .owner_lock
+            .hold(conn, update.actor, update.added_parties);
+        held.await.map_err(|error| match error {
+            UseCaseError::NotFound(_) => UseCaseError::validation(
+                "tenant_ids",
+                "Um destes clientes não está mais cadastrado. Confira as pessoas da locação.",
+            ),
+            error => error,
+        })?;
+        lock_property(conn, record.workspace_id, record.property_id).await
+    }
+}
+
+/// Every write of a rental waits here, and so does everything that needs to know whether one is in
+/// force.
+async fn lock_property(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let is_closed: Option<bool> = sqlx::query_scalar(
+        "SELECT deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_optional(conn)
+    .await?;
+    match is_closed {
+        None => Err(UseCaseError::NotFound("property")),
+        Some(true) => Err(UseCaseError::Refused(
+            "Este imóvel foi removido ou ficou sem os dados do proprietário, e a locação dele não muda mais."
+                .into(),
+        )),
+        Some(false) => Ok(()),
+    }
+}
+
+/// The caller holds the property.
+pub async fn has_rental_in_force(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.rentals \
+         WHERE workspace_id = $1 AND property_id = $2 AND ended_on IS NULL)",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether any of them is a landlord of the rental in force. The caller holds the property.
+pub async fn has_landlord_in_force(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties party \
+         ON party.workspace_id = r.workspace_id AND party.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND r.ended_on IS NULL \
+         AND party.role = 'landlord' AND party.contact_id = ANY ($3))",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?)
+}
+
+async fn move_property(
+    conn: &mut PgConnection,
+    change: &PropertyMove,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let (before, after) = (change.before.record(), change.after.record());
+    let written = sqlx::query(
+        "UPDATE properties.properties SET version = $4, status = $5, updated_at = now() \
+         WHERE workspace_id = $1 AND id = $2 AND version = $3",
+    )
+    .bind(after.workspace_id)
+    .bind(after.id)
+    .bind(before.version)
+    .bind(after.version)
+    .bind(after.status.as_str())
+    .execute(&mut *conn)
+    .await?;
+    if written.rows_affected() == 0 {
+        return Err(UseCaseError::Conflict("property".into()));
+    }
+    if before.status != after.status {
+        let statuses = Some([before.status, after.status]);
+        let kind = HistoryKind::StatusChanged;
+        insert_event(&mut *conn, kind, statuses, &[], after, Some(member_id)).await?;
+    }
+    match &change.audit {
+        Some(audit) => outbox::publish(conn, audit).await,
+        None => Ok(()),
+    }
+}
+
+async fn check_landlords(
+    conn: &mut PgConnection,
+    update: &RentalUpdate<'_>,
+) -> Result<(), UseCaseError> {
+    let record = update.rental.record();
+    let owners: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT contact_id FROM properties.owners WHERE workspace_id = $1 AND property_id = $2",
+    )
+    .bind(record.workspace_id)
+    .bind(record.property_id)
+    .fetch_all(conn)
+    .await?;
+    match update.added_landlords.iter().all(|id| owners.contains(id)) {
+        true => Ok(()),
+        false => Err(UseCaseError::validation(
+            "landlord_ids",
+            "Escolha entre os proprietários deste imóvel.",
+        )),
+    }
+}
+
+/// `$1` is the account.
+fn select(more: &str) -> String {
+    let of = |role: &str| {
+        format!(
+            "ARRAY(SELECT party.contact_id FROM properties.rental_parties party \
+             WHERE party.workspace_id = r.workspace_id AND party.rental_id = r.id \
+             AND party.role = '{role}' ORDER BY party.contact_id) AS {role}_ids"
+        )
+    };
+    format!(
+        "SELECT r.*, {}, {}, {}, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed \
+         FROM properties.rentals r JOIN properties.properties p \
+         ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
+         WHERE r.workspace_id = $1 AND {more}",
+        of("landlord"),
+        of("tenant"),
+        of("guarantor")
+    )
+}
+
+#[derive(sqlx::FromRow)]
+struct RentalRow {
+    id: Uuid,
+    workspace_id: Uuid,
+    property_id: Uuid,
+    action_id: Uuid,
+    kind: String,
+    starts_on: Date,
+    term_started_on: Date,
+    ends_on: Option<Date>,
+    rent_cents: i64,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    due_day: i16,
+    guarantee: Option<String>,
+    guarantee_ends_on: Option<Date>,
+    adjustment_index: Option<String>,
+    next_adjustment_on: Option<Date>,
+    rent_receiver: Option<String>,
+    fee_cents: Option<i64>,
+    fee_percentage: Option<Decimal>,
+    fee_base: Option<String>,
+    transfer_day: Option<i16>,
+    brokerage_cents: Option<i64>,
+    ended_on: Option<Date>,
+    ending_reason: Option<String>,
+    agreed_penalty_cents: Option<i64>,
+    penalty_cents: Option<i64>,
+    is_renewal_dismissed: bool,
+    anonymized_parties: i16,
+    registered_by_member_id: Uuid,
+    version: i64,
+    created_at: OffsetDateTime,
+    landlord_ids: Vec<Uuid>,
+    tenant_ids: Vec<Uuid>,
+    guarantor_ids: Vec<Uuid>,
+    code_number: i32,
+    title: String,
+    is_property_removed: bool,
+}
+
+impl RentalRow {
+    fn management(&self) -> Result<Option<Management>, UseCaseError> {
+        let Some(receiver) = &self.rent_receiver else {
+            return Ok(None);
+        };
+        let fee = match (self.fee_cents, self.fee_percentage, &self.fee_base) {
+            (Some(cents), _, _) => Some(RentalFee::Amount(cents)),
+            (None, Some(percentage), Some(base)) => Some(RentalFee::Percentage(
+                percentage.normalize(),
+                stored("rentals.fee_base", RentalFeeBase::parse(base))?,
+            )),
+            _ => None,
+        };
+        Ok(Some(Management {
+            rent_receiver: stored("rentals.rent_receiver", RentReceiver::parse(receiver))?,
+            fee,
+            transfer_day: self.transfer_day,
+        }))
+    }
+
+    fn read(self, adjustments: Vec<Adjustment>) -> Result<(RentedProperty, Rental), UseCaseError> {
+        let management = self.management()?;
+        let guarantee = |value: &String| {
+            let guarantee = RentalGuarantee::parse(value);
+            stored("rentals.guarantee", guarantee)
+        };
+        let rental = Rental::restore(RentalRecord {
+            id: self.id,
+            workspace_id: self.workspace_id,
+            property_id: self.property_id,
+            action_id: self.action_id,
+            terms: RentalTerms {
+                kind: stored("rentals.kind", RentalKind::parse(&self.kind))?,
+                landlord_ids: self.landlord_ids,
+                tenant_ids: self.tenant_ids,
+                guarantor_ids: self.guarantor_ids,
+                starts_on: self.starts_on,
+                ends_on: self.ends_on,
+                rent_cents: self.rent_cents,
+                condominium_fee_cents: self.condominium_fee_cents,
+                property_tax_cents: self.property_tax_cents,
+                due_day: self.due_day,
+                guarantee: self.guarantee.as_ref().map(guarantee).transpose()?,
+                guarantee_ends_on: self.guarantee_ends_on,
+                adjustment_index: self.adjustment_index,
+                next_adjustment_on: self.next_adjustment_on,
+                management,
+                brokerage_cents: self.brokerage_cents,
+            },
+            term_started_on: self.term_started_on,
+            adjustments,
+            ending: self.ended_on.map(|ended_on| Ending {
+                ended_on,
+                reason: self.ending_reason,
+                penalty: self
+                    .agreed_penalty_cents
+                    .zip(self.penalty_cents)
+                    .map(|(agreed, in_proportion)| [agreed, in_proportion]),
+            }),
+            is_renewal_dismissed: self.is_renewal_dismissed,
+            anonymized_parties: self.anonymized_parties,
+            registered_by_member_id: self.registered_by_member_id,
+            version: self.version,
+            created_at: self.created_at,
+        });
+        let property = RentedProperty {
+            id: self.property_id,
+            code: property_code(self.code_number),
+            title: self.title,
+            is_removed: self.is_property_removed,
+        };
+        Ok((property, rental))
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct AdjustmentRow {
+    rental_id: Uuid,
+    id: Uuid,
+    old_rent_cents: i64,
+    new_rent_cents: i64,
+    percentage: Option<Decimal>,
+    starts_on: Date,
+}
+
+async fn read(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    rows: Vec<RentalRow>,
+) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let adjustments: Vec<AdjustmentRow> = sqlx::query_as(
+        "SELECT rental_id, id, old_rent_cents, new_rent_cents, percentage, starts_on \
+         FROM properties.rental_adjustments \
+         WHERE workspace_id = $1 AND rental_id = ANY ($2) AND undone_at IS NULL ORDER BY starts_on",
+    )
+    .bind(workspace_id)
+    .bind(&ids)
+    .fetch_all(conn)
+    .await?;
+    let of = |rental_id: Uuid| {
+        let ours = adjustments.iter().filter(|row| row.rental_id == rental_id);
+        ours.map(|row| Adjustment {
+            id: row.id,
+            old_rent_cents: row.old_rent_cents,
+            new_rent_cents: row.new_rent_cents,
+            percentage: row.percentage.map(|percentage| percentage.normalize()),
+            starts_on: row.starts_on,
+        })
+        .collect()
+    };
+    rows.into_iter()
+        .map(|row| {
+            let adjustments = of(row.id);
+            row.read(adjustments)
+        })
+        .collect()
+}
+
+async fn repeated(conn: &mut PgConnection, one: &Rental) -> Result<Option<Rental>, UseCaseError> {
+    let record = one.record();
+    let rows: Vec<RentalRow> = sqlx::query_as(AssertSqlSafe(select("r.action_id = $2")))
+        .bind(record.workspace_id)
+        .bind(record.action_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    let Some((_, earlier)) = read(conn, record.workspace_id, rows).await?.pop() else {
+        return Ok(None);
+    };
+    let whose = |rental: &Rental| {
+        let record = rental.record();
+        (record.property_id, record.registered_by_member_id)
+    };
+    match whose(&earlier) == whose(one) {
+        true => Ok(Some(earlier)),
+        false => Err(UseCaseError::NotFound("property rental")),
+    }
+}
+
+/// What may change after it was registered, in the order of the columns of the statement.
+macro_rules! bind_changeable {
+    ($query:expr, $record:expr) => {{
+        let terms = &$record.terms;
+        let (cents, percentage, base) = match terms.management.as_ref().and_then(|one| one.fee) {
+            Some(RentalFee::Amount(cents)) => (Some(cents), None, None),
+            Some(RentalFee::Percentage(percentage, base)) => {
+                (None, Some(percentage), Some(base.as_str()))
+            }
+            None => (None, None, None),
+        };
+        let management = terms.management.as_ref();
+        $query
+            .bind($record.version)
+            .bind(terms.kind.as_str())
+            .bind(terms.starts_on)
+            .bind($record.term_started_on)
+            .bind(terms.ends_on)
+            .bind(terms.rent_cents)
+            .bind(terms.condominium_fee_cents)
+            .bind(terms.property_tax_cents)
+            .bind(terms.due_day)
+            .bind(terms.guarantee.map(|guarantee| guarantee.as_str()))
+            .bind(terms.guarantee_ends_on)
+            .bind(&terms.adjustment_index)
+            .bind(terms.next_adjustment_on)
+            .bind(management.map(|one| one.rent_receiver.as_str()))
+            .bind(cents)
+            .bind(percentage)
+            .bind(base)
+            .bind(management.and_then(|one| one.transfer_day))
+            .bind(terms.brokerage_cents)
+    }};
+}
+
+async fn insert_parties(conn: &mut PgConnection, rental: &Rental) -> Result<(), UseCaseError> {
+    let record = rental.record();
+    let (roles, ids): (Vec<_>, Vec<_>) = record
+        .terms
+        .parties()
+        .map(|(role, id)| (role.as_str(), id))
+        .unzip();
+    sqlx::query(
+        "INSERT INTO properties.rental_parties (workspace_id, rental_id, role, contact_id) \
+         SELECT $1, $2, party.role, party.contact_id \
+         FROM unnest($3::text[], $4::uuid[]) AS party (role, contact_id)",
+    )
+    .bind(record.workspace_id)
+    .bind(record.id)
+    .bind(roles)
+    .bind(ids)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+async fn record_event(
+    conn: &mut PgConnection,
+    update: &RentalUpdate<'_>,
+) -> Result<(), UseCaseError> {
+    let record = update.rental.record();
+    sqlx::query(
+        "INSERT INTO properties.rental_events \
+         (id, workspace_id, rental_id, kind, member_id, occurred_at) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(record.workspace_id)
+    .bind(record.id)
+    .bind(update.event.as_str())
+    .bind(update.member_id)
+    .bind(clock::now())
+    .execute(&mut *conn)
+    .await?;
+    outbox::publish(conn, &update.audit).await
+}
+
+fn only_rentals(read: Vec<(RentedProperty, Rental)>) -> Vec<Rental> {
+    read.into_iter().map(|(_, rental)| rental).collect()
+}
+
+#[async_trait]
+impl RentalRepository for PostgresRentalRepository {
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<Rental>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let sql = select("r.property_id = $2 AND r.id = $3 AND p.deleted_at IS NULL");
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(property_id)
+            .bind(id)
+            .fetch_all(&mut *conn)
+            .await?;
+        Ok(only_rentals(read(&mut conn, workspace_id, rows).await?).pop())
+    }
+
+    async fn list(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<Rental>, u64), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.rentals WHERE workspace_id = $1 AND property_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(property_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let sql = select(
+            "r.property_id = $2 \
+             ORDER BY r.ended_on IS NOT NULL, r.starts_on DESC, r.id DESC LIMIT $3 OFFSET $4",
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(property_id)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&mut *conn)
+            .await?;
+        let rentals = only_rentals(read(&mut conn, workspace_id, rows).await?);
+        Ok((rentals, total.unsigned_abs()))
+    }
+
+    async fn find_in_force(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+    ) -> Result<Option<Rental>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let sql = select("r.property_id = $2 AND r.ended_on IS NULL");
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(property_id)
+            .fetch_all(&mut *conn)
+            .await?;
+        Ok(only_rentals(read(&mut conn, workspace_id, rows).await?).pop())
+    }
+
+    async fn is_free(&self, workspace_id: Uuid, property_id: Uuid) -> Result<bool, UseCaseError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM properties.owners \
+             WHERE workspace_id = $1 AND property_id = $2) \
+             AND NOT EXISTS (SELECT 1 FROM properties.rentals \
+             WHERE workspace_id = $1 AND property_id = $2 AND ended_on IS NULL)",
+        )
+        .bind(workspace_id)
+        .bind(property_id)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    async fn find_repeated(&self, one: &Rental) -> Result<Option<Rental>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        repeated(&mut conn, one).await
+    }
+
+    async fn register(&self, update: RentalUpdate<'_>) -> Result<Rental, UseCaseError> {
+        let record = update.rental.record();
+        let mut tx = self.pool.begin().await?;
+        self.hold(&mut tx, &update).await?;
+        if let Some(earlier) = repeated(&mut tx, update.rental).await? {
+            return Ok(earlier);
+        }
+        if has_rental_in_force(&mut tx, record.workspace_id, record.property_id).await? {
+            return Err(UseCaseError::Refused(IN_FORCE.into()));
+        }
+        move_property(&mut tx, &update.property, update.member_id).await?;
+        check_landlords(&mut tx, &update).await?;
+        let query = sqlx::query(
+            "INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, \
+             registered_by_member_id, created_at, version, kind, starts_on, term_started_on, \
+             ends_on, rent_cents, condominium_fee_cents, property_tax_cents, due_day, guarantee, \
+             guarantee_ends_on, adjustment_index, next_adjustment_on, rent_receiver, fee_cents, \
+             fee_percentage, fee_base, transfer_day, brokerage_cents) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
+             $18, $19, $20, $21, $22, $23, $24, $25) \
+             ON CONFLICT (workspace_id, action_id) DO NOTHING",
+        )
+        .bind(record.id)
+        .bind(record.workspace_id)
+        .bind(record.property_id)
+        .bind(record.action_id)
+        .bind(record.registered_by_member_id)
+        .bind(record.created_at);
+        let inserted = bind_changeable!(query, record).execute(&mut *tx).await?;
+        // The same key, at the same instant, in another property.
+        if inserted.rows_affected() == 0 {
+            return Err(UseCaseError::NotFound("property rental"));
+        }
+        insert_parties(&mut tx, update.rental).await?;
+        record_event(&mut tx, &update).await?;
+        tx.commit().await?;
+        Ok(update.rental.clone())
+    }
+
+    async fn list_with_dates_until(
+        &self,
+        workspace_id: Uuid,
+        until: Date,
+    ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let sql = select(
+            "r.ended_on IS NULL AND p.deleted_at IS NULL \
+             AND least(r.next_adjustment_on, r.guarantee_ends_on, r.ends_on) <= $2",
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(until)
+            .fetch_all(&mut *conn)
+            .await?;
+        read(&mut conn, workspace_id, rows).await
+    }
+
+    async fn list_of_contact(
+        &self,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<(RentedProperty, Rental)>, u64), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let total: i64 = sqlx::query_scalar(
+            "SELECT count(DISTINCT rental_id) FROM properties.rental_parties \
+             WHERE workspace_id = $1 AND contact_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(contact_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let sql = select(
+            "EXISTS (SELECT 1 FROM properties.rental_parties mine WHERE mine.workspace_id = r.workspace_id \
+             AND mine.rental_id = r.id AND mine.contact_id = $2) \
+             ORDER BY r.starts_on DESC, r.id DESC LIMIT $3 OFFSET $4",
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(contact_id)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&mut *conn)
+            .await?;
+        let rentals = read(&mut conn, workspace_id, rows).await?;
+        Ok((rentals, total.unsigned_abs()))
+    }
+}
