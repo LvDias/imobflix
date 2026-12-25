@@ -58,7 +58,8 @@ impl MembershipRepository for PostgresMembershipRepository {
             "SELECT m.id, m.workspace_id, m.user_id, m.role, m.finance_granted, \
              w.name AS workspace_name, w.kind AS workspace_kind \
              FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
-             WHERE m.user_id = $1 AND m.deleted_at IS NULL ORDER BY lower(w.name), w.id",
+             WHERE m.user_id = $1 AND m.deleted_at IS NULL AND w.deleted_at IS NULL \
+             ORDER BY lower(w.name), w.id",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -94,6 +95,14 @@ mod tests {
         assert_eq!(of_bia.len(), 1);
         assert_eq!(of_bia[0].member.workspace_id(), workspace_b);
         assert!(found(nobody).await.is_empty());
+
+        sqlx::query("UPDATE auth.workspaces SET deleted_at = now() WHERE id = $1")
+            .bind(workspace_b)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(found(bia).await.is_empty());
+        assert_eq!(found(ana).await.len(), 1);
 
         sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE user_id = $1")
             .bind(ana)

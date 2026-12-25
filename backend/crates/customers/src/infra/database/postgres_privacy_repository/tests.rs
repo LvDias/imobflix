@@ -146,6 +146,7 @@ const TREATED: &[(&str, &str)] = &[
         "departures",
         "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
     ),
+    ("erased_accounts", "workspace_id"),
     (
         "erasure_closings",
         "closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id",

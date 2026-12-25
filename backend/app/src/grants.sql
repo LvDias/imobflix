@@ -60,6 +60,7 @@ GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contest
     retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on, items_since, items_told_on,
     closing_refused_at, closing_refused_by_member_id, departed_at, agreed_at)
     ON customers.erasure_requests TO imobflix_app;
+GRANT SELECT ON customers.erased_accounts TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON customers.confirmed_erasures TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (confirmed_at, confirmed_by_member_id) ON customers.erasure_closings TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at) ON customers.erasure_request_emails TO imobflix_app;
