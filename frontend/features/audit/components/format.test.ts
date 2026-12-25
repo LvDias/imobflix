@@ -25,6 +25,10 @@ describe("audit format", () => {
       "Arquivo de imóvel",
       "Autorização para anunciar",
     ]);
+    expect(["property_rental", "property_rental_file"].map(entityLabel)).toEqual([
+      "Locação de imóvel",
+      "Arquivo de locação",
+    ]);
   });
 
   it("labels the finance records and keeps the name of the others", () => {

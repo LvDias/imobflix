@@ -45,6 +45,8 @@ const entityLabels: Record<string, string> = {
   property_photo: "Foto de imóvel",
   property_document: "Arquivo de imóvel",
   property_authorization: "Autorização para anunciar",
+  property_rental: "Locação de imóvel",
+  property_rental_file: "Arquivo de locação",
   assistant_consultation: "Consulta a clientes e negócios",
   "assistant.settings": "Ajuda com IA",
   "assistant.acceptance": "Aceite da Ajuda com IA",

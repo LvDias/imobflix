@@ -45,7 +45,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` | leave out: nothing of a departure is erased by a term. They erase for good, so this version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. The second erases the copy of the agency 30 days after a customer left, and needs `DEPARTURE_PACKAGES_ENABLED`; the first erases, after 90 days, the documents that wait for who has no individual account, and needs the second. Before a version that accepts them: the legal list of what a closed deal requires, what "Before the copies of the agencies are erased by a term", in `customers-ownership.md`, asks for, and Luan's GO |
 | `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
 | `TERMS_VERSIONS` | leave out: nobody is asked to accept anything. To ask everybody to accept a new version of the terms and of the privacy policy: `1.0@2027-01-15`, the number and the day it starts, in the time of São Paulo. From the deploy until that day it is only announced; from that day, whoever did not accept opens nothing of the account until accepting. Only after the texts of that version and the screens of the acceptance are published, the legal review is read and Luan gives the GO. **The site must show the version in force, on the day it starts:** `sign-up-page.tsx` reads it from `GET /api/terms` and lets nobody sign up while it is not `legalVersion` of `frontend/lib/legal.ts`, `:notice` included, so publishing the new text before that day, or after it, closes the sign-up in between. For another version, add it at the end, `1.0@2027-01-15,1.1@2027-06-01`, and never remove one that already started. For a correction that changes no right or use, `1.2@2027-08-01:notice` only shows a notice from that day. Each version that asks for acceptance sends one e-mail to every person, starting at the deploy: before it, check that the plan of Resend covers all of them on top of the daily codes, because at the limit the codes stop too. A wrong value stops the API at startup. The consent to receive news has a version of its own, outside this variable: `marketingConsentVersion` of `frontend/lib/legal.ts` and `MARKETING_CONSENT_VERSION` of the backend change together, and only when the text of that consent changes |
-| `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. Set it to `true` only with Luan's GO, after the owners of a property (P1b) are deployed |
+| `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. `true` turns on Imóveis **and Locação**, the rental contract inside each property, in individual accounts: there is no variable for only one of them, and agencies have neither. Set it to `true` only with Luan's GO, after "Before turning on the photos of properties", below. To turn them off: section 7 |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
 | `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`, `ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`, `ASSISTANT_MODEL`, `ASSISTANT_WORKSPACES` | leave out: the chat with Claude does not exist and its routes answer 404. With the key, the other four are required; one missing or wrong keeps the chat off, the rest starts, and the log names the variable. Budgets in whole dollars for each calendar month: everybody together, and each account (also the most of one person across accounts). Before the key, set a monthly spend limit in the workspace of the Anthropic Console, never above the first one, and leave that workspace in the global geography: another one costs more than the server counts. `ASSISTANT_MODEL` is `claude-opus-5-6`; `ASSISTANT_WORKSPACES` lists the account ids. `*` (every account) only after the legal reading |
 | `ASSISTANT_ALERT_EMAIL` | who receives one e-mail a month when the chat reaches 80% of `ASSISTANT_MONTHLY_BUDGET_USD`. Leave it out and the alert goes only to the log, and the month is already marked as warned: an address set after that gets its first e-mail only in a later month. Set it only in production: the id of the e-mail depends on nothing but the month, so of two environments with the same Resend account the second one to reach 80% may have its e-mail dropped as a repeat. A wrong address keeps the chat off, as the variables above |
@@ -180,6 +180,24 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
+### Turn Imóveis and Locação off
+
+Take `PROPERTIES_ENABLED` out and press **Deploy**, on the same version. It is the first thing to try when the problem is only there. Nothing is erased: properties, photos, files and rentals come back when it is `true` again. Until then nobody sees or changes them, and the notices of rentals do not show. Whoever is in a rental stays protected: with one in force, or ended less than 5 years ago, a customer is not anonymized. To end a rental, turn it on again.
+
+### Go back to a version without Locação
+
+The rentals came with the migration `20261228100000` (PR #163). It is applied by the deploy, also with Imóveis off.
+
+| Go back to | How | What is lost |
+|---|---|---|
+| a commit that has that migration, when the update brought no newer one | only the Git ref and **Deploy** | nothing |
+| a commit from `343ee25b` on, without that migration | the backup from before the update, with `backup.md` or `restore-after-changes.md` | every rental, with its people, adjustments, history and files, and whatever else the guide used says |
+| a commit before `343ee25b` | never | |
+
+To know whether a commit has it, look for the file `backend/crates/properties/migrations/20261228100000_properties_rentals.sql` in that commit, on GitHub.
+
+In a version without Locação nothing holds the data of who was in a rental. **Anonymize no customer** before doing what the guide says about rentals, from the copy that was put aside.
+
 ## 8. Backup
 
 Daily, encrypted, copied off the server, and tested by restoring it once before real users. It is `deploy/backup.sh`, not the backup of the panel: how to turn it on, restore and test is in `backup.md`.
@@ -225,7 +243,7 @@ The API also has a limit of processor cores, `API_CPUS`, and leaving it out give
 
 ## Before turning on the photos of properties
 
-Required before `PROPERTIES_ENABLED`, in this order:
+Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this order:
 
 1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it. With only test data, the sum of step 2 is enough. The new measure is required before the first real customer.
 2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
