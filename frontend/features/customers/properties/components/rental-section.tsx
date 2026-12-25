@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
@@ -24,7 +24,7 @@ import {
 } from "../api/use-rentals";
 import { RegisterRental, useCanChangeRentals, useRegisterSheets, type RegisterSheets } from "./register-rental";
 import { AddressNotice, useIsMissing } from "./address-notice";
-import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
+import { EndedRental, RemoveRental, UndoAdjustment, useCanRemoveRental } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
 import { RentalMonths, useMonthSheetControls } from "./rental-months";
 import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
@@ -178,7 +178,8 @@ function NoOwner({ property }: { property: RentalProperty }) {
       <p className="text-sm text-muted-foreground">Para registrar uma locação, é preciso carregar os proprietários.</p>
     );
   }
-  if (!data || data.owners.some(({ is_removed }) => !is_removed)) return null;
+  // Only for rent: the header of the record already says it, with the button (RentalStep).
+  if (!data || property.purpose === "rent" || data.owners.some(({ is_removed }) => !is_removed)) return null;
   return <OwnerFirst />;
 }
 
@@ -219,6 +220,27 @@ function RentalItem({
   const propertyId = property.id;
   const hasMonths = useHasRentalMonths();
   const about = `da locação de ${formatDay(starts_on)}`;
+  const [showsMore, setShowsMore] = useState(false);
+  const moreId = useId();
+  // Once the end passed, the alert at the top of the record asks what happened, with these buttons: not twice.
+  const asksAbove = state === "end_passed";
+  const canRenew = canChange && rental.can_renew && !asksAbove;
+  const canAdjust = canChange && rental.can_adjust;
+  const adjustsNext = canAdjust && !canRenew && !asksAbove;
+  const canEnd = canChange && rental.can_end && !asksAbove;
+  const canCorrectNow = canChange && rental.can_correct && canCorrect;
+  const canRemove = useCanRemoveRental(rental);
+  // The files and the changes alone do not need a button before them.
+  const hasMore = (canAdjust && !adjustsNext) || canEnd || canCorrectNow || canRemove;
+  const adjust = (
+    <Button
+      variant={adjustsNext ? "default" : "outline"}
+      className="h-11 md:h-9"
+      onClick={(event) => onOpen("adjusting", event.currentTarget)}
+    >
+      Reajustar<span className="sr-only"> {about}</span>
+    </Button>
+  );
   const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
   // Empty when everybody in it had the data erased.
   const parties: [string, Rental["tenants"]][] = [
@@ -309,26 +331,34 @@ function RentalItem({
         )}
       </Values>
       <p className="text-sm text-muted-foreground">Nada daqui entra no Financeiro.</p>
-      <div className="flex flex-wrap gap-2">
-        {canChange && rental.can_adjust && (
-          <Button className="h-11 md:h-9" onClick={(event) => onOpen("adjusting", event.currentTarget)}>
-            Reajustar<span className="sr-only"> {about}</span>
-          </Button>
-        )}
-        {canChange && rental.can_renew && (
-          <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onOpen("renewing", event.currentTarget)}>
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {canRenew && (
+          <Button className="h-11 md:h-9" onClick={(event) => onOpen("renewing", event.currentTarget)}>
             Renovar<span className="sr-only"> {about}</span>
           </Button>
         )}
-        {canChange && rental.can_go_on_without_end && (
-          <GoOnWithoutEnd propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
+        {adjustsNext && adjust}
+        {hasMore && (
+          <Button
+            variant="outline"
+            className="h-11 md:h-9"
+            aria-expanded={showsMore}
+            aria-controls={moreId}
+            onClick={() => setShowsMore(!showsMore)}
+          >
+            Mais ações<span className="sr-only"> {about}</span>
+          </Button>
         )}
-        {canChange && rental.can_end && (
+      </div>
+      {/* Only hidden: the focus comes back to the button that opened a sheet or a question. */}
+      <div id={moreId} hidden={hasMore && !showsMore} className="flex flex-wrap gap-2">
+        {canAdjust && !adjustsNext && adjust}
+        {canEnd && (
           <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onOpen("ending", event.currentTarget)}>
             Encerrar<span className="sr-only"> {about}</span>
           </Button>
         )}
-        {canChange && rental.can_correct && canCorrect && (
+        {canCorrectNow && (
           <Button
             variant="outline"
             className="h-11 md:h-9"
@@ -356,7 +386,7 @@ function RentalItem({
         >
           Alterações<span className="sr-only"> {about}</span>
         </Button>
-        <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
+        {canRemove && <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />}
       </div>
       {hasMonths && (
         <RentalMonths

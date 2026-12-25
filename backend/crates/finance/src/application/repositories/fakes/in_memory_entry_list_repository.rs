@@ -36,6 +36,7 @@ fn matches(entries: &[Entry], entry: &Entry, filter: &EntryFilter) -> bool {
         && (filter.account_id.is_none() || data.account_id == filter.account_id)
         && (filter.card_id.is_none() || data.card_id == filter.card_id)
         && filter.commission_id.is_none_or(commission)
+        && filter.awaited_in.is_none_or(|id| entry.is_awaited_in(id))
         && found
 }
 

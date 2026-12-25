@@ -19,6 +19,7 @@ pub struct ListEntriesRequest {
     pub account_id: Option<Uuid>,
     pub card_id: Option<Uuid>,
     pub commission_id: Option<Uuid>,
+    pub awaited_in: Option<Uuid>,
     pub text: Option<String>,
 }
 
@@ -68,6 +69,7 @@ impl ListEntriesUseCase {
             account_id: request.account_id,
             card_id: request.card_id,
             commission_id: request.commission_id,
+            awaited_in: request.awaited_in,
             search,
         };
         let found = self
@@ -128,6 +130,7 @@ mod tests {
             account_id: None,
             card_id: None,
             commission_id: None,
+            awaited_in: None,
             text: None,
         }
     }

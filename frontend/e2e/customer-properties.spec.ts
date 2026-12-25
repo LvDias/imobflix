@@ -544,6 +544,8 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
 
     await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
+    await expectAccessible(page, width);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
     await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
@@ -556,6 +558,7 @@ test("undoing an adjustment lands on its row, after the question left with its a
   await serve(page, { rentalNow: { last_adjustment: last, can_undo_adjustment: true } });
   await open(page, "/imoveis/imovel", 360);
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: /^Mais ações da locação/ }).press("Enter");
   await page.getByRole("button", { name: /^Alterações da locação/ }).press("Enter");
   await page.getByRole("button", { name: "Desfazer reajuste" }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer" }).press("Enter");
@@ -642,6 +645,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page, adjusting.getByRole("button", { name: "Salvar reajuste" }));
 
     await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
+    await expectNothingLost(page);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
     await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
