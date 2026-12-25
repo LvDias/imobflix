@@ -141,7 +141,7 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
         {hasProperties && !isOneItem(request) && (
           <p>
             Se esta pessoa é a única proprietária de um imóvel que ainda espera por você, o imóvel, as fotos e os
-            arquivos também são apagados. Se há outro proprietário, sai só ela, a autorização que só ela deu e os
+            arquivos também são apagados. Nos outros casos, sai só ela, a autorização que só ela deu e os
             arquivos das locações em que ela está.
           </p>
         )}
