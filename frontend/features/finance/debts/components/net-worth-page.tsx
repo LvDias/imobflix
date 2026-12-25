@@ -73,7 +73,7 @@ function Statement({ bookId }: { bookId: string }) {
                       {label}
                     </Link>
                   </dt>
-                  <dd className="shrink-0">
+                  <dd className="shrink-0 large-text:shrink">
                     <Money cents={parts[part]} sign={sign} />
                   </dd>
                 </div>

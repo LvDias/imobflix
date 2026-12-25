@@ -159,7 +159,7 @@ function IncomeCard({ shown, month, year }: { shown: { year: number; month: numb
                 label={label}
                 cents={cents}
                 href={incomeHref(String(shown.month), status)}
-                className="text-2xl font-semibold"
+                className="text-2xl font-semibold large-text:text-lg"
               />
             </dd>
           </div>
@@ -170,7 +170,7 @@ function IncomeCard({ shown, month, year }: { shown: { year: number; month: numb
           <Link href={incomeHref(wholeYear, "aguardando")} className={textLink}>
             <span>
               Ver tudo o que falta receber em {shown.year}{" "}
-              <span className="whitespace-nowrap">(R$ {formatMoney(pendingInYear)})</span>
+              <span className="whitespace-nowrap large-text:whitespace-normal">(R$ {formatMoney(pendingInYear)})</span>
             </span>
           </Link>
         </div>
