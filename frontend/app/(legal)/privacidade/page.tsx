@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { LegalPage } from "@/components/shared/legal-page";
+import { LegalInForce } from "@/components/shared/legal-document";
 
 export const metadata: Metadata = { title: "Política de privacidade" };
 
 export default function Page() {
-  return <LegalPage title="Política de privacidade" other={{ label: "Termos de uso", href: "/termos" }} />;
+  return <LegalInForce document="privacy" />;
 }

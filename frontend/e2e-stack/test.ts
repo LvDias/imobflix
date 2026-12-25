@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
 import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
 
 export type Schemas = components["schemas"];
@@ -81,7 +81,7 @@ export const signUpBody = ({ name, email, phone, password }: Person) => ({
   phone,
   password,
   terms: true,
-  terms_version: legalVersion.number,
+  terms_version: legalVersions[legalVersions.length - 1].number,
 });
 
 export async function signUp(context: BrowserContext, person: Person) {

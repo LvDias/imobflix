@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
 import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
@@ -1071,7 +1071,7 @@ const sent = (address: string): Schemas["ChannelStatusDto"] => ({
 });
 const ofAccess: typeof answers = [
   [/^sign-ups$/, { data: { open: true } }],
-  [/^terms$/, { data: { version: legalVersion.number } }],
+  [/^terms$/, { data: { version: legalVersions[legalVersions.length - 1].number } }],
   [/^sign-ups\/current$/, {
     data: { email: sent(contact.email ?? ""), phone: sent("+5562999990000"), completed: false } satisfies Schemas["SignUpDto"],
   }],
@@ -1083,6 +1083,7 @@ const accessPages = {
   "Criar conta": "/cadastro",
   "a verificação de Criar conta": "/cadastro/verificacao",
   "os Termos de uso": "/termos",
+  "uma versão dos Termos de uso": "/termos/0.1",
   "a Política de privacidade": "/privacidade",
   "um link de senha que não vale mais": "/redefinir-senha",
   "um convite que não vale mais": "/convite",
