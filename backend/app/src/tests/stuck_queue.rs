@@ -33,11 +33,8 @@ async fn the_operator_gets_one_email_a_day_about_an_event_that_waits_for_an_hour
 
     waits_since(Span::minutes(59)).await;
     let delivered = waits_since(Span::hours(2)).await.id;
-    let gave_up = waits_since(Span::hours(9)).await.id;
     let sql = "UPDATE kernel.outbox SET processed_at = now() WHERE id = $1";
     run(sql, delivered).await;
-    let sql = "UPDATE kernel.outbox SET failed_at = now() WHERE id = $1";
-    run(sql, gave_up).await;
     watch(&[AUDIT_RECORDED]).await.unwrap();
     assert!(email.sent().is_empty());
 
@@ -63,6 +60,7 @@ async fn the_operator_gets_one_email_a_day_about_an_event_that_waits_for_an_hour
     assert_eq!(sent[1].to, "alerta@example.com");
     let text = &sent[1].text;
     assert!(text.contains("há mais de 1 hora: 1."), "{text}");
+    assert!(text.contains("sem ser entregues: 0."), "{text}");
     for hidden in [
         "Lia",
         AUDIT_RECORDED,
@@ -71,4 +69,75 @@ async fn the_operator_gets_one_email_a_day_about_an_event_that_waits_for_an_hour
     ] {
         assert!(!text.contains(hidden), "{text}");
     }
+
+    // It gives up after the e-mail of the day, and the next day somebody is told.
+    let sql = "UPDATE kernel.outbox SET failed_at = now() - interval '1 day' WHERE id = $1";
+    run(sql, stuck.id).await;
+    watch(&[AUDIT_RECORDED]).await.unwrap();
+    assert_eq!(email.sent().len(), 2);
+    for day in 1..=2 {
+        let yesterday = "UPDATE auth.rate_limits SET hits = \
+             ARRAY(SELECT hit - interval '1 day' FROM unnest(hits) AS hit)";
+        sqlx::query(yesterday).execute(&pool).await.unwrap();
+        watch(&[AUDIT_RECORDED]).await.unwrap();
+        let sent = email.sent();
+        assert_eq!(sent.len(), 2 + day);
+        let text = &sent[1 + day].text;
+        assert!(text.contains("há mais de 1 hora: 0."), "{text}");
+        assert!(text.contains("sem ser entregues: 1."), "{text}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_command_of_the_guide_delivers_an_event_that_gave_up_only_once(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let guide = include_str!("../../../../docs/ops/gateways.md");
+    let command = guide
+        .lines()
+        .find(|line| line.contains("UPDATE kernel.outbox"));
+    let (_, sql) = command.unwrap().split_once("-c \"").unwrap();
+    let sql = sql.strip_suffix('"').unwrap();
+    assert!(sql.contains("<id>"));
+    let workspace_id = Uuid::now_v7();
+    let writer = Actor::new(Uuid::now_v7(), workspace_id, vec![], Channel::Web);
+    let gave_up = async || {
+        let entry = AuditEntry::new(
+            &writer,
+            AuditAction::Created,
+            "property",
+            Uuid::now_v7(),
+            AuditChanges::new(),
+        );
+        let event = entry.into_event(workspace_id).unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        outbox::publish(&mut conn, &event).await.unwrap();
+        sqlx::query(
+            "UPDATE kernel.outbox SET failed_at = now(), attempts = $2, \
+             next_attempt_at = now() + interval '1 hour' WHERE id = $1",
+        )
+        .bind(event.id)
+        .bind(outbox::MAX_ATTEMPTS)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        event.id
+    };
+    let [event_id, _other] = [gave_up().await, gave_up().await];
+    let consumers = dispatcher::Consumers::new(&pool);
+    let deliver = async || dispatcher::dispatch_once(&pool, &consumers).await.unwrap();
+    assert_eq!(deliver().await, 0);
+
+    // Run again on what was delivered, it changes nothing.
+    for (changed, delivered) in [(1, 1), (0, 0)] {
+        let sql = sqlx::AssertSqlSafe(sql.replace("<id>", &event_id.to_string()));
+        let done = sqlx::query(sql).execute(&pool).await.unwrap();
+        assert_eq!(done.rows_affected(), changed);
+        assert_eq!(deliver().await, delivered);
+    }
+
+    let stored: Vec<Uuid> = sqlx::query_scalar("SELECT event_id FROM audit.records")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, [event_id]);
 }

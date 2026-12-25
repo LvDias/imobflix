@@ -108,17 +108,20 @@ pub async fn warn_if_stuck(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let mut conn = pool.acquire().await?;
-    let count = outbox::count_waiting_since(&mut conn, event_types, now - STUCK_AFTER).await?;
+    let since = now - STUCK_AFTER;
+    let (waiting, gave_up) = outbox::count_stuck(&mut conn, event_types, since).await?;
     drop(conn);
-    if count == 0 {
+    if waiting == 0 && gave_up == 0 {
         return Ok(());
     }
     let text = format!(
-        "Eventos esperando há mais de 1 hora: {count}.\n\n\
-         Enquanto esperam, podem faltar registros na auditoria, comissões de negócios fechados e a \
+        "Eventos esperando há mais de 1 hora: {waiting}.\n\
+         Eventos que saíram da fila sem ser entregues: {gave_up}.\n\n\
+         Até serem entregues, podem faltar registros na auditoria, comissões de negócios fechados e a \
          assinatura de contas novas.\n\n\
-         Procure \"outbox\" no log da API. Um evento que falha é tentado por cerca de 4 horas e depois \
-         sai da fila: conserte antes disso.\n"
+         Procure \"outbox\" no log da API e conserte a causa. Um evento que falha é tentado por cerca \
+         de 4 horas e depois sai da fila. O que saiu só volta com o comando de docs/ops/gateways.md, e \
+         este aviso se repete todo dia até lá.\n"
     );
     let subject = "Imobflix: a fila de eventos está parada";
     alert
