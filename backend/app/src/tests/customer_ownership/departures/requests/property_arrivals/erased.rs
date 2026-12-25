@@ -3,6 +3,7 @@
 use super::super::property_copies::SENT_PHOTO;
 use super::*;
 use crate::tests::property_owners::{anonymize, shown_to_go};
+use crate::tests::restore::keep_from;
 
 /// The rental of the property ended when nothing keeps its people any more, and 4 years ago.
 const RENTED_LONG_AGO: &str = "UPDATE properties.rentals SET starts_on = '2010-01-01', term_started_on = '2010-01-01', \
@@ -154,6 +155,106 @@ async fn who_never_answered_erases_the_customer_and_not_the_property(pool: PgPoo
     asked.arrive_properties().await;
     assert_eq!(asked.there().await, NOTHING);
     assert_eq!(asked.packaged().await, "1 0 0");
+}
+
+impl Asked {
+    /// With the files that both databases point to.
+    async fn restored(&self) -> Asked {
+        let mut restored = self.backup().await;
+        restored.context.storage = self.context.storage.clone();
+        restored
+    }
+
+    /// Rui is erased while he waits: by a yes of Bia, or because she did not answer.
+    async fn ends_the_request(&self, says_yes: bool) {
+        if says_yes {
+            let (status, answer) = self.answer(&self.people[1], done()).await;
+            assert_eq!(status, 200, "{answer}");
+        } else {
+            self.settle(40).await;
+            assert_eq!(self.read(&self.people[1]).await["answer"], "expired");
+        }
+        let erased = "SELECT count(erased_at)::text FROM customers.departure_packages";
+        assert_eq!(text(&self.pool, erased).await, "1");
+    }
+}
+
+/// The package of the property is from before the backup, and Rui was erased after it.
+async fn a_full_restore(pool: PgPool, says_yes: bool, expected: &str) {
+    let asked = Asked::rented(pool, RENTED_LONG_AGO).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    asked.open_account(&asked.people[1]).await;
+    let restored = asked.restored().await;
+    asked.run(ASKED).await;
+    asked.ends_the_request(says_yes).await;
+
+    keep_from(&asked.pool, &restored.pool).await;
+    assert_eq!(restored.packaged().await, expected);
+    restored.arrive_properties().await;
+    assert_eq!(restored.there().await, NOTHING);
+    assert_eq!(restored.packaged().await, expected);
+    restored.dropped(&asked).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_full_restore_keeps_the_property_of_who_never_answered(pool: PgPool) {
+    a_full_restore(pool, false, "1 6 0 landlord,owner,signer").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_full_restore_erases_the_property_of_who_said_yes(pool: PgPool) {
+    a_full_restore(pool, true, "1 0 0").await;
+}
+
+/// The plain restore stops when a property was copied, so it is copied after it. In the backup the request is still
+/// open, or was not made yet.
+async fn a_plain_restore(pool: PgPool, is_in_the_backup: bool, says_yes: bool, expected: &str) {
+    let asked = Asked::rented(pool, RENTED_LONG_AGO).await;
+    asked.copy().await;
+    asked.open_account(&asked.people[1]).await;
+    if is_in_the_backup {
+        asked.run(ASKED).await;
+    }
+    let restored = asked.restored().await;
+    if !is_in_the_backup {
+        asked.run(ASKED).await;
+    }
+    asked.ends_the_request(says_yes).await;
+
+    // Twice, as who runs the command of the guide again.
+    for _ in 0..2 {
+        let shown = restored.checks_who_left(&asked).await;
+        assert_eq!(shown.last().unwrap(), "CHECKED");
+    }
+    let same_time = "SELECT concat_ws(' ', r.answer, r.answered_at = k.erased_at) \
+                     FROM customers.departure_packages k LEFT JOIN customers.departure_requests r \
+                     ON r.departure_id = k.departure_id AND r.contact_id = k.contact_id";
+    let brought = if says_yes { "" } else { "expired t" };
+    assert_eq!(text(&restored.pool, same_time).await, brought);
+    // The routine answers what is still open, later than the erasure.
+    restored.settle(40).await;
+    restored.copy_properties().await;
+    assert_eq!(restored.packaged().await, "1 6 0 landlord,owner,signer");
+    restored.arrive_properties().await;
+    assert_eq!(restored.there().await, NOTHING);
+    assert_eq!(restored.packaged().await, expected);
+    restored.dropped(&asked).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_keeps_the_property_when_the_backup_has_the_open_request(pool: PgPool) {
+    a_plain_restore(pool, true, false, "1 6 0 landlord,owner,signer").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_brings_a_request_that_nobody_answered_after_the_backup(pool: PgPool) {
+    a_plain_restore(pool, false, false, "1 6 0 landlord,owner,signer").await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_erases_the_property_of_who_said_yes(pool: PgPool) {
+    a_plain_restore(pool, true, true, "1 0 0").await;
 }
 
 /// Nobody knows when it ends, so nothing is erased and no day is said.

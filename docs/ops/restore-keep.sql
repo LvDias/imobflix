@@ -946,13 +946,24 @@ DO $$ BEGIN
      WHERE k.id = f.package_id AND k.arrived_at IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM properties.arrivals a WHERE a.package_id = k.id)
        AND NOT EXISTS (SELECT 1 FROM properties_again g WHERE g.package_id = k.id AND g.comes_from = 'nowhere');
-    -- Of whom every owner was erased since: it would bring the address that they asked to erase.
+    -- Of whom every owner was erased since: it would bring the address that they asked to erase. Who was erased only
+    -- because nobody answered does not count, as in was_never_answered: that property still waits.
     CREATE TEMP TABLE erased_people ON COMMIT DROP AS
     SELECT k.contact_id FROM was_customers.departure_packages k
       LEFT JOIN was_customers.arrivals a ON a.package_id = k.id
       LEFT JOIN was_customers.contacts own ON own.id = a.contact_id
       LEFT JOIN was_customers.contacts kept ON kept.id = coalesce(own.merged_into_id, own.id)
-     WHERE k.erased_at IS NOT NULL OR kept.anonymized_at IS NOT NULL
+     WHERE kept.anonymized_at IS NOT NULL OR (k.erased_at IS NOT NULL AND NOT (
+           EXISTS (SELECT 1 FROM was_customers.departure_requests r
+                    WHERE r.departure_id = k.departure_id AND r.contact_id = k.contact_id AND r.kind = 'erasure'
+                      AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'expired' AND r.answered_at <= k.erased_at)
+           AND NOT EXISTS (SELECT 1 FROM was_customers.departure_requests r
+                    WHERE r.departure_id = k.departure_id AND r.contact_id = k.contact_id AND r.kind = 'erasure'
+                      AND r.block IS NULL AND r.document_id IS NULL AND r.answer = 'done')
+           AND NOT EXISTS (SELECT 1 FROM was_customers.erasure_requests yes
+                     JOIN was_customers.departures e ON e.workspace_id = yes.workspace_id AND e.member_id = yes.broker_member_id
+                    WHERE e.id = k.departure_id AND yes.contact_id = k.contact_id AND yes.agreed_at IS NOT NULL
+                      AND yes.status IN ('open', 'applied') AND yes.block IS NULL AND yes.document_id IS NULL)))
     UNION SELECT contact_id FROM was_customers.departure_requests
      WHERE kind = 'erasure' AND answer = 'done' AND block IS NULL AND document_id IS NULL;
     CREATE TEMP TABLE packages_of_nobody ON COMMIT DROP AS
