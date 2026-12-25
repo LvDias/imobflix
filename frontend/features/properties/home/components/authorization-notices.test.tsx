@@ -19,13 +19,15 @@ const notice: Notice = {
 
 let notices: Notice[];
 let reads: number;
+let total: number | undefined;
 
 beforeEach(() => {
   reads = 0;
+  total = undefined;
   server.use(
     http.get("*/api/properties/authorization-notices", () => {
       reads++;
-      return HttpResponse.json({ data: notices, meta: { page: 1, per_page: 5, total: notices.length } });
+      return HttpResponse.json({ data: notices, meta: { page: 1, per_page: 5, total: total ?? notices.length } });
     }),
   );
 });
@@ -49,6 +51,13 @@ describe("authorizations about to end, on Início", () => {
       "href",
       "/imoveis?autorizacao=vencendo-ou-vencida",
     );
+  });
+
+  it("says how many are not in the block", async () => {
+    notices = [notice];
+    total = 9;
+    renderSignedIn(<AuthorizationNoticesBlock />, ["property:read"]);
+    expect(await screen.findByRole("link", { name: "Ver imóveis (mais 8)" })).toBeInTheDocument();
   });
 
   it.each([

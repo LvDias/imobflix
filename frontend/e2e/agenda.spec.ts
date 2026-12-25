@@ -234,13 +234,30 @@ for (const width of [360, 1280]) {
 test("follow-ups are completed on Início by keyboard, with the focus on the next one", async ({ page }) => {
   await serve(page);
   await open(page, "/", 360);
-  await page.getByRole("button", { name: "Concluir: Ligar para confirmar a visita de sábado" }).press("Enter");
+  await page.getByRole("button", { name: "Concluir: Enviar a proposta" }).press("Enter");
   await page.getByRole("dialog", { name: "Concluir follow-up" }).getByRole("button", { name: "Concluir" }).press("Enter");
   await expect(region(page, "Para hoje (1)")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Enviar a proposta" })).toBeFocused();
+  await expect(page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" })).toBeFocused();
   await page.getByRole("link", { name: "Ver agenda" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Agenda" })).toBeFocused();
 });
+
+for (const isLarge of [false, true]) {
+  test(`five late ones do not hide the visit of today, at 320px ${isLarge ? "with the text at 200%" : "with the common text"}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    // With the one that is always there, five of yesterday.
+    await serve(page, { late: 4 });
+    await open(page, "/", 320);
+    const today = region(page, "Para hoje (6)");
+    await expect(today.getByRole("listitem")).toHaveCount(4);
+    await expect(today.getByRole("listitem").first()).toContainText("Enviar a proposta");
+    await expect(today.getByRole("link", { name: "Ver agenda (mais 2)" })).toBeVisible();
+    if (isLarge) return expectNothingLost(page);
+    // Without scrolling.
+    await expect(today.getByRole("button", { name: "Concluir: Enviar a proposta" })).toBeInViewport({ ratio: 0.99 });
+    await expectAccessible(page, 320);
+  });
+}
 
 test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
   await serve(page);

@@ -973,7 +973,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await expectNothingLost(page, button(page, "Continuar"));
   await button(page, "Continuar").click();
   await expect(step(page, "Confira o que vai entrar")).toBeVisible();
-  await expect(page.getByText(/^Desmarque os aluguéis que você administra/)).toBeVisible();
+  await expect(page.getByText(/^Desmarque os aluguéis de imóveis de outras pessoas/)).toBeVisible();
   await expectNothingLost(page, button(page, "Importar 1 lançamento"));
   await button(page, "Importar 1 lançamento").click();
   await button(page, "Definir categoria").click();
