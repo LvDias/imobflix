@@ -148,6 +148,13 @@ it("brings a new card with the mouse, and one press and pull gives its place and
   isClean();
 });
 
+it("gives a place near the hand to a new card before the hand moves", () => {
+  hold({ id: "d", carried: "loose", from: { x: 30, y: 30 } });
+  expect(grid.lastElementChild).toHaveStyle({ order: "0" });
+  key("Enter");
+  expect(end).toHaveBeenCalledExactlyOnceWith({ order: ["d", "a", "b", "c"], size: { width: 3, height: 4 } });
+});
+
 it("puts a new card where the shadow is when the person presses a button or a key", () => {
   const button = document.body.appendChild(document.createElement("button"));
   hold({ id: "d", carried: "loose" });

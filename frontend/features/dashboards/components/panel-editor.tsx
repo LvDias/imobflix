@@ -127,7 +127,11 @@ export function PanelEditor({
           const place = `posição ${order.indexOf(card.id) + 1} de ${order.length}`;
           change(next, `${nameOf(card)}: ${place}${isResized ? `, largura ${size.width} de ${columns}, altura ${size.height} de ${tallest}` : ""}.`);
         });
-        if (how.carried) (dropped ? cardBox(card.id) : headingRef.current)?.focus({ preventScroll: true });
+        if (!how.carried) return;
+        const landed = dropped ? cardBox(card.id) : undefined;
+        (landed ?? headingRef.current)?.focus({ preventScroll: true });
+        // Nearest to the hand may still be below what is on the screen.
+        landed?.scrollIntoView?.({ block: "nearest" });
       },
     });
   }

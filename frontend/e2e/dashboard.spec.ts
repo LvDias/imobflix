@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import type { components, paths } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
@@ -289,34 +289,57 @@ async function touchOf(context: BrowserContext, page: Page, browserName: string)
     );
 }
 
-test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+async function onPhone(browser: Browser, baseURL: string | undefined, scene: (page: Page, context: BrowserContext) => Promise<void>) {
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
   await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
   await edit(page);
-  const touch = await touchOf(context, page, browserName);
-  const handle = await handleOf(page, "Gastos").boundingBox();
-  const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
-  if (!handle || !above) throw new Error("The cards are not on the screen");
-  const x = handle.x + handle.width / 2;
-  const from = handle.y + handle.height / 2;
-  const to = above.y + above.height / 2;
-  const scrolled = await page.evaluate(() => window.scrollY);
-  await touch("start", x, from);
-  for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
-  await expect(placeOf(page)).toHaveCSS("order", "0");
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  await touch("end", x, to);
-  await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
-  // The bottom of the card gives its height, the only side that a phone has.
-  const card = await boxOf(cardOf(page, "Gastos"));
-  await touch("start", card.middle.x, card.y + card.height - 2);
-  for (const share of [0.5, 1]) await touch("move", card.middle.x, card.y + card.height - 2 + 120 * share);
-  await expect(placeOf(page)).toBeVisible();
-  await touch("end", card.middle.x, card.y + card.height + 118);
-  await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Gastos"))).height - card.height)).toBeGreaterThan(100);
+  await scene(page, context);
   await context.close();
+}
+
+test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+  await onPhone(browser, baseURL, async (page, context) => {
+    const touch = await touchOf(context, page, browserName);
+    const handle = await handleOf(page, "Gastos").boundingBox();
+    const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+    if (!handle || !above) throw new Error("The cards are not on the screen");
+    const x = handle.x + handle.width / 2;
+    const from = handle.y + handle.height / 2;
+    const to = above.y + above.height / 2;
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await touch("start", x, from);
+    for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
+    await expect(placeOf(page)).toHaveCSS("order", "0");
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await touch("end", x, to);
+    await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  });
+});
+
+test("a card is pulled by the middle of its bottom with the finger on a phone", async ({ browser, browserName, baseURL }) => {
+  await onPhone(browser, baseURL, async (page, context) => {
+    const touch = await touchOf(context, page, browserName);
+    const card = await boxOf(cardOf(page, "Receitas"));
+    const bottom = card.y + card.height - 2;
+    // What the page was told, to say why when it fails: a touch taken by the browser ends with "pointercancel".
+    await page.evaluate(() => {
+      const told: string[] = [];
+      Object.assign(window, { told });
+      for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel", "blur", "resize"])
+        window.addEventListener(name, (event) => told.push(event instanceof PointerEvent ? `${name} ${Math.round(event.clientY)}` : name), true);
+    });
+    // The browser knows where a finger does not scroll only after it has drawn.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await touch("start", card.middle.x, bottom);
+    for (const share of [0.5, 1]) await touch("move", card.middle.x, bottom + 120 * share);
+    await expect(placeOf(page)).toBeVisible();
+    await touch("end", card.middle.x, bottom + 120);
+    await expect(placeOf(page)).toHaveCount(0);
+    const told = await page.evaluate(() => (window as unknown as { told: string[] }).told.join(", "));
+    expect(Math.round((await boxOf(cardOf(page, "Receitas"))).height - card.height), told).toBeGreaterThan(100);
+  });
 });
 
 for (const width of [360, 1280]) {

@@ -272,7 +272,11 @@ export function holdCard({
     finish(isPut);
   });
   listen("selectstart", (event) => event.preventDefault());
-  if (carried) wake();
+  if (carried) {
+    wake();
+    // It begins at the end of the panel: a hand that does not move has a place too.
+    settle();
+  }
   frame = requestAnimationFrame(onFrame);
 
   /** Gives it up from outside. A page that is going away only wants it clean. */
