@@ -31,13 +31,14 @@ import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
+import { sheetWasRefused } from "./text-loss";
 
 // Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
 export const SheetPage = createContext<string | undefined>(undefined);
 // A new number closes every sheet of the page, without asking about what was typed.
 export const SheetsClosed = createContext(0);
 const AskBeforeClosing = createContext<(asks: boolean) => void>(() => {});
-const SheetState = createContext({ open: true, asking: false, title: "", startOver: () => {} });
+const SheetState = createContext({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {} });
 const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
 
 const discardQuestion = {
@@ -159,9 +160,13 @@ export function useLateDescription(name?: string) {
 export function useLateFailure(unconfirmed?: string, name?: string) {
   const describe = useLateDescription(name);
   const placeOf = useSheetPlace();
+  const { refused } = useContext(SheetState);
   return (error: unknown, unconfirmedNow = unconfirmed) => {
     const place = placeOf();
-    if (place === "shown") return false;
+    if (place === "shown") {
+      refused();
+      return false;
+    }
     if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
     else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
@@ -212,6 +217,8 @@ export function FormSheet({
     setAsking(false);
     setTurn((last) => last + 1);
   }, []);
+  const body = useRef<HTMLDivElement>(null);
+  const refused = useCallback(() => sheetWasRefused(body.current?.querySelector("[data-slot=form-sheet-footer]")), []);
   // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
   const wasLeftOpen = useRef(false);
   useLayoutEffect(() => {
@@ -279,10 +286,11 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div
+          ref={body}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
-          <SheetState value={{ open, asking, title, startOver }}>
+          <SheetState value={{ open, asking, title, startOver, refused }}>
             <AskBeforeClosing value={setAsks}>
               <Fragment key={turn}>{children}</Fragment>
             </AskBeforeClosing>
