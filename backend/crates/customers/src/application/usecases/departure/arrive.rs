@@ -65,7 +65,7 @@ impl ArriveUseCase {
             let expected = Some(file.sha256.as_slice());
             let copied = copy_checked(storage, from, to, &file.content_type, expected).await?;
             // The package was checked: without the same file there, the customer waits whole.
-            if copied.as_deref() != expected {
+            if copied.as_ref().map(|(sha256, _)| sha256.as_slice()) != expected {
                 if file.is_given_up {
                     continue;
                 }

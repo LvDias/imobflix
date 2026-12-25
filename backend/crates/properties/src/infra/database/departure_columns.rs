@@ -1,16 +1,19 @@
-use sqlx::PgPool;
-
-use crate::test_support::migrated;
-
 /// What the copy of a property that left with its broker does with each column. On a condition: a person only when
 /// they are in the list of that departure, a file only when nobody who stays signed it or is in its rental, and the
 /// details of the history and of the prices only when the broker wrote them. A rental and an authorization arrive
 /// counting who was already anonymized and who did not come, and the free text of a rental only when nobody is missing.
 /// Ids, versions, authors and dates of the record stay: the copy has its own.
-struct Decided {
-    table: &'static str,
-    goes: &'static str,
-    goes_on_a_condition: &'static str,
+pub(super) struct Decided {
+    pub(super) table: &'static str,
+    pub(super) goes: &'static str,
+    pub(super) goes_on_a_condition: &'static str,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "only the test asks whether every column was decided"
+        )
+    )]
     stays: &'static str,
 }
 
@@ -23,7 +26,7 @@ const fn stays(table: &'static str, stays: &'static str) -> Decided {
     }
 }
 
-const DECIDED: &[Decided] = &[
+pub(super) const DECIDED: &[Decided] = &[
     stays(
         "arrivals",
         "arrived_at missing_files package_id property_id workspace_id",
@@ -191,10 +194,17 @@ const DECIDED: &[Decided] = &[
     ),
 ];
 
-#[sqlx::test(migrations = false)]
-async fn every_column_was_decided_for_the_copy_of_a_property_that_left(pool: PgPool) {
-    migrated(&pool).await;
-    let columns: Vec<(String, String)> = sqlx::query_as(
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+
+    use super::DECIDED;
+    use crate::test_support::migrated;
+
+    #[sqlx::test(migrations = false)]
+    async fn every_column_was_decided_for_the_copy_of_a_property_that_left(pool: PgPool) {
+        migrated(&pool).await;
+        let columns: Vec<(String, String)> = sqlx::query_as(
         "SELECT table_name::text, string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
          FROM information_schema.columns \
          WHERE table_schema = 'properties' AND table_name <> '_sqlx_migrations' GROUP BY table_name \
@@ -203,29 +213,30 @@ async fn every_column_was_decided_for_the_copy_of_a_property_that_left(pool: PgP
     .fetch_all(&pool)
     .await
     .unwrap();
-    let decided: Vec<(String, String)> = DECIDED
-        .iter()
-        .map(|decided| {
-            let mut columns: Vec<_> = [decided.goes, decided.goes_on_a_condition, decided.stays]
-                .into_iter()
-                .flat_map(str::split_whitespace)
-                .collect();
-            columns.sort_unstable();
-            (decided.table.to_string(), columns.join(" "))
-        })
-        .collect();
+        let decided: Vec<(String, String)> = DECIDED
+            .iter()
+            .map(|decided| {
+                let mut columns: Vec<_> =
+                    [decided.goes, decided.goes_on_a_condition, decided.stays]
+                        .into_iter()
+                        .flat_map(str::split_whitespace)
+                        .collect();
+                columns.sort_unstable();
+                (decided.table.to_string(), columns.join(" "))
+            })
+            .collect();
 
-    assert_eq!(
-        columns, decided,
-        "a new table or column of properties: decide whether it goes with the broker who leaves"
-    );
-}
+        assert_eq!(
+            columns, decided,
+            "a new table or column of properties: decide whether it goes with the broker who leaves"
+        );
+    }
 
-/// One row as it arrives in each of the six tables. Without the mark, the database refuses every one.
-#[sqlx::test(migrations = false)]
-async fn only_what_arrived_may_have_no_author(pool: PgPool) {
-    migrated(&pool).await;
-    sqlx::raw_sql(
+    /// One row as it arrives in each of the six tables. Without the mark, the database refuses every one.
+    #[sqlx::test(migrations = false)]
+    async fn only_what_arrived_may_have_no_author(pool: PgPool) {
+        migrated(&pool).await;
+        sqlx::raw_sql(
         "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, \
          purpose, category, status, title, title_is_manual, guarantees, state, city, district, reference_points, \
          version, created_at, updated_at) \
@@ -263,36 +274,37 @@ async fn only_what_arrived_may_have_no_author(pool: PgPool) {
     .await
     .unwrap();
 
-    for (table, constraint) in [
-        ("history", "history_changed_by_check"),
-        ("price_changes", "price_changes_changed_by_check"),
-        ("authorization_events", "authorization_events_member_check"),
-        ("rental_events", "rental_events_member_check"),
-        (
-            "rental_month_records",
-            "rental_month_records_recorded_by_check",
-        ),
-        ("rental_month_events", "rental_month_events_member_check"),
-    ] {
-        let sql = format!("UPDATE properties.{table} SET has_arrived = false");
-        let refused = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await;
-        let error = refused.unwrap_err();
-        let error = error.as_database_error().unwrap();
-        assert_eq!(error.code().as_deref(), Some("23514"), "{table}");
-        assert_eq!(error.constraint(), Some(constraint));
-    }
-    // Of another author, only the kind and the date come.
-    let bare = "INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, changed_at, has_arrived) \
+        for (table, constraint) in [
+            ("history", "history_changed_by_check"),
+            ("price_changes", "price_changes_changed_by_check"),
+            ("authorization_events", "authorization_events_member_check"),
+            ("rental_events", "rental_events_member_check"),
+            (
+                "rental_month_records",
+                "rental_month_records_recorded_by_check",
+            ),
+            ("rental_month_events", "rental_month_events_member_check"),
+        ] {
+            let sql = format!("UPDATE properties.{table} SET has_arrived = false");
+            let refused = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await;
+            let error = refused.unwrap_err();
+            let error = error.as_database_error().unwrap();
+            assert_eq!(error.code().as_deref(), Some("23514"), "{table}");
+            assert_eq!(error.constraint(), Some(constraint));
+        }
+        // Of another author, only the kind and the date come.
+        let bare = "INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, changed_at, has_arrived) \
                 SELECT uuidv7(), workspace_id, id, 'rent', now(), $1 FROM properties.properties";
-    let bare = |has_arrived: bool| sqlx::query(bare).bind(has_arrived).execute(&pool);
-    bare(true).await.unwrap();
-    assert!(bare(false).await.is_err());
-    let unsigned = "UPDATE properties.rental_month_records \
+        let bare = |has_arrived: bool| sqlx::query(bare).bind(has_arrived).execute(&pool);
+        bare(true).await.unwrap();
+        assert!(bare(false).await.is_err());
+        let unsigned = "UPDATE properties.rental_month_records \
                     SET has_arrived = false, recorded_by_member_id = id";
-    let refused = sqlx::query(unsigned).execute(&pool).await.unwrap_err();
-    let refused = refused.as_database_error().unwrap();
-    assert_eq!(
-        refused.constraint(),
-        Some("rental_month_records_removed_by_check")
-    );
+        let refused = sqlx::query(unsigned).execute(&pool).await.unwrap_err();
+        let refused = refused.as_database_error().unwrap();
+        assert_eq!(
+            refused.constraint(),
+            Some("rental_month_records_removed_by_check")
+        );
+    }
 }

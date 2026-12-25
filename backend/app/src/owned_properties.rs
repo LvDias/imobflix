@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use customers::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
@@ -5,8 +7,10 @@ use customers::{
     ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
     ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
     KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesLeaving, PropertiesPreview, PropertyAuthorizations, RentalLink,
+    PersonRentalFile, PropertiesLeaving, PropertiesPreview, PropertyAuthorizations, PropertyFile,
+    PropertyPackage, PropertyToCopy, RentalLink,
 };
+use properties::Disk;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -15,6 +19,16 @@ use uuid::Uuid;
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
 pub struct PropertiesOfCustomers {
     pub encryption: Encryption,
+    pub disk: Arc<dyn Disk>,
+}
+
+fn to_copy(property: &PropertyToCopy) -> properties::PropertyToCopy {
+    properties::PropertyToCopy {
+        workspace_id: property.workspace_id,
+        departure_id: property.departure_id,
+        property_id: property.property_id,
+        has_rental_in_force: property.has_rental_in_force,
+    }
 }
 
 fn exported_month(month: properties::PartyMonth) -> ExportedRentalMonth {
@@ -153,6 +167,91 @@ impl OwnedProperties for PropertiesOfCustomers {
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError> {
         properties::is_in_the_only_copy(conn, workspace_id, contact_id).await
+    }
+
+    async fn list_to_copy(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        let waiting = properties::list_to_copy(conn).await?;
+        let waiting = waiting.into_iter().map(|property| PropertyToCopy {
+            workspace_id: property.workspace_id,
+            departure_id: property.departure_id,
+            property_id: property.property_id,
+            has_rental_in_force: property.has_rental_in_force,
+        });
+        Ok(waiting.collect())
+    }
+
+    async fn people_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
+        properties::people_to_copy(conn, property.workspace_id, property.property_id).await
+    }
+
+    async fn files_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        going: &[Uuid],
+    ) -> Result<Vec<PropertyFile>, UseCaseError> {
+        let files = properties::files_to_copy(conn, &to_copy(property), going).await?;
+        let files = files.into_iter().map(|file| PropertyFile {
+            kind: file.kind,
+            of_id: file.of_id,
+            width: file.width,
+            storage_key: file.storage_key,
+            content_type: file.content_type,
+            size_bytes: file.size_bytes,
+        });
+        Ok(files.collect())
+    }
+
+    fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError> {
+        Ok(self.disk.space()?.has_room_for(bytes.unsigned_abs()))
+    }
+
+    async fn store_package(
+        &self,
+        conn: &mut PgConnection,
+        package: PropertyPackage<'_>,
+    ) -> Result<bool, UseCaseError> {
+        let copied = package.files.iter().map(|copy| {
+            let file = copy.file.clone();
+            properties::CopiedPropertyFile {
+                id: copy.id,
+                file: properties::PropertyFile {
+                    kind: file.kind,
+                    of_id: file.of_id,
+                    width: file.width,
+                    storage_key: file.storage_key,
+                    content_type: file.content_type,
+                    size_bytes: file.size_bytes,
+                },
+                storage_key: copy.storage_key.clone(),
+                sha256: copy.sha256.clone(),
+                size_bytes: copy.size_bytes,
+            }
+        });
+        let package = properties::PropertyPackage {
+            property: &to_copy(package.property),
+            held: package.held,
+            going: package.going,
+            files: &copied.collect::<Vec<_>>(),
+            now: package.now,
+        };
+        properties::store_package(conn, &self.encryption, package).await
+    }
+
+    async fn package_keys_in_use(
+        &self,
+        conn: &mut PgConnection,
+        departure_id: Uuid,
+        keys: &[String],
+    ) -> Result<Vec<String>, UseCaseError> {
+        properties::package_keys_in_use(conn, departure_id, keys).await
     }
 
     async fn developer_names(

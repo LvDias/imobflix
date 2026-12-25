@@ -12,6 +12,8 @@ const LISTED: &str = "of ids that a list above already chose";
 /// The data is still in the account: erasing, exporting, merging and keeping for 5 years reach it.
 const REACHES: &str = "still reaches it, for the person whose data it has";
 const FILES: &str = "still counts its files, or the clean-up would erase them";
+/// Only the ones that left: nothing of it is in a route, a log or an answer.
+const COPIES: &str = "is what copies it for who left";
 const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
@@ -19,7 +21,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 19] = [
+const DECIDED: [(&str, &[Decision]); 20] = [
     (
         "deal_copies.rs",
         &[
@@ -66,6 +68,22 @@ const DECIDED: [(&str, &[Decision]); 19] = [
             ("count_given", 2, REACHES),
             ("move_signer", 3, REACHES),
             ("erase_signer", 5, REACHES),
+        ],
+    ),
+    (
+        "ownership/copy.rs",
+        &[
+            ("WAITS", 1, COPIES),
+            ("RENTAL_IN_FORCE", 1, COPIES),
+            ("PEOPLE", 7, COPIES),
+            ("MISSING_SIGNERS", 1, COPIES),
+            ("IS_GIVEN", 1, COPIES),
+            ("MISSING_PARTIES", 1, COPIES),
+            ("has_lost_someone", 1, COPIES),
+            ("list_to_copy", 1, COPIES),
+            ("read_files", 6, COPIES),
+            ("read_content", 6, COPIES),
+            ("store_package", 3, COPIES),
         ],
     ),
     (

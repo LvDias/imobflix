@@ -3,6 +3,7 @@ pub mod arrive;
 pub mod broker_request;
 pub mod clean_up;
 pub mod copy;
+pub mod copy_properties;
 pub mod customer;
 pub mod customers;
 pub mod erase_originals;
@@ -35,8 +36,10 @@ use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::entities::DealFate;
 
 const PACKAGE_FOLDER: &str = "departure-packages";
+/// Not the folder of the customers, whose cleanup erases what is not of one of them.
+const PROPERTY_PACKAGE_FOLDER: &str = "departure-property-packages";
 
-/// The answer is the SHA-256 of what was read, or nothing when there is no file. What is not `expected` is
+/// The answer is the SHA-256 and the size of what was read, or nothing when there is no file. What is not `expected` is
 /// never written: it may be of somebody else. A copy that failed is deleted: `new_key` is of this run alone.
 async fn copy_checked(
     storage: &dyn Storage,
@@ -44,20 +47,23 @@ async fn copy_checked(
     (to, new_key): (Uuid, &str),
     content_type: &str,
     expected: Option<&[u8]>,
-) -> Result<Option<Vec<u8>>, UseCaseError> {
+) -> Result<Option<(Vec<u8>, i64)>, UseCaseError> {
     let Some(bytes) = storage.read(from, key).await? else {
         return Ok(None);
     };
     let sha256 = digest(&SHA256, &bytes).as_ref().to_vec();
+    let size_bytes = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
     if expected.is_some_and(|expected| expected != sha256) {
-        return Ok(Some(sha256));
+        return Ok(Some((sha256, size_bytes)));
     }
     let written = match storage.put(to, new_key, bytes, content_type).await {
         Ok(()) => storage.read(to, new_key).await,
         Err(error) => Err(error),
     };
     let failure = match written {
-        Ok(Some(bytes)) if digest(&SHA256, &bytes).as_ref() == sha256 => return Ok(Some(sha256)),
+        Ok(Some(bytes)) if digest(&SHA256, &bytes).as_ref() == sha256 => {
+            return Ok(Some((sha256, size_bytes)));
+        }
         Ok(_) => UseCaseError::ExternalService("the copy of a file is not the same".into()),
         Err(error) => error,
     };

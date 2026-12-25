@@ -320,7 +320,8 @@ pub async fn is_in_the_only_copy(
     let named = format!(
         "SELECT EXISTS (SELECT FROM properties.departure_properties d JOIN properties.properties p \
          ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
-         WHERE d.workspace_id = $1 AND p.anonymized_at IS NULL AND ({}))",
+         WHERE d.workspace_id = $1 AND p.anonymized_at IS NULL AND ({}) AND NOT EXISTS ( \
+         SELECT FROM properties.departure_packages k WHERE k.workspace_id = d.workspace_id AND k.property_id = d.property_id))",
         linked_to("$2")
     );
     Ok(sqlx::query_scalar(AssertSqlSafe(named))

@@ -9,7 +9,7 @@ const CLOSING: &str = "INSERT INTO customers.closing_owners (workspace_id, deal_
 
 impl Asked {
     /// The routes and the routines delete from the same storage.
-    async fn with_a_property(pool: PgPool) -> Self {
+    pub(super) async fn with_a_property(pool: PgPool) -> Self {
         let mut asked = Self::begin(pool, 1).await;
         let auth = auth_context(asked.app.clone(), asked.emails.clone(), Arc::default());
         let router = http::router(
@@ -66,7 +66,7 @@ impl Asked {
         kept.await.unwrap();
     }
 
-    async fn property(&self) -> String {
+    pub(super) async fn property(&self) -> String {
         let rows = "SELECT format('emptied %s, authorizations %s', bool_and(anonymized_at IS NOT NULL)::text, \
                     (SELECT count(*) FROM properties.authorizations)) FROM properties.properties";
         let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
@@ -191,8 +191,8 @@ async fn audited(asked: &Asked) -> String {
     text(&asked.pool, events).await
 }
 
-const WHOLE: &str = "emptied false, authorizations 1, files 1";
-const EMPTIED: &str = "emptied true, authorizations 0, files 0";
+pub(super) const WHOLE: &str = "emptied false, authorizations 1, files 1";
+pub(super) const EMPTIED: &str = "emptied true, authorizations 0, files 0";
 
 /// An owner, who gave an authorization, and also of a removed property. Out of all of them, the term takes them.
 #[sqlx::test(migrations = false)]
@@ -592,7 +592,7 @@ async fn a_request_by_the_document_ends_what_was_passed_on(pool: PgPool) {
 }
 
 /// The property left with Bia and has no copy outside yet, so the one of the agency is the only one.
-async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
+pub(super) async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
     let asked = Asked::with_a_property(pool).await;
     leaves_with_bia(&asked, is_waiting).await;
     asked.copy().await;
@@ -600,7 +600,7 @@ async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
     asked
 }
 
-async fn leaves_with_bia(asked: &Asked, is_waiting: bool) {
+pub(super) async fn leaves_with_bia(asked: &Asked, is_waiting: bool) {
     let left = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = e.member_id, \
                 leaving_since = now(), transferred_at = CASE WHEN NOT $1 THEN now() END FROM customers.departures e";
     let listed = "INSERT INTO properties.departure_properties \

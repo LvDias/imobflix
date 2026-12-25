@@ -2,12 +2,17 @@
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
 mod authorizations;
+mod copy;
 mod departure;
 mod rentals;
 
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,
+};
+pub use copy::{
+    CopiedPropertyFile, PropertyFile, PropertyPackage, PropertyToCopy, files_to_copy, list_to_copy,
+    package_keys_in_use, people_to_copy, store_package,
 };
 pub use departure::{
     CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,

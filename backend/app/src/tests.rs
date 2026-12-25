@@ -279,6 +279,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            disk: Arc::new(RoomyDisk),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),

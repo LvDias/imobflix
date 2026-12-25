@@ -10,7 +10,7 @@ use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
     ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
-    PropertiesPreview,
+    PropertiesPreview, PropertyFile, PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -22,7 +22,7 @@ use crate::enterprise::value_objects::{
     PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
 use crate::infra::database::{
-    OwnedProperties, PropertiesLeaving, activities, contacts, deals, stages,
+    OwnedProperties, PropertiesLeaving, PropertyPackage, activities, contacts, deals, stages,
 };
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
@@ -235,6 +235,51 @@ pub fn no_properties() -> Arc<dyn OwnedProperties> {
 
 #[async_trait::async_trait]
 impl OwnedProperties for NoProperties {
+    async fn list_to_copy(
+        &self,
+        _: &mut PgConnection,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn people_to_copy(
+        &self,
+        _: &mut PgConnection,
+        _: &PropertyToCopy,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn files_to_copy(
+        &self,
+        _: &mut PgConnection,
+        _: &PropertyToCopy,
+        _: &[Uuid],
+    ) -> Result<Vec<PropertyFile>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    fn has_room_for(&self, _: i64) -> Result<bool, UseCaseError> {
+        Ok(true)
+    }
+
+    async fn store_package(
+        &self,
+        _: &mut PgConnection,
+        _: PropertyPackage<'_>,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn package_keys_in_use(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[String],
+    ) -> Result<Vec<String>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn lock(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<(), UseCaseError> {
         Ok(())
     }
