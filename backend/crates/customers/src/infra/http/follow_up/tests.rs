@@ -250,6 +250,7 @@ async fn a_page_left_behind_does_not_undo_what_changed_elsewhere(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn a_change_between_the_reading_and_the_write_is_refused_only_when_compared(pool: PgPool) {
+    shared_kernel::migrate(&pool).await.unwrap();
     let workspace_id = Uuid::now_v7();
     let scope = Scope::everything_in(workspace_id);
     let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
