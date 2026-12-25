@@ -189,7 +189,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    - Set `SIGN_UP_OPEN=true`, even to have the sign-ups closed later: the database is empty, and closed it would lock you out too.
    - **Do not create the domain `app.` yet.** Without it nobody opens the site, and nobody signs up while the WhatsApp is not ready.
 
-   Press **Deploy** and wait until the log of `imobflix-evolution-instance` says `the instance was created` (`deploy.md`, section 3). Evolution takes a minute to answer for the first time. With `baileys`, connect the phone as that section says.
+   Press **Deploy** and wait until the log of `imobflix-evolution-instance` says `WhatsApp instance ready: created now` (`deploy.md`, section 3). Evolution takes a minute to answer for the first time. With `baileys`, connect the phone as that section says.
 6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
    1. Create the domain `app.` (`deploy.md`, section 2).
    2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.

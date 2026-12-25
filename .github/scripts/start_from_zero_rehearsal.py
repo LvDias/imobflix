@@ -216,9 +216,9 @@ def turn_the_backup_of_the_test_on():
 def expect_the_instance(panel, says):
     """Nothing waits for this service, so `--wait` does not start it: in EasyPanel every service starts."""
     compose(panel, "up", "-d", "--no-build", "--no-deps", INSTANCE_SERVICE)
-    code = shell("docker", "wait", container(INSTANCE_SERVICE)).strip()
+    shell("docker", "wait", container(INSTANCE_SERVICE))
     log = shell("docker", "logs", container(INSTANCE_SERVICE)).strip()
-    expect((code, log.split("\n")[-1]), ("0", says), f"`{INSTANCE_SERVICE}` stopped with 0")
+    expect(log.split("\n")[-1], says, f"the log of `{INSTANCE_SERVICE}` says how it ended")
     expect_that(not any(secret in log for secret in panel.secrets.values()), "and wrote no key")
 
 
@@ -228,8 +228,8 @@ def put_on_the_air(terminal, panel):
     for service in ("imobflix-migrate", "imobflix-rustfs-key"):
         state = shell("docker", "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", container(service)).strip()
         expect(state, "exited 0", f"`{service}` stopped with 0")
-    expect_the_instance(panel, "the instance was created")
-    expect_the_instance(panel, "the instance is there")
+    expect_the_instance(panel, "WhatsApp instance ready: created now")
+    expect_the_instance(panel, "WhatsApp instance ready: it was there")
 
     for address in (SITE, FILES):
         try:

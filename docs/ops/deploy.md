@@ -103,14 +103,14 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
 
-**The WhatsApp instance is created by itself.** In every Deploy `imobflix-evolution-instance` looks for `EVOLUTION_INSTANCE` in Evolution, creates it if it is missing, and stops. It waits up to 5 minutes for Evolution, and the site does not wait for it: without the instance only the messages by WhatsApp stop. The last line of its log says how it ended:
+**The WhatsApp instance is created by itself.** In every Deploy `imobflix-evolution-instance` looks for `EVOLUTION_INSTANCE` in Evolution, creates it if it is missing, and stops. It waits up to 5 minutes for Evolution, and the site does not wait for it: without the instance only the messages by WhatsApp stop. It stops with 0 also when it fails, so that the WhatsApp never fails a Deploy: **only the last line of its log says how it ended.**
 
 | Last line | What to do |
 |---|---|
-| `the instance was created` or `the instance is there` | nothing |
-| `the instance is there, but EVOLUTION_API_KEY is not its key` | the key changed in the panel and not in Evolution, which keeps the one of when the instance was created. Put the former one back. If it does not work any more, choose another `EVOLUTION_INSTANCE`, such as `otp-cloud-2`, and press **Deploy** |
-| `to create the instance, set EVOLUTION_META_PHONE_NUMBER_ID…` | write the two variables and press **Deploy** |
-| `Evolution refused to create the instance` or `Evolution did not answer in 5 minutes` | read the log of `imobflix-evolution`, and press **Deploy** again |
+| `WhatsApp instance ready: …` | nothing |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: the instance is there, but EVOLUTION_API_KEY is not its key` | the key changed in the panel and not in Evolution, which keeps the one of when the instance was created. Put the former one back. If it does not work any more, choose another `EVOLUTION_INSTANCE`, such as `otp-cloud-2`, and press **Deploy** |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: to create the instance, set EVOLUTION_META_PHONE_NUMBER_ID…` | write the two variables and press **Deploy** |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: Evolution refused to create the instance…` or `…Evolution did not answer in 5 minutes…` | read the log of `imobflix-evolution`, and press **Deploy** again |
 
 It does not change an instance that exists. After a new `EVOLUTION_WEBHOOK_KEY`, change its webhook too (`next-deploy.md`, step 10 of part 1).
 
