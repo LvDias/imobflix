@@ -19,13 +19,26 @@ export const isBlank = (numbers: Numbers[] | undefined) =>
   );
 
 /** In place of a page of zeros, for who has just started: what fills the panel, and where it begins. */
-export function FirstPanel({ bookId, seesFinance, seesDeals, writesDeals }: { bookId?: string; seesFinance: boolean; seesDeals: boolean; writesDeals: boolean }) {
+export function FirstPanel({
+  bookId,
+  isOneOfMany,
+  seesFinance,
+  seesDeals,
+  writesDeals,
+}: {
+  bookId?: string;
+  // Another book may have numbers.
+  isOneOfMany: boolean;
+  seesFinance: boolean;
+  seesDeals: boolean;
+  writesDeals: boolean;
+}) {
   const fills = [seesFinance && "lançamentos", seesDeals && "negócios"].filter(Boolean).join(" e ");
   const button = "h-11 md:h-9";
   return (
     <EmptyState
       icon={LayoutDashboard}
-      title="Ainda não há números para mostrar."
+      title={`Ainda não há números para mostrar${isOneOfMany ? " neste livro" : ""}.`}
       description={`O painel se preenche sozinho com os seus ${fills}.${seesFinance ? " Do Financeiro, só conta o que já foi efetivado." : ""}`}
       action={
         <div className="flex flex-wrap justify-center gap-2">
