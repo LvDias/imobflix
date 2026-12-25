@@ -32,7 +32,10 @@ const access = (open: boolean, invitation: number) => [
 ];
 
 const current = legalVersions[0];
-afterEach(() => void legalVersions.splice(0, Infinity, current));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  legalVersions.splice(0, Infinity, current);
+});
 
 beforeEach(() => {
   push.mockReset();
@@ -404,10 +407,15 @@ describe("SignUpPage", () => {
   const closedTitle = "O cadastro está fechado no momento";
 
   it("says that sign-up is closed and offers to sign in", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
     server.use(...access(false, 404));
     renderPage(<SignUpPage />);
     expect(await screen.findByRole("heading", { level: 1, name: closedTitle })).toBeInTheDocument();
-    expect(screen.getByText("Se você recebeu um convite, abra o link do e-mail neste navegador.")).toBeInTheDocument();
+    expect(screen.getByText(/^O Imobflix é um sistema para corretores/)).toHaveTextContent(
+      "Por enquanto, só se cadastra quem recebe um convite de quem já usa.",
+    );
+    expect(screen.getByText("Recebeu um convite? Abra o link do e-mail neste navegador.")).toBeInTheDocument();
+    expect(screen.getByText(/^Dúvidas\?/)).toHaveTextContent("Escreva para suporte@exemplo.com.");
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();

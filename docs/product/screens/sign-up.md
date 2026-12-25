@@ -31,7 +31,7 @@ There is no "confirm password" field: "Mostrar senha" does that job.
 
 | Invitation open in this browser | Page |
 |---|---|
-| no | `h1` "O cadastro está fechado no momento", "Se você recebeu um convite, abra o link do e-mail neste navegador.", then "Já tem cadastro?" and the button "Entrar", and the support contact when there is an e-mail. No form. With a sign-up in progress, its `Alert` stays below the text |
+| no | `h1` "O cadastro está fechado no momento", "O Imobflix é um sistema para corretores de imóveis cuidarem de clientes, negócios e finanças. Por enquanto, só se cadastra quem recebe um convite de quem já usa." †, "Recebeu um convite? Abra o link do e-mail neste navegador." †, then "Já tem cadastro?" and the button "Entrar", and "Dúvidas? Escreva para {suporte}." † when there is an e-mail. No form. With a sign-up in progress, its `Alert` stays below the text |
 | yes | the form, with "Use o e-mail que recebeu o convite." as the help of "E-mail" |
 
 - While the answers are awaited: skeleton, so the form never shows and then leaves. If they fail, or take more than 5 seconds: the form, without the help, and they are not asked again; the server refuses by itself.

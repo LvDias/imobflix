@@ -17,7 +17,7 @@ import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
-import { SupportContact } from "@/components/shared/support-contact";
+import { SupportAddress } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { useTermsInForce } from "@/components/shared/use-terms-in-force";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
+import { brandName } from "@/lib/brand";
 import { legalVersions, marketingConsentText, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
@@ -104,7 +105,8 @@ function SignUpContent() {
       <div className="space-y-6">
         <PageHeader
           title="O cadastro está fechado no momento"
-          description="Se você recebeu um convite, abra o link do e-mail neste navegador."
+          description={`O ${brandName} é um sistema para corretores de imóveis cuidarem de clientes, negócios e finanças. Por enquanto, só se cadastra quem recebe um convite de quem já usa.`}
+          details={<p className="text-sm">Recebeu um convite? Abra o link do e-mail neste navegador.</p>}
         />
         {continueNotice}
         <div className="space-y-3">
@@ -114,7 +116,7 @@ function SignUpContent() {
           </Button>
           {process.env.NEXT_PUBLIC_SUPPORT_EMAIL && (
             <p className="text-sm">
-              <SupportContact />
+              Dúvidas? <SupportAddress />
             </p>
           )}
         </div>
