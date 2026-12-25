@@ -258,6 +258,29 @@ describe("the open request", () => {
     expect(await screen.findByRole("button", { name: ask })).toBeInTheDocument();
   });
 
+  it.each([
+    ["Recusar", "Recusar pedido", "recusado", () => refuse(500), true],
+    ["Recusar", "Recusar pedido", "recusado", () => HttpResponse.error(), false],
+    ["Cancelar pedido", "Cancelar pedido", "cancelado", () => HttpResponse.error(), true],
+  ])("after a lost answer to %s, reads again and says where to check", async (button, sure, done, reply, wasSaved) => {
+    origin = { ...ofCaio, open_request: { ...open, can_answer: button === "Recusar", can_cancel: button !== "Recusar" } };
+    server.use(
+      http.post("*/api/ownership-requests/:id/:action", () => {
+        if (wasSaved) origin = { ...origin, open_request: null };
+        return reply();
+      }),
+    );
+    openRecord();
+    await press(button);
+    await confirm(sure);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      `Não deu para confirmar se o pedido foi ${done}. Confira na ficha do cliente antes de repetir.`,
+    );
+    expect(screen.queryAllByRole("heading", { name: /^Pedido para passar/ })).toHaveLength(wasSaved ? 0 : 1);
+    if (wasSaved) await waitFor(() => expect(alert.parentElement).toHaveFocus());
+  });
+
   it("sends once, and says why it was refused when the request is over", async () => {
     origin = { ...ofCaio, open_request: { ...open, can_answer: true } };
     const held = heldRequest();
@@ -447,7 +470,8 @@ describe("accepting", () => {
 
   it.each([
     ["accepted", () => new HttpResponse(null, { status: 204 }), /você não vê mais o cadastro\.$/],
-    ["failed", () => refuse(500), /chegou depois que você saiu da página\.$/],
+    ["refused", () => refuse(429), /chegou depois que você saiu da página\.$/],
+    ["not confirmed", () => refuse(500), /^Não deu para confirmar se o pedido foi aceito\./],
   ])("only says that it was %s to who already left the page, and keeps nothing of the customer", async (how, reply, said) => {
     team("caio");
     origin = { ...ofCaio, assignee_id: "davi", open_request: toAnswer };
