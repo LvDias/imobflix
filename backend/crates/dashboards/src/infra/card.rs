@@ -6,7 +6,7 @@ use shared_kernel::UseCaseError;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::enterprise::entities::{Card, CardData, StoredCard};
+use crate::enterprise::entities::{Card, CardData, MIN_SIZE, StoredCard};
 use crate::enterprise::value_objects::{
     CardKind, Chart, Format, Grouping, Measure, Period, Source,
 };
@@ -100,9 +100,9 @@ impl From<DashboardAskDto> for DashboardCardDto {
             id: ask.id,
             kind: DashboardCardKindDto::Numbers,
             title: None,
-            width: 1,
-            height: 1,
-            // Any that fits: the numbers do not depend on it.
+            // Any that fits: the numbers depend on neither the size nor the chart.
+            width: MIN_SIZE,
+            height: MIN_SIZE,
             chart: Some(match ask.group_by {
                 Some(_) => DashboardChartDto::Table,
                 None => DashboardChartDto::Number,
@@ -128,9 +128,11 @@ pub struct DashboardCardDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(max_length = 60)]
     pub title: Option<String>,
-    /// From 1 to 4. The cards fill the grid in the order of the list.
+    /// In columns of a grid of 12. The cards fill it in the order of the list.
+    #[schema(minimum = 3, maximum = 12)]
     pub width: u16,
-    /// From 1 to 3.
+    /// In steps of the grid.
+    #[schema(minimum = 3, maximum = 12)]
     pub height: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart: Option<DashboardChartDto>,
@@ -270,8 +272,8 @@ pub fn stored(value: Value) -> StoredCard {
     StoredCard::Unknown {
         id: text("id").unwrap_or_default(),
         title: text("title"),
-        width: number("width").max(1),
-        height: number("height").max(1),
+        width: number("width").max(MIN_SIZE),
+        height: number("height").max(MIN_SIZE),
     }
 }
 
@@ -284,11 +286,11 @@ mod tests {
     #[test]
     fn a_card_is_read_as_it_was_stored() {
         for card in [
-            json!({ "id": "a", "kind": "numbers", "title": "Receitas", "width": 4,
-                "height": 3, "chart": "bar", "source": "finance_results", "measures": ["income"],
+            json!({ "id": "a", "kind": "numbers", "title": "Receitas", "width": 12,
+                "height": 5, "chart": "bar", "source": "finance_results", "measures": ["income"],
                 "group_by": "category", "period": "2026-05",
                 "filter": { "book_id": Uuid::nil(), "with_pending": true } }),
-            json!({ "id": "b", "kind": "formula", "width": 1, "height": 1,
+            json!({ "id": "b", "kind": "formula", "width": 3, "height": 3,
                 "text": "={a}*2", "format": "percent" }),
         ] {
             let read = stored(card.clone());
@@ -317,6 +319,6 @@ mod tests {
             assert_eq!(shown, with(json!({ "kind": "unknown" })));
         }
         let nothing = stored(json!(null));
-        assert!(matches!(nothing, StoredCard::Unknown { width: 1, .. }));
+        assert!(matches!(nothing, StoredCard::Unknown { width: 3, .. }));
     }
 }
