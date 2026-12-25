@@ -10907,6 +10907,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["SimilarKindDto"];
+            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled. */
+            status: components["schemas"]["EntryStatusDto"];
         };
         SimilarIncomeDto: {
             /** Format: int64 */
