@@ -29,7 +29,12 @@ let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "er
 let answer: () => Response;
 let contestUntil: string | null;
 
-const open = (over: Partial<Origin> | null = {}, kind: "agency" | "individual" = "agency") =>
+const open = (
+  over: Partial<Origin> | null = {},
+  kind: "agency" | "individual" = "agency",
+  permissions = owner,
+  propertiesEnabled = false,
+) =>
   renderSignedIn(
     <>
       <PrivacyActions
@@ -39,8 +44,9 @@ const open = (over: Partial<Origin> | null = {}, kind: "agency" | "individual" =
       />
       <Toaster />
     </>,
-    owner,
+    permissions,
     kind,
+    propertiesEnabled,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const fill = async () => {
@@ -88,6 +94,19 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
     /Apaga de vez.*só esta pessoa deu é apagada.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
   );
+});
+
+it.each([
+  ["always, to who does not see every property", owner, true],
+  ["never, to who sees them all", [...owner, "property:read", "property:manage"], false],
+])("says that other properties may change too: %s", async (_, permissions, isSaid) => {
+  open({}, "agency", permissions, true);
+  await press("Pedir para apagar");
+  const send = await screen.findByRole("button", { name: "Enviar pedido" });
+  await waitFor(() => expect(send).toHaveAccessibleDescription(/Nada é apagado agora/));
+  const text = /Outros imóveis desta conta também podem mudar\./;
+  if (isSaid) expect(send).toHaveAccessibleDescription(text);
+  else expect(screen.queryByText(text)).not.toBeInTheDocument();
 });
 
 it("says that the files of rentals are erased, also as the only thing of a property", async () => {

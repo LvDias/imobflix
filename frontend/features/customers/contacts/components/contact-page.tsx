@@ -138,7 +138,10 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
   // "Not found" is also the answer of an account without properties: asking again brings the same.
   const hasNone = useRefusal(contact.id, owned) === "gone";
-  const showsProperties = !hasNone && (owned.isLoadingError || retriesProperties || Boolean(owned.data?.total));
+  const { canRead: readsProperties, seesOnlySome } = usePropertyAccess();
+  const showsProperties =
+    !hasNone &&
+    ((readsProperties && seesOnlySome) || owned.isLoadingError || retriesProperties || Boolean(owned.data?.total));
   const propertiesHadFocus = useRef(false);
   const contactId = contact.id;
   const mergeFrom =

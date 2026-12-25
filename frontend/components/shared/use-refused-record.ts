@@ -33,6 +33,8 @@ export function useErasedRecord(
   queryKey: string[],
   isShown: boolean,
   erased: ReturnType<typeof refusalOf> | "anonymized",
+  // Why it left, when the person may know.
+  reason?: string,
 ) {
   const queryClient = useQueryClient();
   const hasUnsavedText = useUnsavedText();
@@ -78,6 +80,11 @@ export function useErasedRecord(
     [queryClient],
   );
 
+  const sayWhatHappened = useEffectEvent((losesNow: boolean) => {
+    const said = [reason, losesNow && "O que você digitou não foi salvo."].filter(Boolean).join(" ");
+    if (said) toast.warning(said, lastingNotice);
+  });
+
   const forgetReadings = useEffectEvent((why: NonNullable<typeof erased>) => {
     if (why !== "anonymized") {
       // A failure after the refusal would show the last good reading again.
@@ -107,7 +114,7 @@ export function useErasedRecord(
     if (erased) forgetReadings(erased);
     if (!wasShown.current) return;
     wasShown.current = false;
-    if (losesNow) toast.warning("O que você digitou não foi salvo.", lastingNotice);
+    sayWhatHappened(losesNow);
     if (!erased) return;
     // After the sheets that closed say where they leave the focus.
     const timer = setTimeout(() => shownTitle()?.focus());

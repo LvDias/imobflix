@@ -6,6 +6,8 @@ import { hasRent, hasSale, type Category, type Purpose } from "../../shared/opti
 import { tooLong } from "../../shared/text";
 
 export type NewPropertyValues = Details & {
+  // Only an agency asks it. Undefined in an individual account, whose API refuses it.
+  belongs_to?: NonNullable<NewProperty["belongs_to"]> | "";
   purpose: Purpose | "";
   category: Category | "";
   state: string;
@@ -27,10 +29,11 @@ export const emptyProperty: NewPropertyValues = {
 };
 
 export const newPropertySchema = z.custom<NewPropertyValues>().superRefine((values, context) => {
-  const { purpose, category, state, city, district } = values;
+  const { belongs_to, purpose, category, state, city, district } = values;
   const report = (field: keyof NewPropertyValues, message: string | undefined) => {
     if (message) context.addIssue({ code: "custom", path: [field], message });
   };
+  if (belongs_to === "") report("belongs_to", "Escolha para quem foi a autorização.");
   if (!purpose) report("purpose", "Escolha a finalidade.");
   if (!category) report("category", "Escolha a categoria.");
   if (!state) report("state", "Escolha o estado.");
@@ -46,11 +49,12 @@ export const newPropertySchema = z.custom<NewPropertyValues>().superRefine((valu
 });
 
 export function toNewProperty(values: NewPropertyValues, action_id: string): NewProperty | undefined {
-  const { purpose, category, state, city, district, sale_price, rent } = values;
+  const { belongs_to, purpose, category, state, city, district, sale_price, rent } = values;
   if (!purpose || !category) return undefined;
   const details = Object.entries(toDetailsBody(values, category)).filter(([, value]) => value !== null);
   return {
     action_id,
+    ...(belongs_to && { belongs_to }),
     purpose,
     category,
     state,

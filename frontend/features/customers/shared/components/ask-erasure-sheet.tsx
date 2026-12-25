@@ -29,6 +29,7 @@ import {
   type ErasureRequest,
   type ErasureTarget,
 } from "../api/use-erasures";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { text } from "../schemas/text";
 import { formatDay } from "./dates";
@@ -277,6 +278,7 @@ function AskForm({
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const erasesRentalFiles = preview.erased_rental_files.length > 0;
   const hasProperties = hasAuthorizations || erasesRentalFiles || keepsFiles || preview.properties.length > 0;
+  const { seesOnlySome } = usePropertyAccess();
   const described = item
     ? [`${id}-effect`]
     : [
@@ -284,6 +286,7 @@ function AskForm({
         ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
         ...(erasesRentalFiles ? [`${id}-erased-properties-rentals`] : []),
         ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
+        ...(seesOnlySome ? [`${id}-others`] : []),
         ...(hasProperties ? [`${id}-today`] : []),
         `${id}-effect`,
       ];
@@ -375,6 +378,7 @@ function AskForm({
         ) : (
           <>
             {children?.(`${id}-erased`, preview)}
+            {seesOnlySome && <p id={`${id}-others`}>Outros imóveis desta conta também podem mudar.</p>}
             {hasProperties && (
               <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
             )}

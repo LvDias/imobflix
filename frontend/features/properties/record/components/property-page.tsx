@@ -127,8 +127,18 @@ export function PropertyPage({
   const hasOnlyOverview = Boolean(overview) && (!seesAll || Boolean(recordRefusal));
   const [sawAll, setSawAll] = useState(false);
   if (property && !sawAll) setSawAll(true);
+  const { is_captor = false } = overviewQuery.data?.listing ?? {};
+  const [wasCaptor, setWasCaptor] = useState(false);
+  if (property && wasCaptor !== is_captor) setWasCaptor(is_captor);
+  // The refusal of the whole record comes before the overview says who the captor is now.
+  const stoppedBeingCaptor = hasOnlyOverview && wasCaptor && (Boolean(recordRefusal) || !is_captor);
   const editorOf = useEditors(Boolean(property));
-  useErasedRecord(propertyKey(id), Boolean(property), refusal ?? (hasOnlyOverview && sawAll ? "gone" : undefined));
+  useErasedRecord(
+    propertyKey(id),
+    Boolean(property),
+    refusal ?? (hasOnlyOverview && sawAll ? "gone" : undefined),
+    stoppedBeingCaptor ? "Você não é mais o captador deste imóvel." : undefined,
+  );
   useForgetRefused(propertyKey(id), refusal ?? (hasOnlyOverview ? "gone" : undefined), hasOnlyOverview);
   const { refetch: readOverview } = overviewQuery;
   const isBehind = inAgency && Boolean(recordRefusal);

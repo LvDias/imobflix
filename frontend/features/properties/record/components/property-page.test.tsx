@@ -237,13 +237,45 @@ describe("in an agency", () => {
       expect(screen.getByRole("region", { name: "Localização" })).toHaveTextContent("fale com Caio Exemplo."),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(await screen.findAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    const lost = "Você não é mais o captador deste imóvel. O que você digitou não foi salvo.";
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
     const heading = screen.getByRole("heading", { level: 1, name: flat.title });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(document.body).not.toHaveTextContent(flat.street!);
     await waitFor(() => expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined());
     expect(client.getQueryData(owners)).toBeUndefined();
     expect(client.getQueryData(propertyKey("outro"))).toBeDefined();
+  });
+
+  it("says it also when saving is what finds out", async () => {
+    server.use(
+      http.patch(at, () => {
+        listing = teamListing;
+        return refuse(403);
+      }),
+    );
+    openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(
+      await screen.findByText("Você não é mais o captador deste imóvel. O que você digitou não foi salvo."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["says only that to a captor who typed nothing", captor, true],
+    ["says nothing about it to who was not the captor", { ...captor, is_captor: false }, false],
+  ])("%s", async (_, before, isSaid) => {
+    const { client } = openIn(before);
+    await section("Anotações internas");
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    await waitFor(() => expect(others("Anotações internas")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    expect(screen.queryAllByText("Você não é mais o captador deste imóvel.")).toHaveLength(isSaid ? 1 : 0);
   });
 
   it("closes the page when the person does not see the property any more", async () => {

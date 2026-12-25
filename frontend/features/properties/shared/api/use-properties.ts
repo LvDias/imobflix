@@ -102,14 +102,34 @@ export function usePropertyWrites() {
     return property;
   }
 
+  // Refused: somebody else may be the captor now, and the overview says so. An individual account has none to read.
+  async function change<Data>(id: string, request: Promise<Data>) {
+    try {
+      return await request;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        void queryClient.invalidateQueries({ queryKey: overviewKey(id), exact: true });
+      }
+      throw error;
+    }
+  }
+
   return {
     register: async (body: NewProperty) => keep(await answer(api.POST("/api/properties", { body }))),
-    update: async ({ id, version }: Property, change: PropertyChange) =>
+    update: async ({ id, version }: Property, values: PropertyChange) =>
       keep(
-        await answer(api.PATCH("/api/properties/{id}", { params: { path: { id } }, body: { ...change, version } })),
+        await change(
+          id,
+          answer(api.PATCH("/api/properties/{id}", { params: { path: { id } }, body: { ...values, version } })),
+        ),
       ),
     setStatus: async ({ id, version }: Property, status: Property["status"]) =>
-      keep(await answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } }))),
+      keep(
+        await change(
+          id,
+          answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } })),
+        ),
+      ),
     async remove({ id, version }: Property) {
       const { error, response } = await api.DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } });
       if (!response.ok) throw new ApiError(response, error);

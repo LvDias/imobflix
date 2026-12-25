@@ -355,6 +355,34 @@ for (const width of [320, 360, 1280]) {
   }
 }
 
+for (const width of [320, 1280]) {
+  test(`asks who the owner authorized when registering in an agency, at ${width}px`, async ({ page }) => {
+    const { sent } = await serve(page);
+    const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions, role: "broker" };
+    const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "broker" }];
+    await page.route("**/api/me", (route) =>
+      route.fulfill({
+        json: { data: { ...owner, properties_enabled: true, can_register_properties: true, workspaces, workspace } },
+      }),
+    );
+    await open(page, "/imoveis?novo=1", width);
+    const form = sheet(page, "Cadastrar imóvel");
+    await form.getByRole("button", { name: "Salvar" }).click();
+    await expect(form.getByText("Escolha para quem foi a autorização.")).toBeVisible();
+    await expect(form.getByRole("radio", { name: /^Imobiliária/ })).toBeFocused();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Space");
+    await form.getByRole("radio", { name: "Venda", exact: true }).click();
+    await form.getByLabel("Categoria").selectOption("Casa");
+    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Cidade").fill("Cidade Inventada");
+    await form.getByLabel("Bairro").fill("Vila Inventada");
+    await form.getByRole("button", { name: "Salvar" }).click();
+    await expect.poll(() => sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ belongs_to: "agency" });
+  });
+}
+
 test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
   const { sent } = await serve(page);
   await open(page, "/imoveis", 1280);

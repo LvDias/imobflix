@@ -14,7 +14,8 @@ import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
-import { usePlaces, usePropertyWrites, type Property } from "../../shared/api/use-properties";
+import { useCurrentUser } from "@/lib/session";
+import { useInAgency, usePlaces, usePropertyPermissions, usePropertyWrites, type Property } from "../../shared/api/use-properties";
 import { CategorySelect } from "../../shared/components/category-select";
 import { DetailFields } from "../../shared/components/detail-fields";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
@@ -23,6 +24,22 @@ import { hasRent, hasSale, keysOf, purposeLabels } from "../../shared/options";
 import { emptyProperty, newPropertySchema, toNewProperty, type NewPropertyValues } from "../schemas/new-property";
 
 const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLabels[value] }));
+
+const belongsToOptions = (isOwner: boolean) => [
+  {
+    value: "agency",
+    label: "Imobiliária",
+    description:
+      "O imóvel é da imobiliária e continua nela se você sair. A equipe vê, sem o proprietário e o endereço exato.",
+  },
+  {
+    value: "captor",
+    label: "Eu, como captador",
+    description: isOwner
+      ? "O imóvel é seu, dentro desta imobiliária. Os administradores veem. A equipe não vê."
+      : "O imóvel é seu e vai com você se você sair. O titular e os administradores veem. A equipe não vê.",
+  },
+];
 
 export function NewPropertyForm({
   onCreated,
@@ -38,7 +55,13 @@ export function NewPropertyForm({
   const saidLate = useLateFailure();
   const afterSuccess = useAfterSuccess();
   const { register: registerProperty } = usePropertyWrites();
-  const form = useForm<NewPropertyValues>({ resolver: zodResolver(newPropertySchema), defaultValues: emptyProperty });
+  const inAgency = useInAgency();
+  const { canManage } = usePropertyPermissions();
+  const isOwner = useCurrentUser().data?.workspace?.role === "owner";
+  const form = useForm<NewPropertyValues>({
+    resolver: zodResolver(newPropertySchema),
+    defaultValues: inAgency ? { ...emptyProperty, belongs_to: "" } : emptyProperty,
+  });
   const { control, formState, register } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const [purpose, category, state, city] = useWatch({ control, name: ["purpose", "category", "state", "city"] });
@@ -85,6 +108,22 @@ export function NewPropertyForm({
           <SaveFailure error={failure}>
             {isUnconfirmed(failure) && <p>Confira em Imóveis antes de salvar de novo.</p>}
           </SaveFailure>
+        )}
+        {inAgency && (
+          <Controller
+            control={control}
+            name="belongs_to"
+            render={({ field: { onChange, ...field } }) => (
+              <RadioField
+                {...field}
+                legend="Para quem o proprietário deu a autorização?"
+                help={canManage ? "Para registrar no nome de um corretor, peça que ele cadastre." : undefined}
+                options={belongsToOptions(isOwner)}
+                error={errors.belongs_to?.message}
+                onValueChange={onChange}
+              />
+            )}
+          />
         )}
         <Controller
           control={control}
@@ -139,7 +178,7 @@ export function NewPropertyForm({
           </div>
         )}
         <p className="text-sm text-muted-foreground">
-          Só finalidade, categoria, estado, cidade e bairro são obrigatórios.
+          Só {inAgency && "a autorização, "}finalidade, categoria, estado, cidade e bairro são obrigatórios.
         </p>
         <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
       </form>

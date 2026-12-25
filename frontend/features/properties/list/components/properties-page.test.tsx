@@ -380,6 +380,50 @@ describe("registering", () => {
     expect(await screen.findByText("Imóvel cadastrado: IM-0042.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Imobiliária", "agency"],
+    ["Eu, como captador", "captor"],
+  ])("asks in an agency who the owner authorized: %s", async (label, belongs_to) => {
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1" hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      broker,
+      true,
+      false,
+      "agency",
+      true,
+    );
+    const dialog = await sheet();
+    expect(within(dialog).queryByText(/peça que ele cadastre/)).not.toBeInTheDocument();
+    await fillRequired(dialog);
+    await save(dialog);
+    expect(await within(dialog).findByText("Escolha para quem foi a autorização.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    const option = within(dialog).getByRole("radio", { name: new RegExp(`^${label}`) });
+    expect(option).toHaveAccessibleDescription(/^O imóvel é /);
+    await userEvent.click(option);
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ belongs_to, purpose: "sale" });
+  });
+
+  it("tells who manages how to register in the name of a broker", async () => {
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1" hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      [...broker, "property:manage"],
+      true,
+      false,
+      "agency",
+      true,
+    );
+    expect(
+      within(await sheet()).getByRole("radiogroup", { name: "Para quem o proprietário deu a autorização?" }),
+    ).toHaveAccessibleDescription("Para registrar no nome de um corretor, peça que ele cadastre.");
+  });
+
   it("sends only what the purpose and the category have, and gives back what was typed", async () => {
     open("?novo=1");
     const dialog = await sheet();
