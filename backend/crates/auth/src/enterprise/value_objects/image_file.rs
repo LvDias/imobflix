@@ -1,10 +1,8 @@
-use shared_kernel::{UseCaseError, is_heic};
+use shared_kernel::{HEIC_REFUSED, UseCaseError, is_heic};
 
 use super::ProfileFile;
 
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
-const HEIC_REFUSED: &str =
-    "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.";
 
 pub struct ImageFile {
     bytes: Vec<u8>,
@@ -51,7 +49,10 @@ impl ImageFile {
     }
 
     pub fn too_large(file: ProfileFile) -> UseCaseError {
-        UseCaseError::validation(file.as_str(), "A foto passa de 10 MB. Escolha outra.")
+        UseCaseError::validation(
+            file.as_str(),
+            "A foto passa de 10 MB. Envie uma versão menor ou um print dela.",
+        )
     }
 
     pub fn extension(&self) -> &'static str {
@@ -117,7 +118,7 @@ mod tests {
         assert_eq!(error.status().as_u16(), 422);
         assert_eq!(
             error.body().error.message,
-            "A foto passa de 10 MB. Escolha outra."
+            "A foto passa de 10 MB. Envie uma versão menor ou um print dela."
         );
     }
 }

@@ -1,4 +1,4 @@
-use shared_kernel::{UseCaseError, is_heic};
+use shared_kernel::{HEIC_REFUSED, UseCaseError, is_heic};
 use uuid::Uuid;
 
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
@@ -179,9 +179,7 @@ impl PhotoFile {
 fn refused(bytes: &[u8], kind: PhotoKind) -> UseCaseError {
     let message = match (is_heic(bytes), kind) {
         (false, _) => "Este arquivo não é JPG, PNG ou WebP.",
-        (true, PhotoKind::Property) => {
-            "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print."
-        }
+        (true, PhotoKind::Property) => HEIC_REFUSED,
         (true, _) => {
             "Imagens HEIC ainda não são aceitas. Envie em JPG, ou tire um print da imagem e envie o print."
         }

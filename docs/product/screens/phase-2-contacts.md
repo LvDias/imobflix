@@ -78,7 +78,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 
 - `<ul>`: kind, file name, size, date, and the deal it belongs to. Buttons "Abrir" and "Remover", with the file's name in the accessible name.
 - **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text: "PDF, JPG, PNG ou WebP, até 20 MB.". One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
-- Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "O arquivo passa de 20 MB.", "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.".
+- Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print." †, "O arquivo passa de 20 MB.", "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.".
 - **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura fica registrada na auditoria.".
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".
 - Empty: "Nenhum arquivo.". Error: only in this block.

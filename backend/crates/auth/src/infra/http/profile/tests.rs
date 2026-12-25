@@ -454,7 +454,10 @@ async fn wrong_files_return_422_and_ten_megabytes_pass(pool: PgPool) {
                 b"".as_slice(),
                 "Este arquivo não é uma imagem JPG, PNG ou WebP.",
             ),
-            (&too_large, "A foto passa de 10 MB. Escolha outra."),
+            (
+                &too_large,
+                "A foto passa de 10 MB. Envie uma versão menor ou um print dela.",
+            ),
         ] {
             let (status, body) = ana.send("PUT", path, bytes.to_vec()).await;
             assert_eq!(status, 422);
