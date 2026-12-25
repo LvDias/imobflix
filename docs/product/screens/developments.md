@@ -173,6 +173,7 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 - Closing from step 2 on asks first. Leaving the page drops the spreadsheet: on the way back, "A planilha foi fechada quando você saiu da página. Escolha o arquivo de novo." The form of step 6 stays, as any typed text.
 - A hidden row says so wherever it is named: "linhas 4 e 9 (oculta)".
 - "Voltar" to the columns reads the file again, because the other columns already left the memory, and keeps the five choices. "Voltar" in step 6 goes to the last step with its choices. When something was changed in step 6, it asks first: "Descartar o que você mudou aqui?", "As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam."
+- Who leaves the page in step 6 and comes back still has the prices, but not the spreadsheet. "Voltar" then always asks: "Descartar estes preços?", "A planilha foi fechada quando você saiu da página. Para voltar, será preciso escolher o arquivo de novo." †
 - Closing asks also while the last list is read for step 6, and when that reading fails.
 - A long name is cut at 80 characters, and breaks at 320 px.
 - **409** in step 6: the values of the spreadsheet stay, also one equal to the price of before.

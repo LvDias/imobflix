@@ -324,6 +324,12 @@ it("says why a file is refused, and takes another one", async () => {
   expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 });
 
+const leaveAndReturn = async (rerender: (page: React.ReactNode) => void) => {
+  rerender(<Activity mode="hidden">{page}</Activity>);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  rerender(<Activity mode="visible">{page}</Activity>);
+};
+
 describe("until the form is there to ask", () => {
   const file = "Planta;Preço\n3 quartos;800.000,00";
   async function toLast(dialog: HTMLElement) {
@@ -373,6 +379,35 @@ describe("until the form is there to ask", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect(await within(dialog).findByLabelText("3 quartos")).toHaveValue(three.id);
   });
+});
+
+it("keeps the prices of who left the page, and says that the spreadsheet is gone before going back", async () => {
+  const { rerender } = signedIn(<Activity mode="visible">{page}</Activity>);
+  const dialog = await openSheet();
+  await choose(dialog, "Planta;Preço\n3 quartos da planilha;800.000,00", "tabela.csv");
+  await within(dialog).findByLabelText("Linha dos títulos");
+  await select(dialog, "Linha dos títulos", /^Linha 1/);
+  await select(dialog, "Planta", /^Coluna A/);
+  await select(dialog, "Preço", /^Coluna B/);
+  await next(dialog);
+  await within(dialog).findByLabelText("3 quartos da planilha");
+  await select(dialog, "3 quartos da planilha", /^3 quartos/);
+  await next(dialog);
+  await waitFor(async () =>
+    expect(within(await group(dialog, /^3 quartos/)).getByLabelText("Preço")).toHaveValue("800.000,00"),
+  );
+  await leaveAndReturn(rerender);
+
+  const sheet = await screen.findByRole("dialog", { name: "Importar planilha" });
+  expect(within(await group(sheet, /^3 quartos/)).getByLabelText("Preço")).toHaveValue("800.000,00");
+  // Nothing was changed, and it asks all the same.
+  await userEvent.click(within(sheet).getByRole("button", { name: "Voltar" }));
+  const question = await screen.findByRole("alertdialog", { name: "Descartar estes preços?" });
+  expect(question).toHaveTextContent("Para voltar, será preciso escolher o arquivo de novo.");
+  await userEvent.click(within(question).getByRole("button", { name: "Descartar" }));
+  expect(await within(sheet).findByRole("heading", { name: "Escolha o arquivo" })).toBeInTheDocument();
+  expect(within(sheet).queryByLabelText("Preço")).not.toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("3 quartos da planilha");
 });
 
 it("goes back with what was chosen, and reads the file again for the columns", async () => {
