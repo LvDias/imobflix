@@ -254,7 +254,7 @@ test("the record of a customer leads to the rental at 320px", async ({ page }) =
   await open(page, record, 320);
   await region(page, "Locações").getByRole("link").press("Enter");
   await expect(page).toHaveURL(/\/imoveis\/imovel\?locacao=locacao$/);
-  await expect(region(page, "Locação").getByRole("heading", { name: "Residencial" })).toBeVisible();
+  await expect(region(page, "Locação").getByText("Em vigor").first()).toBeVisible();
 });
 
 for (const { losesOwner, width } of [
@@ -354,7 +354,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
     test(`the sections of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
       await open(page, "/imoveis/imovel", width, colorScheme);
-      await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+      await expect(region(page, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
       await expect(region(page, "Matrícula").getByRole("button", { name: /^Mostrar/ })).toBeVisible();
       await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
       await region(page, "Arquivos").getByRole("button", { name: "Escolher arquivo" }).press("Enter");
@@ -392,6 +392,17 @@ for (const width of [320, 1280]) {
     expect(addresses.filter((address) => /owners|registry-number|documents|authorizations/.test(address))).toEqual([]);
   });
 }
+
+test("writes to the owner from the property at 320px", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis/imovel", 320);
+  const owners = region(page, "Proprietários");
+  for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/"], [/^Ligar: /, "tel:+"]] as const) {
+    const link = owners.getByRole("link", { name });
+    await expect(link).toHaveAttribute("href", `${address}${bia.whatsapp!.replace(/\D/g, "")}`);
+  }
+  await expectAccessible(page, 320);
+});
 
 test("a property without an owner says what is missing and leads to where one is added", async ({ page }) => {
   await serve(page, { hasOwner: false });
@@ -461,7 +472,7 @@ test("an erasure takes the place of a page that is sending a photo in another ta
     void dialog.dismiss();
   });
   await open(tab, "/imoveis/imovel", 1280);
-  await expect(region(tab, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+  await expect(region(tab, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
   // The browser only asks in a page that was touched.
   await region(tab, "Fotos").getByRole("heading", { name: "Fotos" }).click();
   await tab.locator('input[type="file"][multiple]').setInputFiles({ name: "1.jpg", mimeType: "image/jpeg", buffer: Buffer.from("foto") });
@@ -616,7 +627,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of the rental, of what is beside it and of its forms is lost", async ({ page }) => {
     await serve(page);
     await open(page, "/imoveis/imovel", 320);
-    await expect(region(page, "Proprietários").getByRole("link", { name: longName })).toBeVisible();
+    await expect(region(page, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
     await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
     const adjust = page.getByRole("button", { name: /^Reajustar/ });
     await expect(adjust).toBeVisible();

@@ -298,7 +298,7 @@ On saving "Localização" with the same CEP, number and complement (and, under a
 
 ### "Proprietários"
 
-- `<ul>`: name (link to the record), WhatsApp, "Tirar deste imóvel" (accessible name with the person's name). Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
+- `<ul>`: name (link to the record), WhatsApp, "Escrever no WhatsApp" (new tab), "Ligar" and "Tirar deste imóvel" (accessible names with the person's name). A removed customer has neither of the first two †. Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
 - **"Adicionar proprietário":** `FormSheet`, `ContactSearch` or a new customer with name and WhatsApp, `PossibleMatches` included. "O proprietário entra em Clientes. Isso não cria um negócio." A new one has the fields of any quick registration, with the source "Captação" already chosen. Already there: "Já é proprietário", cannot be picked. Toast "Proprietário adicionado."
 - 10: "Este imóvel já tem o máximo de proprietários.", without the button.
 - "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua. As autorizações que ele já deu não mudam." †, "Tirar". Focus on the next row or the heading.

@@ -87,11 +87,11 @@ test("a property goes from the registration with only what is required to sold, 
     await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Fotos"]);
     await expect(section("Histórico")).toContainText("Proprietários alterados");
 
-    await section("Proprietários").getByRole("link", { name: owner }).click();
+    await section("Proprietários").getByRole("link", { name: owner, exact: true }).click();
     await expect(heading(page, owner)).toBeVisible();
     await section("Imóveis").getByRole("link", { name: "Apartamento de 3 quartos, Setor Bueno" }).click();
     await expect(page).toHaveURL(record);
-    await expect(section("Proprietários").getByRole("link", { name: owner })).toBeVisible();
+    await expect(section("Proprietários").getByRole("link", { name: owner, exact: true })).toBeVisible();
   });
 
   await test.step("changes the price twice", async () => {
