@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { expect, test } from "vitest";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { rowAfter, useRemovalLanding } from "./focus-next";
+import { focusNext, rowAfter, useRemovalLanding } from "./focus-next";
 
 function Row({ name }: { name: string }) {
   const rowRef = useRef<HTMLLIElement>(null);
@@ -55,4 +55,52 @@ test("a row that leaves does not take the focus from where the person went", asy
   await user.click(screen.getByLabelText("Busca"));
   rerender(list(["Bia"]));
   expect(screen.getByLabelText("Busca")).toHaveFocus();
+});
+
+const page = (
+  <main tabIndex={-1}>
+    <ul>
+      <li>
+        <button>Remover</button>
+      </li>
+    </ul>
+    <h2 tabIndex={-1}>Lista</h2>
+    <input aria-label="Busca" />
+  </main>
+);
+
+test.each([
+  ["on the page, where Safari leaves it", () => screen.getByRole("main"), true],
+  ["on the button", () => screen.getByRole("button"), true],
+  ["on another field", () => screen.getByLabelText("Busca"), false],
+])("the focus %s moves only when nobody went elsewhere", (_, from, moves) => {
+  render(page);
+  from().focus();
+  focusNext(screen.getByRole("listitem"), screen.getByRole("heading"));
+  expect(moves ? screen.getByRole("heading") : from()).toHaveFocus();
+});
+
+test("the target outside the block takes the focus that a click left on the block of the row", () => {
+  render(
+    <main>
+      <h1 tabIndex={-1}>Cartões</h1>
+      <div data-testid="block" tabIndex={-1}>
+        <p>Lista</p>
+      </div>
+    </main>,
+  );
+  screen.getByTestId("block").focus();
+  focusNext(screen.getByText("Lista"), screen.getByRole("heading"));
+  expect(screen.getByRole("heading")).toHaveFocus();
+});
+
+test("after a removal the next row takes the focus from the page", async () => {
+  const { rerender } = render(<main tabIndex={-1}>{list(["Ana", "Bia"])}</main>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Remover Ana" }));
+  await user.click(screen.getByRole("button", { name: "Confirmar" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Remover Ana" })).toHaveFocus());
+  screen.getByRole("main").focus();
+  rerender(<main tabIndex={-1}>{list(["Bia"])}</main>);
+  expect(screen.getByRole("listitem", { name: "Bia" })).toHaveFocus();
 });

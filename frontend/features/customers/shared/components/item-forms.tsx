@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
@@ -94,7 +95,7 @@ export function EditItemForm({
   useEffect(() => {
     const row = formRef.current?.closest("li");
     return () => {
-      if (document.activeElement === document.body) row?.querySelector<HTMLElement>("[data-edit]")?.focus();
+      if (row) focusNext(null, row.querySelector<HTMLElement>("[data-edit]"));
     };
   }, []);
   return (

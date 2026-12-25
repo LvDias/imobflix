@@ -10,7 +10,7 @@
 
 ## Focus
 
-`components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. Never `requestAnimationFrame`.
+`components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. To ask whether the person is still there, use `isFocusAround`, not `document.body`: a click in Safari leaves the focus on the page around the button. Never `requestAnimationFrame`.
 
 ## Money, dates and phones
 

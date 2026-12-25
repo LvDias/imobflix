@@ -6,6 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { focusNext, useKeptFocus } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -30,18 +31,21 @@ export function DescriptionSection({
   deal: Deal;
   askFirst: AskFirst;
 }) {
-  const editRef = useRef<HTMLButtonElement>(null);
+  // The two buttons that open the form take the place of each other when the text arrives.
+  const { buttonRef: editRef, shown } = useKeptFocus();
   const [start, setStart] = useState<Deal>();
   const [reloads, setReloads] = useState(0);
   const returning = useRef(false);
   const editing = start !== undefined;
-  const isEmpty = !deal.description;
   const { reload } = useDealWrites(deal.id);
 
   useEffect(() => {
     if (editing) returning.current = true;
-    else if (returning.current && document.activeElement === document.body) editRef.current?.focus();
-  }, [editing, isEmpty]);
+    else if (returning.current) {
+      returning.current = false;
+      focusNext(null, shown.current);
+    }
+  }, [editing, shown]);
 
   const open = () => setStart(deal);
 
@@ -139,6 +143,8 @@ function DescriptionForm({
     <form
       ref={formRef}
       noValidate
+      data-slot="description-form"
+      data-typed={(isDirty && !isSubmitting) || undefined}
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();

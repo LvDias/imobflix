@@ -102,6 +102,9 @@ Square metres have up to two decimal places, hectares up to four, and no area is
 ### Registering
 
 4. Only this is required: purpose, category, state (UF), city and neighborhood. The rest shows as "Falta preencher" and never blocks saving. [R]
+
+    **Known limit:** on an iPhone, while the text of "Bairro" matches a suggestion, Enter on the keyboard may not save. "Salvar" works and nothing is lost. This comes from reading the code of WebKit and was not tested on a device: check it on a real iPhone.
+
 5. **Purpose:** Venda, Locação or Venda e locação [L: both]. Sale has a price. Rent has monthly rent, accepted guarantees and the date it becomes available. Both have condominium fee and IPTU (monthly or yearly); in a sale they show apart, never added to the price [R]. Only the fields of the chosen purpose show. Money is in cents.
 6. **Category:** the 17 of the brief (apartamento, studio, flat, loft, cobertura, casa, sobrado, casa em condomínio, sala, loja, laje, ponto comercial, lote, terreno, chácara, sítio, fazenda) [B]. It decides the fields, as in "Fields by category". The API refuses with 422 a field that the category does not have; changing the category asks before dropping what no longer fits. When the unit of the total area changes (m² to hectares, or back), the recorded number leaves with it and is typed again: nothing is converted, and "500 m²" never becomes "500 hectares".
 7. Every category has address (street, number, complement, block, unit, postal code), three reference points (120 characters each), description (5,000) and private notes (2,000). All optional. The title has up to 200 characters. Accepted guarantees: caução, fiador, seguro-fiança, cessão fiduciária de quotas de fundo de investimento, and título de capitalização, which the law of tenancy does not list by name **[confirmar]**. [B, R] A new one enters later without breaking anything.

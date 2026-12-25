@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { refusalOf } from "@/features/customers/shared/api/use-refused-record";
+import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -22,13 +25,16 @@ const readContact = (id: string, signal?: AbortSignal) =>
 
 function useSinceOpening<Data>(queryKey: string[], read: (signal: AbortSignal) => Promise<Data>, enabled = true) {
   const [openedAt] = useState(() => Date.now());
-  const { data, dataUpdatedAt, isError, isFetching, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isError, isFetching, isPaused, isPending, refetch } = useQuery({
+    ...keptForReturn,
     queryKey,
     queryFn: ({ signal }) => read(signal),
     refetchOnMount: "always",
     enabled,
   });
-  return { data: dataUpdatedAt >= openedAt ? data : undefined, isError, isFetching, refetch };
+  // What the API refuses now is not shown from an earlier reading.
+  const isCurrent = dataUpdatedAt >= openedAt && !refusalOf(error);
+  return { data: isCurrent ? data : undefined, dataUpdatedAt, error, isError, isFetching, isPaused, isPending, refetch };
 }
 
 export const useDealToEnd = (id: string, enabled?: boolean) =>
@@ -74,12 +80,18 @@ export function useClosingWrites(dealId: string) {
     close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
     lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
     reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
-    changeParties: (version: number, parties: Parties) =>
-      answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } })),
+    async changeParties(version: number, parties: Parties) {
+      const deal = await answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } }));
+      rememberOwnParticipants(dealId);
+      return deal;
+    },
     reload: () => queryClient.fetchQuery({ queryKey, queryFn: ({ signal }) => readDeal(dealId, signal), staleTime: 0 }),
     missing: () => queryClient.getQueryData<Deal>(queryKey)?.missing,
     keepMissing: (missing: Missing) =>
-      queryClient.setQueryData<Deal>(queryKey, (deal) => deal && { ...deal, missing }),
+      // It is no reading of the deal, so it does not count as one.
+      queryClient.setQueryData<Deal>(queryKey, (deal) => deal && { ...deal, missing }, {
+        updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt,
+      }),
     async updateContact({ id, version }: Contact, change: ContactChange) {
       const body = { ...change, version };
       const saved = await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));

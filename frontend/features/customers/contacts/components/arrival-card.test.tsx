@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
@@ -129,6 +129,24 @@ it("marks each step once, keeps the day and leaves the focus on what changed", a
   expect(shown.queryByRole("button")).not.toBeInTheDocument();
   expect(shown.getByText("Avisado em 25/12/2026.")).toBeInTheDocument();
   expect(sent).toEqual(["told", "reviewed"]);
+});
+
+it("moves the focus with each step also when the click leaves it on the page, as in Safari", async () => {
+  renderSignedIn(
+    <main tabIndex={-1}>
+      <ContactPage id={bia.id} PrivacyActions={Merge} />
+    </main>,
+    everything,
+  );
+  const shown = await card();
+  const clickInSafari = (name: string) => {
+    screen.getByRole("main").focus();
+    fireEvent.click(shown.getByRole("button", { name }));
+  };
+  clickInSafari("Já avisei");
+  await waitFor(() => expect(shown.getByText("Avisado em 25/12/2026.")).toHaveFocus());
+  clickInSafari("Já conferi");
+  await waitFor(() => expect(shown.getByRole("heading", { name: title })).toHaveFocus());
 });
 
 it.each([

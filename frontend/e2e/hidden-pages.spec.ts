@@ -92,6 +92,12 @@ const erasure: Schemas["ErasureDto"] = {
   is_only_agency_copy: false, waits_for_answer: false,
 };
 
+const nothingElse = {
+  rentals: [], erased_rental_files: [],
+  deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
+  kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
+};
+
 type Reply = { status?: number; json?: unknown } | undefined;
 type Special = (path: string, method: string, query: URLSearchParams) => Reply | Promise<Reply>;
 
@@ -396,10 +402,7 @@ test.describe("getElementById asks whether the form is still here", () => {
       reader: ana,
       special: async (path, method) => {
         if (path.endsWith("/anonymize")) {
-          const preview: Schemas["AnonymizationPreviewDto"] = {
-            contest_until: "2099-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
-            kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
-          };
+          const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until: "2099-01-03" };
           return { json: { data: preview } };
         }
         if (method !== "POST" || !path.endsWith("/erasure-requests")) return undefined;
@@ -458,8 +461,11 @@ test.describe("getElementById asks whether the form is still here", () => {
       if (says.startsWith("Pedido enviado")) {
         await expect(title(page, "Bia Teste")).toBeVisible();
         await expect(sheet).toHaveCount(0);
+      } else if (says === kept) {
+        await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toBeVisible();
       } else {
-        await expect(sheet.getByLabel("Motivo")).toHaveValue("");
+        await expect(sheet.getByText(says)).toBeVisible();
+        await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
         await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
       }
     });
@@ -478,13 +484,10 @@ test.describe("getElementById asks whether the form is still here", () => {
         await page.goBack();
         await expect(title(page, "Clientes")).toBeVisible();
         await page.goForward();
-        const reason = sheet.getByLabel("Motivo");
-        // Blank, or still the one being sent, when the person is faster than the page.
-        await expect(reason).toHaveValue(isLate ? "A pessoa pediu." : /^(A pessoa pediu\.)?$/);
-        if ((await reason.inputValue()) !== "") {
-          await expect(sheet.getByRole("button", { name: /^Enviando/ })).toBeVisible();
-          await sheet.getByLabel("Senha atual", { exact: true }).press("Enter");
-        }
+        await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+        await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
+        await expect(sheet.getByRole("button", { name: /^Enviando/ })).toHaveAttribute("aria-disabled", "true");
+        await sheet.getByLabel("Senha atual", { exact: true }).press("Enter");
         release();
         const notice = page.locator("[data-sonner-toast]");
         if (answers === "sent") {
@@ -495,7 +498,7 @@ test.describe("getElementById asks whether the form is still here", () => {
           await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toHaveCount(0);
           await expect(notice).toHaveCount(0);
         } else {
-          await expect(notice.or(sheet.getByRole("alert"))).toContainText(refused);
+          await expect(sheet.getByText(refused)).toBeVisible();
           await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toBeVisible();
         }
         expect(asked).toEqual([`contacts/${uuid("b1")}/erasure-requests`]);
@@ -704,14 +707,792 @@ test.describe("the sheets are outside the pages, in the order they were opened",
         await expect(title(page, "Clientes")).toBeVisible();
       }
       const sheet = await compare("Leo Teste", "Bia Teste");
-      // The hidden sheet may have dropped its comparison by now, and reads it again when shown.
-      expect(leftOpen ? [[false, true], [true]] : [[true]]).toContainEqual(await copies(page, "origens-diferentes"));
+      // The sheet left behind went back to its first step.
+      expect(await copies(page, "origens-diferentes")).toEqual([true]);
       await expect(page.locator("[role=dialog]")).toHaveCount(leftOpen ? 2 : 1);
       const retry = sheet.getByRole("button", { name: "Tentar novamente" });
       isFailing = false;
       await retry.click();
       await expect(retry).toHaveCount(0);
       await expect.poll(() => focused(page)).toBe(`h3: ${text.slice(0, 60)}`);
+    });
+  }
+});
+
+test.describe("a record that the API does not give any more on the way back", () => {
+  const editing = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
+  const refusals = {
+    403: { code: "forbidden", heading: "Acesso não permitido" },
+    404: { code: "not_found", heading: "Não encontramos este cliente" },
+  };
+  async function serveRefusing(page: Page, path: string, status: 403 | 404) {
+    let isRefused = false;
+    const json = { error: { code: refusals[status].code, field: null, message: "x" } };
+    const other = Promise.withResolvers<void>();
+    await serve(page, {
+      special: async (asked) => {
+        if (!isRefused) return;
+        if (asked === path) return { status, json };
+        if (asked === `contacts/${uuid("b2")}`) await other.promise;
+      },
+    });
+    return Object.assign(() => (isRefused = true), { answerTheOther: other.resolve });
+  }
+  async function edit(page: Page, name: string, text?: string) {
+    await toContact(page, name);
+    await page.getByRole("button", { name: "Editar Contato" }).filter({ visible: true }).click();
+    if (text) await editing(page).getByLabel("Nome").fill(text);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+  }
+
+  for (const [status, typedIn] of [[403, "Bia Teste"], [403, "Leo Teste"], [404, "Leo Teste"], [403, undefined]] as const) {
+    test(`customer ${status}: nothing of it stays, and each page says only its own loss, with text in ${typedIn ?? "none"}`, async ({ page }) => {
+      const refuse = await serveRefusing(page, `contacts/${uuid("b1")}`, status);
+      const { heading } = refusals[status];
+      await page.goto("/clientes");
+      for (const name of ["Leo Teste", "Bia Teste"]) await edit(page, name, name === typedIn ? "Outro Nome" : undefined);
+      refuse();
+      await page.goForward();
+      await expect(title(page, heading)).toBeFocused();
+      await expect(editing(page)).toHaveCount(0);
+      await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
+      await expect(page).not.toHaveTitle(/Bia/);
+      await expect(lost(page)).toHaveCount(typedIn === "Bia Teste" ? 1 : 0);
+      if (typedIn === "Bia Teste") return;
+      await page.getByRole("link", { name: "Ver clientes" }).click();
+      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).click();
+      await expect(title(page, "Cliente")).toBeVisible();
+      await page.waitForTimeout(200);
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+      await expect(page.getByText("Leo Teste").filter({ visible: true })).toHaveCount(0);
+      await expect(editing(page)).toHaveCount(0);
+      refuse.answerTheOther();
+      await expect(title(page, "Leo Teste")).toBeVisible();
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+      await expect(lost(page)).toHaveCount(typedIn ? 1 : 0);
+    });
+  }
+
+  test("customer: a page without text does not answer for the text of the one that comes after it", async ({ page }) => {
+    const refuse = await serveRefusing(page, `contacts/${uuid("b2")}`, 403);
+    await page.goto("/clientes");
+    await edit(page, "Leo Teste", "Outro Nome");
+    await page.goForward();
+    await expect(editing(page)).toHaveCount(1);
+    await page.evaluate((to) => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(to);
+    }, `/clientes/${uuid("b1")}`);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    refuse();
+    refuse.answerTheOther();
+    await page.goBack();
+    await expect(title(page, "Acesso não permitido")).toBeFocused();
+    await expect(lost(page)).toHaveCount(1);
+    await page.goForward();
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(lost(page)).toHaveCount(1);
+  });
+
+  test("deal at 320px: the name, the actions and the sheet go, the loss is said once and the focus goes to the title", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    let isRefused = false;
+    const lossStages = [...stages, { id: uuid("f4"), kind: "lost" as const, name: "Perdido" }];
+    await serve(page, {
+      reader: ana,
+      special: (path) => {
+        if (path === "stages") return { json: { data: lossStages } };
+        if (!isRefused || path !== `deals/${uuid("d1")}`) return;
+        return { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } };
+      },
+    });
+    await page.goto("/negocios");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Mover para" }).click();
+    await editing(page).getByRole("radio", { name: "Perdido" }).click();
+    await editing(page).getByRole("button", { name: "Mover", exact: true }).click();
+    await editing(page).getByRole("radio", { name: "Outro" }).click();
+    await editing(page).getByLabel("Conte o que aconteceu").fill("Desistiu da mudança");
+    await page.goBack();
+    await expect(title(page, "Negócios")).toBeVisible();
+    isRefused = true;
+    await page.goForward();
+    await expect(title(page, "Acesso não permitido")).toBeFocused();
+    await expect(editing(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Mover para" })).toHaveCount(0);
+    await expect(page.getByText("Bia Teste").filter({ visible: true })).toHaveCount(0);
+    await expect(page).not.toHaveTitle(/Bia/);
+    await expect(lost(page)).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Ver negócios" })).toBeVisible();
+  });
+});
+
+test.describe("what was typed is there after more minutes than the cache keeps", () => {
+  const away = 6 * 60_000;
+  const typed = "Texto digitado";
+  const sheet = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  const press = (page: Page, name: string | RegExp) =>
+    page.getByRole("button", { name, exact: typeof name === "string" }).filter({ visible: true }).first().click();
+  const followUp: Schemas["FollowUpDto"] = {
+    id: uuid("a1"),
+    action: "Ligar amanhã",
+    contact: { id: uuid("b1"), name: "Bia Teste" },
+    deal: null,
+    assignee: { id: caio.id, name: caio.name },
+    due_on: "2026-12-30",
+    due_time: null,
+    completed_at: null,
+    result: null,
+    possible_duplicate: false,
+  } as Schemas["FollowUpDto"];
+  const lead = { id: uuid("a2"), version: 1, intent: "buy", source: "site", received_at: "2026-12-20T15:00:00Z", contact_id: uuid("b1") };
+  const registered = {
+    id: uuid("a3"),
+    type: "record",
+    version: 1,
+    kind: "call",
+    text: "Texto antigo",
+    occurred_at: "2026-12-20T15:00:00Z",
+    author: caio.name,
+    can_edit: true,
+  };
+  const special: Special = (path, method) => {
+    if (method !== "GET") return;
+    if (path.endsWith("/timeline")) return { json: { data: [registered], meta: { page: 1, per_page: 20, total: 1 } } };
+    if (path.endsWith("/checklist")) return { json: { data: [{ id: uuid("a4"), version: 1, done: false, text: "Pedir certidão" }] } };
+    if (path === "follow-ups") return { json: { data: [followUp], meta: { page: 1, per_page: 20, total: 1 } } };
+    if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), leads: [lead] } } };
+  };
+  type Panel = { list: string; name: string | RegExp; field: string | RegExp };
+  const panels: Panel[] = [
+    { list: "/clientes", name: "Registrar contato", field: /^Detalhes/ },
+    { list: "/clientes", name: "Novo follow-up", field: "O que fazer?" },
+    { list: "/clientes", name: "Concluir: Ligar amanhã", field: "Como foi? (opcional)" },
+    { list: "/clientes", name: "Editar: Ligar amanhã", field: "O que fazer?" },
+    { list: "/clientes", name: "Editar Contato", field: "Nome" },
+    { list: "/clientes", name: "Editar Documentos pessoais", field: /^Órgão emissor/ },
+    { list: "/clientes", name: "Editar Sobre a pessoa", field: "Profissão (opcional)" },
+    { list: "/clientes", name: "Editar Endereço", field: /^Bairro/ },
+    { list: "/clientes", name: "Editar Perfil e origem", field: "Anotações (opcional)" },
+    { list: "/clientes", name: /^Editar ?: Ligação/, field: /^Detalhes/ },
+    { list: "/negocios", name: /^Editar ?: Ligação/, field: /^Detalhes/ },
+    { list: "/negocios", name: "Editar Pedir certidão", field: "Texto do item" },
+    { list: "/negocios", name: "Novo follow-up", field: "O que fazer?" },
+    { list: "/negocios", name: "Concluir: Ligar amanhã", field: "Como foi? (opcional)" },
+    { list: "/negocios", name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+    { list: "/negocios", name: /^Editar interesse|^Editar .*interesse/i, field: "Campanha (opcional)" },
+    { list: "/negocios", name: /^Adicionar descrição/, field: "Descrição" },
+    { list: "/negocios", name: /omentar/, field: "Escreva um comentário" },
+  ];
+  for (const { list, name, field } of panels) {
+    test(`${list}: ${name}`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, { special });
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await press(page, name);
+      const box = page.getByRole("textbox", { name: field, exact: typeof field === "string" }).filter({ visible: true }).first();
+      await box.fill(typed);
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await page.clock.runFor(away);
+      await page.goForward();
+      await expect(box).toHaveValue(typed);
+      await page.clock.runFor(1_000);
+      await expect(box).toHaveValue(typed);
+    });
+  }
+
+  for (const [kind, path, list] of [["customer", `contacts/${uuid("b1")}`, "/clientes"], ["deal", `deals/${uuid("d1")}`, "/negocios"]] as const) {
+    test(`${kind}, no network: the notice has no button`, async ({ page, context }) => {
+      await serve(page);
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await context.setOffline(true);
+      await page.goForward();
+      const notice = page.getByRole("alert").filter({ hasText: "Sem conexão. Os dados são atualizados quando a internet voltar." });
+      await expect(notice).toBeVisible();
+      await expect(notice.getByRole("button")).toHaveCount(0);
+      await expect(page.getByText("Não foi possível atualizar.")).toHaveCount(0);
+      await context.setOffline(false);
+      await expect(notice).toHaveCount(0);
+    });
+
+    test(`${kind}, no network and nothing kept any more: a notice says so, and the page arrives with the network`, async ({ page, context }) => {
+      await page.clock.install();
+      await serve(page);
+      await page.goto(list);
+      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await page.clock.runFor(61 * 60_000);
+      await context.setOffline(true);
+      await page.goForward();
+      const notice = page.getByRole("alert").filter({ hasText: "Sem conexão." });
+      await expect(notice).toBeVisible();
+      await expect(title(page, "Bia Teste")).toHaveCount(0);
+      await context.setOffline(false);
+      await expect(title(page, "Bia Teste")).toBeVisible();
+      await expect(notice).toHaveCount(0);
+    });
+
+    const panel = kind === "customer" ? { name: "Editar Contato", field: "Nome" } : { name: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" };
+    for (const failure of ["500", "no network"]) {
+      test(`${kind}, ${failure} on the way back: the data and the text stay, a notice says so and trying again works, at 320px`, async ({ page, context }) => {
+        await page.clock.install();
+        await page.setViewportSize({ width: 320, height: 800 });
+        let isFailing = false;
+        await serve(page, {
+          special: (asked, method, query) =>
+            isFailing && asked === path
+              ? { status: 500, json: { error: { code: "internal", field: null, message: "x" } } }
+              : special(asked, method, query),
+        });
+        await page.goto(list);
+        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+        await press(page, panel.name);
+        const box = sheet(page).getByLabel(panel.field, { exact: true });
+        await box.fill(typed);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${list}$`));
+        await page.clock.runFor(away);
+        if (failure === "500") isFailing = true;
+        else await context.setOffline(true);
+        await page.goForward();
+        await page.clock.runFor(10_000);
+        const notice = page.getByText(failure === "500" ? "Não foi possível atualizar." : "Sem conexão.").filter({ visible: true });
+        await expect(notice).toHaveCount(1);
+        await expect(box).toHaveValue(typed);
+        isFailing = false;
+        await context.setOffline(false);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Continuar editando" }).click();
+        await expect(box).toHaveValue(typed);
+        if (failure === "500") {
+          await page.evaluate(() => [...document.querySelectorAll("button")].find((one) => one.checkVisibility() && one.textContent === "Tentar novamente")?.click());
+        }
+        await page.clock.runFor(1_000);
+        await expect(notice).toHaveCount(0);
+        await expect(box).toHaveValue(typed);
+      });
+    }
+  }
+
+  test("a new deal opened from a customer", async ({ page }) => {
+    await page.clock.install();
+    await serve(page, { special });
+    await page.goto("/clientes");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Novo negócio" }).filter({ visible: true }).click();
+    const box = sheet(page).getByLabel("Imóvel (opcional)", { exact: true });
+    await box.fill(typed);
+    await page.goBack();
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await page.clock.runFor(away);
+    await page.goForward();
+    await expect(box).toHaveValue(typed);
+    await page.clock.runFor(1_000);
+    await expect(box).toHaveValue(typed);
+  });
+
+  for (const reason of ["anonymized", "merged", "delivered"]) {
+    test(`a customer ${reason} meanwhile: nothing of the page left behind shows before it is read again`, async ({ page }) => {
+      let isErased = false;
+      const answer = Promise.withResolvers<void>();
+      await serve(page, {
+        special: async (path) => {
+          if (isErased && path === `contacts/${uuid("b2")}`) await answer.promise;
+          return undefined;
+        },
+      });
+      await page.goto("/clientes");
+      await toContact(page, "Leo Teste");
+      await press(page, "Editar Contato");
+      await sheet(page).getByLabel("Nome", { exact: true }).fill(typed);
+      await page.goBack();
+      await expect(title(page, "Clientes")).toBeVisible();
+      isErased = true;
+      await page.evaluate(([id, reason]) => new BroadcastChannel("customer-erasure").postMessage({ id, reason }), [uuid("b2"), reason]);
+      await page.waitForTimeout(500);
+      await expect(title(page, "Clientes")).toBeVisible();
+      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).first().click();
+      await expect(page).toHaveURL(new RegExp(uuid("b2")));
+      await page.waitForTimeout(500);
+      await expect(title(page, "Leo Teste")).toHaveCount(0);
+      await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+      expect(await page.evaluate((typed) => [...document.querySelectorAll("input")].some(({ value }) => value === typed), typed)).toBe(false);
+      answer.resolve();
+      await expect(title(page, "Leo Teste")).toBeVisible();
+      await expect(sheet(page)).toHaveCount(0);
+    });
+  }
+});
+
+for (const width of [320, 1280]) {
+  test(`a sheet left open behind, and somebody left the agency from another tab: the next page says that the text is gone, at ${width}px`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await serve(page, {});
+    await page.goto("/clientes");
+    await toContact(page, "Leo Teste");
+    await page.getByRole("button", { name: "Editar Contato", exact: true }).filter({ visible: true }).click();
+    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill("Texto digitado antes de sair");
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    const lost = page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." });
+    const other = await context.newPage();
+    await serve(other, {});
+    await other.goto("/clientes");
+    await other.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
+    await page.bringToFront();
+    await page.waitForTimeout(500);
+    await expect(lost).toHaveCount(0);
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(lost).toHaveCount(1);
+    await expect(lost).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+}
+
+test("text typed in the page itself, and Voltar after somebody left the agency: the browser does not ask, and the page before opens", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await serve(page, { reader: ana });
+  await page.goto("/negocios");
+  await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "Adicionar descrição" }).click();
+  await page.locator("[data-slot=description-form] textarea").pressSequentially("Texto digitado");
+  await page.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
+  await page.waitForTimeout(500);
+  await expect(page.locator("[data-slot=description-form] textarea")).toHaveValue("Texto digitado");
+  await page.goBack();
+  await expect(title(page, "Negócios")).toBeVisible();
+  expect(asked).toEqual([]);
+});
+
+test("anonymizing with the sheet of another customer left open behind says that its text is gone", async ({ page }) => {
+  await serve(page, {
+    reader: ana,
+    contacts: [{ ...contact("b1", "Bia Teste"), origin: null }, contact("b2", "Leo Teste")],
+    special: (path, method) => {
+      if (!path.endsWith("/anonymize")) return undefined;
+      const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until: "2099-01-03" };
+      return method === "GET" ? { json: { data: preview } } : { status: 204 };
+    },
+  });
+  await page.goto("/clientes");
+  await toContact(page, "Leo Teste");
+  await page.getByRole("button", { name: "Editar Contato", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill("Texto digitado antes de sair");
+  await page.goBack();
+  await expect(title(page, "Clientes")).toBeVisible();
+  await toContact(page, "Bia Teste");
+  await page.getByRole("button", { name: "Anonimizar", exact: true }).filter({ visible: true }).click();
+  const sheet = page.getByRole("dialog").filter({ visible: true });
+  await sheet.getByLabel(/^Digite/).fill("Bia Teste");
+  await sheet.getByRole("button", { name: "Anonimizar" }).click();
+  await expect(page.locator("[data-sonner-toast]")).toContainText("Dados apagados. O que você digitou não foi salvo.");
+  await expect(title(page, "Clientes")).toBeVisible();
+});
+
+test.describe("what confirms something that cannot be undone is not kept", () => {
+  const sheetOf = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+  const pdf = { name: "pedido.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") };
+
+  async function openBia(page: Page) {
+    await page.goto("/clientes");
+    await toContact(page, "Bia Teste");
+  }
+  async function leaveFor(page: Page, minutes: number) {
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await page.clock.runFor(minutes * 60_000);
+  }
+  // `previews` answers, in turn, what is read of the request; the last one repeats.
+  async function ask(page: Page, previews: (Reply | Promise<Reply>)[]) {
+    const sent: string[] = [];
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: async (path, method) => {
+        if (path.endsWith("/anonymize")) return previews.length > 1 ? previews.shift() : previews[0];
+        if (method !== "POST" || !path.endsWith("/erasure-requests")) return undefined;
+        sent.push(path);
+        return { json: { data: { id: "novo" } } };
+      },
+    });
+    await openBia(page);
+    await press(page, "Pedir para apagar");
+    const sheet = sheetOf(page);
+    await sheet.getByLabel("Motivo").fill("A pessoa pediu.");
+    await sheet.locator("input[type=file]").setInputFiles(pdf);
+    await expect(sheet.getByText("pedido.pdf")).toBeVisible();
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    return { sheet, sent };
+  }
+  const term = (contest_until: string): Reply => {
+    const preview: Schemas["AnonymizationPreviewDto"] = { ...nothingElse, contest_until };
+    return { json: { data: preview } };
+  };
+  const send = (page: Page) => sheetOf(page).getByRole("button", { name: "Enviar pedido" });
+
+  for (const minutes of [0, 6]) {
+    test(`Pedir para apagar keeps only the reason, and waits for the new reading, ${minutes} minutes away`, async ({ page }) => {
+      const again = Promise.withResolvers<Reply>();
+      const { sheet, sent } = await ask(page, [term("2099-01-03"), again.promise]);
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+      await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("");
+      await expect(sheet.getByText("pedido.pdf")).toHaveCount(0);
+      await expect(sheet.locator("[aria-invalid=true]")).toHaveCount(0);
+      await expect(sheet.getByRole("heading", { name: "Pedir para apagar dados" })).toBeFocused();
+      await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+      await expect(sheet.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press("Enter");
+      expect(sent).toHaveLength(0);
+      again.resolve(term("2099-01-03"));
+      await expect(send(page)).toBeVisible();
+      await expect(sheet.getByText("Mudou o prazo ou o que será apagado.")).toHaveCount(0);
+      await expect(sheet.getByLabel("Senha atual", { exact: true })).toHaveValue("senha inventada");
+      expect(sent).toHaveLength(0);
+      await send(page).click();
+      await expect.poll(() => sent.length).toBe(1);
+    });
+  }
+
+  test("Pedir para apagar says that the new reading changed, at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const { sheet, sent } = await ask(page, [term("2099-01-03"), term("2099-01-04")]);
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(sheet.getByText("Mudou o prazo ou o que será apagado. Confira antes de enviar.")).toBeInViewport();
+    await expect(page.locator(":focus")).toContainText("Mudou o prazo ou o que será apagado.");
+    await expect(sheet.getByText(/04\/01\/2099/)).toBeVisible();
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+    expect(sent).toHaveLength(0);
+  });
+
+  test("Pedir para apagar does not send while the new reading fails", async ({ page }) => {
+    const failure: Reply = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+    const { sheet, sent } = await ask(page, [term("2099-01-03"), failure, failure, failure, failure, term("2099-01-03")]);
+    await leaveFor(page, 0);
+    await page.goForward();
+    await page.clock.runFor(10_000);
+    await expect(sheet.getByText("Não foi possível conferir o prazo deste pedido.")).toBeVisible();
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    await send(page).click();
+    await page.clock.runFor(10_000);
+    await expect(sheet.getByText("Não foi possível conferir o prazo deste pedido.")).toHaveCount(0);
+    await expect(send(page)).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await send(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+  });
+
+  for (const [status, code] of [[403, "forbidden"], [404, "not_found"]] as const) {
+    for (const how of ["on the way back", "with the page in sight"]) {
+      test(`Pedir para apagar takes the form away when it is refused ${how}, ${status}`, async ({ page }) => {
+        const { sheet } = await ask(page, [term("2099-01-03"), { status, json: { error: { code, field: null, message: "x" } } }]);
+        if (how === "on the way back") {
+          await leaveFor(page, 0);
+          await page.goForward();
+        } else await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        await expect(sheet.getByLabel("Motivo")).toHaveCount(0);
+        await expect(sheet.getByRole("heading", { level: 3 })).toBeFocused();
+        await expect(sheet.getByRole("button", { name: "Tentar novamente" })).toHaveCount(0);
+        await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+        await expect(page.locator("h1", { hasText: "Bia Teste" })).toBeAttached();
+      });
+    }
+  }
+
+  test("Pedir para apagar says that there is no network, and sends after it is back", async ({ page, context }) => {
+    const { sheet, sent } = await ask(page, [term("2099-01-03")]);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await context.setOffline(true);
+    await page.goForward();
+    const offline = sheet.getByText("Sem conexão. Dá para enviar quando a internet voltar.");
+    await expect(offline).toBeVisible();
+    await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
+    await send(page).click();
+    await expect(offline).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await context.setOffline(false);
+    await expect(offline).toHaveCount(0);
+    expect(sent).toHaveLength(0);
+    await send(page).click();
+    await expect.poll(() => sent.length).toBe(1);
+  });
+
+  test("Pedir para apagar forgets that the reading had changed when the page is left again", async ({ page }) => {
+    const { sheet } = await ask(page, [term("2099-01-03"), term("2099-01-04")]);
+    const changed = sheet.getByText("Mudou o prazo ou o que será apagado.");
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(changed).toBeVisible();
+    await leaveFor(page, 0);
+    await page.goForward();
+    await expect(send(page)).toBeVisible();
+    await expect(changed).toHaveCount(0);
+    await expect(sheet.getByLabel("Motivo")).toHaveValue("A pessoa pediu.");
+  });
+
+  for (const minutes of [0, 6]) {
+    test(`Anonimizar comes back empty, ${minutes} minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, {
+        reader: ana,
+        contacts: [{ ...contact("b1", "Bia Teste"), origin: null }, contact("b2", "Leo Teste")],
+        special: (path) => (path.endsWith("/anonymize") ? term("2099-01-03") : undefined),
+      });
+      await openBia(page);
+      await press(page, "Anonimizar");
+      const name = sheetOf(page).getByLabel("Digite Bia Teste para confirmar");
+      await name.fill("Bia Teste");
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(name).toHaveValue("");
+      await expect(name).not.toHaveAttribute("aria-invalid", "true");
+    });
+
+    test(`Unir comes back at the first step, with nothing typed or chosen, ${minutes} minutes away`, async ({ page }) => {
+      await page.clock.install();
+      await serve(page, {
+        reader: ana,
+        special: (path) => (path.endsWith("/merge-comparison") ? { json: { data: { different: [] } } } : undefined),
+      });
+      await openBia(page);
+      await press(page, "Unir com outro cadastro");
+      const sheet = sheetOf(page);
+      const search = sheet.getByRole("searchbox");
+      await search.fill("Leo");
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(search).toHaveValue("");
+      await search.fill("Leo Teste");
+      await page.clock.runFor(1_000);
+      await sheet.getByRole("button", { name: /Leo Teste/ }).click();
+      await sheet.getByRole("radio", { name: "Leo Teste" }).click();
+      await press(page, "Unir cadastros");
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await leaveFor(page, minutes);
+      await page.goForward();
+      await expect(search).toHaveValue("");
+      await expect(page.getByRole("alertdialog").filter({ visible: true })).toHaveCount(0);
+      await expect(sheet.getByText("Escolhido:")).toHaveCount(0);
+      await expect(sheet.getByRole("radio")).toHaveCount(0);
+    });
+  }
+
+  test("the kind of the file to send stays, 6 minutes away", async ({ page }) => {
+    await page.clock.install();
+    await serve(page);
+    await openBia(page);
+    const kind = page.getByLabel("Tipo do documento").filter({ visible: true });
+    await kind.selectOption({ index: 1 });
+    const chosen = await kind.inputValue();
+    expect(chosen).not.toBe("");
+    await leaveFor(page, 6);
+    await page.goForward();
+    await expect(kind).toHaveValue(chosen);
+    await page.clock.runFor(1_000);
+    await expect(kind).toHaveValue(chosen);
+  });
+});
+
+test.describe("a customer that this tab already knows to be gone does not come back", () => {
+  const typed = "Texto digitado";
+  const failure = { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+  const gone = { status: 404, json: { error: { code: "not_found", field: null, message: "x" } } };
+  const never = new Promise<undefined>(() => {});
+  const bia = `contacts/${uuid("b1")}`;
+  const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
+  const open = async (page: Page, name: string) => {
+    await page.getByRole("link", { name }).filter({ visible: true }).first().click();
+    await expect(title(page, name)).toBeVisible();
+  };
+  const goTo = async (page: Page, name: string) => {
+    await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
+    await expect(title(page, name)).toBeVisible();
+  };
+  async function expectNothingOf(page: Page, name: string) {
+    await expect(title(page, name)).toHaveCount(0);
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
+    const isTyped = (text: string) => [...document.querySelectorAll("input")].some(({ value }) => value === text);
+    expect(await page.evaluate(isTyped, typed)).toBe(false);
+  }
+
+  test("removed here, and back with no network", async ({ page, context }) => {
+    let isRemoved = false;
+    await serve(page, {
+      special: (path, method) => {
+        if (path === bia && isRemoved) return never;
+        if (path !== bia || method !== "DELETE") return;
+        isRemoved = true;
+        return { json: { data: contact("b1", "Bia Teste") } };
+      },
+    });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await goTo(page, "Negócios");
+    await goTo(page, "Clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Remover cliente");
+    await press(page, "Remover");
+    await expect(title(page, "Clientes")).toBeVisible();
+    await context.setOffline(true);
+    await page.evaluate(() => history.go(-3));
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("handed over from here, and back with no network", async ({ page, context }) => {
+    const accepted = Promise.withResolvers<void>();
+    let isAccepted = false;
+    await serve(page, {
+      contacts: [contact("b1", "Bia Teste", request("pedido-1")), contact("b2", "Leo Teste")],
+      special: async (path, method) => {
+        if (path === bia && isAccepted) return never;
+        if (method !== "POST" || path !== "ownership-requests/pedido-1/accept") return;
+        await accepted.promise;
+        isAccepted = true;
+        return { status: 204 };
+      },
+    });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Aceitar");
+    await press(page, "Aceitar pedido");
+    await goTo(page, "Clientes");
+    accepted.resolve();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    await context.setOffline(true);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("another page was told that the customer is gone, and this one fails to read", async ({ page }) => {
+    let answer: Reply;
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    const special: Special = (path, method) => {
+      if (path === "stages" && method === "GET") return { json: { data: [...stages, closed] } };
+      if (path === bia && method === "GET") return answer;
+      const missing = { deal: [], contacts: [{ contact_id: uuid("b1"), name: "Bia Teste", fields: ["document"] }] };
+      if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), missing } } };
+    };
+    await serve(page, { reader: ana, special });
+    await page.goto("/clientes");
+    await open(page, "Bia Teste");
+    await press(page, "Editar Contato");
+    await page.getByRole("dialog").getByLabel("Nome", { exact: true }).fill(typed);
+    await page.goBack();
+    await expect(title(page, "Clientes")).toBeVisible();
+    await goTo(page, "Negócios");
+    await open(page, "Bia Teste");
+    const refused = page.waitForResponse((response) => response.url().endsWith(bia) && response.status() === 404);
+    answer = gone;
+    await press(page, "Fechar negócio");
+    await refused;
+    answer = failure;
+    const failed = page.waitForResponse((response) => response.url().endsWith(bia) && response.status() === 500);
+    await page.keyboard.press("Escape");
+    await press(page, "Fechar negócio");
+    await failed;
+    await page.keyboard.press("Escape");
+    await goTo(page, "Clientes");
+    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(uuid("b1")));
+    await page.waitForTimeout(500);
+    await expectNothingOf(page, "Bia Teste");
+  });
+
+  test("a deal refused on the board: the list of customers shows nothing of before, with no network", async ({ page, context }) => {
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    const forbidden = { status: 403, json: { error: { code: "forbidden", field: null, message: "x" } } };
+    let isOffline = false;
+    await serve(page, {
+      reader: ana,
+      special: (path) => {
+        if (path === "stages") return { json: { data: [...stages, closed] } };
+        if (path === `deals/${uuid("d1")}`) return forbidden;
+        if (isOffline) return never;
+      },
+    });
+    await page.goto("/clientes");
+    const listed = page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true });
+    await expect(listed).toHaveCount(1);
+    await goTo(page, "Negócios");
+    await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: "Fechado", exact: true }).click();
+    await press(page, "Mover");
+    await expect(page.getByText("Este negócio não está mais disponível.")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    isOffline = true;
+    await context.setOffline(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/clientes$/);
+    await page.waitForTimeout(500);
+    await expect(listed).toHaveCount(0);
+  });
+
+  test("an account without properties keeps the page of the customer", async ({ page }) => {
+    const owned = `properties/of-owner/${uuid("b1")}`;
+    const workspace = owner.workspace && { ...owner.workspace, permissions: [...owner.workspace.permissions, "property:read"] };
+    // The page still thinks that the account has them.
+    const workspaces = workspace && [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: ana.role }];
+    const me = { ...owner, properties_enabled: true, workspace, workspaces };
+    await serve(page, { reader: ana, special: (path) => (path === owned ? gone : path === "me" ? { json: { data: me } } : undefined) });
+    const refused = page.waitForResponse((response) => response.url().includes(owned));
+    await page.goto(`/clientes/${uuid("b1")}`);
+    await refused;
+    await page.waitForTimeout(500);
+    await expect(title(page, "Bia Teste")).toBeVisible();
+    await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(1);
+    await expect(page.locator("#imoveis")).toHaveCount(0);
+  });
+
+  const deal1 = `deals/${uuid("d1")}`;
+  for (const { what, list, record, gonePath, heading, panel, field } of [
+    { what: "customer: the history", list: "Clientes", record: bia, gonePath: `${bia}/timeline`, heading: "Não encontramos este cliente", panel: "Editar Contato", field: "Nome" },
+    { what: "deal: the history", list: "Negócios", record: deal1, gonePath: `${deal1}/timeline`, heading: "Não encontramos este negócio", panel: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+    { what: "deal: the checklist", list: "Negócios", record: deal1, gonePath: `${deal1}/checklist`, heading: "Não encontramos este negócio", panel: "Editar Imóvel e valores", field: "Título do imóvel (opcional)" },
+  ]) {
+    test(`${what} is gone, and the record fails to read until the last attempt`, async ({ page }) => {
+      let isGone = false;
+      await page.clock.install();
+      await serve(page, {
+        special: (path) => (!isGone ? undefined : path === record ? failure : path === gonePath ? gone : undefined),
+      });
+      await page.goto(list === "Clientes" ? "/clientes" : "/negocios");
+      await open(page, "Bia Teste");
+      await press(page, panel);
+      await page.getByRole("dialog").getByLabel(field, { exact: true }).fill(typed);
+      await page.goBack();
+      await expect(title(page, list)).toBeVisible();
+      isGone = true;
+      await page.goForward();
+      await expect(title(page, heading)).toBeFocused();
+      await expectNothingOf(page, "Bia Teste");
+      await expect(page.locator("[data-sonner-toast]").filter({ hasText: "O que você digitou não foi salvo." })).toHaveCount(1);
+      await page.clock.runFor(20_000);
+      await expect(title(page, heading)).toBeVisible();
     });
   }
 });
@@ -751,7 +1532,7 @@ for (const failure of ["is still loading", "fails"]) {
     // Closing the deal reads who buys: that keeps the record in memory, and not the list of labels.
     await page.getByRole("button", { name: "Fechar negócio" }).filter({ visible: true }).click();
     await expect(sheet.getByRole("form", { name: "Dados de Bia Teste" })).toBeVisible();
-    await page.clock.runFor(6 * 60_000);
+    await page.clock.runFor(61 * 60_000);
     isBack = true;
     await page.goForward();
     await expect(sheet.getByRole("checkbox", { name: "Comprador" })).toBeVisible();

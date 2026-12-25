@@ -10,12 +10,14 @@ export const isRefused = (error: unknown): error is ApiError =>
 
 export function useFailureReport(dealId: string) {
   const { reload } = useDealWrites(dealId);
+  // Gives back the deal when it was read again.
   return async (error: unknown) => {
     if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) {
       if (error instanceof Error) toast.error(failureText(error));
-      return;
+      return undefined;
     }
-    await reload().catch(() => {});
+    const current = await reload().catch(() => undefined);
     if (error.status === 409) toast.error((isRefused(error) && error.detail?.message) || changedByOthers);
+    return current;
   };
 }

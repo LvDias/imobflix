@@ -22,6 +22,7 @@ use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
 use crate::deals::CustomersDealDirectory;
+use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
 use crate::personal_books::AssistantPersonalBooks;
 use crate::property_members::properties_context;
@@ -31,7 +32,7 @@ use crate::uploads::{self, UploadLimits};
 #[derive(OpenApi)]
 #[openapi(
     info(title = "Imobflix API"),
-    paths(health),
+    paths(health, departure_route::start_departure),
     nest(
         (path = "/api", api = assistant::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
@@ -155,6 +156,7 @@ fn routes(
     photo_space: PhotoSpace,
 ) -> Router {
     let properties_context = properties_context(pool.clone(), auth, &customers, photo_space);
+    let departure = departure_route::router(pool.clone(), auth, customers.encryption.clone());
     let customers = customers::router(&customers);
     let finance = finance_context(&pool, auth);
     let assistant = assistant_context(pool.clone(), auth, finance.clone(), assistant);
@@ -171,6 +173,7 @@ fn routes(
         .merge(auth::router(auth.clone()))
         .merge(billing::router(pool))
         .merge(customers)
+        .merge(departure)
         .merge(finance::router(finance))
         .merge(properties)
 }

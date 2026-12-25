@@ -312,8 +312,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let gone: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE customers.contact_documents t SET file_name = '', deleted_at = $3, updated_at = $3 \
              WHERE t.workspace_id = $1 AND t.deal_id = $4 AND t.contact_id IS NULL AND t.deleted_at IS NULL \
-             AND NOT EXISTS (SELECT FROM customers.contacts c WHERE c.workspace_id = $1 \
-             AND c.id IN ({people}) AND c.anonymized_at IS NULL) \
+             AND NOT EXISTS (SELECT FROM ({people}) AS person JOIN customers.contacts c \
+             ON c.workspace_id = $1 AND c.id = person.contact_id WHERE c.anonymized_at IS NULL) \
              AND NOT EXISTS (SELECT FROM customers.departure_files l LEFT JOIN customers.departure_packages k \
              ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
              LEFT JOIN customers.arrivals a ON a.package_id = k.id \

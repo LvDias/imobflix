@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 
 export type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
 
 export function focusHeadingIfLost(headingRef: HeadingRef) {
   setTimeout(() => {
-    if (document.activeElement === document.body) headingRef.current?.focus();
+    focusNext(null, headingRef.current);
   });
 }
 

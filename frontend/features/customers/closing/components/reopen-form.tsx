@@ -20,7 +20,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish } = useEnding({
+  const { failure, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: reopeningForbidden,
     undone: "O negócio não foi reaberto",
@@ -65,7 +65,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
           concluir, será preciso fechar de novo.
         </p>
       )}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel="Reabrindo…">
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting || isFinished} pendingLabel="Reabrindo…">
         Reabrir negócio
       </FormSheetFooter>
     </form>

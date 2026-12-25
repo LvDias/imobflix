@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
 import { failureText } from "@/components/shared/failure-text";
+import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { requiredField } from "@/components/shared/messages";
@@ -99,7 +100,7 @@ export function ChannelSection({
 
   useEffect(() => {
     const settled = progress === "success" || progress === "error";
-    if (settled && document.activeElement === document.body) headingRef.current?.focus();
+    if (settled) focusNext(null, headingRef.current);
   }, [progress]);
 
   const awaitingNewCode = action.isSuccess && variables?.type === "change" && !changing && !inUse;

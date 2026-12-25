@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
@@ -396,6 +396,18 @@ describe("the page", () => {
     expect(alert.parentElement).toHaveFocus();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(sent).toEqual([{ enabled: true, text_version: 1 }]);
+  });
+
+  it("goes to the state also when the click leaves the focus on the page, as in Safari", async () => {
+    show(
+      <main tabIndex={-1}>
+        <AssistantPage />
+      </main>,
+    );
+    await userEvent.click(await box());
+    screen.getByRole("main").focus();
+    fireEvent.click(await button("Ligar para a conta"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Situação" })).toHaveFocus());
   });
 
   it("says that turning on or off failed, and stays as it was", async () => {

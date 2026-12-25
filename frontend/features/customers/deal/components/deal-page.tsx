@@ -7,10 +7,16 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
+import { focusNext } from "@/components/shared/focus-next";
+import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
+import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
+import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
@@ -20,9 +26,10 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
+import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
-import { useDeal, useDealWrites, type Deal } from "../api/use-deal";
+import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
 import { ChecklistSection } from "./checklist-section";
 import { DealActions, type EndingSheetType } from "./deal-actions";
@@ -42,7 +49,7 @@ import { TimelineSection } from "./timeline-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 const mainPartyOf = ({ parties }: Deal) => parties.find(({ is_main }) => is_main) ?? parties[0];
-const focusTitle = () => document.querySelector("h1")?.focus();
+const focusTitle = () => shownTitle()?.focus();
 
 export function DealPage({
   id,
@@ -58,8 +65,30 @@ export function DealPage({
   const query = useDeal(id);
   const stages = useStages();
   const askFirst: AskFirst = useRef(null);
-  const gone = query.error instanceof ApiError && query.error.status === 404;
-  const deal = gone ? undefined : query.data;
+  const refusal = useRefusal(id, query);
+  const deal = refusal ? undefined : query.data;
+  useErasedRecord(dealKey(id), Boolean(deal), refusal);
+  const [closedSheets, setClosedSheets] = useState(0);
+  const [erasedDescriptions, setErasedDescriptions] = useState(0);
+  useLostParticipants(deal, query.dataUpdatedAt, ({ isDescriptionErased }) => {
+    const sheet = openSheet(id);
+    // The field starts with what was saved, and that is gone now.
+    const description = isDescriptionErased ? shownElement("[data-slot=description-form]") : null;
+    if (!sheet && !description) return;
+    if (description) {
+      setErasedDescriptions((count) => count + 1);
+      requestAnimationFrame(() => {
+        focusNext(null, shownTitle());
+      });
+    }
+    const isDescriptionLost = Boolean(description?.matches("[data-typed]"));
+    if (!sheet) return sayParticipantChanged(id, isDescriptionLost);
+    afterSending(id, (isTextLost) => {
+      setClosedSheets((count) => count + 1);
+      sayParticipantChanged(id, isTextLost || isDescriptionLost);
+    });
+  });
+  const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;
   const customer = deal && mainPartyOf(deal)?.name;
   const stage = stages.data?.find(({ id }) => id === deal?.stage_id);
 
@@ -69,64 +98,75 @@ export function DealPage({
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={gone ? "Não encontramos este negócio" : (customer ?? "Negócio")}
-        description={
-          gone
-            ? "Ele pode ter sido removido."
-            : deal && (deal.property_title || "Imóvel não informado")
-        }
-        before={<BackLink href={dealsPath}>Negócios</BackLink>}
-        details={deal && <DealDetails deal={deal} stage={stage} />}
-        actions={
-          deal &&
-          stage &&
-          stages.data && (
-            <DealActions
-              deal={deal}
-              customer={customer ?? ""}
-              stage={stage}
-              stages={stages.data}
-              EndingSheet={EndingSheet}
-              askFirst={askFirst}
+    <SheetPage value={id}>
+      <SheetsClosed value={closedSheets}>
+        <div className="space-y-6">
+          <PageHeader
+            title={refusal ? refusedTitle : (customer ?? "Negócio")}
+            description={
+              refusal
+                ? refusal === "gone"
+                  ? "Ele pode ter sido removido."
+                  : "Você não tem permissão para ver este negócio."
+                : deal && (deal.property_title || "Imóvel não informado")
+            }
+            before={<BackLink href={dealsPath}>Negócios</BackLink>}
+            details={deal && <DealDetails deal={deal} stage={stage} />}
+            actions={
+              deal &&
+              stage &&
+              stages.data && (
+                <DealActions
+                  deal={deal}
+                  customer={customer ?? ""}
+                  stage={stage}
+                  stages={stages.data}
+                  EndingSheet={EndingSheet}
+                  askFirst={askFirst}
+                />
+              )
+            }
+          />
+          {refusal && (
+            <Button asChild className="h-11 md:h-9">
+              <Link href={dealsPath}>Ver negócios</Link>
+            </Button>
+          )}
+          {!deal && !refusal && query.isError && (
+            <ErrorState
+              description="Não foi possível carregar este negócio."
+              retrying={query.isFetching}
+              onRetry={retry}
             />
-          )
-        }
-      />
-      {gone && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href={dealsPath}>Ver negócios</Link>
-        </Button>
-      )}
-      {!deal && !gone && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este negócio."
-          retrying={query.isFetching}
-          onRetry={retry}
-        />
-      )}
-      {deal && query.isRefetchError && (
-        <LoadFailure retrying={query.isFetching} onRetry={retry}>
-          Não foi possível atualizar.
-        </LoadFailure>
-      )}
-      {deal && stages.isLoadingError && (
-        <LoadFailure
-          retrying={stages.isFetching}
-          onRetry={() => {
-            focusTitle();
-            void stages.refetch();
-          }}
-        >
-          Não foi possível carregar as etapas.
-        </LoadFailure>
-      )}
-      {!deal && query.isPending && <LoadingRows rows={8} />}
-      {deal && (
-        <OpenDeal deal={deal} stages={stages.data} MergeSheet={MergeSheet} property={property} askFirst={askFirst} />
-      )}
-    </div>
+          )}
+          {deal && <RefreshNotice query={query} onRetry={retry} />}
+          {deal && stages.isLoadingError && (
+            <LoadFailure
+              retrying={stages.isFetching}
+              onRetry={() => {
+                focusTitle();
+                void stages.refetch();
+              }}
+            >
+              Não foi possível carregar as etapas.
+            </LoadFailure>
+          )}
+          {query.isPending &&
+          !refusal &&
+          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
+          {deal && (
+            <OpenDeal
+              deal={deal}
+              stages={stages.data}
+              MergeSheet={MergeSheet}
+              property={property}
+              askFirst={askFirst}
+              erasedDescriptions={erasedDescriptions}
+            />
+          )}
+        </div>
+      </SheetsClosed>
+    </SheetPage>
   );
 }
 
@@ -136,12 +176,14 @@ function OpenDeal({
   MergeSheet,
   property,
   askFirst,
+  erasedDescriptions,
 }: {
   deal: Deal;
   stages: Stage[] | undefined;
   MergeSheet?: MergeSheetType;
   property?: PropertySlots;
   askFirst: AskFirst;
+  erasedDescriptions: number;
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
@@ -224,7 +266,7 @@ function OpenDeal({
           {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
-          <DescriptionSection {...sections.description} deal={deal} askFirst={askFirst} />
+          <DescriptionSection key={erasedDescriptions} {...sections.description} deal={deal} askFirst={askFirst} />
           <ChecklistSection {...sections.checklist} dealId={id} />
           <TimelineSection {...sections.timeline} dealId={id} />
           <RemovalSection {...sections.removal} deal={deal} />

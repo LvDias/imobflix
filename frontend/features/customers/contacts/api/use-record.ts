@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
@@ -85,6 +86,7 @@ export function useContactTimeline(contactId: string) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "timeline", "contact", contactId];
   const query = useInfiniteQuery({
+    ...keptForReturn,
     queryKey,
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/contacts/{id}/timeline", {

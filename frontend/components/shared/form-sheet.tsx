@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +20,10 @@ import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
 
+// Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
+export const SheetPage = createContext<string | undefined>(undefined);
+// A new number closes every sheet of the page, without asking about what was typed.
+export const SheetsClosed = createContext(0);
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
 const SheetState = createContext({ open: true, asking: false, title: "" });
 
@@ -27,6 +31,26 @@ const SheetState = createContext({ open: true, asking: false, title: "" });
 export function useLeavingSheet() {
   const { open, asking } = useContext(SheetState);
   return asking || !open;
+}
+
+// Where an answer finds the form: on screen, on a page left behind that Next keeps hidden, or in a sheet that was closed.
+export function useSheetPlace() {
+  const { open } = useContext(SheetState);
+  const isShown = useRef(false);
+  const isClosed = useRef(false);
+  useLayoutEffect(() => {
+    isClosed.current = !open;
+  }, [open]);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+  return () => {
+    if (isClosed.current) return "closed";
+    return isShown.current ? "shown" : "hidden";
+  };
 }
 
 export function lateText(error: Error) {
@@ -83,6 +107,13 @@ export function FormSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  const closed = useContext(SheetsClosed);
+  const seen = useRef(closed);
+  const close = useEffectEvent(() => {
+    if (seen.current !== closed && open) onOpenChange(false);
+    seen.current = closed;
+  });
+  useEffect(() => close(), [closed]);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);
   return (
@@ -98,9 +129,12 @@ export function FormSheet({
         side={wide ? "right" : "bottom"}
         className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
         onOpenAutoFocus={(event) => {
-          if (!startsAtTitle) return;
+          // Also when Next shows the page again: a failure that arrived meanwhile comes first.
+          const content = event.target instanceof HTMLElement ? event.target : undefined;
+          const failure = content?.querySelector<HTMLElement>("[data-slot=save-failure]");
+          if (!startsAtTitle && !failure) return;
           event.preventDefault();
-          titleRef.current?.focus();
+          (failure ?? titleRef.current)?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={(event) => {
@@ -116,7 +150,7 @@ export function FormSheet({
         </SheetHeader>
         <div
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
-          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
           <SheetState value={{ open, asking, title }}>
             <DirtyRef value={dirty}>{children}</DirtyRef>
@@ -144,6 +178,7 @@ export function FormSheetFooter({
   destructive,
   dirty,
   pending,
+  isChecking = false,
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
   describedBy,
@@ -153,11 +188,14 @@ export function FormSheetFooter({
   destructive?: boolean;
   dirty: boolean;
   pending: boolean;
+  // The button waits for a reading: nothing was sent.
+  isChecking?: boolean;
   pendingLabel?: string;
   cancelLabel?: string;
   describedBy?: string;
   children?: React.ReactNode;
 }) {
+  const page = useContext(SheetPage);
   const dirtyRef = useContext(DirtyRef);
   useLayoutEffect(() => {
     dirtyRef.current = dirty;
@@ -169,7 +207,10 @@ export function FormSheetFooter({
     <>
       <TermsChanged dirty={dirty} />
       <div
+        data-slot="form-sheet-footer"
+        data-page={page}
         data-dirty={dirty || undefined}
+        data-pending={(pending && !isChecking) || undefined}
         className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4"
       >
         <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { propertyPrices, propertyStatuses } from "@/components/shared/property-text";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -15,16 +15,26 @@ const shownAtFirst = 5;
 
 export function PropertiesBlock({
   query,
+  hadFocusRef,
   ...section
 }: {
   id: string;
   title: string;
   query: ReturnType<typeof useContactProperties>;
+  hadFocusRef: React.RefObject<boolean>;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const afterRedraw = useAfterRedraw();
   const [all, setAll] = useState(false);
+  // Runs with the block still on the page, so it knows whether the focus leaves with it.
+  useLayoutEffect(() => {
+    const block = headingRef.current?.closest("section");
+    hadFocusRef.current = false;
+    return () => {
+      hadFocusRef.current = block?.contains(document.activeElement) ?? false;
+    };
+  }, [hadFocusRef]);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="os imóveis deste cliente">

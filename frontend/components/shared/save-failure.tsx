@@ -34,7 +34,7 @@ export function SaveFailure({
 }) {
   if (isTermsOutdated(error)) return <TermsRefusal />;
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         {isStale(error) && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
         {children}

@@ -127,6 +127,17 @@ test.describe("mobile keyboard", () => {
     await expect(more).toBeFocused();
   });
 
+  test("choosing the page that is open in Mais closes the sheet and returns focus", async ({ page }) => {
+    await open(page, "/configuracoes", 360);
+    const more = page.locator("[data-slot=sheet-trigger]");
+    await more.click();
+    const sheet = page.getByRole("dialog", { name: "Mais opções" });
+    await sheet.getByRole("link", { name: "Configurações" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(page).toHaveURL(/\/configuracoes$/);
+    await expect(more).toBeFocused();
+  });
+
   test("choosing an item in Mais closes the sheet, navigates and marks Mais active", async ({ page }) => {
     await open(page, "/", 360);
     await page.getByRole("button", { name: "Mais", exact: true }).click();

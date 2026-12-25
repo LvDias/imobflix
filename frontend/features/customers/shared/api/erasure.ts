@@ -3,11 +3,15 @@ import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
+import { dropLeftBehind } from "./drop-left-behind";
+import { textLost } from "./use-lost-participants";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
 export type ErasureNotice = ArrivalNotice;
-export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" };
+// "departed": somebody left the agency with customers, and the API does not say which. The id is of nothing shown.
+export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" | "departed" };
+export const departed: Erasure = { id: "", reason: "departed" };
 type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
 let forgetInThisTab: Forget = () => {};
 
@@ -38,14 +42,31 @@ export function replaceWithoutAsking(path: string, notice: ErasureNotice | undef
   replaceDocument(path, lostText ? sayingTextIsLost(notice) : notice);
 }
 
+const mayBeLost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
+
 // It stays until it is closed, whatever the notice was.
-function sayingTextIsLost(notice: ErasureNotice | undefined): ErasureNotice {
+function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): ErasureNotice {
   const done = typeof notice === "string" ? notice : notice && ("warning" in notice ? notice.warning : notice.text);
   const codes = document.documentElement.hasAttribute(showsRecoveryCodes)
     ? "Os códigos de recuperação saíram da tela. Se você não os guardou, desative e ative de novo para gerar outros."
     : undefined;
-  const lost = "O que você estava digitando ou enviando pode não ter sido salvo. Confira antes de repetir.";
   return { warning: [done, lost, codes].filter(Boolean).join(" ") };
+}
+
+export type LostInSheets = "nothing" | "typed" | "sending";
+
+// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose.
+export function lostInSheets(): LostInSheets {
+  const typed = [...document.querySelectorAll("[data-dirty]")].filter((node) => !node.closest("[data-state=closed]"));
+  if (typed.length === 0) return "nothing";
+  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
+}
+
+// For a new document that takes the sheets of every page away.
+export function sayingSheetsAreLost(notice: ErasureNotice | undefined, lost = lostInSheets()) {
+  if (lost === "nothing") return notice;
+  // Nobody knows whether what was on its way arrived.
+  return sayingTextIsLost(notice, lost === "typed" ? textLost : mayBeLost);
 }
 
 // The broker who left took customers of a held deal: no page may keep what it read of them. The deal goes along, because
@@ -89,6 +110,8 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
 }
 
 export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, reason }: Erasure) {
+  // Nobody knows whether this tab shows one of them: it reads again, and what was typed stays.
+  if (reason === "departed") return false;
   if (reason === "merged") return window.location.pathname === `/clientes/${id}`;
   if (shown.has(id) || shown.has(someoneWithoutId)) return true;
   // A page that is still reading the person.
@@ -101,7 +124,7 @@ export function mustReload(queryClient: QueryClient, shown: Set<string>, { id, r
 export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reason"]) {
   const commissions = ["finance", "commissions"];
   for (const queryKey of [["customers"], ["properties"], commissions]) {
-    queryClient.removeQueries({ queryKey, type: "inactive" });
+    dropLeftBehind(queryClient, queryKey);
     void queryClient.invalidateQueries({ queryKey });
   }
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });

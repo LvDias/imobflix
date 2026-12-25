@@ -32,6 +32,12 @@ function open(
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const group = (name: string) => screen.findByRole("region", { name });
+const many = (count: number, name: string, days: number) =>
+  Array.from({ length: count }, (_, index) => followUp(`${name}-${index}`, days));
+const actionsOf = (region: HTMLElement) =>
+  within(region)
+    .getAllByRole("listitem")
+    .map((row) => row.querySelector("p")?.textContent);
 const drop = (id: unknown) => {
   rows = rows.filter((row) => row.id !== id);
 };
@@ -78,12 +84,178 @@ describe("AgendaPage", () => {
     expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
   });
 
-  it("brings late and today whole", async () => {
-    rows = Array.from({ length: 101 }, (_, index) => followUp(`velho-${index}`, -2));
+  it("brings today whole, however many", async () => {
+    rows = many(101, "hoje", 0);
     serveFollowUps(() => rows);
     open();
-    expect(within(await group("Atrasados (101)")).getAllByRole("listitem")).toHaveLength(101);
-    expect(screen.getByText("Nada para hoje.")).toBeInTheDocument();
+    expect(within(await group("Hoje (101)")).getAllByRole("listitem")).toHaveLength(101);
+  });
+
+  it("brings late in pages of 20, with the whole number, without hiding today", async () => {
+    rows = [...many(45, "velho", -2), followUp("hoje", 0)];
+    const asked = serveFollowUps(() => rows);
+    open();
+    const late = await group("Atrasados (45)");
+    expect(within(late).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(await group("Hoje (1)")).getByText("Ação hoje")).toBeInTheDocument();
+    expect(asked.filter((query) => query.get("when") === "late")).toHaveLength(1);
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(within(late).getAllByRole("listitem")[20]).toHaveFocus());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(0, 45).map(({ action }) => action)));
+    expect(screen.queryByRole("button", { name: "Carregar mais atrasados" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "De quem" }), "Todos");
+    expect(await screen.findByText("46 follow-ups.")).toHaveAttribute("role", "status");
+  });
+
+  it("keeps the number and the pages right after completing a late one", async () => {
+    rows = many(45, "velho", -2);
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups/:id/complete", ({ params }) => {
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("velho-3", -2) });
+      }),
+    );
+    open();
+    await group("Atrasados (45)");
+    await press("Carregar mais atrasados");
+    await screen.findByText("Ação velho-39");
+    await press("Concluir: Ação velho-3");
+    await screen.findByRole("dialog");
+    await press("Concluir");
+    const late = await group("Atrasados (44)");
+    expect(actionsOf(late)).toEqual(rows.slice(0, 40).map(({ action }) => action));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.map(({ action }) => action)));
+  });
+
+  it("moves a postponed late one to next, and the pages of late follow", async () => {
+    rows = many(25, "velho", -2);
+    serveFollowUps(() => rows);
+    server.use(
+      http.put("*/api/follow-ups/:id", async ({ request, params }) => {
+        const { due_on } = (await request.json()) as { due_on: string };
+        rows = rows.map((row) => (row.id === params.id ? { ...row, due_on } : row));
+        return HttpResponse.json({ data: rows[0] });
+      }),
+    );
+    open();
+    await group("Atrasados (25)");
+    await press("Editar: Ação velho-0");
+    await screen.findByRole("dialog");
+    await press("Amanhã");
+    await press("Salvar");
+    const late = await group("Atrasados (24)");
+    expect(within(await group("Próximos (1)")).getByText("Ação velho-0")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Carregar mais atrasados");
+    await waitFor(() => expect(actionsOf(late)).toEqual(rows.slice(1).map(({ action }) => action)));
+  });
+
+  describe.each([
+    ["late", "Atrasados", "Carregar mais atrasados", -2],
+    ["next", "Próximos", "Carregar mais", 3],
+  ] as const)("more of %s, after a removal", (when, title, more, days) => {
+    const answers = { failing: false, held: [] as (() => void)[], holds: false };
+    const answerAll = () => answers.held.splice(0).forEach((answer) => answer());
+    const shows = (count: number) => async () =>
+      expect(actionsOf(await group(`${title} (${rows.length})`))).toEqual(rows.slice(0, count).map(({ action }) => action));
+
+    beforeEach(async () => {
+      Object.assign(answers, { failing: false, held: [], holds: false });
+      rows = many(45, "item", days);
+      serveFollowUps(() => rows);
+      server.use(
+        http.get("*/api/follow-ups", async ({ request }) => {
+          if (new URL(request.url).searchParams.get("when") !== when) return;
+          if (answers.holds) await new Promise<void>((resolve) => answers.held.push(resolve));
+          if (answers.failing) return HttpResponse.json({}, { status: 404 });
+        }),
+        http.delete("*/api/follow-ups/:id", ({ params }) => {
+          drop(params.id);
+          return HttpResponse.json({ data: followUp("item-0", days) });
+        }),
+      );
+      open();
+      await group(`${title} (45)`);
+    });
+
+    const removeFirst = async () => {
+      await press(`Remover: ${rows[0].action}`);
+      await press("Remover");
+    };
+
+    it("says that it is loading while the list is read again, only when asked for more", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      expect(screen.getByRole("button", { name: more })).toHaveAttribute("aria-disabled", "false");
+      await press(more);
+      expect(screen.getByRole("button", { name: "Carregando…" })).toHaveAttribute("aria-disabled", "true");
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
+    });
+
+    it("says that it could not bring more when the list fails again, and tries again", async () => {
+      answers.failing = true;
+      await removeFirst();
+      await screen.findByText("Não foi possível atualizar sua agenda.");
+      await press(more);
+      const failure = (await screen.findByText("Não foi possível carregar mais.")).closest<HTMLElement>("[role=alert]")!;
+      expect(screen.queryByRole("button", { name: more })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Carregando…" })).not.toBeInTheDocument();
+      answers.failing = false;
+      await userEvent.click(within(failure).getByRole("button", { name: "Tentar novamente" }));
+      await waitFor(shows(40));
+      expect(screen.queryByText(/Não foi possível/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+    });
+
+    it("keeps the click when another reading takes the place of the one it waits for", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await press(more);
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Carregando…" })).toBeInTheDocument();
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+    });
+
+    it("keeps the click when a reading takes the place of the next page", async () => {
+      answers.holds = true;
+      await press(more);
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(2));
+      expect(screen.getByRole("button", { name: "Carregando…" })).toBeInTheDocument();
+      answers.holds = false;
+      answerAll();
+      await waitFor(shows(40));
+    });
+
+    it("forgets the click when the person changes", async () => {
+      answers.holds = true;
+      await removeFirst();
+      await waitFor(() => expect(answers.held).toHaveLength(1));
+      await press(more);
+      answers.holds = false;
+      const person = screen.getByRole("combobox", { name: "De quem" });
+      await userEvent.selectOptions(person, "Todos");
+      await group(`${title} (44)`);
+      answerAll();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await shows(20)();
+      expect(person).toHaveFocus();
+      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+    });
   });
 
   it("brings next in pages of 20 with the focus on the first new one", async () => {
@@ -298,7 +470,9 @@ describe("AgendaPage", () => {
     let fails = true;
     server.use(
       http.get("*/api/follow-ups", ({ request }) =>
-        fails ? HttpResponse.json({}, { status: 500 }) : pageOf(request, [followUp("hoje", 0)]),
+        fails
+          ? HttpResponse.json({}, { status: 500 })
+          : pageOf(request, request.url.includes("when=today") ? [followUp("hoje", 0)] : []),
       ),
     );
     open("", ["customer:read"]);

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { isUncovered } from "./uncovered";
 
 type Schemas = components["schemas"];
 type Summary = Schemas["PropertySummaryDto"];
@@ -407,7 +408,10 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  // Until the photos load, there is no telling how many fit, and the button is off.
+  await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "false");
   await page.locator('input[type="file"][multiple]').setInputFiles([file("1.jpg"), file("2.jpg")]);
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
@@ -422,6 +426,43 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(last).toBeFocused();
   await expect(last.getByRole("img", { name: "Sala" })).toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+  for (const isAround of [false, true]) {
+    const where = isAround ? ", with the focus on the content around the button" : "";
+    test(`photos that fail are summed up in view once, at the end, at ${width}px${where}`, async ({ page }) => {
+      await serve(page);
+      await page.route(new RegExp(`/api/properties/${id(1)}/photos`), (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 500, json: { error: { code: "internal", field: null, message: "Erro" } } })
+          : route.fulfill({ json: { data: [photo(2, "ready", "Sala")], meta: { version: 3 } } }),
+      );
+      await page.addInitScript(() => {
+        const real = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (options) {
+          if (this.matches("[role=status]")) document.body.dataset.moves = `${document.body.dataset.moves ?? ""}|${this.textContent}`;
+          real.call(this, options);
+        };
+      });
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto(`/imoveis/${id(1)}`);
+      const button = page.getByRole("button", { name: "Adicionar fotos" });
+      await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
+      await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
+      const chooser = page.waitForEvent("filechooser");
+      await button.click();
+      if (isAround) await page.locator("#conteudo").evaluate((element) => element.focus({ preventScroll: true }));
+      const focused = await page.evaluateHandle(() => document.activeElement);
+      const files = ["1.jpg", "2.jpg", "3.jpg"].map((name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") }));
+      await (await chooser).setFiles(files);
+      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. 3 fotos não foram enviadas." });
+      await expect(summary).toBeVisible();
+      await expect.poll(() => isUncovered(summary)).toBe(true);
+      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. 3 fotos não foram enviadas.");
+      expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
+    });
+  }
+}
 
 test("40 photos fit in 320 px", async ({ page }) => {
   await serve(page);
