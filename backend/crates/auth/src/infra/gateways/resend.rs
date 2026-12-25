@@ -48,8 +48,6 @@ impl ResendEmailGateway {
             "to": [message.to],
             "subject": message.subject,
             "text": message.text,
-            // So that a mailbox on holiday does not answer.
-            "headers": { "Auto-Submitted": "auto-generated" },
         });
         if let Some(support) = self.support.as_ref().filter(|_| message.takes_replies) {
             body["reply_to"] = json!(support);
@@ -187,7 +185,6 @@ mod tests {
                 "to": ["ana@example.com"],
                 "subject": "Seu código de verificação",
                 "text": "Seu código é 12345678.",
-                "headers": { "Auto-Submitted": "auto-generated" },
             })
         );
     }

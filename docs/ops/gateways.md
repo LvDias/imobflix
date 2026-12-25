@@ -13,7 +13,7 @@ The API reads them at startup and refuses to start if one is missing. No error m
 | `EMAIL_GATEWAY` | `resend`. Only with `APP_ENV=development`: `mailpit`, or empty for memory |
 | `RESEND_API_KEY` | key with sending permission only, restricted to our domain |
 | `EMAIL_FROM` | `Imobflix <no-reply@our-domain>`, on the domain verified in Resend |
-| `NEXT_PUBLIC_SUPPORT_EMAIL` | the support address of the site. An answer to an e-mail reaches it, but not an answer to one with a code or a link that only the person may use (codes, new password, invitations), nor to an alert: those have no `reply_to` |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | the support address of the site. An answer to an e-mail reaches it, but not an answer to one with a code or a link that only the person may use (codes, new password, invitations), nor to an alert: those have no `reply_to`. **This mailbox must have no automatic answer:** ours do not carry `Auto-Submitted`, left out because the documentation of Resend does not name it and a refusal would stop every e-mail, the codes too |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys`. Only with `APP_ENV=development`: `mailpit`, or empty for memory |
 | `EVOLUTION_URL` | address on the private network, such as `http://imobflix-evolution:8080` |
 | `EVOLUTION_INSTANCE` | instance name |
