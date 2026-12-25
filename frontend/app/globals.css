@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone whose browser has text about twice as large. In rem the screen gets narrow: 320 px are 20rem with the usual text, 10rem at 200%. */
+@custom-variant large-text (@media (width < 20rem));
 
 :root {
   --radius: 0.75rem;
@@ -172,6 +174,19 @@
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Only the text grows: with the spaces too, half of a narrow screen would be empty. Text wraps, and nothing of it is cut. */
+@media (width < 20rem) {
+  :root {
+    --spacing: 4px;
+  }
+  body {
+    overflow-wrap: anywhere;
+  }
+  .line-clamp-2 {
+    -webkit-line-clamp: none;
   }
 }
 
