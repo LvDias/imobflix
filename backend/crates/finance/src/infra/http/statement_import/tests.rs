@@ -186,7 +186,7 @@ async fn a_line_settles_the_installment_chosen_in_the_list_with_another_amount(p
     let (status, refused) = scene.confirm(id, line(json!(159_999))).await;
     assert_eq!(
         (status, &refused["error"]["code"]),
-        (409, &json!("refused"))
+        (409, &json!("commission_changed"))
     );
     let done = json!({ "data": {
         "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22",

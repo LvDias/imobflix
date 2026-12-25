@@ -37,6 +37,8 @@ pub enum UseCaseError {
     WorkspaceChanged,
     #[error("invitation changed")]
     InvitationChanged,
+    #[error("commission changed")]
+    CommissionChanged,
     #[error("terms outdated")]
     TermsOutdated,
     #[error("agency unavailable")]
@@ -116,6 +118,7 @@ impl UseCaseError {
             | UseCaseError::Refused(_)
             | UseCaseError::WorkspaceChanged
             | UseCaseError::InvitationChanged
+            | UseCaseError::CommissionChanged
             | UseCaseError::LimitReached {
                 retry_after: None, ..
             } => StatusCode::CONFLICT,
@@ -196,6 +199,11 @@ impl UseCaseError {
             UseCaseError::InvitationChanged => (
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
+                None,
+            ),
+            UseCaseError::CommissionChanged => (
+                "commission_changed",
+                "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.".into(),
                 None,
             ),
             UseCaseError::TermsOutdated => (
@@ -414,6 +422,12 @@ mod tests {
                 409,
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
+            ),
+            (
+                UseCaseError::CommissionChanged,
+                409,
+                "commission_changed",
+                "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.",
             ),
             (
                 UseCaseError::TermsOutdated,

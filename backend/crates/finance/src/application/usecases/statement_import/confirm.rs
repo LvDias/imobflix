@@ -222,16 +222,8 @@ impl ConfirmStatementImportUseCase {
                     && entry.is_awaited_in(statement.account_id)
             })
         };
-        let mut taken = HashSet::new();
-        let is_taken_once = lines
-            .iter()
-            .flat_map(|line| [line.settles, line.settles_other.map(|seen| seen.entry_id)])
-            .flatten()
-            .all(|id| taken.insert(id));
-        if !is_taken_once || !seen.iter().all(is_as_seen) {
-            return Err(UseCaseError::Refused(
-                "Uma comissão escolhida mudou. Confira e importe de novo.".into(),
-            ));
+        if !seen.iter().all(is_as_seen) {
+            return Err(UseCaseError::CommissionChanged);
         }
         Ok(entries)
     }
@@ -286,14 +278,17 @@ fn ensure_one_may_be_settled(
     lines: &[&StatementLine],
     chosen: &[ChosenLine],
 ) -> Result<(), UseCaseError> {
+    let mut taken: HashSet<Uuid> = chosen.iter().filter_map(|line| line.settles).collect();
     for (index, (line, chosen)) in lines.iter().zip(chosen).enumerate() {
-        if chosen.settles_other.is_none() {
+        let Some(seen) = chosen.settles_other else {
             continue;
-        }
+        };
         let message = if chosen.settles.is_some() {
-            "Escolha uma parcela só para a linha."
+            "Uma linha está com duas comissões escolhidas. Deixe só uma."
         } else if line.cents.is_some_and(|cents| cents < 0) {
-            "Só uma entrada de dinheiro pode ser uma comissão."
+            "Uma linha de saída está marcada como comissão. Só dinheiro que entrou pode ser comissão."
+        } else if !taken.insert(seen.entry_id) {
+            "A mesma comissão está escolhida em duas linhas. Deixe em uma só."
         } else {
             continue;
         };
@@ -337,7 +332,10 @@ fn settled(
     let movement = importable(line, chosen, index)?;
     let data = EntryData {
         date: movement.date,
-        amount: Amount::new("amount", movement.cents.abs())?,
+        amount: Amount::new(
+            &format!("lines[{index}].settles_with_other_amount"),
+            movement.cents.abs(),
+        )?,
         account_id: Some(statement.account_id),
         status: EntryStatus::Settled,
         ..awaited.data().clone()
@@ -700,8 +698,6 @@ mod tests {
         assert_eq!(scene.entries.entries(), [before]);
     }
 
-    const CHOICE_CHANGED: &str = "Uma comissão escolhida mudou. Confira e importe de novo.";
-
     fn of_another_amount(scene: &Scene) -> EntryData {
         EntryData {
             amount: cents(160_000),
@@ -814,10 +810,11 @@ mod tests {
         let id = scene.upload(OFX).await.unwrap().statement.id;
         for (index, (sent, expected)) in refused.into_iter().enumerate() {
             let lines = vec![scene.settling_other(1, sent, expected)];
-            let Err(UseCaseError::Refused(message)) = scene.confirm(id, lines).await else {
-                panic!("case {index} was settled");
-            };
-            assert_eq!(message, CHOICE_CHANGED, "case {index}");
+            let refused = scene.confirm(id, lines).await;
+            assert!(
+                matches!(refused, Err(UseCaseError::CommissionChanged)),
+                "case {index}"
+            );
         }
         assert!(scene.entries.entries() == before);
         let lines = vec![scene.settling_other(1, ours, 160_000)];
@@ -835,23 +832,34 @@ mod tests {
         let before = scene.entries.entries();
         let file = OFX.replace("-200.00", "1400.00");
         let id = scene.upload(&file).await.unwrap().statement.id;
-        for lines in [
-            vec![
-                scene.settling(1, suggested),
-                scene.settling_other(2, suggested, 150_000),
-            ],
-            vec![
-                ChosenLine {
-                    situation: LineSituation::Similar,
-                    ..scene.settling_other(1, other, 160_000)
-                },
-                scene.settling_other(2, other, 160_000),
-            ],
+        for (lines, expected) in [
+            (
+                vec![
+                    scene.settling(1, suggested),
+                    scene.settling_other(2, suggested, 150_000),
+                ],
+                "lines[1].settles_with_other_amount",
+            ),
+            (
+                vec![
+                    scene.settling_other(2, suggested, 150_000),
+                    scene.settling(1, suggested),
+                ],
+                "lines[0].settles_with_other_amount",
+            ),
+            (
+                vec![
+                    ChosenLine {
+                        situation: LineSituation::Similar,
+                        ..scene.settling_other(1, other, 160_000)
+                    },
+                    scene.settling_other(2, other, 160_000),
+                ],
+                "lines[1].settles_with_other_amount",
+            ),
         ] {
-            let Err(UseCaseError::Refused(message)) = scene.confirm(id, lines).await else {
-                panic!("one installment took two lines");
-            };
-            assert_eq!(message, CHOICE_CHANGED);
+            let refused = scene.confirm(id, lines).await;
+            assert_eq!(field(refused).as_deref(), Some(expected));
         }
         assert!(scene.entries.entries() == before);
     }

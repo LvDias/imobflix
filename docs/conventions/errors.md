@@ -27,6 +27,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version (`conflict`) | 409 |
 | The tab shows an account that is no longer the active one (`workspace_changed`): nothing was read or written | 409 |
+| Importing a statement with a commission that is no longer as the person saw it (`commission_changed`): nothing was saved, and the person chooses it again | 409 |
 | The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Saving a development with the name of another one in the same city (`same_name`): it comes in `error.development`, and the same request with `accepts_same_name` saves it | 409 |
 | Confirming a commission whose money may already be in the book (`similar_income`): the nearest income comes in `error.similar_income`, and the same request with its id in `similar_income_id` saves it | 409 |
