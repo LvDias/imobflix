@@ -107,7 +107,7 @@ const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
   deducted_cents: 0,
   transferred_cents: 0,
   by_contract: null,
-  landlords: [{ contact_id: "bia", name: longName, transferred_cents: 0 }],
+  landlords: [{ contact_id: "bia", name: longName, is_landlord: true, transferred_cents: 0 }],
   brokerage: null,
   actions: ["receipt", "transfer", "deduction", "change_amounts", "dismiss"],
   ...changes,
