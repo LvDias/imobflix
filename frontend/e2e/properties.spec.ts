@@ -534,7 +534,7 @@ test("the state and the city are found and chosen with the finger, at 320px", as
   const [state, city] = [form.getByLabel("Estado (UF)"), form.getByLabel("Cidade")];
   await city.tap();
   await city.pressSequentially("bom jesus");
-  const option = form.getByRole("option", { name: "Bom Jesus, PI", exact: true });
+  const option = form.getByRole("option", { name: "Bom Jesus PI", exact: true });
   await expect(option).toBeVisible();
   await expectAccessible(page, 320);
   await option.tap();

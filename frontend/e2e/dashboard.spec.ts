@@ -248,7 +248,7 @@ for (const width of [360, 1280]) {
     await expectAccessible(page, width);
     await page.keyboard.press("Enter");
     await page.keyboard.type("-ga");
-    await sheet.getByRole("option", { name: /^Gastos,/ }).click();
+    await sheet.getByRole("option", { name: /^Gastos cart/ }).click();
     await expect(field).toHaveValue("=[Receitas]-[Gastos]");
     await expect(field).toBeFocused();
     await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");

@@ -801,9 +801,9 @@ describe("registering", () => {
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
     await next(dialog, where);
     const city = within(dialog).getByLabelText("Cidade");
-    const cities = () => within(dialog).queryAllByRole("option").map((option) => option.getAttribute("aria-label"));
+    const cities = () => within(dialog).queryAllByRole("option").map((option) => option.textContent?.trim());
     await userEvent.click(city);
-    await waitFor(() => expect(cities()).toEqual(["Goiânia, GO", "São Paulo, SP"]));
+    await waitFor(() => expect(cities()).toEqual(["Goiânia GO", "São Paulo SP"]));
     await userEvent.type(within(dialog).getByLabelText("Estado (UF)"), "GO");
     await userEvent.click(city);
     await waitFor(() => expect(cities().slice(0, 2)).toEqual(["Goiânia", "Abadia de Goiás"]));
