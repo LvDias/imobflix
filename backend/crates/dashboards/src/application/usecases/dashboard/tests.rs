@@ -89,7 +89,10 @@ async fn a_dashboard_is_only_of_who_made_it() {
     let scene = scene();
     let made = scene.register(&scene.ana, "Meu").await.unwrap();
     assert_eq!(scene.get(&scene.ana, made.id).await.unwrap(), made);
-    assert_eq!(scene.list(&scene.ana).await.unwrap(), [made.clone()]);
+    assert_eq!(
+        scene.list(&scene.ana).await.unwrap(),
+        std::slice::from_ref(&made)
+    );
     assert_eq!(scene.list(&scene.bia).await.unwrap(), []);
     for id in [made.id, Uuid::now_v7()] {
         let missing = [
