@@ -207,7 +207,7 @@ test("the link of the import opens the pairs of the same company book and the ye
     route.fulfill({
       json: {
         data: new URL(route.request().url()).pathname.endsWith("/confirmation")
-          ? { entries: 1, newest_on: "2025-12-18" }
+          ? { entries: 1, settled_entries: 0, newest_on: "2025-12-18" }
           : {
               id: importId,
               format: "ofx",

@@ -5,17 +5,24 @@ import { CircleAlert } from "lucide-react";
 import { Money } from "@/components/shared/money-text";
 import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
-import { counted, type summaryOf } from "../lines";
+import { commissions, counted, type summaryOf } from "../lines";
 
 const linkClass = "h-11 px-0 underline md:h-9";
 
+function actionText(entries: number, settled: number) {
+  if (settled === 0) return entries === 0 ? "Importar lançamentos" : `Importar ${counted(entries, "lançamento", "lançamentos")}`;
+  if (entries === 0) return `Efetivar ${commissions(settled)}`;
+  return `Importar ${counted(entries, "lançamento", "lançamentos")} e efetivar ${commissions(settled)}`;
+}
+
 export function ConfirmBar({
-  summary: { ticked, missing, similar, incoming, outgoing },
+  summary: { imported, settled, twice, missing, similar, incoming, outgoing },
   asked,
   failure,
   pending,
   onConfirm,
   onShowMissing,
+  onShowTwice,
   onShowSimilar,
 }: {
   summary: ReturnType<typeof summaryOf>;
@@ -24,11 +31,14 @@ export function ConfirmBar({
   pending: boolean;
   onConfirm: () => void;
   onShowMissing: () => void;
+  onShowTwice: () => void;
   onShowSimilar: () => void;
 }) {
-  const { length } = ticked;
+  const { length } = imported;
+  const awaited = settled.reduce((sum, { line }) => sum + (line.amount ?? 0), 0);
+  const toSettle = settled.length > 0 && `${commissions(settled.length)} a efetivar`;
   const selected = counted(length, "selecionada", "selecionadas");
-  const problem = failure ?? (asked && length === 0 ? "Selecione ao menos uma linha." : undefined);
+  const problem = failure ?? (asked && length + settled.length === 0 ? "Selecione ao menos uma linha." : undefined);
   return (
     <section
       aria-label="Resumo da importação"
@@ -40,6 +50,14 @@ export function ConfirmBar({
           <div className="flex flex-wrap items-center gap-x-2">
             <Problem>Falta a categoria de {counted(missing.length, "linha", "linhas")}.</Problem>
             <Button type="button" variant="link" className={linkClass} onClick={onShowMissing}>
+              Mostrar essas linhas
+            </Button>
+          </div>
+        )}
+        {asked && twice.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <Problem>A mesma comissão está em mais de uma linha. Deixe em uma só.</Problem>
+            <Button type="button" variant="link" className={linkClass} onClick={onShowTwice}>
               Mostrar essas linhas
             </Button>
           </div>
@@ -56,6 +74,11 @@ export function ConfirmBar({
               saídas <Money cents={outgoing} />
             </span>
           </p>
+          {toSettle && (
+            <p className="tabular-nums">
+              {toSettle}: <Money cents={awaited} />
+            </p>
+          )}
           {similar > 0 && (
             <p className="flex flex-wrap items-center gap-x-2">
               {counted(similar, "parece repetida.", "parecem repetidas.")}
@@ -67,14 +90,14 @@ export function ConfirmBar({
         </div>
         <Button
           type="button"
-          className="h-11 shrink-0 aria-disabled:opacity-50"
+          className="h-auto min-h-11 whitespace-normal aria-disabled:opacity-50 md:max-w-1/2"
           aria-disabled={pending}
           onClick={() => !pending && onConfirm()}
         >
-          {pending ? "Importando…" : length === 0 ? "Importar lançamentos" : `Importar ${counted(length, "lançamento", "lançamentos")}`}
+          {pending ? (length === 0 ? "Efetivando…" : "Importando…") : actionText(length, settled.length)}
         </Button>
       </div>
-      <Announced text={`${selected}, entradas R$ ${formatMoney(incoming)}, saídas R$ ${formatMoney(outgoing)}`} />
+      <Announced text={`${selected}, entradas R$ ${formatMoney(incoming)}, saídas R$ ${formatMoney(outgoing)}${toSettle ? `, ${toSettle}, R$ ${formatMoney(awaited)}` : ""}`} />
     </section>
   );
 }
