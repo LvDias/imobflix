@@ -1260,6 +1260,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       const notice = page.getByRole("alert").filter({ hasText: "Sem conexão." });
       await expect(notice).toBeVisible();
       await expect(title(page, "Bia Teste")).toHaveCount(0);
+      await expect(page.locator("main [aria-busy=true]").filter({ visible: true }).first()).toBeVisible();
       await context.setOffline(false);
       await expect(title(page, "Bia Teste")).toBeVisible();
       await expect(notice).toHaveCount(0);

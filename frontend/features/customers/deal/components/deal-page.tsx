@@ -27,7 +27,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
-import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
+import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
@@ -66,6 +66,7 @@ export function DealPage({
   development?: DevelopmentSlots;
 }) {
   const query = useDeal(id);
+  const isWaiting = useIsWaitingForNetwork(query.isPaused);
   const stages = useStages();
   const askFirst: AskFirst = useRef(null);
   const refusal = useRefusal(id, query);
@@ -156,7 +157,7 @@ export function DealPage({
           )}
           {query.isPending &&
           !refusal &&
-          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
+          (query.isPaused && !isWaiting ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
           {deal && (
             <OpenDeal
               deal={deal}

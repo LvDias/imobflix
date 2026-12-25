@@ -1,4 +1,4 @@
-import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { submitFailed } from "@/components/shared/messages";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { RecordForm } from "./record-form";
@@ -39,7 +40,10 @@ function Page({ onSave }: { onSave: () => Promise<unknown> }) {
   );
 }
 
-afterEach(() => void toast.dismiss());
+afterEach(() => {
+  toast.dismiss();
+  act(() => onlineManager.setOnline(true));
+});
 
 // What is in the same step reaches the page before React draws any of it.
 it.each([
@@ -74,4 +78,31 @@ it.each([
   expect(await screen.findByText(lost)).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getAllByText(lost)).toHaveLength(1);
+});
+
+it("without network, fails at once and says why, and nothing goes by itself when it is back", async () => {
+  const onSave = vi.fn(() => (onlineManager.isOnline() ? Promise.resolve() : Promise.reject(new TypeError("Failed to fetch"))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={onSave} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
+  onlineManager.setOnline(false);
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText(submitFailed)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  expect(screen.getByLabelText("Nome")).toHaveValue("Aluguel");
+  await act(async () => {
+    onlineManager.setOnline(true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("Salvo.")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Salvo.")).toBeInTheDocument();
+  expect(onSave).toHaveBeenCalledTimes(2);
 });
