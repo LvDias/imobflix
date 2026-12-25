@@ -26,7 +26,7 @@ export function PhoneField({ className, onChange, ...props }: Omit<React.Compone
         {...props}
         type="tel"
         inputMode="tel"
-        className={cn("pl-12 tabular-nums", className)}
+        className={cn("pl-12 tabular-nums large-text:pl-20", className)}
         onChange={(event) => {
           formatInput(event.currentTarget, formatPhone);
           onChange?.(event);

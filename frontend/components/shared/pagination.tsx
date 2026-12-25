@@ -17,7 +17,7 @@ export function Pagination({
       <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
         Página {page} de {totalPages} · {total} {total === 1 ? "registro" : "registros"}
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button variant="outline" className="h-11 md:h-9" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
           <ChevronLeft aria-hidden />
           Anterior

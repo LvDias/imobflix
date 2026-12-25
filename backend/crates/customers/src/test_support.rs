@@ -10,8 +10,8 @@ use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
     DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
-    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
-    PropertyFile, PropertyFileArriving, PropertyToCopy,
+    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
+    PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -23,7 +23,8 @@ use crate::enterprise::value_objects::{
     PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
 use crate::infra::database::{
-    OwnedProperties, PropertiesLeaving, PropertyPackage, activities, contacts, deals, stages,
+    OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyPackage, activities, contacts,
+    deals, stages,
 };
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {

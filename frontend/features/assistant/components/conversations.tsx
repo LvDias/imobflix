@@ -33,7 +33,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline"
+      className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm text-primary underline"
       onClick={onClick}
     >
       <ArrowLeft className="size-4" aria-hidden />
@@ -81,7 +81,7 @@ export function ReadOnlyNotice({ assistant: { status, accepted, can_manage }, on
         apagar as suas conversas.
       </p>
       {can_manage && (
-        <Link href={settingsPath} onClick={onSamePage} className="inline-flex h-11 items-center text-primary underline">
+        <Link href={settingsPath} onClick={onSamePage} className="inline-flex min-h-11 items-center text-primary underline">
           Ler e aceitar
         </Link>
       )}

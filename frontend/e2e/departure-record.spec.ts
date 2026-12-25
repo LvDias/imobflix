@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { asAgency, expect, test } from "./test";
+import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -143,6 +143,42 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: /^Contestar e pedir comissão/ }).click();
         await page.getByRole("radio", { name: "Porcentagem dos honorários" }).click();
         await expect(page.getByLabel("Porcentagem", { exact: true })).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("what waits for an individual account, and what already arrived in it", async ({ page }) => {
+        let isOwner = false;
+        const agency = { id: "agencia", name: "Imobiliária Exemplo", kind: "agency" as const, role: "broker" as const };
+        await page.route("**/api/me", (route) => {
+          const workspaces = isOwner ? owner.workspaces : [agency];
+          const workspace = { ...owner.workspace, id: isOwner ? owner.workspace!.id : agency.id };
+          return route.fulfill({ json: { data: { ...owner, departures_enabled: true, workspaces, workspace } } });
+        });
+        let departure: Schemas["MyDepartureDto"] = {
+          ...mine, customers_waiting: 12, documents_until: "2099-03-20", documents_until_customers: 5, is_late: true,
+        };
+        let rows: Schemas["MyDepartedPropertyDto"][] = properties.map((property) => ({ ...property, arrived_as: null }));
+        await page.route("**/api/departures?*", (route) =>
+          route.fulfill({ json: { data: [departure], meta: { page: 1, per_page: 20, total: 1 } } }),
+        );
+        await page.route(`**/api/departures/${id}`, (route) =>
+          route.fulfill({ json: { data: departure, deals: [held], properties: rows } }),
+        );
+        await page.goto("/");
+        await expect(page.getByText(/^12 clientes e 2 imóveis esperam por você\./)).toBeVisible();
+        await expectAccessible(page, width);
+        await page.goto(`/configuracoes/seguranca/saidas/${id}`);
+        await expect(page.getByText("Para 5 deles, crie até o fim do dia 20/03/2099.")).toBeVisible();
+        await expect(page.getByRole("link", { name: "Criar conta individual" })).toHaveCount(1);
+        await expectAccessible(page, width);
+
+        isOwner = true;
+        departure = { ...mine, customers_arrived: 12, properties_arrived: 1 };
+        rows = [{ ...rows[0], arrived_as: { property_id: "novo", code: "IM-0001" } }, rows[1]];
+        await page.reload();
+        await expect(page.getByText("Seus 12 clientes chegaram.")).toBeVisible();
+        await expect(page.getByText("Chegou 1 de 2 imóveis. Você pode sair desta página.")).toBeVisible();
+        await expect(page.getByRole("link", { name: "IM-0001" })).toBeVisible();
         await expectAccessible(page, width);
       });
 

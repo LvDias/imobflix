@@ -43,7 +43,7 @@ export function ExpenseCategories({
             <li>
               <details className="group space-y-4">
                 <summary className="cursor-pointer list-none space-y-1 text-sm [&::-webkit-details-marker]:hidden">
-                  <span className="flex min-h-6 justify-between gap-4">
+                  <span className="flex min-h-6 justify-between gap-4 large-text:flex-wrap">
                     <span className="flex items-center gap-1">
                       Outras ({others.length})
                       <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
@@ -85,7 +85,7 @@ function CategoryRow({
     href("/financeiro/lancamentos", { ano: String(year), mes: String(month), categoria: category_id, situacao });
   return (
     <li className="space-y-1 text-sm">
-      <div className="flex justify-between gap-4">
+      <div className="flex justify-between gap-4 large-text:flex-wrap">
         <span className="min-w-0 leading-6 wrap-anywhere">{name}</span>
         <span className="shrink-0 text-right">
           <AmountLink label={name} part="total" cents={totals.counted} href={entries("contados")} />{" "}

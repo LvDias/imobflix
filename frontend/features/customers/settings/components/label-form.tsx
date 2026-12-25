@@ -74,7 +74,7 @@ export function LabelForm({
         <FieldLegend variant="label" className="mb-3">
           Cor
         </FieldLegend>
-        <div className="grid grid-cols-4 gap-x-2 gap-y-4">
+        <div className="grid grid-cols-4 gap-x-2 gap-y-4 large-text:grid-cols-2">
           {colorOptions.map((option) => (
             <label key={option} className="relative flex flex-col items-center gap-2 text-sm">
               <input type="radio" value={option} className="peer sr-only" {...form.register("color")} />

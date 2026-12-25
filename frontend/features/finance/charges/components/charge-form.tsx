@@ -146,7 +146,7 @@ function Fields({
         )}
       />
       {frequency === "yearly" && <SelectField form={form} name="month" label="Mês" options={months} />}
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="grid grid-cols-2 items-start gap-4 large-text:grid-cols-1">
         <TextField
           form={form}
           name="due_day"

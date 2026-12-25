@@ -64,7 +64,7 @@ export function ReviewsPage() {
         before={
           <Link
             href="/clientes"
-            className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline md:h-auto"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm text-primary underline md:min-h-0"
           >
             <ArrowLeft className="size-4" aria-hidden />
             Clientes

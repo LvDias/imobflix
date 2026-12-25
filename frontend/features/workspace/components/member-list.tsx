@@ -74,7 +74,7 @@ export function MemberList({
         {members.map((member) => (
           <li key={member.id}>
             <Card className="gap-2 p-4">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 large-text:flex-wrap">
                 <p className="wrap-anywhere">
                   <Name member={member} />
                 </p>

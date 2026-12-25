@@ -80,7 +80,7 @@ export function FinanceNav() {
 
   return (
     <nav aria-label="Financeiro" className="border-b">
-      <ul className="flex justify-between md:justify-start">
+      <ul className="flex justify-between md:justify-start large-text:flex-wrap">
         {visible.filter(inRow).map((place) => (
           <li key={place.path}>
             <Link
@@ -130,7 +130,7 @@ export function FinanceNav() {
                           setOpen(false);
                         }}
                         className={cn(
-                          "flex h-12 items-center gap-3 rounded-md px-3 text-base",
+                          "flex min-h-12 items-center gap-3 rounded-md px-3 text-base",
                           isOpen(place) && "bg-accent font-semibold text-accent-foreground",
                         )}
                       >

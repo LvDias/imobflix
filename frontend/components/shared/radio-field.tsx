@@ -19,7 +19,7 @@ export function RadioField({
   const id = useId();
   return (
     <FieldSet className="gap-2">
-      <FieldLegend id={`${id}-legend`} variant="label" className="mb-1">
+      <FieldLegend id={`${id}-legend`} variant="label" className="mb-1 wrap-anywhere">
         {legend}
       </FieldLegend>
       {help && (
@@ -41,7 +41,7 @@ export function RadioField({
               aria-describedby={description && `${id}-${value}-description`}
               className="mt-3"
             />
-            <Label htmlFor={`${id}-${value}`} className="min-h-11 min-w-0 flex-1 flex-col items-start gap-1 pt-3 leading-5 font-normal wrap-anywhere">
+            <Label htmlFor={`${id}-${value}`} className="min-h-11 min-w-0 flex-1 flex-col items-start gap-1 pt-3 leading-[1.25rem] font-normal wrap-anywhere">
               {label}
               {description && (
                 <span id={`${id}-${value}-description`} className="leading-snug text-muted-foreground">

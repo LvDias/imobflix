@@ -117,7 +117,7 @@ function RecordField({
         <p aria-live="polite" data-revealed={shown || undefined} className="min-w-32 flex-1 wrap-anywhere tabular-nums">
           {shown ? readable(saved.type, value) : <MaskedValue saved={saved} />}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             type="button"

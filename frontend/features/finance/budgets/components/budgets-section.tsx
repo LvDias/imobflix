@@ -91,7 +91,7 @@ function BudgetRow({ use, ...sheet }: SheetProps & { use: BudgetUse }) {
   const { spending, amount, remaining, percentage, status } = use;
   return (
     <li className="space-y-2 px-4 py-3 text-sm">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 large-text:flex-wrap">
         <CategoryName category={spending} month={sheet.month} />
         <EditBudgetSheet
           {...sheet}

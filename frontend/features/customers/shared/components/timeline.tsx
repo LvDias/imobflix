@@ -239,7 +239,7 @@ function EntryActions({
 }) {
   const landingRef = useRemovalLanding();
   return (
-    <div className="mt-2 flex gap-2 pl-7">
+    <div className="mt-2 flex gap-2 pl-7 large-text:flex-wrap">
       <Button data-edit variant="outline" className="h-11 md:h-9" onClick={onEdit}>
         Editar<span className="sr-only">: {label}</span>
       </Button>

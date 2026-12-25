@@ -345,7 +345,7 @@ function LeadFormCard({
             <AddNotice form={form} headingRef={headingRef} onAdded={(saved) => onNoticeAdded(codeRef.current, saved)} />
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2 md:flex">
+        <div className="grid grid-cols-2 gap-2 md:flex large-text:grid-cols-1">
           <Button {...button} ref={codeRef} onClick={(event) => void showCode(event.currentTarget)}>
             Ver código {hidden}
           </Button>

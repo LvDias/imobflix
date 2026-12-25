@@ -238,7 +238,7 @@ function Views({ totals, paired, personalId }: { totals: Totals; paired: boolean
               scroll={false}
               aria-current={isOpen ? "page" : undefined}
               className={cn(
-                "inline-flex h-11 items-center rounded-md px-3 text-sm text-primary underline underline-offset-4 md:h-9",
+                "inline-flex min-h-11 items-center rounded-md px-3 text-sm text-primary underline underline-offset-4 md:min-h-9",
                 isOpen && "bg-accent font-semibold text-accent-foreground no-underline",
               )}
             >
