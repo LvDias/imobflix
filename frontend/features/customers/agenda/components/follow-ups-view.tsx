@@ -178,6 +178,7 @@ function Group({
               followUp={followUp}
               headingRef={items.length > 1 || staysWhenEmpty ? headingRef : viewRef}
               handOver={handOver}
+              reach
             />
           ))}
         </ul>

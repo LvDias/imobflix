@@ -84,6 +84,14 @@ describe("AgendaPage", () => {
     expect(screen.getByRole("link", { name: "Cadastrar cliente" })).toHaveAttribute("href", "/clientes?novo=1");
   });
 
+  it("calls the customer of a follow-up", async () => {
+    const contact = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" };
+    serveFollowUps(() => [followUp("hoje", 0, { contact })]);
+    open();
+    const link = within(await group("Hoje (1)")).getByRole("link", { name: "Ligar: Bia Inventada" });
+    expect(link).toHaveAttribute("href", "tel:+5562999990000");
+  });
+
   it("brings today whole, however many", async () => {
     rows = many(101, "hoje", 0);
     serveFollowUps(() => rows);

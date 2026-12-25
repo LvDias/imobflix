@@ -4,6 +4,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
+import { expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -17,7 +18,7 @@ const followUp = (id: string, action: string, days: number, more = {}): Schemas[
   action,
   due_on: businessDate(days),
   due_time: null,
-  contact: { id: "bia", name: "Bia Inventada" },
+  contact: { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" },
   deal: { id: "negocio", property_title: "Apartamento Exemplo no Residencial Inventado" },
   assignee: ana,
   ...more,
@@ -46,7 +47,7 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
-async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
+async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) {
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
     followUp("proposta", "Enviar a proposta", 0),
@@ -54,7 +55,7 @@ async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
     followUp("sobrou", "Retomar a conversa", -3, { assignee: null, deal: null }),
     ...Array.from({ length: late }, (_, index) => followUp(`velho-${index}`, `Retorno ${index}`, -1)),
     ...Array.from({ length: 23 }, (_, index) => followUp(`novo-${index}`, `Conversa ${index}`, 2)),
-  ];
+  ].map((row) => (reach ? row : { ...row, contact: { ...row.contact, whatsapp: null } }));
   const list = (url: URL, rows: unknown[]) => {
     const current = Number(url.searchParams.get("page") ?? 1);
     const per_page = Number(url.searchParams.get("per_page") ?? 20);
@@ -140,6 +141,43 @@ for (const width of [320, 1280]) {
     await expect(page).toHaveURL("/negocios/negocio");
     await expect(way).toHaveCount(0);
   });
+}
+
+for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
+  for (const isLarge of [false, true]) {
+    const size = isLarge ? "with the text of the browser at 200%" : "with the common text";
+    test(`to write and to call in ${place} does not move Concluir, at 320px ${size}`, async ({ page }) => {
+      if (isLarge) await largeText(page);
+      const row = page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" });
+      const complete = row.getByRole("button", { name: /^Concluir/ });
+      const call = row.getByRole("link", { name: "Ligar: Bia Inventada", exact: true });
+      const write = row.getByRole("link", { name: "Escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+      // Where the button starts, from the corner of its follow-up.
+      const start = async () => {
+        await expect(complete).toBeVisible();
+        await settled(page);
+        const [button, item] = [(await complete.boundingBox())!, (await row.boundingBox())!];
+        return [Math.round(button.x - item.x), Math.round(button.y - item.y)];
+      };
+      await serve(page, { reach: false });
+      await open(page, path, 320);
+      const before = await start();
+      await expect(call).toHaveCount(0);
+
+      await page.unrouteAll();
+      await serve(page);
+      await open(page, path, 320);
+      await expect(call).toBeVisible();
+      expect(await start()).toEqual(before);
+      for (const link of [write, call]) {
+        await link.scrollIntoViewIfNeeded();
+        await expect(link).toBeInViewport({ ratio: 0.99 });
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      if (isLarge) await expectNothingLost(page);
+      else await expectAccessible(page, 320);
+    });
+  }
 }
 
 for (const width of [360, 1280]) {

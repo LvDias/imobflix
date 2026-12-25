@@ -34,11 +34,13 @@ function Example({
   fixed,
   items = [late, next],
   handOver,
+  reach,
 }: {
   change?: Partial<FollowUpSource>;
   fixed?: React.ComponentProps<typeof FollowUpProvider>["fixed"];
   items?: FollowUp[];
   handOver?: boolean;
+  reach?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(items);
@@ -67,7 +69,7 @@ function Example({
       <NewFollowUpButton />
       <ul>
         {shown.map((followUp) => (
-          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} handOver={handOver} />
+          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} handOver={handOver} reach={reach} />
         ))}
       </ul>
       <Toaster />
@@ -105,6 +107,31 @@ describe("follow-ups", () => {
     expect(item(next.action)).not.toHaveTextContent("Responsável");
     expect(screen.getAllByRole("link", { name: "Bia Inventada" })[0]).toHaveAttribute("href", "/clientes/bia");
     expect(screen.getByRole("link", { name: "Apartamento Exemplo" })).toHaveAttribute("href", "/negocios/negocio");
+  });
+
+  it("writes to the customer and calls them, after Concluir, only where it is asked for and the number came", async () => {
+    const whatsapp = "+5562999990000";
+    const items: FollowUp[] = [
+      { ...late, contact: { ...late.contact, whatsapp } },
+      { ...next, contact: { id: "caio", name: "Caio Inventado", whatsapp: null } },
+    ];
+    const { unmount } = renderSignedIn(<Example items={items} reach />);
+    await screen.findByText("Responsável: Caio Teste");
+    const row = within(item(late.action)!);
+    const write = row.getByRole("link", { name: "Escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+    expect(write).toHaveTextContent(/^WhatsApp$/);
+    // The text of the follow-up is for who writes it: it does not go in the message.
+    expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
+    const call = row.getByRole("link", { name: "Ligar: Bia Inventada" });
+    expect(call).toHaveAttribute("href", `tel:${whatsapp}`);
+    const actions = ["Concluir", "WhatsApp", "Ligar", "Editar", "Remover"];
+    expect([...write.parentElement!.children].map(({ textContent }) => textContent)).toEqual(actions);
+    expect(screen.getAllByRole("link", { name: /WhatsApp|Ligar/ })).toEqual([write, call]);
+    unmount();
+
+    renderSignedIn(<Example items={items} />);
+    await screen.findByText("Responsável: Caio Teste");
+    expect(screen.queryByRole("link", { name: /WhatsApp|Ligar/ })).not.toBeInTheDocument();
   });
 
   it("completes with a result and moves the focus to the next one", async () => {
