@@ -25,8 +25,8 @@ pub(super) struct Before {
     pub(super) rental: Option<Rental>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 /// When it is in force or ended, against the term of the request.
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rental {
     InForceBefore,
     InForceAfter,
