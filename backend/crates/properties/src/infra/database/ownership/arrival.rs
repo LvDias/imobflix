@@ -102,23 +102,23 @@ fn opened<T: DeserializeOwned>(
 }
 
 #[derive(sqlx::FromRow)]
-struct PackedRow {
-    id: Uuid,
-    kind: String,
-    of_id: Uuid,
+pub(super) struct PackedRow {
+    pub id: Uuid,
+    pub kind: String,
+    pub of_id: Uuid,
     width: Option<i32>,
     details: Vec<u8>,
-    storage_key: Option<String>,
+    pub storage_key: Option<String>,
     sha256: Option<Vec<u8>>,
     size_bytes: Option<i64>,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Details {
+pub(super) struct Details {
     file_name: Option<String>,
     content_type: Option<String>,
-    kind: Option<String>,
+    pub kind: Option<String>,
     sent_at: Option<String>,
     caption: Option<String>,
     status: Option<String>,
@@ -128,7 +128,7 @@ struct Details {
 }
 
 impl PackedRow {
-    fn details(&self, encryption: &Encryption) -> Result<Details, UseCaseError> {
+    pub fn details(&self, encryption: &Encryption) -> Result<Details, UseCaseError> {
         let context = format!("properties.departure_package_file:{}", self.id);
         opened(encryption, &context, &self.details)
     }
@@ -144,7 +144,7 @@ impl PackedRow {
     }
 }
 
-async fn packed_files(
+pub(super) async fn packed_files(
     conn: &mut PgConnection,
     package_id: Uuid,
     kinds: &[&str],
@@ -776,7 +776,7 @@ async fn has_arrived(
     .await?)
 }
 
-fn rental_of(encryption: &Encryption, row: &PackedRow) -> Result<Uuid, UseCaseError> {
+pub(super) fn rental_of(encryption: &Encryption, row: &PackedRow) -> Result<Uuid, UseCaseError> {
     #[derive(Deserialize)]
     struct OfRental {
         rental_id: Uuid,

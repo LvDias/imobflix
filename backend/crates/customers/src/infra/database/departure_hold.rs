@@ -356,7 +356,7 @@ pub async fn end(
     }
     let ended = hold_ended(actor, deal_id, &ending, how.as_str())?;
     outbox::publish(&mut *conn, &ended).await?;
-    let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
+    let events = let_customers_go(conn, properties, actor, deal_id, &ending, now).await?;
     outbox::publish_all(&mut *conn, &events).await?;
     // Also when no customer leaves now: the last one held in a property may have been erased meanwhile.
     let mut property = false;
@@ -376,6 +376,7 @@ pub async fn end(
 /// Everyone of these departures whom no deal holds any more.
 async fn let_customers_go(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     actor: &Actor,
     deal_id: Uuid,
     departure_ids: &[Uuid],
@@ -402,7 +403,8 @@ async fn let_customers_go(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    departure_requests::customers_left(conn, workspace_id, departure_ids, &going, now).await?;
+    departure_requests::customers_left(conn, properties, workspace_id, departure_ids, &going, now)
+        .await?;
     let listed: Vec<Listed> = sqlx::query_as(
         "SELECT l.contact_id, \
          ARRAY(SELECT f.block FROM customers.departure_fields f WHERE f.departure_id = l.departure_id \

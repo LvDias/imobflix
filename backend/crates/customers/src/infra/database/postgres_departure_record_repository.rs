@@ -8,7 +8,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::departure_requests::last_day;
+use super::departure_requests::{last_day, waits_to_be_erased};
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::erased_on_request;
 use super::postgres_waiting_term_repository::waiting_of;
@@ -494,27 +494,34 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
     ) -> Result<HashMap<Uuid, ArrivalProgress>, UseCaseError> {
         let ids: Vec<Uuid> = departures.iter().map(|(_, id)| *id).collect();
         let mut conn = self.pool.acquire().await?;
-        // Who was not copied yet waits too.
-        let customers: Vec<(Uuid, i64, i64, Option<OffsetDateTime>)> = sqlx::query_as(
+        // Who was not copied yet waits too. Who waits for the day to be erased is not late.
+        type Counted = (Uuid, i64, i64, i64, Option<OffsetDateTime>, Vec<Uuid>);
+        let is_kept = waits_to_be_erased("l");
+        let customers: Vec<Counted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT way.departure_id, count(*) FILTER (WHERE way.waits), count(way.arrived_at), \
-             min(way.since) FILTER (WHERE way.waits) FROM ( \
-             SELECT l.departure_id, k.arrived_at, coalesce(k.checked_at, l.left_at) AS since, \
+             count(way.documents_erased_on) FILTER (WHERE way.waits), \
+             min(way.since) FILTER (WHERE way.waits AND NOT way.is_kept), \
+             coalesce(array_agg(way.contact_id) FILTER (WHERE way.is_kept), '{{}}') FROM ( \
+             SELECT l.departure_id, l.contact_id, {is_kept} AS is_kept, k.arrived_at, k.documents_erased_on, coalesce(k.checked_at, l.left_at) AS since, \
              k.content IS NOT NULL OR (k.id IS NULL AND c.anonymized_at IS NULL) AS waits \
              FROM customers.departure_contacts l \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
              LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
-             WHERE l.departure_id = ANY ($1) AND l.left_at IS NOT NULL) way GROUP BY way.departure_id",
-        )
+             WHERE l.departure_id = ANY ($1) AND l.left_at IS NOT NULL) way GROUP BY way.departure_id"
+        )))
         .bind(&ids)
         .fetch_all(&mut *conn)
         .await?;
         let mut progress: HashMap<Uuid, ArrivalProgress> = HashMap::new();
-        for (id, waiting, arrived, since) in customers {
+        let mut kept = Vec::new();
+        for (id, waiting, arrived, without_documents, since, of_departure) in customers {
+            kept.extend(of_departure);
             let of = progress.entry(id).or_default();
             (of.customers_waiting, of.customers_arrived) = (waiting, arrived);
+            of.customers_without_documents = without_documents;
             of.waiting_since = since;
         }
-        for (id, properties) in self.properties.on_the_way(&mut conn, &ids).await? {
+        for (id, properties) in self.properties.on_the_way(&mut conn, &ids, &kept).await? {
             let of = progress.entry(id).or_default();
             let since = [of.waiting_since, properties.waiting_since];
             of.waiting_since = since.into_iter().flatten().min();

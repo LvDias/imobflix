@@ -237,7 +237,7 @@ async fn a_contest_from_before_leaving_is_asked_again(pool: PgPool) {
 
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(left.bia(), contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     left.agency_settles(1).await;
     asked.settle(20).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
@@ -258,7 +258,7 @@ async fn one_item_leaves_what_waits_and_the_customer_still_arrives(pool: PgPool)
     assert_eq!(left.professions().await, "agency 1, listed 1, waits 0");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(left.professions().await, "agency 1, listed 0, waits 0");
 
     left.agency_settles(1).await;
@@ -313,7 +313,7 @@ async fn a_contest_about_a_held_customer_counts_in_the_agency(pool: PgPool) {
         (409, &json!("conflict"))
     );
     let (status, answer) = asked.answer(left.bia(), contest(false)).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let shown = left.shown_to_the_agency().await;
     assert_eq!(shown["contest_reason"], "Ainda atendo", "{shown}");
     assert_eq!(shown["can_attach"], true);
@@ -390,7 +390,7 @@ async fn who_left_ends_the_term_of_a_held_customer(pool: PgPool) {
     assert_eq!(left.status().await, "open");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     left.agency_settles(1).await;
     assert_eq!(left.status().await, "applied");
     let listed = "SELECT count(*)::text FROM customers.departure_fields";
@@ -483,7 +483,7 @@ async fn answered_before_the_hold_ends(
     };
     let left = Left::begin(pool, before).await;
     let (status, answer) = left.asked.answer(left.bia(), body).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(left.status().await, "open");
     let (status, answer) = left.release().await;
     assert_eq!(status, 204, "{answer}");
@@ -517,7 +517,7 @@ async fn a_request_given_up_after_the_answer_erases_nothing(pool: PgPool) {
     let asked = &left.asked;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let uri = format!("/api/erasure-requests/{}/cancel", left.request);
     let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, Value::Null).await;
     assert_eq!(status, 204, "{answer}");
@@ -543,7 +543,7 @@ async fn who_left_reads_that_the_written_request_was_applied(pool: PgPool) {
     let asked = &left.asked;
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(left.bia(), contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.read(left.bia()).await["was_applied"], false);
     sqlx::query(
         "UPDATE customers.erasure_requests SET attachment_key = 'erasure-requests/a.pdf', \
@@ -610,7 +610,7 @@ async fn one_file_is_erased(pool: PgPool, is_copied_first: bool) {
     }
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     if !is_copied_first {
         asked.copy().await;
     }
@@ -736,7 +736,7 @@ async fn an_item_is_answered_only_with_what_the_page_shows_of_the_arrival(pool: 
     );
     done["saw_arrival"] = json!(true);
     let (status, answer) = asked.answer(left.bia(), done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.read(left.bia()).await["answer"], "done");
     let kept = "SELECT count(*)::text FROM customers.contacts c JOIN customers.arrivals a ON a.contact_id = c.id \
          WHERE c.profession IS NOT NULL";
@@ -763,7 +763,7 @@ async fn the_list_of_departures_counts_only_the_requests_without_an_answer(pool:
     assert_eq!(status, 204, "{answer}");
     assert_eq!(waits_for(&asked, bia).await, (json!(1), Value::Null));
     let done = asked.answer(bia, json!({ "answer": "done" })).await;
-    assert_eq!(done.0, 204, "{}", done.1);
+    assert_eq!(done.0, 200, "{}", done.1);
     asked.ask_to_erase(CPFS[0]).await;
     asked.settle(0).await;
     let session = bia.sign_in(&asked.router).await;

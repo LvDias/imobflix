@@ -202,6 +202,17 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **What the agency reads:** `waits_for_property_copy`, only in a request to erase that it holds and only for who manages the customers. It turns false once the copy is made, and never because the property arrived.
 - **After a restore** that lost the arrival of a customer, their property waits.
 
+### Who is erased while a property is on the way
+
+`erase_from_packages` (`properties/infra/database/ownership/package_erasure.rs`) takes one person out of every package of that departure that did not arrive, in the transaction that erases the customer.
+
+- **Who owned it alone** takes the whole package: the content, the photos and the files. With another owner only they leave: an authorization that only they gave goes, and so do the signed files of the rentals they are in. What stays is written as the copy writes a property that lost somebody.
+- **Without an answer** (`expired`) the package of the only owner stays: nobody said yes [to confirm].
+- **A rental that ended less than 5 years ago keeps them** (`kept_until`), counted from its end, also when it is only in the package. The answer `done` is 200 with that day, or null when it was erased now, and the list of requests says it too. Until then they do not arrive, their property waits and neither is late (`waits_to_be_erased`). `settle_requests` erases them on the day.
+- **Known limit:** who only received a transfer waits for the last rental of the package. A rental in force has no copy yet and does not keep them [to confirm by legal].
+- **Erased in the new account:** the photos that still wait go in the same transaction, which holds the property as the arrival of a photo does. `erases_waiting_files` says so in the preview. Of a property that did not arrive, the next run of the arrival takes them out, within an hour.
+- The files leave the storage with the cleanup of the packages.
+
 ## Who waits without an individual account
 
 `usecases/departure::WaitForAccountsUseCase` tells the person and, at the end, erases the documents of the package. The numbers are in `enterprise/entities/waiting_term.rs`. `DEPARTURE_WAIT_TERM_ENABLED` starts it, only with the term of the copy of the agency (criterion 74), and is refused outside development.

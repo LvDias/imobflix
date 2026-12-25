@@ -10,14 +10,14 @@ pub use application::ports::{
     WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
-    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
-    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
-    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
-    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesOnTheWay,
-    PropertiesPreview, PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyToCopy,
-    RentalLink,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesOnTheWay, PropertiesPreview, PropertyAuthorizations, PropertyFile,
+    PropertyFileArriving, PropertyToCopy, RentalLink,
 };
 pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;

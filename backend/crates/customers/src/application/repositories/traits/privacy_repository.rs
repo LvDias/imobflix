@@ -279,6 +279,8 @@ pub struct PropertiesPreview {
     /// Of every rental they are in, also of the ones that still keep their data.
     pub rental_files: Vec<PersonRentalFile>,
     pub pending_rentals: Vec<PendingRental>,
+    /// Of a property of theirs alone, some did not arrive yet from the account that the broker left.
+    pub erases_waiting_files: bool,
 }
 
 /// Without the content.

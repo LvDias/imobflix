@@ -761,7 +761,9 @@ struct PropertyArrivalDto {
     #[schema(required = true)]
     authorization: Option<ArrivedAuthorizationDto>,
     /// The files that did not come, without their names.
-    missing_files_count: i64,
+    missing_files_count: usize,
+    /// The kind of each one: authorization, or the kind of a file of a rental.
+    missing_files: Vec<String>,
     /// A rental came without the data of one of its people, whatever the reason.
     has_rental_without_party: bool,
 }
@@ -784,7 +786,8 @@ impl From<Option<ArrivalToReview>> for PropertyArrivalResponse {
                 }
                 ArrivedAuthorization::GivenToCaptor => ArrivedAuthorizationDto::GivenToCaptor,
             }),
-            missing_files_count: arrival.missing_files_count,
+            missing_files_count: arrival.missing_files.len(),
+            missing_files: arrival.missing_files,
             has_rental_without_party: arrival.has_rental_without_party,
         });
         Self { data }

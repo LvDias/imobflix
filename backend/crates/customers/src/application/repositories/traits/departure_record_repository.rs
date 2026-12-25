@@ -157,6 +157,8 @@ pub struct ArrivalProgress {
     pub properties: PropertiesOnTheWay,
     pub customers_waiting: i64,
     pub customers_arrived: i64,
+    /// Of the ones that wait, whose documents were already erased by the term.
+    pub customers_without_documents: i64,
     /// Of the customers and of the properties already copied: since when the first one could arrive.
     pub waiting_since: Option<OffsetDateTime>,
     /// Empty with the term off.

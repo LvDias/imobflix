@@ -1,4 +1,6 @@
 //! The property in the individual account of the broker who left (ADR 0004).
+mod erased;
+
 use super::property_copies::encryption;
 use super::*;
 use crate::tests::property_owners::property;
@@ -319,9 +321,10 @@ async fn the_broker_checks_what_arrived_once(pool: PgPool) {
     assert!(card["arrived_at"].is_string(), "{card}");
     assert_eq!(card["reviewed_at"], Value::Null);
     assert_eq!(card["missing_files_count"], 1);
+    assert_eq!(card["missing_files"], json!(["contract"]));
     assert_eq!(card["has_rental_without_party"], true);
     let said = card.as_object().unwrap().len();
-    assert_eq!(said, 5, "never a name or where it came from: {card}");
+    assert_eq!(said, 6, "never a name or where it came from: {card}");
 
     asked.run("DELETE FROM kernel.outbox").await;
     let reviewed = format!("{uri}/reviewed");
@@ -492,6 +495,19 @@ async fn the_page_says_the_day_of_the_documents_only_while_the_term_runs(pool: P
     let day = clock::business_date(clock::now()) + time::Duration::days(90);
     assert_eq!(until(&with_term).await, json!([day.to_string(), 1]));
     assert_eq!(until(&asked.router).await, json!([null, 0]), "off");
+    let erased = async || {
+        let session = asked.people[1].sign_in(&asked.router).await;
+        let (_, listed) = get_as(&asked.router, &session, "/api/departures").await;
+        listed["data"][0]["documents_erased_customers"].clone()
+    };
+    assert_eq!(erased().await, 0);
+    asked
+        .run("UPDATE customers.departure_packages SET documents_erased_on = current_date")
+        .await;
+    assert_eq!(erased().await, 1);
+    asked
+        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL")
+        .await;
     asked.open_account(&asked.people[1]).await;
     assert_eq!(until(&with_term).await, json!([null, 0]), "it arrives");
 }

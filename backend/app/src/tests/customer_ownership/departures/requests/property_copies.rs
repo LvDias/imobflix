@@ -29,7 +29,7 @@ const REST: &str = "WITH p AS (SELECT * FROM properties.properties), photo AS ( 
     size_bytes, sent_by_member_id, created_at) SELECT uuidv7(), workspace_id, id, 'contract', 'contrato-inventado.pdf', \
     'property-rentals/contrato.pdf', 'application/pdf', 4, id, now() FROM rental";
 
-const SENT_PHOTO: &str = "UPDATE properties.photos \
+pub(super) const SENT_PHOTO: &str = "UPDATE properties.photos \
     SET sha256 = sha256(convert_to(concat('property-photos/', file_id, '/original'), 'UTF8'))";
 
 struct SmallDisk;
@@ -113,12 +113,12 @@ impl Asked {
         (told, None)
     }
 
-    async fn packaged(&self) -> String {
+    pub(super) async fn packaged(&self) -> String {
         text(&self.pool, PACKAGED).await
     }
 
     /// The content of the only package and of its files, open.
-    async fn opened(&self) -> String {
+    pub(super) async fn opened(&self) -> String {
         let (id, content): (Uuid, Vec<u8>) =
             sqlx::query_as("SELECT id, content FROM properties.departure_packages")
                 .fetch_one(&self.pool)
@@ -391,7 +391,7 @@ async fn a_property_of_who_was_erased_by_the_broker_is_never_copied(pool: PgPool
     let copies = asked.copy_properties();
     let ((status, answer), ()) =
         one_behind_the_other_at(&asked.pool, requests, answer, copies).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.packaged().await, "0 0 0");
     asked.copy_properties().await;
     assert_eq!(asked.packaged().await, "0 0 0");
@@ -417,6 +417,12 @@ async fn whose_request_ended_without_an_answer_only_goes_as_the_last_owner(pool:
     let rui = asked.who_left().await;
     let expired = sqlx::query(EXPIRED).bind(rui).execute(&asked.pool).await;
     assert_eq!(expired.unwrap().rows_affected(), 1);
+    asked
+        .run(
+            "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, erased_at) \
+             SELECT uuidv7(), workspace_id, departure_id, contact_id, now(), now() FROM customers.departure_contacts",
+        )
+        .await;
     asked.copy_properties().await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
 

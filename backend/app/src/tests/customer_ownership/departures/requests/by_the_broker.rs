@@ -84,6 +84,11 @@ pub(super) fn yes() -> Value {
 
 pub(super) const SENT: (u16, Value) = (204, Value::Null);
 
+/// To the person who left, when nothing keeps the customer.
+fn answered() -> (u16, Value) {
+    (200, json!({ "data": { "kept_until": null } }))
+}
+
 #[sqlx::test(migrations = false)]
 async fn who_went_is_found_by_their_broker_and_only_the_copy_of_the_agency_is_erased(pool: PgPool) {
     let asked = Asked::begin(pool, 2).await;
@@ -247,7 +252,7 @@ async fn who_is_already_asked_about_the_customer_answers_that_one(pool: PgPool) 
     let (status, answer) = asked.passes_on(left.bia(), &contact, erasure()).await;
     assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
-    assert_eq!(asked.answer(left.bia(), contest).await, SENT);
+    assert_eq!(asked.answer(left.bia(), contest).await, answered());
     assert_eq!(asked.passes_on(left.bia(), &contact, erasure()).await, SENT);
     assert_eq!(
         asked.passed_on().await.len(),
@@ -465,7 +470,7 @@ async fn agreed_before_the_hold_ends(pool: PgPool, was_contested: bool) {
     let left = held(pool).await;
     let asked = &left.asked;
     if was_contested {
-        assert_eq!(asked.answer(left.bia(), contested()).await, SENT);
+        assert_eq!(asked.answer(left.bia(), contested()).await, answered());
     } else {
         asked.cancels(left.request).await;
     }
@@ -580,7 +585,7 @@ async fn the_page_says_that_they_asked_to_erase_and_not_the_answer(pool: PgPool)
     let contact = left.contact.to_string();
     let bia = left.bia();
     let says = async || asked.read(bia).await["has_own_erasure_request"].clone();
-    assert_eq!(asked.answer(bia, contested()).await, SENT);
+    assert_eq!(asked.answer(bia, contested()).await, answered());
     assert_eq!(says().await, json!(false));
     assert_eq!(asked.passes_on(bia, &contact, erasure()).await, SENT);
     assert_eq!(says().await, json!(true), "open");
@@ -596,7 +601,7 @@ async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool
     let left = held(pool).await;
     let asked = &left.asked;
     let contact = left.contact.to_string();
-    assert_eq!(asked.answer(left.bia(), contested()).await, SENT);
+    assert_eq!(asked.answer(left.bia(), contested()).await, answered());
     asked.is_agreed(&contact).await;
     asked.cancels(left.request).await;
     assert_eq!(asked.read(left.bia()).await["answer"], "contested");
@@ -614,7 +619,7 @@ async fn a_yes_given_up_by_the_agency_erases_nothing_and_may_be_asked_again(pool
 async fn what_the_agency_may_still_cancel_does_not_hide_the_request(pool: PgPool) {
     let left = held(pool).await;
     let asked = &left.asked;
-    assert_eq!(asked.answer(left.bia(), yes()).await, SENT);
+    assert_eq!(asked.answer(left.bia(), yes()).await, answered());
     let contact = left.contact.to_string();
     assert_eq!(asked.passes_on(left.bia(), &contact, erasure()).await, SENT);
     asked.cancels(left.request).await;
@@ -641,7 +646,7 @@ async fn a_contest_after_the_yes_stays_on_the_page(pool: PgPool) {
     let uri = asked.departure_of(left.bia()).await;
     let uri = format!("{uri}/{}/answer", open["id"].as_str().unwrap());
     let answer = call(&asked.router, &session, "POST", &uri, contested()).await;
-    assert_eq!(answer, SENT);
+    assert_eq!(answer, answered());
     left.agency_settles(1).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     let page = asked.page_of(left.bia()).await;

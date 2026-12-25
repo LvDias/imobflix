@@ -662,7 +662,18 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             .await?
             .ok_or(UseCaseError::NotFound("contact"))?;
         let workspace_id = scope.workspace_id();
-        let kept = self.properties.preview(&mut conn, workspace_id, id);
+        let left_as: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT p.contact_id FROM customers.arrivals a JOIN customers.departure_packages p ON p.id = a.package_id \
+             JOIN customers.contacts own ON own.workspace_id = a.workspace_id AND own.id = a.contact_id \
+             WHERE a.workspace_id = $1 AND (own.id = $2 OR own.merged_into_id = $2)",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let kept = self
+            .properties
+            .preview(&mut conn, workspace_id, id, &left_as);
         kept.await
     }
 

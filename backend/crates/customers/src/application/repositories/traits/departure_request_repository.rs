@@ -95,6 +95,8 @@ pub struct CustomerRequest {
     /// In the individual account of the person.
     pub arrived_contact_id: Option<Uuid>,
     pub answer: Option<(CustomerRequestAnswer, OffsetDateTime)>,
+    /// It was answered or expired, and a rental keeps the customer until this day.
+    pub kept_until: Option<Date>,
     pub contest_reason: Option<String>,
     /// Both None: the whole customer.
     pub block: Option<DataBlock>,
@@ -175,7 +177,7 @@ pub trait DepartureRequestRepository: Send + Sync {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
-        today: Date,
+        now: OffsetDateTime,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError>;
 
     async fn kind_of(
@@ -184,14 +186,15 @@ pub trait DepartureRequestRepository: Send + Sync {
         key: CustomerRequestKey,
     ) -> Result<Option<CustomerRequestKind>, UseCaseError>;
 
-    /// Once. A customer who arrived is only erased in the account they are in.
+    /// Once. A customer who arrived is only erased in the account they are in. Answers the day when what waits is
+    /// erased, if a rental still keeps it.
     async fn answer(
         &self,
         user_id: Uuid,
         key: CustomerRequestKey,
         reply: CustomerRequestReply,
         now: OffsetDateTime,
-    ) -> Result<(), UseCaseError>;
+    ) -> Result<Option<Date>, UseCaseError>;
 
     async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError>;
 
@@ -216,6 +219,17 @@ pub trait DepartureRequestRepository: Send + Sync {
         people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
+
+    /// The customers to erase from what waits, that a rental kept when it was answered.
+    async fn kept(&self) -> Result<Vec<(Departed, CustomerRequestAnswer)>, UseCaseError>;
+
+    /// Nothing while the rental still keeps them, or when they are no longer there.
+    async fn erase_kept(
+        &self,
+        departed: Departed,
+        answer: CustomerRequestAnswer,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError>;
 
     /// What still found who left after the term of the copy of the agency, and only for so many days.
     async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError>;

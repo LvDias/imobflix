@@ -8,10 +8,11 @@ use uuid::Uuid;
 
 use super::departure_package::arrival::name_outside;
 use super::departure_package::request::{
-    Taken, ask_to_confirm_again, confirm_items, erase_copy, hold,
+    Taken, ask_to_confirm_again, confirm_items, erase_copy, erase_what_waits, hold, kept_until,
 };
 use super::departure_requests::{
-    IS_GONE, document_hash, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
+    IS_GONE, document_hash, erase_waiting, last_day, list_waiting_to_be_erased, name_context,
+    name_for_the_broker, target_of, waits_to_be_erased,
 };
 use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
@@ -141,6 +142,10 @@ async fn close(
 #[derive(sqlx::FromRow)]
 struct RequestRow {
     id: Uuid,
+    workspace_id: Uuid,
+    departure_id: Uuid,
+    contact_id: Uuid,
+    is_kept: Option<bool>,
     kind: String,
     customer_name: Option<Vec<u8>>,
     note: Option<String>,
@@ -259,7 +264,11 @@ async fn contest_held(
 }
 
 impl RequestRow {
-    fn into_request(self, encryption: &Encryption) -> Result<CustomerRequest, UseCaseError> {
+    fn into_request(
+        self,
+        encryption: &Encryption,
+        kept_until: Option<Date>,
+    ) -> Result<CustomerRequest, UseCaseError> {
         let parsed = CustomerRequestKind::parse(&self.kind);
         let kind = stored("departure_requests.kind", parsed)?;
         let answer = match (self.answer, self.answered_at) {
@@ -284,6 +293,7 @@ impl RequestRow {
             has_arrived: self.has_arrived,
             arrived_contact_id: self.arrived_contact_id,
             answer,
+            kept_until,
             contest_reason: self.contest_reason,
             block: self
                 .block
@@ -506,7 +516,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         &self,
         user_id: Uuid,
         departure_id: Uuid,
-        today: Date,
+        now: OffsetDateTime,
     ) -> Result<Option<Vec<CustomerRequest>>, UseCaseError> {
         let is_theirs: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM customers.departures WHERE user_id = $1 AND id = $2)",
@@ -518,12 +528,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         if !is_theirs {
             return Ok(None);
         }
+        let today = clock::business_date(now);
+        let mut conn = self.pool.acquire().await?;
         // One without words and without an answer was about somebody who was already erased.
         // What ended because the agency agreed to erase the customer would tell that it agreed.
         // The ones with a term first, so that no other pushes them out of the page.
         let last_day = last_day("r", "$3");
+        let waits = waits_to_be_erased("r");
         let rows: Vec<RequestRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT r.id, r.kind, r.customer_name, r.note, r.created_at, {last_day} AS answer_until, r.answer, r.answered_at, \
+            "SELECT r.id, r.workspace_id, r.departure_id, r.contact_id, r.block IS NULL AND r.document_id IS NULL \
+             AND r.answer IN ('done', 'expired') AND {waits} AS is_kept, r.kind, r.customer_name, r.note, r.created_at, {last_day} AS answer_until, r.answer, r.answered_at, \
              r.contest_reason, p.arrived_at IS NOT NULL AS has_arrived, there.id AS arrived_contact_id, r.block, \
              (SELECT f.kind FROM customers.contact_documents f WHERE f.workspace_id = r.workspace_id AND f.id = r.document_id) AS document_kind, \
              l.contact_id IS NOT NULL AND l.left_at IS NULL AS is_held, \
@@ -549,11 +563,24 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(departure_id)
         .bind(MAX_REQUESTS)
         .bind(today)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await?;
-        let rows = rows.into_iter();
-        let requests = rows.map(|row| row.into_request(&self.encryption));
-        requests.collect::<Result<_, _>>().map(Some)
+        let mut requests = Vec::with_capacity(rows.len());
+        for row in rows {
+            let kept_until = match row.is_kept {
+                Some(true) => {
+                    let departed = Departed {
+                        workspace_id: row.workspace_id,
+                        departure_id: row.departure_id,
+                        contact_id: row.contact_id,
+                    };
+                    kept_until(&mut conn, self.properties.as_ref(), departed, now).await?
+                }
+                _ => None,
+            };
+            requests.push(row.into_request(&self.encryption, kept_until)?);
+        }
+        Ok(Some(requests))
     }
 
     async fn kind_of(
@@ -580,7 +607,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         key: CustomerRequestKey,
         reply: CustomerRequestReply,
         now: OffsetDateTime,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Option<Date>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let (workspace_id, contact_id): (Uuid, Uuid) = sqlx::query_as(
             "SELECT r.workspace_id, r.contact_id FROM customers.departure_requests r \
@@ -637,12 +664,15 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                 (CustomerRequestAnswer::Contested, Some(reason.as_str()))
             }
         };
+        let mut kept_until = None;
         match (&reply, asked.erasure_request_id) {
             // Held: the routine of the agency erases it, or the end of the hold.
             (CustomerRequestReply::Done { .. }, _)
                 if is_erasure && asked.is_gone && !has_arrived =>
             {
-                erase_waiting(&mut tx, departed, target, now).await?;
+                let properties = self.properties.as_ref();
+                kept_until =
+                    erase_waiting(&mut tx, properties, departed, target, answer, now).await?;
             }
             (
                 CustomerRequestReply::Contested {
@@ -659,7 +689,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         close(&mut tx, key.request_id, answer, reason, now).await?;
         // No event about who is gone: the audit of the agency would tell that they waited, and the answer.
         tx.commit().await?;
-        Ok(())
+        Ok(kept_until)
     }
 
     async fn untold(&self, today: Date) -> Result<Vec<UntoldRequest>, UseCaseError> {
@@ -762,8 +792,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         let asked = lock_asked(&mut tx, due.request_id, today).await?;
         if asked.is_open && asked.is_gone && !has_arrived && today > asked.last_day {
             let target = target_of(asked.block.as_deref(), asked.document_id)?;
-            erase_waiting(&mut tx, due.departed, target, now).await?;
             let answer = CustomerRequestAnswer::Expired;
+            let properties = self.properties.as_ref();
+            erase_waiting(&mut tx, properties, due.departed, target, answer, now).await?;
             close(&mut tx, due.request_id, answer, None, now).await?;
         }
         let storage_keys = if asked.has_copy {
@@ -790,6 +821,25 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         };
         tx.commit().await?;
         Ok(storage_keys)
+    }
+
+    async fn kept(&self) -> Result<Vec<(Departed, CustomerRequestAnswer)>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        list_waiting_to_be_erased(&mut conn).await
+    }
+
+    async fn erase_kept(
+        &self,
+        departed: Departed,
+        answer: CustomerRequestAnswer,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        if !hold(&mut tx, departed).await? {
+            erase_what_waits(&mut tx, self.properties.as_ref(), departed, answer, now).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError> {

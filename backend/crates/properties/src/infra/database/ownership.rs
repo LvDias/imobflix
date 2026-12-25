@@ -5,6 +5,7 @@ mod arrival;
 mod authorizations;
 mod copy;
 mod departure;
+mod package_erasure;
 mod rentals;
 
 pub use arrival::{
@@ -23,6 +24,9 @@ pub use copy::{
 pub use departure::{
     CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, is_in_the_only_copy,
     list_captured, list_departed, lock_waiting, on_the_way, waiting_leave, would_waiting_leave,
+};
+pub use package_erasure::{
+    PersonOnTheWay, erase_from_packages, has_files_on_the_way, last_rental_on_the_way,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
@@ -457,6 +461,7 @@ pub async fn erase_owner(
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    package_erasure::forget_waiting_photos(conn, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =
         authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;

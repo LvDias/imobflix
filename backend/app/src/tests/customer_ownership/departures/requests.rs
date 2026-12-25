@@ -393,7 +393,7 @@ async fn who_left_answers_once_and_a_contest_keeps_what_waits(pool: PgPool) {
     }
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(bia, contest.clone()).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(bia, done.clone()).await;
     assert_eq!(status, 409, "{answer}");
@@ -427,7 +427,7 @@ async fn who_left_answers_once_and_a_contest_keeps_what_waits(pool: PgPool) {
     let (status, _) = call(&asked.router, &of_caio, "POST", &uri, done.clone()).await;
     assert_eq!(status, 404, "of somebody else");
     let (status, answer) = call(&asked.router, &of_bia, "POST", &uri, done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.copies().await, "agency false false, waits 0");
 }
 
@@ -512,7 +512,7 @@ async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
     assert_eq!(status, 422);
     let done = json!({ "answer": "done" });
     let (status, answer) = call(&asked.router, &of_bia, "POST", &answers, done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let (_, read) = get_as(&asked.router, &of_bia, &theirs).await;
     assert_eq!(words(&read), ["O endereço", "O e-mail", "-"]);
     assert_eq!(read["data"][2]["answer"], "done");
@@ -558,7 +558,7 @@ async fn who_was_already_erased_in_the_other_account_is_answered_as_done(pool: P
     asked.ask_to_erase(CPFS[0]).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD, "saw_arrival": true });
     let (status, answer) = asked.answer(bia, done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let read = asked.read(bia).await;
     assert_eq!(
         (&read["answer"], &read["customer_name"]),
@@ -652,7 +652,7 @@ async fn who_was_told_late_has_three_days_and_the_last_one_counts(pool: PgPool) 
         .unwrap();
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = asked.answer(bia, contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -681,7 +681,7 @@ async fn who_arrived_is_contested_or_erased_there_and_the_request_ends(pool: PgP
     let answers = format!("{list}/{}/answer", erasure["id"].as_str().unwrap());
     let contest = json!({ "answer": "contested", "reason": "Ainda atendo" });
     let (status, answer) = call(&asked.router, &of_bia, "POST", &answers, contest).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
 
     let there: Uuid = sqlx::query_scalar("SELECT contact_id FROM customers.arrivals")
         .fetch_one(&asked.pool)
@@ -731,7 +731,7 @@ async fn who_is_being_erased_by_an_answer_does_not_arrive(pool: PgPool) {
     let requests = "customers.departure_requests";
     let ((status, answer), ()) =
         one_behind_the_other_at(&asked.pool, requests, erase, asked.arrive()).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     let read = asked.read(bia).await;
     assert_eq!(
         (&read["answer"], &read["has_arrived"]),
@@ -749,7 +749,7 @@ async fn who_was_erased_before_the_copy_is_not_copied_and_never_arrives(pool: Pg
     asked.ask_to_erase(CPFS[0]).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(bia, done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     asked.copy().await;
     asked.open_account(bia).await;
     asked.arrive().await;
@@ -834,7 +834,7 @@ async fn a_request_during_the_copy_of_the_files_leaves_no_half_package(pool: PgP
         asked.ask_to_erase(CPFS[1]).await;
         let done = json!({ "answer": "done", "current_password": PASSWORD });
         let (status, answer) = asked.answer(&asked.people[2], done).await;
-        assert_eq!(status, 204, "{answer}");
+        assert_eq!(status, 200, "{answer}");
         storage.go_on.notify_one();
     };
     let both = async { tokio::join!(asked.copy(), ask) };

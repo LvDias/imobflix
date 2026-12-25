@@ -342,7 +342,11 @@ const ERASED_READS: [(&str, usize, &str); 24] = [
         1,
         "the agency has no copy to erase",
     ),
-    ("departure_requests.rs", 1, "who is leaving now"),
+    (
+        "departure_requests.rs",
+        2,
+        "who is leaving now; and without a package, and the term needs one",
+    ),
     (
         "erasure.rs",
         4,

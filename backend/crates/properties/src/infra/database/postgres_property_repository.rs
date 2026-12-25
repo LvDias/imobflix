@@ -753,19 +753,18 @@ impl PropertyRepository for PostgresPropertyRepository {
             OffsetDateTime,
             Option<OffsetDateTime>,
             Option<String>,
-            i64,
+            Vec<String>,
             bool,
         );
         let row: Option<Row> = sqlx::query_as(
-            "SELECT arrived_at, reviewed_at, authorization_state, cardinality(missing_files)::bigint, \
+            "SELECT arrived_at, reviewed_at, authorization_state, missing_files, \
              has_rental_without_party FROM properties.arrivals WHERE workspace_id = $1 AND property_id = $2",
         )
         .bind(workspace_id)
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
-        let Some((arrived_at, reviewed_at, state, missing_files_count, has_rental_without_party)) =
-            row
+        let Some((arrived_at, reviewed_at, state, missing_files, has_rental_without_party)) = row
         else {
             return Ok(None);
         };
@@ -779,7 +778,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             arrived_at,
             reviewed_at,
             authorization: authorization.transpose()?,
-            missing_files_count,
+            missing_files,
             has_rental_without_party,
         }))
     }

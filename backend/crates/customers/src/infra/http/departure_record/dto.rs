@@ -126,6 +126,8 @@ struct MyDepartureDto {
     documents_until: Option<Date>,
     /// The customers with exactly this day.
     documents_until_customers: usize,
+    /// The customers that still wait and will arrive without their documents: the term ended before there was an individual account.
+    documents_erased_customers: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -340,6 +342,7 @@ impl From<DepartureView> for MyDepartureDto {
             is_late,
             documents_until: documents_until.map(|(day, _)| day),
             documents_until_customers: documents_until.map_or(0, |(_, customers)| customers),
+            documents_erased_customers: progress.customers_without_documents,
         }
     }
 }

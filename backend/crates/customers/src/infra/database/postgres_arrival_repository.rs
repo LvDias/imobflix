@@ -5,6 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::departure_package::arrival;
+use super::departure_requests::waits_to_be_erased;
 use crate::application::repositories::traits::{
     ArrivalRepository, ArrivedFile, Arriving, Departed, PackedFile,
 };
@@ -23,11 +24,12 @@ impl PostgresArrivalRepository {
 #[async_trait]
 impl ArrivalRepository for PostgresArrivalRepository {
     async fn waiting(&self) -> Result<Vec<Arriving>, UseCaseError> {
-        let rows: Vec<(Uuid, Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(
+        let rows: Vec<(Uuid, Uuid, Uuid, Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT p.id, p.workspace_id, p.departure_id, p.contact_id, d.user_id \
              FROM customers.departure_packages p JOIN customers.departures d ON d.id = p.departure_id \
-             WHERE p.content IS NOT NULL ORDER BY p.checked_at, p.id",
-        )
+             WHERE p.content IS NOT NULL AND NOT {} ORDER BY p.checked_at, p.id",
+            waits_to_be_erased("p")
+        )))
         .fetch_all(&self.pool)
         .await?;
         let rows = rows.into_iter();

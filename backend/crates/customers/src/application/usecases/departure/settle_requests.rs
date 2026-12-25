@@ -11,7 +11,8 @@ use crate::application::usecases::contact_document::delete_file;
 const LATE_TO_TELL: Duration = Duration::days(3);
 
 /// Tells who left of each request of a customer, applies the ones nobody answered in time, and takes
-/// from the agency the copies it could not lose when the request was recorded. It also ends the days in which
+/// from the agency the copies it could not lose when the request was recorded, and from what waits who a rental
+/// kept. It also ends the days in which
 /// the agency still finds who asks, with or without the routine that erases the copies.
 pub struct SettleCustomerRequestsUseCase {
     pub requests: Arc<dyn DepartureRequestRepository>,
@@ -37,6 +38,12 @@ impl SettleCustomerRequestsUseCase {
                 Err(error) => {
                     tracing::error!(%request_id, %error, "a request of a customer who left was not applied, will retry");
                 }
+            }
+        }
+        for (departed, answer) in self.requests.kept().await? {
+            if let Err(error) = self.requests.erase_kept(departed, answer, now).await {
+                let departure_id = departed.departure_id;
+                tracing::error!(%departure_id, %error, "a customer kept by a rental was not erased, will retry");
             }
         }
         self.requests
