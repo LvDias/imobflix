@@ -8648,7 +8648,7 @@ export interface components {
         PropertyAuthorDto: {
             name: string;
         };
-        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account */
+        /** @description fields only with corrected, and never with their values. changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyAuthorizationChangeDto: {
             /** Format: date-time */
             changed_at: string;
@@ -8893,7 +8893,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyGuaranteeDto: "deposit" | "guarantor" | "rent_insurance" | "capitalization_bond" | "investment_fund_shares";
-        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized */
+        /** @description price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty */
         PropertyHistoryDto: {
             /** Format: date-time */
             changed_at: string;
@@ -8905,7 +8905,7 @@ export interface components {
             to_status?: components["schemas"]["PropertyStatusDto"] | null;
         };
         /** @enum {string} */
-        PropertyHistoryKindDto: "registered" | "updated" | "price_changed" | "status_changed" | "removed" | "restored";
+        PropertyHistoryKindDto: "registered" | "updated" | "price_changed" | "status_changed" | "removed" | "restored" | "arrived";
         PropertyHistoryListResponse: {
             data: components["schemas"]["PropertyHistoryDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -9074,7 +9074,7 @@ export interface components {
         PropertyPlacesResponse: {
             data: components["schemas"]["PropertyPlaceDto"][];
         };
-        /** @description changed_by is null when the person left the account */
+        /** @description changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyPriceChangeDto: components["schemas"]["PropertyPriceDto"] & {
             /** Format: date-time */
             changed_at: string;
@@ -9084,7 +9084,7 @@ export interface components {
             data: components["schemas"]["PropertyPriceChangeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description Without from_cents the price was informed, without to_cents it was taken out */
+        /** @description Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived */
         PropertyPriceDto: {
             /** Format: int64 */
             from_cents?: number | null;
@@ -9113,7 +9113,7 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
-        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account */
+        /** @description fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account, or when it was before the property arrived */
         PropertyRentalChangeDto: {
             adjustment?: components["schemas"]["PropertyRentalAdjustmentDto"] | null;
             /** Format: date-time */
@@ -9333,7 +9333,7 @@ export interface components {
             /** @enum {string} */
             type: "dismissal_undone";
         };
-        /** @description changed_by is who recorded or changed it, null when the person left the account */
+        /** @description changed_by is who recorded or changed it, null when the person left the account, or when it was before the property arrived */
         PropertyRentalMonthChangeDto: {
             /** Format: date-time */
             changed_at: string;

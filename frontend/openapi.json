@@ -45164,7 +45164,7 @@
       },
       "PropertyAuthorizationChangeDto": {
         "type": "object",
-        "description": "fields only with corrected, and never with their values. changed_by is null when the person left the account",
+        "description": "fields only with corrected, and never with their values. changed_by is null when the person left the account, or when it was before the property arrived",
         "required": [
           "kind",
           "fields",
@@ -46133,7 +46133,7 @@
       },
       "PropertyHistoryDto": {
         "type": "object",
-        "description": "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized",
+        "description": "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty",
         "required": [
           "kind",
           "changed_at"
@@ -46205,7 +46205,8 @@
           "price_changed",
           "status_changed",
           "removed",
-          "restored"
+          "restored",
+          "arrived"
         ]
       },
       "PropertyHistoryListResponse": {
@@ -46868,7 +46869,7 @@
             }
           }
         ],
-        "description": "changed_by is null when the person left the account"
+        "description": "changed_by is null when the person left the account, or when it was before the property arrived"
       },
       "PropertyPriceChangeListResponse": {
         "type": "object",
@@ -46890,7 +46891,7 @@
       },
       "PropertyPriceDto": {
         "type": "object",
-        "description": "Without from_cents the price was informed, without to_cents it was taken out",
+        "description": "Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived",
         "required": [
           "kind"
         ],
@@ -46973,7 +46974,7 @@
       },
       "PropertyRentalChangeDto": {
         "type": "object",
-        "description": "fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account",
+        "description": "fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account, or when it was before the property arrived",
         "required": [
           "kind",
           "fields",
@@ -47806,7 +47807,7 @@
       },
       "PropertyRentalMonthChangeDto": {
         "type": "object",
-        "description": "changed_by is who recorded or changed it, null when the person left the account",
+        "description": "changed_by is who recorded or changed it, null when the person left the account, or when it was before the property arrived",
         "required": [
           "id",
           "content",
