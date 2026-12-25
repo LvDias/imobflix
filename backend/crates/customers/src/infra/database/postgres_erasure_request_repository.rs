@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::confirmed_erasures;
 use super::contacts::{self, STILL_STORED};
-use super::departure_package::request::{hold, waits_for_a_property};
+use super::departure_package::request::{forget_that_it_was_told, hold, waits_for_a_property};
 use super::departure_requests::{
     OpenRequest, ask_who_left, end_with_the_request, last_day, reply_to,
 };
@@ -982,6 +982,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let today = clock::business_date(now);
         let items = seen_items(&mut tx, properties, workspace_id, contact_id, shown, today).await?;
         confirmed_erasures::replace(&mut tx, workspace_id, contact_id, &items).await?;
+        forget_that_it_was_told(&mut tx, workspace_id, contact_id).await?;
         sqlx::query(
             "UPDATE customers.erasure_requests SET items_since = NULL, items_told_on = NULL \
              WHERE workspace_id = $1 AND id = $2",
@@ -1495,9 +1496,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 erase_file(&mut erasing, workspace_id, document_id, reach, now).await?
             }
         };
-        // What was asked or agreed in "Quem saiu" has nothing confirmed yet.
-        let is_confirmed = row.has_departed || row.is_agreed || target != ErasureTarget::Contact;
-        if !is_confirmed && erased.require_shown(&confirmed).is_err() {
+        if target == ErasureTarget::Contact && erased.require_shown(&confirmed).is_err() {
             erasing.rollback().await?;
             if row.items_told_on.is_none_or(|told| told <= until) {
                 ask_to_confirm_again(&mut tx, workspace_id, id, &row, people, now).await?;

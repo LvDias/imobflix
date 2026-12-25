@@ -143,10 +143,12 @@ pub trait BrokerRequestRepository: Send + Sync {
     /// Confirmed, and the agency still has its copy.
     async fn due(&self) -> Result<Vec<DueRequest>, UseCaseError>;
 
-    /// Answers the files of the agency to delete.
+    /// Answers the files of the agency to delete. None when more would leave than was confirmed: `people` are
+    /// asked to confirm again.
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
 }

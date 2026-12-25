@@ -110,7 +110,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id departure_id document_hash left_at original_erased_at workspace_id",
+        stays: "contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id",
     },
     Decided {
         table: "departure_contests",

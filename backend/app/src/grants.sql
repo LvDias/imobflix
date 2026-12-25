@@ -75,7 +75,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON customers.contact_data_facts TO imobflix
 GRANT SELECT, INSERT ON customers.departures, customers.departure_contacts, customers.departure_fields,
     customers.departure_files, customers.departure_deals TO imobflix_app;
 GRANT UPDATE (told_at, tell_attempts, next_tell_at) ON customers.departures TO imobflix_app;
-GRANT UPDATE (left_at, original_erased_at, document_hash) ON customers.departure_contacts TO imobflix_app;
+GRANT UPDATE (left_at, original_erased_at, document_hash, items_told_on) ON customers.departure_contacts TO imobflix_app;
 GRANT UPDATE (status, ended_as, ended_at) ON customers.departure_deals TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_settlements, customers.departure_commissions,
     customers.departure_contests TO imobflix_app;

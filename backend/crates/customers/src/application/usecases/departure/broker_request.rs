@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::request::{authorize, note_of, searched};
 use crate::application::ports::{AccountPeople, Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
-    BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind,
+    BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind, DueRequest,
     KnownCustomer, NewBrokerRequest, OwnDeparture,
 };
 use crate::application::usecases::contact_document::delete_file;
@@ -170,7 +170,7 @@ impl BrokerRequestUseCase {
         }
         for due in self.requests.due().await? {
             let request_id = due.request_id;
-            match self.requests.settle(due, now).await {
+            match self.settle(due, now).await {
                 Ok(storage_keys) => {
                     for key in storage_keys {
                         delete_file(self.storage.as_ref(), due.departed.workspace_id, &key).await;
@@ -182,6 +182,15 @@ impl BrokerRequestUseCase {
             }
         }
         Ok(())
+    }
+
+    async fn settle(
+        &self,
+        due: DueRequest,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let people = self.people_of(due.departed.workspace_id).await?;
+        self.requests.settle(due, &people, now).await
     }
 
     async fn end_after_the_term(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {

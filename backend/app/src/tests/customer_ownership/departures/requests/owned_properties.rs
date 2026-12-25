@@ -719,6 +719,7 @@ async fn a_request_from_before_leaving_waits_for_a_copy_of_the_property(pool: Pg
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
+    assert_eq!(asked.confirms(json!({})).await, SENT);
     left.agency_settles(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
     assert_eq!(left.status().await, "applied");

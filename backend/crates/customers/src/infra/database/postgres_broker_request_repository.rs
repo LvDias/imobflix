@@ -7,7 +7,9 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::{confirm_items, hold, take_copy};
+use super::departure_package::request::{
+    Taken, ask_to_confirm_again, confirm_items, hold, take_copy,
+};
 use super::departure_requests::name_for_the_broker;
 use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
@@ -547,8 +549,10 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                     now,
                 )
                 .await?;
-                waits_for_copy = taken.is_none();
-                storage_keys = taken.unwrap_or_default();
+                match taken {
+                    Taken::Erased(keys) => storage_keys = keys,
+                    Taken::Kept | Taken::NotConfirmed => waits_for_copy = true,
+                }
             }
         }
         sqlx::query(
@@ -668,36 +672,44 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
         hold(&mut tx, due.departed).await?;
-        let confirmed_by: Option<Uuid> = sqlx::query_scalar(
-            "SELECT answered_by_user_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
+        let confirmed_by: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT answered_by_user_id, answered_by_member_id FROM customers.broker_requests WHERE id = $1 AND waits_for_copy FOR UPDATE",
         )
         .bind(due.request_id)
         .fetch_optional(&mut *tx)
-        .await?
-        .flatten();
-        let Some(confirmed_by) = confirmed_by else {
+        .await?;
+        let Some((confirmed_by, member_id)) = confirmed_by else {
             return Ok(Vec::new());
         };
-        let Some(storage_keys) = take_copy(
+        let taken = take_copy(
             &mut tx,
             self.properties.as_ref(),
             due.departed,
             confirmed_by,
             now,
         )
-        .await?
-        else {
-            tx.commit().await?;
-            return Ok(Vec::new());
+        .await?;
+        let storage_keys = match taken {
+            Taken::Erased(storage_keys) => {
+                sqlx::query(
+                    "UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1",
+                )
+                .bind(due.request_id)
+                .execute(&mut *tx)
+                .await?;
+                storage_keys
+            }
+            Taken::Kept => Vec::new(),
+            Taken::NotConfirmed => {
+                ask_to_confirm_again(&mut tx, due.departed, member_id, people, now).await?;
+                Vec::new()
+            }
         };
-        sqlx::query("UPDATE customers.broker_requests SET waits_for_copy = false WHERE id = $1")
-            .bind(due.request_id)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(storage_keys)
     }

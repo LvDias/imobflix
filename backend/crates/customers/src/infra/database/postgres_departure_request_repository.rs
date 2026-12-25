@@ -7,7 +7,9 @@ use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_package::arrival::name_outside;
-use super::departure_package::request::{confirm_items, erase_copy, hold};
+use super::departure_package::request::{
+    Taken, ask_to_confirm_again, confirm_items, erase_copy, hold,
+};
 use super::departure_requests::{
     IS_GONE, document_hash, erase_waiting, last_day, name_context, name_for_the_broker, target_of,
 };
@@ -19,6 +21,7 @@ use super::{membership, stored};
 use crate::application::audit::{
     customer_request_recorded, departed_customers_searched, erasure_request_event,
 };
+use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,
     CustomerRequestReply, Departed, DepartedCustomer, DepartureRequestRepository, DueRequest,
@@ -154,6 +157,7 @@ struct AskedRow {
     erasure_request_id: Option<Uuid>,
     has_copy: bool,
     recorded_by_user_id: Uuid,
+    recorded_by_member_id: Uuid,
 }
 
 async fn lock_asked(
@@ -165,7 +169,8 @@ async fn lock_asked(
         "SELECT r.kind, r.answer IS NULL AND NOT r.waits_for_hold \
          AND (r.kind = 'erasure' OR r.customer_name IS NOT NULL) AS is_open, {} AS last_day, \
          {IS_GONE} AS is_gone, r.block, r.document_id, r.erasure_request_id, \
-         r.copy_erased_at IS NULL AND r.erasure_request_id IS NULL AS has_copy, r.recorded_by_user_id \
+         r.copy_erased_at IS NULL AND r.erasure_request_id IS NULL AS has_copy, r.recorded_by_user_id, \
+         r.recorded_by_member_id \
          FROM customers.departure_requests r WHERE r.id = $1 FOR UPDATE",
         last_day("r", "$2")
     )))
@@ -461,14 +466,12 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                     .execute(&mut *tx)
                     .await?;
                 }
-                erase_copy(
-                    &mut tx,
-                    self.properties.as_ref(),
-                    departed,
-                    (id, actor.user_id()),
-                    now,
-                )
-                .await?
+                let recorded = (id, actor.user_id());
+                match erase_copy(&mut tx, self.properties.as_ref(), departed, recorded, now).await?
+                {
+                    Taken::Erased(storage_keys) => storage_keys,
+                    Taken::Kept | Taken::NotConfirmed => Vec::new(),
+                }
             }
         };
         tx.commit().await?;
@@ -726,6 +729,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     async fn settle(
         &self,
         due: DueRequest,
+        people: &AccountPeople,
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
@@ -740,7 +744,7 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         }
         let storage_keys = if asked.has_copy {
             let recorded = (due.request_id, asked.recorded_by_user_id);
-            erase_copy(
+            match erase_copy(
                 &mut tx,
                 self.properties.as_ref(),
                 due.departed,
@@ -748,6 +752,15 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
                 now,
             )
             .await?
+            {
+                Taken::Erased(storage_keys) => storage_keys,
+                Taken::Kept => Vec::new(),
+                Taken::NotConfirmed => {
+                    let asked_by = asked.recorded_by_member_id;
+                    ask_to_confirm_again(&mut tx, due.departed, asked_by, people, now).await?;
+                    Vec::new()
+                }
+            }
         } else {
             Vec::new()
         };
