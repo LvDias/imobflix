@@ -1,6 +1,16 @@
 {
 	admin off
 	persist_config off
+	# With handle_errors, Caddy only writes why it answered 502 or 504 at this level. The address may have
+	# what somebody searched for, so nothing of the request is kept.
+	log failures {
+		level DEBUG
+		include http.log.error
+		format filter {
+			request delete
+			wrap json
+		}
+	}
 	servers {
 		trusted_proxies static {$EASYPANEL_PROXY:private_ranges}
 		trusted_proxies_strict
@@ -41,6 +51,9 @@
 		reverse_proxy imobflix-api:8080 {
 			header_up X-Forwarded-For {client_ip}
 			transport http {
+				# The API closes the connection when it answers before it reads the whole body. A POST sent on it
+				# at that moment would be a 502, because only a GET may be sent again.
+				keepalive off
 				response_header_timeout 60s
 			}
 		}
