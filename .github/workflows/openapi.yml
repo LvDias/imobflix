@@ -1,0 +1,20 @@
+# Throwaway branch: generates the contract of the API away from a developer's computer. Never joined.
+name: OpenAPI
+on:
+  push:
+    branches: ["ci/openapi-*"]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+          cd backend && cargo run --locked -q -p app -- openapi > ../frontend/openapi.json
+          echo OPENAPI_START; gzip -9c ../frontend/openapi.json | base64 -w 120; echo OPENAPI_END
