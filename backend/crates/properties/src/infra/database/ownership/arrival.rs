@@ -252,12 +252,15 @@ fn of_property(table: &str, list: &str) -> String {
     )
 }
 
-/// Each `r` is a line of the list `list` of a rental or an authorization, and `part.new_id` is that one.
+/// Each `r` is a line of the list `list` of a rental or an authorization, and `part.new_id` is that one. It is chosen
+/// first (`OFFSET 0`): joined after its lines, Postgres keeps a copy of the whole rental with each of them, and one of 30
+/// years took more than 1 GB.
 fn of_part(parts: &str, table: &str, list: &str) -> String {
     format!(
-        "given CROSS JOIN LATERAL jsonb_array_elements(given.content -> '{parts}') AS whole (value) \
-         JOIN ids AS part ON part.old_id = (whole.value ->> 'id')::uuid \
-         CROSS JOIN LATERAL jsonb_array_elements(whole.value -> '{list}') AS one (value) \
+        "given CROSS JOIN LATERAL (SELECT ids.new_id, whole.value -> '{list}' AS lines \
+         FROM jsonb_array_elements(given.content -> '{parts}') AS whole (value) \
+         JOIN ids ON ids.old_id = (whole.value ->> 'id')::uuid OFFSET 0) AS part \
+         CROSS JOIN LATERAL jsonb_array_elements(part.lines) AS one (value) \
          CROSS JOIN LATERAL jsonb_populate_record(NULL::properties.{table}, one.value) AS r"
     )
 }
