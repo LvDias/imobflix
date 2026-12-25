@@ -21,7 +21,7 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::{MANAGE, PropertyDesk, WRITE};
+use super::property::{MANAGE, PropertyDesk};
 use crate::application::audit::property_event;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
 use crate::application::repositories::traits::{PropertyMove, RentalRepository};
@@ -62,7 +62,7 @@ impl RentalDesk {
         let today = clock::business_date(clock::now());
         let has_open_writes = Scope::from(actor).has_open_writes();
         let may_change = has_open_writes
-            && actor.require(WRITE).is_ok()
+            && Scope::from(actor).can_edit(property.record())
             && property.record().anonymized_at.is_none();
         let steps = |rental: &Rental| {
             let steps = rental.steps(today);
@@ -86,7 +86,9 @@ impl RentalDesk {
                 .collect(),
             rental,
             today,
-            can_remove: has_open_writes && actor.require(MANAGE).is_ok(),
+            can_remove: has_open_writes
+                && actor.require(MANAGE).is_ok()
+                && !property.record().is_leaving,
         };
         Ok(rentals.into_iter().map(view).collect())
     }

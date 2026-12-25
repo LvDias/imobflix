@@ -505,7 +505,7 @@ pub async fn export_rental_transfers(
 }
 
 /// Nobody rents from themselves, and "Corrigir" would refuse every change of it. One that ended stays as the record
-/// of what happened. The caller holds the properties.
+/// of what happened, and nobody can correct one whose property left the agency. The caller holds the properties.
 pub(super) async fn refuse_both_sides(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -519,7 +519,7 @@ pub(super) async fn refuse_both_sides(
          JOIN properties.rentals r ON r.workspace_id = landlord.workspace_id AND r.id = landlord.rental_id \
          JOIN properties.properties p ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
          WHERE landlord.workspace_id = $1 AND landlord.contact_id = ANY ($2) AND landlord.role = 'landlord' \
-         AND r.ended_on IS NULL ORDER BY p.code_number LIMIT 1",
+         AND r.ended_on IS NULL AND p.transferred_at IS NULL ORDER BY p.code_number LIMIT 1",
     )
     .bind(workspace_id)
     .bind(pair.as_slice())

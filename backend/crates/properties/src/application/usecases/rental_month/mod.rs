@@ -13,9 +13,10 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::{WRITE, require_documents};
+use super::property::require_documents;
 use super::rental::RentalDesk;
 use crate::application::repositories::traits::RentalMonthRepository;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{MonthLedger, MonthSheet, Property, Rental, RentalMonth};
 
 #[derive(Clone)]
@@ -41,7 +42,7 @@ impl Found {
     }
 
     fn can_change(&self, actor: &Actor) -> bool {
-        actor.require(WRITE).is_ok()
+        Scope::from(actor).can_edit(self.property.record())
             && self.property.record().anonymized_at.is_none()
             && self.rental.record().anonymized_parties == 0
     }

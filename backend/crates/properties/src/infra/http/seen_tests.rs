@@ -1293,6 +1293,7 @@ async fn a_property_that_waits_to_leave_is_read_by_who_manages_and_written_by_no
             .answer(&owner, route, hidden.sample(route), None)
             .await;
         assert!(status != 404 && status < 500, "{route} {status} {answer}");
+        assert!(!promises(&answer, &[]), "{route} {answer}");
     }
 
     // The same writes are accepted while its broker stays, each one by another of the locks.

@@ -1,5 +1,7 @@
 //! What each statement on a table of a property does with one that left an agency with its broker.
 
+use std::path::Path;
+
 /// Not found, by `transferred_at` or by `seen`.
 const HIDES: &str = "does not find it";
 /// Not found once the broker left, also while it waits: nobody writes it.
@@ -67,6 +69,7 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 17] = [
             ("list_pending_rentals", 4, REACHES),
             ("list_party_rental_files", 2, REACHES),
             ("export_rental_transfers", 3, REACHES),
+            ("refuse_both_sides", 4, HIDES),
             ("move_party", 4, REACHES),
             ("erase_party", 4, REACHES),
         ],
@@ -253,43 +256,56 @@ fn first_word(text: &str) -> &str {
 }
 
 fn names_a_table(line: &str) -> bool {
-    line.split("properties.").skip(1).any(|rest| {
-        let table = first_word(rest);
-        TABLES.contains(&table) || table.starts_with("rental_")
+    line.match_indices("properties.").any(|(at, schema)| {
+        let table = first_word(&line[at + schema.len()..]);
+        // A field of `in_properties`, for instance, is not of the schema.
+        let is_schema =
+            !line[..at].ends_with(|letter: char| letter.is_alphanumeric() || letter == '_');
+        is_schema && (TABLES.contains(&table) || table.starts_with("rental_"))
     })
 }
 
-#[test]
-fn every_statement_on_a_table_of_a_property_was_decided_for_one_that_left() {
-    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/infra/database"));
+/// Each file of `root` that is not of a test, with its path from there.
+fn sources(root: &Path) -> Vec<(String, String)> {
     let mut folders = vec![root.to_path_buf()];
     let mut found = Vec::new();
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
             let file = path.strip_prefix(root).unwrap().to_str().unwrap();
             if file.contains("tests") || file == "departed_reads.rs" {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).unwrap();
-            let mut name = String::new();
-            for line in text.lines().take_while(|line| *line != "mod tests {") {
-                if let Some((_, rest)) = line.split_once("fn ") {
-                    name = first_word(rest).to_owned();
-                } else if (line.starts_with("const ") || line.starts_with("pub"))
-                    && let Some((_, rest)) = line.split_once("const ")
-                {
-                    name = first_word(rest).to_owned();
-                }
-                if names_a_table(line) {
-                    match found.last_mut() {
-                        Some((of, last, lines)) if *of == file && *last == name => *lines += 1,
-                        _ => found.push((file.to_owned(), name.clone(), 1)),
-                    }
+            if path.is_dir() {
+                folders.push(path);
+            } else if file.ends_with(".rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.lines().take_while(|line| *line != "mod tests {");
+                found.push((file.to_owned(), code.collect::<Vec<_>>().join("\n")));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_statement_on_a_table_of_a_property_was_decided_for_one_that_left() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/infra/database");
+    let mut found = Vec::new();
+    for (file, text) in sources(Path::new(root)) {
+        let mut name = String::new();
+        for line in text.lines() {
+            if let Some((_, rest)) = line.split_once("fn ") {
+                name = first_word(rest).to_owned();
+            } else if (line.starts_with("const ") || line.starts_with("pub"))
+                && let Some((_, rest)) = line.split_once("const ")
+            {
+                name = first_word(rest).to_owned();
+            }
+            if names_a_table(line) {
+                match found.last_mut() {
+                    Some((of, last, lines)) if *of == file && *last == name => *lines += 1,
+                    _ => found.push((file.clone(), name.clone(), 1)),
                 }
             }
         }
@@ -306,4 +322,22 @@ fn every_statement_on_a_table_of_a_property_was_decided_for_one_that_left() {
         found, decided,
         "decide what it does with a property that left an agency with its broker, and say it here"
     );
+}
+
+/// The decisions above are all of them only while nobody else reads these tables.
+#[test]
+fn only_this_folder_has_statements_on_the_tables_of_a_property() {
+    let backend = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut files = 0;
+    for folder in ["app/src", "crates"] {
+        for (file, text) in sources(&backend.join(folder)) {
+            files += 1;
+            let is_decided = file.starts_with("properties/src/infra/database/");
+            let line = text.lines().find(|line| names_a_table(line));
+            if let Some(line) = line.filter(|_| !is_decided) {
+                panic!("{folder}/{file} reads a property without a decision: {line}");
+            }
+        }
+    }
+    assert!(files > 500, "{files}");
 }
