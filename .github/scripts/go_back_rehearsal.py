@@ -219,8 +219,8 @@ class Work:
         ana = self.ana
         [first] = self.follow_ups()
         ana.ok("POST", f"/follow-ups/{first['id']}/complete", {"kind": "note", "text": "Feito inventado"})
-        ana.ok("POST", "/follow-ups", {"action": "Mandar a proposta", "due_on": "2027-07-01", "contact_id": self.rui,
-                                        "deal_id": self.deal, "action_id": key()})
+        ana.ok("POST", "/follow-ups", {"action": "Mandar a proposta", "due_on": "2027-07-01", "contact_id": self.rui, "deal_id": self.deal,
+                                        "assignee_id": first["assignee"]["id"], "action_id": key()})
         [stage] = [one["id"] for one in ana.ok("GET", "/stages") if one["name"] == "Proposta"]
         ana.ok("POST", f"/deals/{self.deal}/place", {"version": ana.ok("GET", f"/deals/{self.deal}")["version"], "stage_id": stage, "place": "first"})
         ana.customer("Nina Inventada")
