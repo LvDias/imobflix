@@ -146,6 +146,11 @@ impl AuthContext {
         self.config.properties_enabled && self.config.rental_months_enabled
     }
 
+    /// The same account, read through another set of connections.
+    pub fn reading_through(self, pool: PgPool) -> Self {
+        Self { pool, ..self }
+    }
+
     pub async fn members_with(
         &self,
         workspace_id: Uuid,

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
-use sqlx::{PgPool, Postgres, QueryBuilder};
+use sqlx::{PgPool, QueryBuilder};
 
 use super::postgres_contact_repository::{FILTER_BINDS, filtered};
 use super::postgres_deal_query::{IS_OPEN, push_matching};

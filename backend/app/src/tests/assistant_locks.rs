@@ -378,6 +378,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "closing-answer",
             json!({ "closing_ids": [id], "keeps_data": true }),
         ),
+        (
+            "dashboards",
+            json!({ "name": "Painel", "cards": [], "version": 1 }),
+        ),
+        ("dashboard-numbers", json!({ "cards": [] })),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
         (
@@ -428,6 +433,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let choice = json!({ "enabled": true, "text_version": 1 });
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
+    let dashboard = json!({ "name": "Painel", "cards": [] });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -445,6 +451,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "/api/assistant" => Some(&choice),
             "/api/assistant/acceptances" => Some(&acceptance),
             "/api/assistant/personal-books" => Some(&personal_books),
+            "/api/dashboards" => Some(&dashboard),
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
         let body = body.map_or(json!({ "version": 1 }), Value::clone);

@@ -1,4 +1,5 @@
 pub mod get_cash_flow;
+pub mod get_numbers;
 pub mod get_summary;
 pub mod list_opening_balances;
 pub mod remove_opening_balance;

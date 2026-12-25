@@ -164,15 +164,15 @@ impl BookResults {
     }
 
     pub fn month(&self, month: Month) -> Statement {
-        self.statement(month, month)
+        self.period(month, month)
     }
 
     pub fn year_of(&self, month: Month) -> Statement {
         let january = january_of(month);
-        self.statement(january, january.plus(11))
+        self.period(january, january.plus(11))
     }
 
-    fn statement(&self, first: Month, last: Month) -> Statement {
+    pub fn period(&self, first: Month, last: Month) -> Statement {
         let since_january = self.between(january_of(last), last);
         let since_january = balance(since_january.map(|total| (total.group, total.totals)));
         Statement {

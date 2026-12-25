@@ -12,6 +12,10 @@ pub use application::ports::{
 pub use application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
+pub use application::usecases::report::get_numbers::{
+    BookAsk, BookGrouping, BookMeasure, BookNumbers, BookRow, GetBookNumbersRequest,
+    GetBookNumbersUseCase,
+};
 pub use context::{FinanceContext, SeenBook};
 pub use infra::events::DealConsumer;
 pub use infra::http::{ApiDoc, router};
@@ -22,6 +26,15 @@ pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateEr
     migrator.create_schema("finance");
     migrator.dangerous_set_table_name("finance._sqlx_migrations");
     migrator.run(pool).await
+}
+
+pub fn book_numbers(context: &FinanceContext) -> GetBookNumbersUseCase {
+    let reports = infra::database::PostgresReportRepository::new(context.pool.clone());
+    GetBookNumbersUseCase::new(
+        context.book_access(),
+        std::sync::Arc::new(reports),
+        context.entry_repository(),
+    )
 }
 
 #[cfg(test)]

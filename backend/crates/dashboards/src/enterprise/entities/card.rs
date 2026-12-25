@@ -146,6 +146,10 @@ impl Card {
         &self.0
     }
 
+    pub fn into_data(self) -> CardData {
+        self.0
+    }
+
     pub fn formula(&self) -> Option<&str> {
         self.0.text.as_deref()
     }
@@ -303,13 +307,13 @@ pub mod tests {
         }
     }
 
-    fn finance() -> CardData {
+    pub fn finance(id: &str) -> CardData {
         CardData {
             source: Some(Source::FinanceResults),
             measures: vec![Measure::Income],
             period: Some(Period::ThisMonth),
             book_id: Some(Uuid::nil()),
-            ..numbers("a")
+            ..numbers(id)
         }
     }
 
@@ -332,18 +336,18 @@ pub mod tests {
             CardData {
                 category_id: id,
                 with_pending: true,
-                ..finance()
+                ..finance("a")
             },
             CardData {
                 group_by: Some(Grouping::Category),
                 chart: Some(Chart::Donut),
-                ..finance()
+                ..finance("a")
             },
             CardData {
                 measures: vec![Measure::Income, Measure::Expense],
                 group_by: Some(Grouping::Month),
                 chart: Some(Chart::Bar),
-                ..finance()
+                ..finance("a")
             },
             CardData {
                 source: Some(Source::LostDeals),
@@ -386,7 +390,7 @@ pub mod tests {
                 "measures",
                 CardData {
                     measures: vec![Measure::Income, Measure::Expense],
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -404,7 +408,7 @@ pub mod tests {
                     measures: vec![Measure::Income, Measure::Expense],
                     group_by: Some(Grouping::Category),
                     chart: Some(Chart::Bar),
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -413,7 +417,7 @@ pub mod tests {
                     measures: vec![Measure::Income, Measure::Expense],
                     group_by: month,
                     chart: Some(Chart::Donut),
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -428,7 +432,7 @@ pub mod tests {
                 CardData {
                     measures: vec![Measure::Balance],
                     group_by: Some(Grouping::Category),
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -442,7 +446,7 @@ pub mod tests {
                 "period",
                 CardData {
                     period: None,
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -480,7 +484,7 @@ pub mod tests {
                 "filter.book_id",
                 CardData {
                     book_id: None,
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (
@@ -501,7 +505,7 @@ pub mod tests {
                 "filter.stage_id",
                 CardData {
                     stage_id: id,
-                    ..finance()
+                    ..finance("a")
                 },
             ),
             (

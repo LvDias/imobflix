@@ -14,6 +14,7 @@ pub const MAX_DASHBOARDS: usize = 10;
 const MAX_NUMBERS: usize = 24;
 const MAX_FORMULAS: usize = 30;
 const MAX_CITED: usize = 30;
+const MAX_BOOKS: usize = 5;
 const MAX_NAME: usize = 60;
 
 /// The person in one account: whoever comes back to it has another membership.
@@ -77,7 +78,23 @@ fn checked_name(name: &str) -> Result<String, UseCaseError> {
     Ok(name)
 }
 
+/// The cards of numbers of a page, stored or not, ready to be read.
+pub fn readable(cards: Vec<CardData>) -> Result<Vec<CardData>, UseCaseError> {
+    let cards = known(cards)?;
+    if let Some(place) = cards.iter().position(|card| card.formula().is_some()) {
+        let error = UseCaseError::validation("kind", "Só um cartão de números tem leitura.");
+        return Err(of_card(place, error));
+    }
+    Ok(cards.into_iter().map(Card::into_data).collect())
+}
+
 fn checked_cards(cards: Vec<CardData>) -> Result<Vec<StoredCard>, UseCaseError> {
+    let cards = known(cards)?;
+    check_formulas(&cards)?;
+    Ok(cards.into_iter().map(StoredCard::Known).collect())
+}
+
+fn known(cards: Vec<CardData>) -> Result<Vec<Card>, UseCaseError> {
     let formulas = cards
         .iter()
         .filter(|card| card.kind == CardKind::Formula)
@@ -100,17 +117,24 @@ fn checked_cards(cards: Vec<CardData>) -> Result<Vec<StoredCard>, UseCaseError> 
         .map(|(place, data)| Card::new(data).map_err(|error| of_card(place, error)))
         .collect::<Result<Vec<_>, _>>()?;
     let mut ids = BTreeSet::new();
+    let mut books = BTreeSet::new();
     for (place, card) in cards.iter().enumerate() {
         if !ids.insert(card.data().id.as_str()) {
             let error = UseCaseError::validation("id", "Dois cartões têm o mesmo código.");
             return Err(of_card(place, error));
         }
+        books.extend(card.data().book_id);
+        if books.len() > MAX_BOOKS {
+            let message = "Um painel usa no máximo 5 livros do Financeiro.";
+            let error = UseCaseError::validation("filter.book_id", message);
+            return Err(of_card(place, error));
+        }
     }
-    check_formulas(&cards, &ids)?;
-    Ok(cards.into_iter().map(StoredCard::Known).collect())
+    Ok(cards)
 }
 
-fn check_formulas(cards: &[Card], ids: &BTreeSet<&str>) -> Result<(), UseCaseError> {
+fn check_formulas(cards: &[Card]) -> Result<(), UseCaseError> {
+    let ids: BTreeSet<&str> = cards.iter().map(|card| card.data().id.as_str()).collect();
     let refused = |place, message: &str| of_card(place, UseCaseError::validation("text", message));
     let mut citations = Citations::new();
     for (place, card) in cards.iter().enumerate() {
@@ -123,7 +147,7 @@ fn check_formulas(cards: &[Card], ids: &BTreeSet<&str>) -> Result<(), UseCaseErr
             return Err(refused(place, "Uma fórmula usa no máximo 30 cartões."));
         }
         // The same words for a card of another dashboard, of another person and for one that never existed.
-        if !cited.is_subset(ids) {
+        if !cited.is_subset(&ids) {
             return Err(refused(
                 place,
                 "Um cartão usado nesta fórmula não está neste painel.",

@@ -8,6 +8,7 @@ mod charge_mailer;
 mod cleanup;
 mod config;
 mod dashboard_members;
+mod dashboard_numbers;
 mod deal_properties;
 mod deals;
 mod departure_route;

@@ -76,6 +76,48 @@ pub struct DashboardFilterDto {
     pub with_pending: Option<bool>,
 }
 
+/// A card of numbers without what only the page draws.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DashboardAskDto {
+    /// Chosen by the page and given back with the answer.
+    #[schema(max_length = 36, example = "income")]
+    pub id: String,
+    pub source: DashboardSourceDto,
+    /// One, or two of money in groups, as income and expense by month.
+    #[schema(min_items = 1, max_items = 2)]
+    pub measures: Vec<DashboardMeasureDto>,
+    pub group_by: Option<DashboardGroupingDto>,
+    /// `this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.
+    #[schema(example = "this_month")]
+    pub period: Option<String>,
+    pub filter: Option<DashboardFilterDto>,
+}
+
+impl From<DashboardAskDto> for DashboardCardDto {
+    fn from(ask: DashboardAskDto) -> Self {
+        Self {
+            id: ask.id,
+            kind: DashboardCardKindDto::Numbers,
+            title: None,
+            width: 1,
+            height: 1,
+            // Any that fits: the numbers do not depend on it.
+            chart: Some(match ask.group_by {
+                Some(_) => DashboardChartDto::Table,
+                None => DashboardChartDto::Number,
+            }),
+            source: Some(ask.source),
+            measures: ask.measures,
+            group_by: ask.group_by,
+            period: ask.period,
+            filter: ask.filter,
+            text: None,
+            format: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DashboardCardDto {
