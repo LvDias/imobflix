@@ -188,7 +188,7 @@ function NewPerson({
     onTyped(getValues());
   }
 
-  const submit = form.handleSubmit(async ({ name, whatsapp }) => {
+  async function save({ name, whatsapp }: z.output<typeof personSchema>) {
     setFailure(undefined);
     try {
       if (!confirmedNew.current && !(await isNew({ name, whatsapp }))) return;
@@ -202,9 +202,10 @@ function NewPerson({
       confirmedNew.current = false;
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
     }
-  });
+  }
+  // Made on the click: during a render it would hold the refs that the save reads.
   const send = () => {
-    if (!isSubmitting) void submit();
+    if (!isSubmitting) void form.handleSubmit(save)();
   };
 
   return (

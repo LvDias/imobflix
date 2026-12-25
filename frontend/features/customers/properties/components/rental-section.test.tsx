@@ -176,7 +176,7 @@ describe("the rental of a property", () => {
         changed_at: "2026-12-20T15:00:00Z",
         changed_by: null,
       },
-      { kind: "corrected", fields: ["due_day", "end"], changed_at: "2026-12-19T15:00:00Z", changed_by: { id: "ana", name: "Ana Exemplo" } },
+      { kind: "corrected", fields: ["due_day", "end"], changed_at: "2026-12-19T15:00:00Z", changed_by: { name: "Ana Exemplo" } },
     ];
     open(["customer:read", "customer:document", "property:read"]);
     expect(await screen.findByText("Bia Inventada (cliente removido)")).toBeInTheDocument();
