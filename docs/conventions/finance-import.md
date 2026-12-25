@@ -58,6 +58,8 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 
 `StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
 
+Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
+
 ## Files and data
 
 - The readers are in `enterprise/entities/statement/`: `file.rs` (size, encoding, format), `ofx.rs`, `csv.rs`, `reading.rs` (dates and amounts). No file is opened and no address is read. Every `<!` in an OFX file is refused, and so is a CSV cell or an OFX value over 2 KB (`VALUE_MAX`). A file is read in `calculation::away_from_requests`, so a hostile one does not hold the other requests.
