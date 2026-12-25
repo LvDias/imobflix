@@ -226,11 +226,11 @@ for (const width of [320, 360, 1280]) {
         await page.goto("/clientes/avisos");
         await page.getByRole("link", { name: "Ver pedidos de clientes" }).click();
         const row = page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem").filter({ hasText: "Comprido B." });
-        await expect(row).toContainText("A cópia deste cliente já foi apagada pelo prazo.");
+        await expect(row).toContainText("O cadastro deste cliente já foi apagado, porque o prazo acabou.");
         await expect(row.getByRole("link")).toHaveCount(0);
         await expectAccessible(page, width);
         await row.getByRole("button", { name: /^Apagar dados/ }).click();
-        await expect(page.getByRole("dialog").getByText(/^A cópia deste cliente já foi apagada pelo prazo\./)).toBeVisible();
+        await expect(page.getByRole("dialog").getByText(/^O cadastro deste cliente já foi apagado, porque o prazo acabou\./)).toBeVisible();
         await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
         await expectAccessible(page, width);
         const sent = page.waitForRequest("**/api/broker-requests/apagada/answer");
@@ -254,7 +254,7 @@ for (const width of [320, 360, 1280]) {
         const list = page.getByRole("region", { name: "Esperam a sua conferência" });
         await expect(list.getByRole("listitem")).toHaveCount(2);
         await expectAccessible(page, width);
-        for (const [name, effect] of [[/^Conferir: Sobrenome/, /^Ao confirmar, a cópia/], [/^Conferir: um cliente/, /^A cópia deste cliente já foi apagada/]] as const) {
+        for (const [name, effect] of [[/^Conferir: Caio Teste/, /^Ao confirmar, a cópia/], [/^Conferir: um cliente/, /^O cadastro deste cliente já foi apagado/]] as const) {
           await list.getByRole("button", { name }).click();
           const dialog = page.getByRole("dialog");
           await expect(dialog.getByText(effect)).toBeVisible();
