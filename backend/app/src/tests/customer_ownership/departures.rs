@@ -2142,6 +2142,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
     let sent = emails.sent();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].to, bia.email);
+    assert!(sent[0].takes_replies);
     let text = &sent[0].text;
     assert!(
         text.contains("1 cliente que você trouxe espera por você"),

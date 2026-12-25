@@ -229,6 +229,7 @@ mod tests {
         }
 
         let sent = fixture.email_gateway.sent();
+        assert!(sent.iter().all(|one| !one.takes_replies));
         assert_eq!(sent.len(), 4);
         for message in sent {
             assert!(message.text.contains("/convite#token="));

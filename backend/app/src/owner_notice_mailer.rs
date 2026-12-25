@@ -36,6 +36,7 @@ impl EmailOwnerNoticeMailer {
         let link = format!("{}{path}?conta={}", self.web_url, email.workspace_id);
         let message = EmailMessage {
             id: email.id,
+            takes_replies: true,
             to,
             subject: subject.into(),
             text: text(&account, &link),

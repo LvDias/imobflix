@@ -27,6 +27,7 @@ impl ChargeMailer for EmailChargeMailer {
         let lines: String = email.charges.iter().map(line).collect();
         let message = EmailMessage {
             id: email.id,
+            takes_replies: true,
             to,
             subject: "Lembrete do Imobflix: cobranças a vencer ou atrasadas".into(),
             text: format!(

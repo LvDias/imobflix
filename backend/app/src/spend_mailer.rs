@@ -16,6 +16,7 @@ impl SpendMailer for EmailSpendMailer {
     async fn warn(&self, id: Uuid) -> Result<(), UseCaseError> {
         let message = EmailMessage {
             id,
+            takes_replies: false,
             to: self.to.clone(),
             subject: "Ajuda com IA: 80% do teto do mês".into(),
             text: "A Ajuda com IA já usou 80% do teto deste mês, somando todas as contas.\n\n\

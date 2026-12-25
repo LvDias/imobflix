@@ -114,6 +114,7 @@ impl OperatorAlert {
         };
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: to.address().to_string(),
             subject: subject.into(),
             text,

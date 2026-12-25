@@ -81,6 +81,7 @@ impl WaitingMailer for EmailWaitingMailer {
         );
         let message = EmailMessage {
             id: id_of(&format!("{id} {to} {text}")),
+            takes_replies: true,
             to,
             subject: SUBJECT.into(),
             text,
@@ -101,6 +102,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.id,
+            takes_replies: true,
             to: self.address_of(email.user_id).await?,
             subject: "Um cliente pediu para corrigir ou apagar dados".into(),
             text: format!(
@@ -127,6 +129,7 @@ impl WaitingMailer for EmailWaitingMailer {
         );
         let message = EmailMessage {
             id: id_of(&format!("{} {to} {text}", email.id)),
+            takes_replies: true,
             to,
             subject: SUBJECT.into(),
             text,
@@ -140,6 +143,7 @@ impl WaitingMailer for EmailWaitingMailer {
         })?;
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to,
             subject: "Imobflix: aviso sobre clientes que esperam não foi enviado".into(),
             text: format!(
@@ -161,6 +165,7 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
             subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
             text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
@@ -180,6 +185,7 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
             subject: "Imobflix: dados de quem saiu com o corretor não foram apagados".into(),
             text: "O prazo acabou, mas dados de um cliente ou de um imóvel que saiu com o corretor não foram \
@@ -243,6 +249,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: id_of(&format!("departed-prp {day} {subject} {text}")),
+            takes_replies: false,
             to,
             subject: subject.into(),
             text,
@@ -264,6 +271,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
+            takes_replies: false,
             to,
             subject: "Imobflix: decisão de seguir sem arquivo de quem saiu".into(),
             text: format!(
