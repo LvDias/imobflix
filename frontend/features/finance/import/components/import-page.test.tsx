@@ -1,10 +1,10 @@
 import { File as NodeFile } from "node:buffer";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
@@ -39,7 +39,8 @@ const someLines = [
   line(1),
   line(2),
   line(3, { situation: "similar", similar }),
-  line(4, { situation: "already_imported" }),
+  // Before the others: a new line among the days that went in starts unticked.
+  line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", amount: null, direction: null, reason: "Valor com duas leituras: 1.234" }),
 ];
 
@@ -320,6 +321,66 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
+const lost = /^Se você já tinha escolhido linhas aqui, as escolhas não ficaram guardadas\. Confira as linhas marcadas antes de importar\.$/;
+
+describe("a file that went in before, in part", () => {
+  const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+  const secondFile = [before(11, "2026-12-05"), line(1, { date: "2026-12-05" }), line(2), before(12, "2026-12-15"), line(3, { date: "2026-12-16" })];
+
+  test("starts unticked what is among its days, says how many, and the filter still ticks them", async () => {
+    scene.lines = secondFile;
+    openPreview();
+    expect(await row(1)).not.toBeChecked();
+    expect(await row(2)).not.toBeChecked();
+    expect(await row(3)).toBeChecked();
+    const note = screen.getByRole("note");
+    expect(
+      within(note).getByText(
+        "Este arquivo já foi importado em parte. As 2 Novas de 05/12/2026 a 15/12/2026 começam desmarcadas: marque só o que falta.",
+      ),
+    ).toBeVisible();
+    expect(within(note).getByText(/^As outras Novas começam marcadas\. Entre elas pode haver/)).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "Novas 3" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Selecionar as 3 linhas deste filtro" }));
+    expect(screen.getByRole("button", { name: "Importar 3 lançamentos" })).toBeInTheDocument();
+  });
+
+  test("leaves the awaited commission as it was, and speaks of a single line", async () => {
+    scene.lines = [before(11, "2026-12-10"), line(1), awaits(3)];
+    openPreview();
+    expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent(
+      "Este arquivo já foi importado em parte. A Nova do dia 10/12/2026 começa desmarcada: marque só se ela falta no livro.Entre as Novas pode haver",
+    );
+  });
+
+  test("does not untick what the person sent when other lines went in meanwhile", async () => {
+    scene.lines = [line(1, { date: "2026-12-05" }), line(2), line(3, { date: "2026-12-15" })];
+    openPreview();
+    await categorize();
+    await choose(/^Categoria de Linha 3,/, "Vendas");
+    scene.lines = [before(1, "2026-12-05"), line(2), before(3, "2026-12-15")];
+    scene.confirm = () => problem(409, "refused");
+    await press("Importar 3 lançamentos");
+    expect(await screen.findByText("2 linhas mudaram de situação. Confira e importe de novo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importar 1 lançamento" })).toBeInTheDocument();
+  });
+});
+
+test("only a preview opened by its address says that earlier choices are not there", async () => {
+  openPreview();
+  await row(1);
+  expect(within(screen.getByRole("note")).getByText(lost)).toBeVisible();
+  cleanup();
+  const container = open();
+  await choose("Conta bancária", "Banco Exemplo");
+  await attach(container);
+  await press("Continuar");
+  await row(1);
+  expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
+
 test("says what to leave out and how to choose the categories", async () => {
   openPreview();
   await row(1);
@@ -345,6 +406,8 @@ test("says what to leave out and how to choose the categories", async () => {
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
+  expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
+  expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\..* Se o lançamento parecido ainda está em Aguardando, em Lançamentos, toque em Marcar como efetivado\.$/)).toBeVisible();
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
@@ -376,7 +439,7 @@ test("says that the rents of others are not of the person, only with the control
   openPreview();
   expect(
     await screen.findByText(
-      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.",
+      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria: lance à mão.",
     ),
   ).toBeInTheDocument();
 });
@@ -721,7 +784,7 @@ test.each([
 });
 
 test("a single line has no shortcut to explain", async () => {
-  scene.lines = [line(1), line(4, { situation: "already_imported" })];
+  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
   openPreview();
   await row(1);
   expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();

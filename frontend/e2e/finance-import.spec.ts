@@ -42,7 +42,7 @@ const lines = [
     situation: "similar",
     similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other" },
   }),
-  line(4, { situation: "already_imported" }),
+  line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   line(6, { description: `<img src=x onerror="document.title='injected'">` }),
 ];
@@ -180,6 +180,19 @@ test("the notice opens the lines to answer and the folded rules, at 320 px with 
   await expect(page.getByRole("radio", { name: "Confira 1" })).toBeChecked();
   await expect(page.getByRole("heading", { name: "Linhas do arquivo" })).toBeFocused();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
+});
+
+test("a file imported before, in part, says what starts unticked, at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+  const shown = [before(11, "2026-12-05"), line(1), line(2), before(12, "2026-12-15"), line(3, { date: "2026-12-16" })];
+  await visit(page, { width: 320, search: inPreview, shown });
+  await expect(page.getByText(/^Se você já tinha escolhido linhas aqui/)).toBeVisible();
+  await expect(page.getByText(/^Este arquivo já foi importado em parte\. As 2 Novas de 05\/12\/2026 a 15\/12\/2026/)).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /^Linha 1,/ })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Linha 3,/ })).toBeChecked();
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
 });
 
 const awaited = Array.from({ length: 21 }, (_, index) => ({

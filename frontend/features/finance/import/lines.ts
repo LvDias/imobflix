@@ -19,6 +19,8 @@ export type Choices = {
 export type ImportRow = {
   line: StatementLine;
   selectable: boolean;
+  // New, in days of this file that went in before: the person may have left it out, and nothing remembers that.
+  held: boolean;
   // It may be the awaited commission: the person answers in the line, never for many at once.
   asks: boolean;
   ticked: boolean;
@@ -67,22 +69,30 @@ export const fitsFilter = (line: StatementLine, { value, situation }: (typeof si
 export const formatCount = (count: number) => count.toLocaleString("pt-BR");
 export const counted = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
 
+// From the first to the last day of the lines that went in before.
+export function importedDays(lines: StatementLine[]) {
+  const days = lines.flatMap(({ situation, date }) => (situation === "already_imported" && date ? [date] : [])).sort();
+  return days.length > 0 ? { first: days[0], last: days[days.length - 1] } : undefined;
+}
+
 export function rowsOf(lines: StatementLine[], { ticks, categories }: Choices, catalog: Category[]): ImportRow[] {
   const groups = new Map(catalog.map(({ id, group }) => [id, group]));
+  const days = importedDays(lines);
   return lines.map((line) => {
-    const { number, situation, direction, similar } = line;
+    const { number, situation, direction, similar, date } = line;
     const selectable = Boolean(direction) && (situation === "new" || situation === "similar");
+    const held = selectable && situation === "new" && Boolean(days && date && date >= days.first && date <= days.last);
     const asks = selectable && isAwaited(line);
     // Forgotten when the line changed, or when what looks like it is now another entry.
     const last = ticks.get(number);
     const decided = last?.situation === situation && last.similar === similar?.id ? last : undefined;
-    const ticked = selectable && (decided ? decided.ticked : situation === "new");
+    const ticked = selectable && (decided ? decided.ticked : situation === "new" && !held);
     const category = categories.get(number) ?? "";
     const group = groups.get(category);
     const fits = Boolean(group && direction && groupsOf[direction].includes(group));
     const other = ticked ? decided?.other : undefined;
     const settles = Boolean(other) || (asks && ticked && Boolean(decided?.settles));
-    return { line, selectable, asks, ticked, settles, other, category: fits && !settles ? category : "" };
+    return { line, selectable, held, asks, ticked, settles, other, category: fits && !settles ? category : "" };
   });
 }
 
@@ -134,6 +144,13 @@ export function summaryOf(rows: ImportRow[]) {
     incoming: total("in"),
     outgoing: total("out"),
   };
+}
+
+export function heldText(count: number, { first, last }: { first: string; last: string }) {
+  const when = first === last ? `do dia ${shownDate(first)}` : `de ${shownDate(first)} a ${shownDate(last)}`;
+  return count === 1
+    ? `Este arquivo já foi importado em parte. A Nova ${when} começa desmarcada: marque só se ela falta no livro.`
+    : `Este arquivo já foi importado em parte. As ${formatCount(count)} Novas ${when} começam desmarcadas: marque só o que falta.`;
 }
 
 export const changedNumbers = (before: StatementLine[], after: StatementLine[]) =>
