@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use shared_kernel::{Actor, AuditAction, Channel};
 
 use super::*;

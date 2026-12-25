@@ -13,7 +13,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
-    PropertyUse, RecordKind, StageKind,
+    PropertyUse, RecordKind, SimpleStage, StageKind,
 };
 
 macro_rules! option_dtos {
