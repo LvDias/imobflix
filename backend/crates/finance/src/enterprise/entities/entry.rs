@@ -166,11 +166,16 @@ impl Entry {
         }))
     }
 
-    /// Still to be received, and settled in Lançamentos: one linked to a transfer is refused there.
-    pub fn is_awaited_commission(&self) -> bool {
+    /// Still to be received or paid, and settled by itself: what is linked is settled by its own record, and a purchase
+    /// on a card by its invoice.
+    pub fn is_awaited(&self) -> bool {
         self.0.data.status == EntryStatus::Pending
             && !self.is_linked()
-            && matches!(self.0.data.origin, EntryOrigin::Commission(_))
+            && self.0.data.card_id.is_none()
+    }
+
+    pub fn is_awaited_commission(&self) -> bool {
+        self.is_awaited() && matches!(self.0.data.origin, EntryOrigin::Commission(_))
     }
 
     /// What a line of this account may be said to pay, whatever its amount.

@@ -22,7 +22,7 @@ pub struct ChosenLine {
     pub number: usize,
     pub situation: LineSituation,
     pub category_id: Option<Uuid>,
-    /// The awaited commission that the person saw beside the line and says it is.
+    /// The entry still Aguardando that the person saw beside the line and says it is.
     pub settles: Option<Uuid>,
     /// The awaited commission that the person looked for: the line came with another amount.
     pub settles_other: Option<SeenInstallment>,
@@ -100,10 +100,7 @@ impl ConfirmStatementImportUseCase {
             .max()
             .filter(|_| entries.len() == ids.len())
             .ok_or(UseCaseError::NotFound("statement import"))?;
-        let settled = entries
-            .iter()
-            .filter(|entry| matches!(entry.data().origin, EntryOrigin::Commission(_)))
-            .count();
+        let settled = settled_count(&request.lines, &entries);
         Ok(ConfirmStatementImportResponse {
             data: ConfirmedStatement {
                 entries: entries.len() - settled,
@@ -229,6 +226,16 @@ impl ConfirmStatementImportUseCase {
     }
 }
 
+/// What the import creates comes from the statement. So may an entry that it settles, if it was imported before and went
+/// back to Aguardando: only the request tells that one.
+fn settled_count(lines: &[ChosenLine], saved: &[Entry]) -> usize {
+    let said: HashSet<Uuid> = lines.iter().filter_map(|line| line.settles).collect();
+    let is_settled = |entry: &&Entry| {
+        entry.data().origin != EntryOrigin::Statement || said.contains(&entry.id())
+    };
+    saved.iter().filter(is_settled).count()
+}
+
 fn other_amounts(lines: &[ChosenLine], saved: &[Entry]) -> Vec<OtherAmount> {
     let seen = lines.iter().filter_map(|line| line.settles_other);
     seen.filter_map(|seen| {
@@ -304,7 +311,7 @@ fn ensure_one_may_be_settled(
 fn suggested(history: &StatementHistory, line: CheckedLine, id: Uuid) -> Option<&Entry> {
     line.similar.filter(|similar| *similar == id)?;
     let mut entries = history.entries.iter();
-    entries.find(|entry| entry.id() == id && entry.is_awaited_commission())
+    entries.find(|entry| entry.id() == id && entry.is_awaited())
 }
 
 fn changed_meanwhile(lines: usize) -> UseCaseError {
@@ -326,7 +333,7 @@ fn settled(
     if chosen.category_id.is_some() {
         return Err(UseCaseError::validation(
             &format!("lines[{index}].category"),
-            "Deixe sem categoria: vale a da comissão.",
+            "Deixe sem categoria: vale a que o lançamento já tem.",
         ));
     }
     let movement = importable(line, chosen, index)?;
@@ -633,6 +640,81 @@ mod tests {
 
             let again = scene.upload(OFX).await.unwrap();
             assert_eq!(again.checked[0].situation, LineSituation::AlreadyImported);
+        }
+    }
+
+    fn typed(scene: &Scene, group: EntryGroup, amount: i64) -> EntryData {
+        EntryData {
+            date: date!(2026 - 12 - 20),
+            amount: cents(amount),
+            status: EntryStatus::Pending,
+            origin: EntryOrigin::Manual,
+            account_id: None,
+            ..scene.company.entry(group)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_line_that_is_an_entry_still_awaited_settles_it_and_keeps_its_category() {
+        for (number, group, amount, day) in [
+            (1, EntryGroup::Income, 150_000, date!(2026 - 12 - 21)),
+            (2, EntryGroup::Expense, 20_000, date!(2026 - 12 - 22)),
+        ] {
+            let scene = Scene::new();
+            let before = typed(&scene, group, amount);
+            let before = scene.store(&scene.company, before).await;
+            let id = scene.upload(OFX).await.unwrap().statement.id;
+            let with_category = ChosenLine {
+                category_id: Some(scene.company.category(group)),
+                ..scene.settling(number, before.id())
+            };
+            let refused = scene.confirm(id, vec![with_category]).await;
+            assert_eq!(field(refused).as_deref(), Some("lines[0].category"));
+
+            let expected = ConfirmedStatement {
+                entries: 0,
+                settled: 1,
+                newest_on: day,
+                other_amounts: vec![],
+            };
+            for _ in 0..2 {
+                let lines = vec![scene.settling(number, before.id())];
+                assert_eq!(scene.confirm(id, lines).await.unwrap(), expected);
+            }
+            let settled = EntryData {
+                date: day,
+                status: EntryStatus::Settled,
+                account_id: Some(scene.company.account),
+                ..before.data().clone()
+            };
+            let entries = scene.entries.entries();
+            assert_eq!(entries.len(), 1);
+            assert!(*entries[0].data() == settled);
+        }
+    }
+
+    #[tokio::test]
+    async fn what_has_a_record_of_its_own_is_never_settled_by_a_line() {
+        let changes: [fn(&mut EntryData); 4] = [
+            |data| data.transfer_id = Some(Uuid::now_v7()),
+            |data| data.origin = EntryOrigin::Charge(Uuid::now_v7()),
+            |data| data.origin = EntryOrigin::Loan(Uuid::now_v7()),
+            |data| data.status = EntryStatus::Settled,
+        ];
+        for (index, change) in changes.into_iter().enumerate() {
+            let scene = Scene::new();
+            let mut data = typed(&scene, EntryGroup::Expense, 20_000);
+            change(&mut data);
+            let before = scene.store(&scene.company, data).await;
+            let preview = scene.upload(OFX).await.unwrap();
+            assert_eq!(preview.checked[1].similar, Some(before.id()));
+            let lines = vec![scene.settling(2, before.id())];
+            let refused = scene.confirm(preview.statement.id, lines).await;
+            assert!(
+                matches!(refused, Err(UseCaseError::Refused(_))),
+                "case {index}"
+            );
+            assert_eq!(scene.entries.entries(), [before]);
         }
     }
 

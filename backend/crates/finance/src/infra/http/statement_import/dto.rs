@@ -169,7 +169,7 @@ enum DirectionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+    description = "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
 )]
 struct SimilarEntryDto {
     id: Uuid,
@@ -179,8 +179,10 @@ struct SimilarEntryDto {
     description: String,
     amount: i64,
     kind: SimilarKindDto,
-    /// settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled.
+    /// settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled.
     status: EntryStatusDto,
+    /// Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan.
+    can_settle: bool,
 }
 
 impl From<&EntryDetails> for SimilarEntryDto {
@@ -193,6 +195,7 @@ impl From<&EntryDetails> for SimilarEntryDto {
             amount: data.amount.cents(),
             kind: SimilarKind::of(&details.entry).into(),
             status: data.status.into(),
+            can_settle: details.entry.is_awaited(),
         }
     }
 }
@@ -206,6 +209,7 @@ impl From<&PaidInvoice> for SimilarEntryDto {
             amount: invoice.total,
             kind: SimilarKindDto::Invoice,
             status: EntryStatusDto::Settled,
+            can_settle: false,
         }
     }
 }
@@ -334,7 +338,7 @@ struct SeenInstallmentBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id"
+    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id"
 )]
 struct ChosenLineBody {
     number: usize,
@@ -402,7 +406,7 @@ impl From<OtherAmount> for OtherAmountDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed"
+    description = "entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed"
 )]
 struct ConfirmedStatementDto {
     entries: usize,
