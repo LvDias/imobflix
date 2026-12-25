@@ -6,7 +6,7 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
-use crate::application::numbers::{Ask, Counted, NumberReader, Reading, ReadingLimit};
+use crate::application::numbers::{Ask, Counted, CreditCard, NumberReader, Reading, ReadingLimit};
 use crate::enterprise::entities::{CardData, readable};
 use crate::enterprise::value_objects::{Grouping, Measure, Source, Span};
 
@@ -33,6 +33,7 @@ pub struct ReadyNumbers {
     pub is_whole: bool,
     pub undated: Option<u64>,
     pub counted: Option<Counted>,
+    pub credit_card: Option<CreditCard>,
 }
 
 pub struct ColumnTotal {
@@ -185,6 +186,7 @@ fn asked(place: usize, card: &CardData, today: time::Date) -> Option<Asked> {
         book_id: card.book_id,
         category_id: card.category_id,
         stage_id: card.stage_id,
+        card_id: card.card_id,
         with_pending: card.with_pending,
         today,
     };
@@ -241,6 +243,7 @@ fn ready(ask: Ask, read: Reading, before: Option<Reading>) -> ReadyNumbers {
         is_whole,
         undated: read.undated,
         counted: read.counted,
+        credit_card: read.credit_card,
     }
 }
 

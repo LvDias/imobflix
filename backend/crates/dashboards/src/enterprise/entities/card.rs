@@ -33,6 +33,8 @@ pub struct CardData {
     pub book_id: Option<Uuid>,
     pub category_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    /// A credit card of the book.
+    pub card_id: Option<Uuid>,
     /// Counts also what is not settled yet.
     pub with_pending: bool,
     pub text: Option<String>,
@@ -69,7 +71,9 @@ struct Offer {
 }
 
 fn offer(source: Source) -> Offer {
-    use Measure::{Balance, Count, Expense, Fee, Income, Late, ToReceive, ToTransfer, Value};
+    use Measure::{
+        Available, Balance, Count, Expense, Fee, Income, Late, ToPay, ToReceive, ToTransfer, Value,
+    };
     let (measures, groups, period): (&[Measure], &[Grouping], Asks) = match source {
         Source::FinanceResults => (
             &[Income, Expense, Measure::Result, Balance],
@@ -99,6 +103,7 @@ fn offer(source: Source) -> Offer {
             Asks::Nothing,
         ),
         Source::RentalMonth => (&[ToReceive, Late, ToTransfer, Fee], &[], Asks::OneMonth),
+        Source::CreditCard => (&[ToPay, Available], &[], Asks::Nothing),
     };
     Offer {
         measures,
@@ -220,10 +225,16 @@ fn check_numbers(data: &CardData) -> Result<(), UseCaseError> {
     )?;
 
     let is_finance = source == Source::FinanceResults;
+    let is_credit_card = source == Source::CreditCard;
     require(
-        data.book_id.is_some() == is_finance,
+        data.book_id.is_some() == (is_finance || is_credit_card),
         "filter.book_id",
         "Escolha um livro do Financeiro.",
+    )?;
+    require(
+        data.card_id.is_some() == is_credit_card,
+        "filter.card_id",
+        "Escolha um cartão de crédito.",
     )?;
     require(
         data.category_id.is_none() || is_finance && is_of_a_category,
@@ -251,6 +262,7 @@ fn check_formula(data: &mut CardData) -> Result<(), UseCaseError> {
         || data.book_id.is_some()
         || data.category_id.is_some()
         || data.stage_id.is_some()
+        || data.card_id.is_some()
         || data.with_pending;
     require(!has_numbers, "source", "Um cartão de fórmula não lê dados.")?;
     let text = without_invisible(data.text.as_deref().unwrap_or_default());
@@ -291,6 +303,7 @@ pub mod tests {
             book_id: None,
             category_id: None,
             stage_id: None,
+            card_id: None,
             with_pending: false,
             text: None,
             format: None,
@@ -314,6 +327,16 @@ pub mod tests {
             measures: vec![Measure::Income],
             period: Some(Period::ThisMonth),
             book_id: Some(Uuid::nil()),
+            ..numbers(id)
+        }
+    }
+
+    fn credit_card(id: &str) -> CardData {
+        CardData {
+            source: Some(Source::CreditCard),
+            measures: vec![Measure::ToPay],
+            book_id: Some(Uuid::nil()),
+            card_id: Some(Uuid::nil()),
             ..numbers(id)
         }
     }
@@ -359,6 +382,11 @@ pub mod tests {
                 measures: vec![Measure::Late],
                 period: Some(Period::LastMonth),
                 ..numbers("a")
+            },
+            credit_card("a"),
+            CardData {
+                measures: vec![Measure::Available],
+                ..credit_card("a")
             },
         ];
         for data in good {
@@ -521,6 +549,56 @@ pub mod tests {
                 CardData {
                     text: Some("=1".into()),
                     ..numbers("a")
+                },
+            ),
+            (
+                "measures",
+                CardData {
+                    measures: vec![Measure::ToPay, Measure::Available],
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "group_by",
+                CardData {
+                    group_by: month,
+                    chart: Some(Chart::Bar),
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "period",
+                CardData {
+                    period: Some(Period::ThisMonth),
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.book_id",
+                CardData {
+                    book_id: None,
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.card_id",
+                CardData {
+                    card_id: None,
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.card_id",
+                CardData {
+                    card_id: id,
+                    ..finance("a")
+                },
+            ),
+            (
+                "filter.with_pending",
+                CardData {
+                    with_pending: true,
+                    ..credit_card("a")
                 },
             ),
         ];

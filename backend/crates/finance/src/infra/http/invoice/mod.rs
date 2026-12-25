@@ -19,7 +19,6 @@ use self::dto::{
     CardUsageListResponse, EntryInvoiceResponse, InvoicePaymentResponse, InvoiceResponse,
     MoveEntryBody, PayInvoiceBody,
 };
-use crate::application::usecases::invoice::InvoiceDesk;
 use crate::application::usecases::invoice::get::{GetInvoiceRequest, GetInvoiceUseCase};
 use crate::application::usecases::invoice::get_entry_invoice::{
     GetEntryInvoiceRequest, GetEntryInvoiceUseCase,
@@ -31,7 +30,6 @@ use crate::application::usecases::invoice::move_entry::{MoveEntryRequest, MoveEn
 use crate::application::usecases::invoice::pay::PayInvoiceUseCase;
 use crate::application::usecases::invoice::undo::{UndoPaymentRequest, UndoPaymentUseCase};
 use crate::context::FinanceContext;
-use crate::infra::database::{PostgresEntryListRepository, PostgresInvoiceRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -55,12 +53,7 @@ struct InvoiceState {
 }
 
 pub fn router(context: &FinanceContext) -> Router {
-    let desk = InvoiceDesk::new(
-        context.book_access(),
-        context.entry_repository(),
-        Arc::new(PostgresEntryListRepository::new(context.pool.clone())),
-        Arc::new(PostgresInvoiceRepository::new(context.pool.clone())),
-    );
+    let desk = context.invoice_desk();
     let state = InvoiceState {
         get: Arc::new(GetInvoiceUseCase::new(desk.clone())),
         get_entry_invoice: Arc::new(GetEntryInvoiceUseCase::new(desk.clone())),

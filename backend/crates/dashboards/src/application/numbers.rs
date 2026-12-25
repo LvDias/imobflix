@@ -15,6 +15,7 @@ pub struct Ask {
     pub book_id: Option<Uuid>,
     pub category_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    pub card_id: Option<Uuid>,
     pub with_pending: bool,
     /// In São Paulo. A month after this one, with nothing recorded, has no value yet.
     pub today: Date,
@@ -37,6 +38,34 @@ pub struct Reading {
     pub undated: Option<u64>,
     /// Only in properties.
     pub counted: Option<Counted>,
+    pub credit_card: Option<CreditCard>,
+}
+
+/// As the screen of the cards shows it, in cents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreditCard {
+    pub name: String,
+    pub limit: i64,
+    pub available: i64,
+    pub invoice: Invoice,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Invoice {
+    pub closing_on: Date,
+    pub due_on: Date,
+    pub status: Option<InvoiceStatus>,
+    pub pending: i64,
+    pub pending_count: i64,
+    pub settled: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvoiceStatus {
+    Open,
+    Closed,
+    Late,
+    Paid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

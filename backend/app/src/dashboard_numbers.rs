@@ -5,11 +5,12 @@ use async_trait::async_trait;
 use auth::{AuthContext, RateLimit, RateLimiter};
 use customers::CustomerNumbersUseCase;
 use dashboards::{
-    Ask, Counted, Grouping, Measure, NumberReader, Reading, ReadingLimit, ReadingRow, Source,
+    Ask, Counted, CreditCard, Grouping, Invoice, InvoiceStatus, Measure, NumberReader, Reading,
+    ReadingLimit, ReadingRow, Source,
 };
 use finance::{
-    BookAsk, BookGrouping, BookMeasure, BookNumbers, BookRow, FinanceContext,
-    GetBookNumbersRequest, GetBookNumbersUseCase,
+    BookAsk, BookGrouping, BookMeasure, BookNumbers, BookRow, CardUsage, FinanceContext,
+    GetBookNumbersRequest, GetBookNumbersUseCase, ListCardUsageRequest, ListCardUsageUseCase,
 };
 use properties::{
     Category, PropertyMeasure, PropertyNumbersUseCase, RentalMonth, RentalMonthNumbersUseCase,
@@ -40,6 +41,7 @@ fn few_connections(pool: &PgPool) -> PgPool {
 
 pub struct NumbersOfScreens {
     finance: GetBookNumbersUseCase,
+    credit_cards: ListCardUsageUseCase,
     customers: CustomerNumbersUseCase,
     properties: PropertyNumbersUseCase,
     rental_months: RentalMonthNumbersUseCase,
@@ -51,15 +53,17 @@ impl NumbersOfScreens {
     pub fn new(pool: &PgPool, auth: &AuthContext) -> Self {
         let pool = few_connections(pool);
         let members = AuthFinanceMembers(auth.clone().reading_through(pool.clone()));
+        // Without the choice of the chat about personal books: only the web gets here.
+        let finance = FinanceContext::new(pool.clone(), Arc::new(members));
         Self {
             customers: customers::customer_numbers(pool.clone()),
             properties: properties::property_numbers(
                 pool.clone(),
                 auth.agency_properties_enabled(),
             ),
-            rental_months: properties::rental_month_numbers(pool.clone()),
-            // Without the choice of the chat about personal books: only the web gets here.
-            finance: finance::book_numbers(&FinanceContext::new(pool, Arc::new(members))),
+            rental_months: properties::rental_month_numbers(pool),
+            finance: finance::book_numbers(&finance),
+            credit_cards: finance::card_usage(&finance),
             has_properties: auth.properties_enabled(),
             has_rental_months: auth.rental_months_enabled(),
         }
@@ -215,6 +219,19 @@ impl NumberReader for NumbersOfScreens {
                     .map(|numbers| numbers.map(from_book))
                     .collect())
             }
+            Source::CreditCard => {
+                let request = ListCardUsageRequest {
+                    book_id: first.book_id.ok_or(UseCaseError::NotFound("book"))?,
+                    today: first.today,
+                };
+                let cards = self.credit_cards.handle(actor, request).await?.data;
+                let read = asks.iter().map(|ask| {
+                    let mut cards = cards.iter();
+                    let usage = cards.find(|usage| Some(usage.card.id()) == ask.card_id);
+                    usage.map(|usage| of_credit_card(ask, usage)).transpose()
+                });
+                read.collect()
+            }
             // As its screens: a part that is off does not exist.
             Source::Properties if !self.has_properties => Err(UseCaseError::NotFound("route")),
             Source::RentalMonth if !self.has_rental_months => Err(UseCaseError::NotFound("route")),
@@ -265,6 +282,38 @@ fn of_book(ask: &Ask) -> Result<BookAsk, UseCaseError> {
         category_id: ask.category_id,
         with_pending: ask.with_pending,
         today: ask.today,
+    })
+}
+
+fn of_credit_card(ask: &Ask, usage: &CardUsage) -> Result<Reading, UseCaseError> {
+    let (period, totals) = (usage.invoice.period, usage.invoice.totals);
+    let total = |measure: &Measure| match measure {
+        Measure::ToPay => Ok(Some(totals.pending)),
+        Measure::Available => Ok(Some(usage.available)),
+        _ => Err(does_not_fit(ask)),
+    };
+    let card = usage.card.data();
+    Ok(Reading {
+        totals: ask.measures.iter().map(total).collect::<Result<_, _>>()?,
+        credit_card: Some(CreditCard {
+            name: card.name.clone(),
+            limit: card.limit.cents(),
+            available: usage.available,
+            invoice: Invoice {
+                closing_on: period.closing_on,
+                due_on: period.due_on,
+                status: usage.invoice.status.map(|status| match status {
+                    finance::InvoiceStatus::Open => InvoiceStatus::Open,
+                    finance::InvoiceStatus::Closed => InvoiceStatus::Closed,
+                    finance::InvoiceStatus::Late => InvoiceStatus::Late,
+                    finance::InvoiceStatus::Paid => InvoiceStatus::Paid,
+                }),
+                pending: totals.pending,
+                pending_count: totals.pending_count,
+                settled: totals.settled,
+            },
+        }),
+        ..Reading::default()
     })
 }
 

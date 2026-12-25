@@ -12,11 +12,15 @@ pub use application::ports::{
 pub use application::usecases::charge::send_notices::{
     SendChargeNoticesRequest, SendChargeNoticesUseCase,
 };
+pub use application::usecases::invoice::list_cards::{
+    CardUsage, ListCardUsageRequest, ListCardUsageUseCase,
+};
 pub use application::usecases::report::get_numbers::{
     BookAsk, BookGrouping, BookMeasure, BookNumbers, BookRow, GetBookNumbersRequest,
     GetBookNumbersUseCase,
 };
 pub use context::{FinanceContext, SeenBook};
+pub use enterprise::entities::InvoiceStatus;
 pub use infra::events::DealConsumer;
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{charge_notices, clean_up, send_charge_notices};
@@ -35,6 +39,11 @@ pub fn book_numbers(context: &FinanceContext) -> GetBookNumbersUseCase {
         std::sync::Arc::new(reports),
         context.entry_repository(),
     )
+}
+
+/// The one of `GET /finance/books/{book_id}/cards`.
+pub fn card_usage(context: &FinanceContext) -> ListCardUsageUseCase {
+    ListCardUsageUseCase::new(context.invoice_desk())
 }
 
 #[cfg(test)]

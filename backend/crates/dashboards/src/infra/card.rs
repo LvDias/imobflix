@@ -43,10 +43,12 @@ option_dtos! {
     DashboardChartDto = Chart { Number, Bar, Line, Area, Donut, Table }
     DashboardFormatDto = Format { Money, Number, Percent }
     DashboardSourceDto = Source {
-        FinanceResults, OpenDeals, ClosedDeals, LostDeals, Customers, Properties, RentalMonth
+        FinanceResults, OpenDeals, ClosedDeals, LostDeals, Customers, Properties, RentalMonth,
+        CreditCard
     }
     DashboardMeasureDto = Measure {
-        Income, Expense, Result, Balance, Count, Value, ToReceive, Late, ToTransfer, Fee
+        Income, Expense, Result, Balance, Count, Value, ToReceive, Late, ToTransfer, Fee,
+        ToPay, Available
     }
     DashboardGroupingDto = Grouping {
         Month, Category, Stage, Reason, Origin, Status, Purpose, PropertyCategory
@@ -71,6 +73,9 @@ pub struct DashboardFilterDto {
     pub category_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage_id: Option<Uuid>,
+    /// A credit card of the book. Only in `credit_card`, which always has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_id: Option<Uuid>,
     /// Counts also what is not settled yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with_pending: Option<bool>,
@@ -180,6 +185,7 @@ impl DashboardCardDto {
             book_id: filter.and_then(|filter| filter.book_id),
             category_id: filter.and_then(|filter| filter.category_id),
             stage_id: filter.and_then(|filter| filter.stage_id),
+            card_id: filter.and_then(|filter| filter.card_id),
             with_pending: filter.and_then(|filter| filter.with_pending) == Some(true),
             id: self.id,
             title: self.title,
@@ -226,10 +232,11 @@ impl From<&StoredCard> for DashboardCardDto {
             book_id: card.book_id,
             category_id: card.category_id,
             stage_id: card.stage_id,
+            card_id: card.card_id,
             with_pending: card.with_pending.then_some(true),
         };
         let has_filter = card.with_pending
-            || [card.book_id, card.category_id, card.stage_id]
+            || [card.book_id, card.category_id, card.stage_id, card.card_id]
                 .iter()
                 .any(Option::is_some);
         Self {
@@ -290,6 +297,9 @@ mod tests {
                 "height": 5, "chart": "bar", "source": "finance_results", "measures": ["income"],
                 "group_by": "category", "period": "2026-05",
                 "filter": { "book_id": Uuid::nil(), "with_pending": true } }),
+            json!({ "id": "c", "kind": "numbers", "width": 6, "height": 4, "chart": "number",
+                "source": "credit_card", "measures": ["to_pay"],
+                "filter": { "book_id": Uuid::nil(), "card_id": Uuid::nil() } }),
             json!({ "id": "b", "kind": "formula", "width": 3, "height": 3,
                 "text": "={a}*2", "format": "percent" }),
         ] {
