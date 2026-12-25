@@ -26,6 +26,16 @@ test("the first rent, kept by the broker and paid straight to the owner, works s
   expect([user.properties_enabled, user.rental_months_enabled, user.developments_enabled]).toEqual([true, true, false]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
+  // A notice stops its clock while the pointer is on it, and also when it leaves the screen under a pointer at rest: here the
+  // mouse stays where it clicked, and a finger does not. It goes through the notice and out, and the notice ends in its time.
+  await page.addLocatorHandler(
+    page.locator("[data-sonner-toast]").first(),
+    async () => {
+      await page.mouse.move(195, 730);
+      await page.mouse.move(195, 10);
+    },
+    { noWaitAfter: true },
+  );
 
   const sheet = (title: string) => page.getByRole("dialog", { name: title, exact: true });
   const question = page.getByRole("alertdialog");
