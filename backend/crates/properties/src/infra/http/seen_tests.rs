@@ -1033,8 +1033,10 @@ async fn a_property_whose_broker_leaves_meanwhile_is_written_by_nobody(pool: PgP
             if is_removal && who.user_id() == manager.user_id() {
                 continue;
             }
-            // Refused by the permission alone, before anything is locked.
-            if ASKS_TO_MANAGE.contains(&route.as_str()) && who.user_id() == captor.user_id() {
+            // Refused before anything is locked: by the permission, or because nobody gives one of the
+            // captor to another person, and only those leave.
+            let is_of_manager = ASKS_TO_MANAGE.contains(&route.as_str());
+            if route == CAPTOR || (is_of_manager && who.user_id() == captor.user_id()) {
                 hidden.belongs("captor", captor_id).await;
                 let (sent, to) = hidden.valid(&route, twin, who).await;
                 let before = hidden.trace().await;
