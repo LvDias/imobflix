@@ -30,6 +30,9 @@ SMALL_REQUESTS_MB = (400 * 256 + 2_000 * 16) // 1024
 PEOPLE, UPLOADERS, READERS = 8, 5, 16
 # The peak is the one when it stops growing: the worst moment of a photo has to meet the worst one of the rest.
 STEADY_TURNS, STEADY_MB, LEAST_PHOTOS = 12, 25, 8
+# Among them. The drawing of a floor plan is the same picture: what takes the memory is opening it, and only what it is saved
+# with changes, a better quality first and the one of a photo when that does not fit.
+LEAST_DRAWINGS, PLANS = 4, 4
 MOST_TURNS, MOST_SECONDS, DEADLINE = 80, 9 * 60, 14 * 60
 UPLOADS = UPLOADERS * 2
 FILE = b"%PDF-1.7 " + random.randbytes(20 * MB - 9)
@@ -107,6 +110,16 @@ class Person:
         house = self.ok("POST", "/properties", {"action_id": key(), "purpose": "sale", "category": "house",
                                                 "state": "GO", "city": "Goiânia", "district": "Setor Bueno"})
         self.photos = f"/properties/{house['id']}/photos"
+        tower = self.ok("POST", "/developments", {"action_id": key(), "name": f"Torre Inventada {mark}", "category": "apartment",
+                                                  "developer_name": "Construtora Exemplo", "state": "GO", "city": "Goiânia",
+                                                  "district": "Setor Bueno"})
+        # A floor plan takes 5 drawings.
+        plans = f"/developments/{tower['id']}/floor-plans"
+        self.drawings = [
+            f"{plans}/{self.ok('POST', plans, {'action_id': key(), 'floor_plan': plan})['id']}/photos"
+            for plan in ({"name": f"Planta {place}", "category": "apartment", "private_area": "65.5", "bedrooms": 2,
+                          "availability": "available"} for place in range(PLANS))]
+        self.next_drawing = itertools.cycle(self.drawings)
         self.book = self.ok("POST", "/finance/books", {"action_id": key(), "name": "Empresa", "kind": "business"})["id"]
         self.account = self.ok("POST", f"/finance/books/{self.book}/accounts", {"name": "Conta Exemplo"})["id"]
         # Two images of 10 MB, which a copy of the own data carries.
@@ -167,10 +180,11 @@ class Person:
         self.workspace = self.ok("GET", "/me")["workspace"]["id"]
 
     def send_file(self, kind, wait=None):
-        if kind == "photo":
+        if kind in ("photo", "drawing"):
             # A comment inside the JPG makes each copy another photo.
             raw = PHOTO[:2] + b"\xff\xfe\x00\x12" + random.randbytes(16) + PHOTO[2:]
-            path, headers = f"{self.photos}?action_id={key()}&batch_id={key()}&place=1", {}
+            images = self.photos if kind == "photo" else next(self.next_drawing)
+            path, headers = f"{images}?action_id={key()}&batch_id={key()}&place=1", {}
         elif kind == "statement":
             raw, headers = STATEMENT, {}
             path = f"/finance/books/{self.book}/statement-imports?account={self.account}"
@@ -265,17 +279,25 @@ def open_copies(release):
 
 
 def photos_now():
-    found = [photo["status"] for person in people for photo in person.ok("GET", person.photos)]
+    found = [photo["status"] for person in people for images in (person.photos, *person.drawings)
+             for photo in person.ok("GET", images)]
     if "failed" in found:
         counts.add("prepared photo", "failed")
     return len(found), found.count("ready")
 
 
 def queue_photos():
-    """Never empty: each property takes 40 photos, so they go to those who send nothing else."""
+    """Never empty: each property takes 40 photos, so they go to those who send nothing else. Half are drawings."""
     sent, ready = photos_now()
     for _ in range(12 - (sent - ready)):
-        next(owners_of_photos).send_file("photo")
+        next(owners_of_photos).send_file(next(kinds_of_photo))
+
+
+def drawings_ready():
+    """How many, and the least and the most MB that the versions of one take."""
+    many, *sizes = psql("SELECT count(*), round(min(versions_bytes) / 1048576.0, 1), round(max(versions_bytes) / 1048576.0, 1) "
+                        "FROM properties.photos WHERE floor_plan_id IS NOT NULL AND status = 'ready'").split("|")
+    return int(many), sizes
 
 
 def previews():
@@ -342,12 +364,15 @@ def everything():
         print(f"turn {turn + 1}, {seconds:.0f} s: {ready} photos prepared, {sent - ready} waiting, {turns[-1][:2]} MB, "
               f"{counts.failed or 'nothing failed'}", flush=True)
         before = [max(of[:2]) for of in turns[:-STEADY_TURNS]]
-        if before and max(turns[-1][:2]) - before[-1] <= STEADY_MB and ready >= LEAST_PHOTOS:
+        if before and max(turns[-1][:2]) - before[-1] <= STEADY_MB and ready >= LEAST_PHOTOS \
+                and drawings_ready()[0] >= LEAST_DRAWINGS:
             break
         if turn + 1 >= MOST_TURNS or seconds > MOST_SECONDS:
             counts.add("together", "the peak was still growing, or few photos were prepared")
             break
     notes.append(f"{ready} photos prepared in {seconds:.0f} s with everything: one every {seconds / max(ready, 1):.0f} s.")
+    many, (least, most) = drawings_ready()
+    notes.append(f"{many} of them were drawings of floor plans, whose versions take from {least} to {most} MB together.")
     stop.set()
     for thread in threads:
         thread.join()
@@ -432,6 +457,7 @@ try:
     assert limits == f"{LIMIT_MB * MB} {LIMIT_MB * MB} 2000000000", limits
     people = [Person(number) for number in range(PEOPLE)]
     owners_of_photos = itertools.cycle(people[UPLOADERS:])
+    kinds_of_photo = itertools.cycle(["photo", "drawing"])
     previews()
     # The photos enter only after this: one that a restart stops waits 5 minutes to be tried again.
     start_again()
