@@ -13,6 +13,7 @@ import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/lib/session";
 import { refusalOf, useForgetRefused } from "../../record/api/use-forget-refused";
 import { MissingSection } from "../../record/components/missing-section";
 import { AlbumSection } from "../../record/components/photos-section";
@@ -23,6 +24,7 @@ import { developmentAlbum } from "../api/albums";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
 import { expiredText, lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
+import type { DevelopmentDealSlots } from "./deal-slots";
 import { expiredList } from "./development-cards";
 import { FloorPlansSection, usePlanEditor } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
@@ -39,6 +41,7 @@ const sections = {
   location: { id: "localizacao", title: "Localização" },
   description: { id: "descricao", title: "Descrição" },
   notes: { id: "anotacoes", title: "Anotações internas" },
+  deals: { id: "negocios", title: "Negócios" },
   history: { id: "historico", title: "Histórico" },
   removal: { id: "remover", title: "Remover empreendimento" },
 };
@@ -55,7 +58,7 @@ const missingFields: Partial<Record<MissingField, { label: string; section: Sect
   description: { label: "Descrição", section: "description", field: "text" },
 };
 
-export function DevelopmentPage({ id }: { id: string }) {
+export function DevelopmentPage({ id, deals }: { id: string; deals?: DevelopmentDealSlots }) {
   const query = useDevelopment(id);
   const refusal = refusalOf(query.error);
   const development = refusal ? undefined : query.data;
@@ -97,7 +100,7 @@ export function DevelopmentPage({ id }: { id: string }) {
         </LoadFailure>
       )}
       {!development && query.isPending && <LoadingRows rows={8} />}
-      {development && <Sections development={development} />}
+      {development && <Sections development={development} deals={deals} />}
     </div>
   );
 }
@@ -120,8 +123,11 @@ function Details({ development }: { development: Development }) {
   );
 }
 
-function Sections({ development }: { development: Development }) {
+function Sections({ development, deals }: { development: Development; deals: DevelopmentDealSlots | undefined }) {
   const { canWrite } = usePropertyPermissions();
+  const { data: user } = useCurrentUser();
+  const Deals = deals?.Section;
+  const seesDeals = Boolean(Deals && user?.workspace?.permissions.includes("customer:read"));
   const editorOf = useEditors();
   const { can_manage, id, is_delivery_overdue, missing: fields, zip_code } = development;
 
@@ -150,8 +156,8 @@ function Sections({ development }: { development: Development }) {
   }
   const hasMissing = canWrite && missing.length > 0;
   const editable = (name: SectionName) => ({ ...sections[name], development, editor: editorOf(sections[name].id) });
-  const shown = (["plans", "photos", "data", "location", "description", "notes", "history", "removal"] as const).filter(
-    (name) => (name !== "notes" || canWrite) && (name !== "removal" || can_manage),
+  const shown = (["plans", "photos", "data", "location", "description", "notes", "deals", "history", "removal"] as const).filter(
+    (name) => (name !== "notes" || canWrite) && (name !== "deals" || seesDeals) && (name !== "removal" || can_manage),
   );
 
   return (
@@ -173,12 +179,13 @@ function Sections({ development }: { development: Development }) {
       )}
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
-      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} />
+      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} />
       <AlbumSection {...sections.photos} album={developmentAlbum(development)} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />
       {canWrite && <NotesSection {...editable("notes")} />}
+      {seesDeals && Deals && <Deals {...sections.deals} development={development} />}
       <HistorySection {...sections.history} developmentId={id} />
       {can_manage && <RemovalSection {...sections.removal} development={development} />}
     </>

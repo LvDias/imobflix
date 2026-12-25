@@ -20,6 +20,7 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
+import { developmentPath, unitInDescription } from "@/features/customers/shared/components/development-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
@@ -138,9 +139,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
     const closed = held ? deliveredText("Negócio fechado", held) : "Negócio fechado.";
-    const linked = canRead && loaded?.linked_property?.is_removed === false ? loaded.linked_property : undefined;
-    const propertyPath = linked && `/imoveis/${linked.id}`;
-    const seeProperty = propertyPath && { label: "Ver imóvel", onClick: () => router.push(propertyPath) };
+    const property = canRead && loaded?.linked_property?.is_removed === false ? loaded.linked_property : undefined;
+    const development = loaded?.linked_development?.is_removed === false ? loaded.linked_development : undefined;
+    const propertyPath = property ? `/imoveis/${property.id}` : development && developmentPath(development.id);
+    const seeProperty = propertyPath && {
+      label: property ? "Ver imóvel" : "Ver empreendimento",
+      onClick: () => router.push(propertyPath),
+    };
     const classNames = { actionButton: "h-11! md:h-9!", cancelButton: "h-11! md:h-9!" };
     if (fee === 0 || !user?.workspace?.permissions.includes("finance:manage")) {
       return finish(closed, {
@@ -256,7 +261,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
             if (!isSubmitting && !checking) void submit();
           }}
         >
-          <FormField label="Título do imóvel" error={errors.property_title?.message}>
+          <FormField
+            label="Título do imóvel"
+            help={loaded?.linked_development ? unitInDescription : undefined}
+            error={errors.property_title?.message}
+          >
             {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
           </FormField>
           <ValueAndFee
