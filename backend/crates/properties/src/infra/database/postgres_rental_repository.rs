@@ -37,7 +37,8 @@ const GONE: &str = "Um destes clientes não está mais cadastrado. Confira as pe
 const NOT_NOW: &str =
     "Este proprietário não pode entrar na locação agora. Fale com o titular ou um administrador.";
 const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode colocar esta pessoa na locação.";
-const RETAINED: &str = "Este cliente está retido e não entra em outra locação.";
+const RETAINED: &str =
+    "Este cliente está em um negócio retido e não pode entrar em uma locação agora.";
 const OF_ANOTHER: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
 const NOT_AN_OWNER: &str =
     "Esta pessoa não é mais proprietária deste imóvel. Confira os locadores.";
@@ -94,11 +95,11 @@ impl PostgresRentalRepository {
             let has = |is: fn(&HeldCustomer) -> bool| {
                 held.iter().any(|one| is(one) && ids.contains(&one.id))
             };
-            if has(|one| one.is_asked_to_be_erased) {
-                return Err(UseCaseError::validation(field, ASKED_TO_BE_ERASED));
-            }
             if has(|one| one.is_retained) {
                 return Err(UseCaseError::validation(field, RETAINED));
+            }
+            if has(|one| one.is_asked_to_be_erased) {
+                return Err(UseCaseError::validation(field, ASKED_TO_BE_ERASED));
             }
         }
         lock_in_agency(conn, writer, record.property_id).await?;

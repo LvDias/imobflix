@@ -491,6 +491,12 @@ async fn who_a_held_deal_keeps_enters_no_other_rental(pool: PgPool) {
     let (by_rui, by_lia) = (rui.to_string(), lia.to_string());
     let property = team.property("agency", team.caio_id, &[lia]).await;
     let other = team.property("agency", team.caio_id, &[lia, rui]).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let asked = ask_to_erase(&team.router, ana, rui, &fields).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
     let rented = team
         .rent(ana, property, terms(&[&by_lia], &by_rui, 5))
         .await;
@@ -501,19 +507,29 @@ async fn who_a_held_deal_keeps_enters_no_other_rental(pool: PgPool) {
     let mut guaranteed = terms(&[&by_lia], &nina, 5);
     guaranteed["guarantee"] = json!("guarantor");
     guaranteed["guarantor_ids"] = json!([by_rui]);
-    for (terms, field) in [
-        (terms(&[&by_lia], &by_rui, 5), "tenant_ids"),
-        (terms(&[&by_rui], &nina, 5), "landlord_ids"),
-        (guaranteed, "guarantor_ids"),
+    let of_bia = team.property("captor", team.bia_id, &[rui]).await;
+    let leo = team.customer(&team.of_bia, "Leo da Bia").await.to_string();
+    // The request does not hold Ana, who did not bring them, and holds Bia, who reads of the deal first.
+    for (who, there, terms, field) in [
+        (ana, other, terms(&[&by_lia], &by_rui, 5), "tenant_ids"),
+        (ana, other, terms(&[&by_rui], &nina, 5), "landlord_ids"),
+        (ana, other, guaranteed, "guarantor_ids"),
+        (
+            &team.of_bia,
+            of_bia,
+            terms(&[&by_rui], &leo, 5),
+            "landlord_ids",
+        ),
     ] {
-        let answer = team.rent(ana, other, terms).await;
+        let answer = team.rent(who, there, terms).await;
         refused(&answer, 422, field);
         assert_eq!(
             answer.1["error"]["message"],
-            "Este cliente está retido e não entra em outra locação."
+            "Este cliente está em um negócio retido e não pode entrar em uma locação agora."
         );
     }
     assert_eq!(team.version(other).await, 1);
+    assert_eq!(team.version(of_bia).await, 1);
 
     let rental = rented.1["data"]["id"].as_str().unwrap();
     let rental = format!("/api/properties/{property}/rentals/{rental}");
@@ -525,6 +541,7 @@ async fn who_a_held_deal_keeps_enters_no_other_rental(pool: PgPool) {
         ("PUT", rental.clone(), correction),
         ("POST", format!("{rental}/adjustments"), adjustment),
         ("POST", format!("{rental}/ending"), ending),
+        ("DELETE", format!("{rental}/ending?version=4"), Value::Null),
     ] {
         let changed = team.call(ana, method, &uri, body).await;
         assert!((200..300).contains(&changed.0), "{uri} {}", changed.1);
