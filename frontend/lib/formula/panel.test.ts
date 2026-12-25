@@ -207,7 +207,14 @@ describe("what the person reads when it is wrong", () => {
   ])("a percentage alone beside money: %s", (text, expected) => expect(typed(text)).toBe(expected));
 
   describe("a card shown as a percentage", () => {
-    const cards = [...sources, formula("Imposto", "=6%", "percent"), formula("Margem", "={d}/{r}", "percent")];
+    const cards = [
+      ...sources,
+      formula("Imposto", "=6%", "percent"),
+      formula("Margem", "={d}/{r}", "percent"),
+      formula("Meta", "=30"),
+      formula("Meta certa", "=30%", "percent"),
+    ];
+    const asPercent = (name: string) => `Para comparar uma porcentagem com [${name}], esse cartão precisa mostrar uma porcentagem, como 30%.`;
     it.each([
       ["=[Receitas]-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
       ["=[Receitas]+-[Imposto]", "Para tirar [Imposto], escreva [Receitas]*(1-[Imposto])."],
@@ -216,6 +223,9 @@ describe("what the person reads when it is wrong", () => {
       ["=[Negócios]/[Receitas]+[Imposto]", "Para somar [Imposto], escreva (a conta)*(1+[Imposto])."],
       ["=[Margem]+5", "Para usar 5%, escreva 5%."],
       ['=SE([Margem]>30;"Boa";"Baixa")', "Para comparar com 30%, escreva 30%."],
+      ['=SE([Margem]>[Meta];"Boa";"Baixa")', asPercent("Meta")],
+      ['=SE([Receitas]<[Margem];"Boa";"Baixa")', asPercent("Receitas")],
+      ["=SOMASE([Por categoria].Parte;[Meta];[Por categoria].Valor)", asPercent("Meta")],
       ['=SE(12,5<=[Margem];"Boa";"Baixa")', "Para comparar com 12,5%, escreva 12,5%."],
       ['=SE([Margem]-10%>-5;"Boa";"Baixa")', "Para comparar com -5%, escreva -5%."],
       ['=SOMASE([Por categoria].Parte;">30";[Por categoria].Valor)', "Para comparar com 30%, escreva 30%."],
@@ -228,6 +238,9 @@ describe("what the person reads when it is wrong", () => {
       ["={r}*{Imposto}-{d}", -340_001],
       ["=SE({Margem}>30%;1;0)", 100],
       ["=SE({Margem}>0;1;0)", 100],
+      ["=SE({Margem}>{Meta certa};1;0)", 100],
+      ["=SE({Margem}>{Meta}/100;1;0)", 100],
+      ["=SE({r}>{Meta};1;0)", 100],
       ["=SE({Margem}<=1;1;0)", 100],
       ["=SE({Margem}*100>30;1;0)", 100],
       ["=1-{Margem}", 60],

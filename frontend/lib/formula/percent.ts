@@ -102,7 +102,10 @@ function refuseSum(sign: string, rate: Node, amount: Node | undefined, names: Ma
   );
 }
 
-function refuseComparison(percent: Node, other: Node, of: KindOf, notes: Set<string>) {
+function refuseComparison(percent: Node, other: Node, of: KindOf, names: Map<string, string>, notes: Set<string>) {
+  if (other.type === "reference" && isAmount(of(other)) && of(percent) === "percent") {
+    throw new FormulaError(`Para comparar uma porcentagem com [${names.get(other.id)}], esse cartão precisa mostrar uma porcentagem, como 30%.`);
+  }
   const criterion = other.type === "text" ? /^(?:<=|>=|<>|<|>|=)?\s*-?(\d{1,20}(?:,\d{1,10})?)$/.exec(other.value.trim())?.[1] : undefined;
   const number = criterion ? decimal(criterion, ",") : numberOf(other);
   if (!number || !isAbove(number, 1)) return;
@@ -133,8 +136,8 @@ export function refuseLoosePercent(
       check(left);
       check(right);
       if (node.type === "compare") {
-        refuseComparison(left, right, of, notes);
-        refuseComparison(right, left, of, notes);
+        refuseComparison(left, right, of, names, notes);
+        refuseComparison(right, left, of, names, notes);
       } else if (sign === "+" || sign === "-") {
         if (isPercent(right) && isBig(left)) refuseSum(sign, right, left, names);
         if (isPercent(left) && isBig(right)) refuseSum(sign, left, right, names);
@@ -143,7 +146,7 @@ export function refuseLoosePercent(
     }
     case "call": {
       node.items.forEach(check);
-      if (node.name === "SOMASE") refuseComparison(node.items[0], node.items[1], of, notes);
+      if (node.name === "SOMASE") refuseComparison(node.items[0], node.items[1], of, names, notes);
       if (node.name !== "SOMA") return;
       const rate = node.items.find(isPercent);
       const amounts = node.items.filter(isBig);
