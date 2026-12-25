@@ -195,7 +195,7 @@ async fn erased_there_before_the_property(pool: PgPool, rental: &'static str) ->
     let session = asked.people[1].sign_in(&asked.router).await;
     let rui = asked.arrived().await;
     let status = anonymize(&asked.router, &session, &rui, RUI).await;
-    (asked, status.as_u16())
+    (asked, status)
 }
 
 #[sqlx::test(migrations = false)]

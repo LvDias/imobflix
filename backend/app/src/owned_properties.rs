@@ -13,7 +13,7 @@ use customers::{
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
-use time::{Date, OffsetDateTime};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.

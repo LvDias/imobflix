@@ -326,7 +326,7 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 ///
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
 /// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
-/// the property, and names only members.
+/// the property, and names only members. A loss names who of the operation decided it.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -347,6 +347,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "authorization_signers: authorization_id contact_id workspace_id",
             "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "code_counters: last_number workspace_id",
+            "departure_losses: decided_at decided_by departure_id ended_at file_id id property_id reason workspace_id",
             "departure_package_files: arrived_at details id kind of_id package_id sha256 size_bytes storage_key width workspace_id",
             "departure_package_people: contact_id of_id package_id role workspace_id",
             "departure_package_rentals: ended_on package_id rental_id workspace_id",
