@@ -417,7 +417,7 @@ describe("AgendaPage", () => {
     await press("Concluir: Ação ontem");
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect(await screen.findByText("Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo.")).toBeInTheDocument();
+    expect(await screen.findByText("Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
   });
 

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,11 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
       await placeDeal(deal, { stage_id: stage.id, place });
     } catch (error) {
       landing.current = deal.stage_id;
-      if (!isStale(error) && !isRemoved(error)) throw error;
+      if (!isStale(error) && !isRemoved(error)) {
+        // It may have been moved: whoever checks the stage must see it.
+        if (error instanceof Error && isUnconfirmed(error)) void refresh();
+        throw error;
+      }
       await refresh();
       if (error instanceof Error) toast.error(moveFailureText(error));
       return;

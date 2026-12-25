@@ -36,7 +36,7 @@ import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
 import { ChangedOnReturn, changedOnReturn, changedUnderTyping, UnreadOnReturn } from "./unread-on-return";
-import { changedByOthers, hasEnded, useEnding } from "./use-ending";
+import { changedElsewhere, hasEnded, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
@@ -290,7 +290,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const checking = changing || (!loaded && !query.isError) || (!isFresh && query.isFetching);
   return (
     <div ref={rootRef} className="space-y-6">
-      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
         <div key={lacking.turn} data-slot="save-failure" tabIndex={-1}>

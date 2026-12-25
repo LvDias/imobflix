@@ -1243,7 +1243,7 @@ describe("parties", () => {
     ])("forgets the removal that failed with %i when the person is still there", async (status, code) => {
       const { client, release } = await removeCaio(() => refuse(status, code));
       release();
-      await screen.findByText(status === 409 ? /foi alterado por outra pessoa/ : /^Não foi possível/);
+      await screen.findByText(status === 409 ? /mudou em outro lugar/ : /^Não foi possível/);
       screen.getByRole("main").focus();
       await readAgainWith(client, openDeal.parties.slice(0, 1));
       await isGone();
@@ -1307,7 +1307,7 @@ describe("checklist", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, done: false }]);
     await waitFor(() => expect(box).not.toBeChecked());
-    expect(screen.queryByText(/alterado por outra pessoa/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mudou em outro lugar/)).not.toBeInTheDocument();
   });
 
   it("goes back when the tick fails", async () => {
@@ -1390,7 +1390,7 @@ describe("checklist", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await userEvent.clear(field);
     await userEvent.type(field, "Certidão da Ana{Enter}");
-    expect(await screen.findByText(/alterado por outra pessoa/)).toBeInTheDocument();
+    expect(await screen.findByText(/mudou em outro lugar/)).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({ text: "Certidão da Ana", version: 1 });
     expect(await screen.findByRole("checkbox", { name: "Certidão da Bia" })).toBeInTheDocument();
   });

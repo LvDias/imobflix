@@ -23,7 +23,7 @@ function reportFailure(error: unknown) {
   if (!(error instanceof Error)) return;
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) toast.error("Este item já foi removido.");
-  else if (status === 409) toast.error("Este item foi alterado por outra pessoa. A lista já mostra a versão atual.");
+  else if (status === 409) toast.error("Este item mudou em outro lugar. A lista já mostra a versão atual.");
   else toast.error(failureText(error));
 }
 

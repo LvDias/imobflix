@@ -3,6 +3,7 @@
 import { ArrowRightLeft } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
@@ -42,7 +43,7 @@ export function DealActions({
   askFirst: AskFirst;
 }) {
   const canClose = useCanClose();
-  const { place } = useDealWrites(deal.id);
+  const { place, reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
   const groupRef = useRef<HTMLDivElement>(null);
@@ -80,7 +81,11 @@ export function DealActions({
     try {
       await place(from.deal.version, { stage_id: to.id, place: position });
     } catch (error) {
-      if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) throw error;
+      if (!(error instanceof ApiError) || ![404, 409].includes(error.status)) {
+        // It may have been moved: whoever checks the stage must see it.
+        if (error instanceof Error && isUnconfirmed(error)) void reload().catch(() => {});
+        throw error;
+      }
       await report(error);
       return;
     }
