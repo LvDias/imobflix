@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -526,4 +527,37 @@ test("a link to a month that is not there any more says so", async ({ page }) =>
   await expect(notice).toBeFocused();
   await expect(notice).toBeInViewport();
   await expectAccessible(page, 320);
+});
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(({ page }) => largeText(page));
+
+  test("nothing of the months, their forms and the rents of the month is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, address, 320);
+    await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+    await expectNothingLost(page);
+    for (const [action, submit] of [
+      ["Mudar valores do mês", "Salvar valores"],
+      ["Registrar recebimento", "Salvar recebimento"],
+    ] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: action });
+      await expectNothingLost(page, sheet.getByRole("button", { name: submit }));
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+    }
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+    await expectNothingLost(page);
+  });
+
+  test("nothing of turning the control on is lost", async ({ page }) => {
+    await serve(page, { isOn: false });
+    await open(page, "/imoveis/imovel", 320);
+    await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
+    await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
+  });
 });

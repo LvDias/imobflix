@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -252,3 +253,40 @@ for (const { name, open, field, text } of [
     await expect(box).toHaveValue(text);
   });
 }
+
+test("nothing of the developments is lost with the text of the browser at 200%, at 320px", async ({ page }) => {
+  await largeText(page);
+  await serve(page);
+  await page.goto("/imoveis/empreendimentos");
+  const card = page.getByRole("link", { name: longName });
+  await expect(card).toBeVisible();
+  await expectNothingLost(page);
+  await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+  const adding = page.getByRole("dialog", { name: "Cadastrar empreendimento" });
+  await adding.getByRole("button", { name: "Salvar" }).click();
+  await expect(adding.getByText("Informe a construtora.")).toBeVisible();
+  await expectNothingLost(page, adding.getByRole("button", { name: "Salvar" }));
+
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+  await expectNothingLost(page);
+  const plans = page.getByRole("region", { name: "Plantas e preços" });
+  await plans.getByRole("button", { name: "Nova tabela" }).click();
+  const list = page.getByRole("dialog", { name: "Nova tabela" });
+  await expect(list.getByLabel("Preço").first()).toBeVisible();
+  await expectNothingLost(page, list.getByRole("button", { name: "Salvar tabela" }));
+  await list.getByRole("button", { name: "Cancelar" }).click();
+  await expect(list).toBeHidden();
+  await plans.getByRole("button", { name: "Remover Loja" }).click();
+  const question = page.getByRole("alertdialog", { name: "Remover a planta Loja?" });
+  await expect(question).toBeVisible();
+  await expectNothingLost(page, question.getByRole("button", { name: "Remover" }));
+  await question.getByRole("button", { name: "Cancelar" }).click();
+  await plans.getByRole("button", { name: "Imagens (5)" }).click();
+  await expect(page.getByRole("listitem", { name: "Imagem 5 de 5" })).toBeVisible();
+  await expectNothingLost(page);
+
+  await page.goto("/imoveis/empreendimentos/removidos");
+  await expect(page.getByText(longName).first()).toBeVisible();
+  await expectNothingLost(page);
+});

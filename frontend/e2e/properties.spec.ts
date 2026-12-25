@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -548,4 +549,50 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await sheet(page, "Editar Descrição").getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeFocused();
+});
+
+test.describe("with the text of the browser at 200%, at 320px", () => {
+  test.beforeEach(async ({ page }) => {
+    await largeText(page);
+    await serve(page);
+  });
+
+  test("nothing of the list, its filters and the form is lost", async ({ page }) => {
+    await open(page, "/imoveis", 320);
+    await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expectNothingLost(page);
+    await page.getByRole("button", { name: "Filtros" }).click();
+    await expect(sheet(page, "Filtros")).toBeVisible();
+    await expectNothingLost(page);
+    await open(page, "/imoveis?novo=1", 320);
+    const form = sheet(page, "Cadastrar imóvel");
+    await form.getByLabel("Categoria").selectOption("Cobertura");
+    await form.getByRole("button", { name: "Mais dados" }).click();
+    await form.getByRole("button", { name: "Salvar" }).click();
+    await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+    await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
+  });
+
+  test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
+    await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+    await expect(page.getByText("Imóvel cadastrado")).toBeVisible();
+    await expectNothingLost(page);
+    for (const section of ["Preços", "Localização"]) {
+      await page.getByRole("button", { name: `Editar ${section}` }).click();
+      await expectNothingLost(page, sheet(page, `Editar ${section}`).getByRole("button", { name: "Salvar" }));
+      await page.keyboard.press("Escape");
+      await expect(sheet(page, `Editar ${section}`)).toBeHidden();
+    }
+    await page.getByRole("button", { name: "Remover imóvel" }).click();
+    const question = page.getByRole("alertdialog", { name: "Remover IM-0001?" });
+    await expect(question).toBeVisible();
+    await expectNothingLost(page, question.getByRole("button", { name: /^Remover/ }));
+  });
+
+  test("nothing of the removed ones is lost", async ({ page }) => {
+    await open(page, "/imoveis/removidos", 320);
+    await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();
+    await expectNothingLost(page);
+  });
 });
