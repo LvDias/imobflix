@@ -2,12 +2,13 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { createContext, use, useRef, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
 import { maybeRegistered } from "@/components/shared/messages";
+import { shownElement } from "@/components/shared/shown-element";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -270,6 +271,40 @@ function NewFollowUpForm({
   const actionId = useActionId();
   const create = (values: FollowUpValues) => readAgainIfUnsure(source, source.create(values, actionId(values)));
   return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
+}
+
+// The notice of a conversation leads to the next follow-up, about the customer or the deal of the page. It leaves with the page.
+export function useOfferFollowUp(openerRef: React.RefObject<HTMLElement | null>) {
+  const { open } = useFollowUps();
+  const isShown = useRef(false);
+  const notice = useRef<string | number>(undefined);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+      if (notice.current !== undefined) toast.dismiss(notice.current);
+    };
+  }, []);
+  return (said: string) => {
+    if (!isShown.current) return void toast.success(said);
+    notice.current = toast.success(said, {
+      duration: 10_000,
+      classNames: lastingNotice.classNames,
+      action: {
+        label: "Marcar follow-up",
+        onClick: (event) => {
+          // It may have something typed, and this one would take its place.
+          if (shownElement("[role=dialog][data-state=open]")) {
+            event.preventDefault();
+            toast.info("Salve ou feche o que está aberto antes de marcar o follow-up.");
+            return;
+          }
+          giveFocusBack();
+          open({ kind: "create" }, () => openerRef.current?.focus());
+        },
+      },
+    });
+  };
 }
 
 export function NewFollowUpButton({

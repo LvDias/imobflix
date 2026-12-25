@@ -191,7 +191,7 @@ function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLin
     <div id={id} className="space-y-2 text-sm">
       <p>
         <strong>Não inclui</strong> clientes, negócios{hasProperties && ", imóveis"} e finanças. Para os dados de um
-        cliente, use Exportar dados na ficha dele.
+        cliente, {user?.pending_terms?.outdated && "aceite a versão nova dos Termos e "}use Exportar dados na ficha dele.
       </p>
       {isOwner && (
         <p>

@@ -504,6 +504,77 @@ for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages[
   });
 }
 
+// The search answers as the API: one stage has the deal, and it is not the one in view.
+const board = (found: string | undefined) => ({
+  data: stages.map((stage) => {
+    const deals = found && stage.id !== found ? [] : [card(41, stage.id)];
+    return { stage, total: deals.length, deals };
+  }),
+});
+
+for (const large of [true, false]) {
+  test(`at 320 px${large ? " with large text" : ""}, a search takes the board to the stage that has the deal, and back`, async ({ page }) => {
+    if (large) await largeText(page);
+    else await page.setViewportSize({ width: 320, height: 800 });
+    await load(page, pages["Negócios em quadro"]);
+    await page.route(/\/api\/deals\/board/, (route) =>
+      route.fulfill({ json: board(new URL(route.request().url()).searchParams.has("customer") ? id(22) : undefined) }),
+    );
+    const stage = page.getByRole("combobox", { name: "Etapa", exact: true }).locator("option:checked");
+    const expectInView = async (name: string) => {
+      const column = page.getByRole("region", { name, exact: true });
+      await expect.poll(async () => {
+        const { x, width } = (await column.boundingBox())!;
+        return x >= 0 && x + width <= 320;
+      }).toBe(true);
+    };
+    const field = page.getByLabel("Buscar por cliente");
+
+    await field.fill("Bia");
+    await expect(stage).toHaveText("Documentação (1)");
+    await expectInView("Documentação");
+    await expect(field).toBeFocused();
+    await expect(page.getByText("Mostrando a etapa Documentação.")).toHaveCount(1);
+    if (large) await expectNothingLost(page);
+    else await expectAccessible(page, 320);
+
+    await field.fill("");
+    await expect(stage).toHaveText(/^Novo /);
+    await expectInView("Novo");
+    await expect(field).toBeFocused();
+  });
+}
+
+test("large text keeps the main customer's number, to write and to call, at the top of the deal", async ({ page }) => {
+  await open(page, pages["a ficha do negócio"]);
+  const top = page.getByRole("main").locator("header").filter({ visible: true });
+  await expect(top.getByText("(62) 99999-0000", { exact: true })).toBeVisible();
+  for (const [name, address] of [[`Escrever no WhatsApp: ${longName} (abre em nova aba)`, "https://wa.me/5562999990000"], [`Ligar: ${longName}`, "tel:+5562999990000"]] as const) {
+    const link = top.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", address);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+});
+
+test("large text keeps the number of a customer apart from the card, which opens the record", async ({ page }) => {
+  await open(page, pages.Clientes);
+  const row = page.getByRole("main").getByRole("listitem").filter({ hasText: longName, visible: true });
+  const number = row.getByRole("link", { name: `(62) 99999-0000, escrever no WhatsApp: ${longName} (abre em nova aba)`, exact: true });
+  await expect(number).toHaveAttribute("href", "https://wa.me/5562999990000");
+  const box = (await number.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  // Nothing of the card is over the number: the tap on it would open the record.
+  await number.click({ trial: true });
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+  // By the place and not by the element: the link of the card is over its labels.
+  const tag = (await row.getByText(label.name).boundingBox())!;
+  await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+  await expect(page).toHaveURL(new RegExp(`/clientes/${contact.id}$`));
+});
+
 const inLongStage = { ...cards[0], stage_id: stages[1].id };
 const longStage: typeof answers = [
   [/^deals$/, listed([inLongStage], { counts: dealCounts([inLongStage]) })],
@@ -1076,7 +1147,7 @@ test("large text loses nothing while two records are merged", async ({ page }) =
 test("large text loses nothing while a statement is imported", async ({ page }) => {
   // With the longest warning: the one of the rents too.
   await signIn(page, "individual", true, { rental_months_enabled: true });
-  await open(page, "/financeiro/importar?livro=empresa");
+  await open(page, "/financeiro/importar?livro=empresa", [[/^properties\/rental-month-notices$/, listed([lateMonth])]]);
   const line = (number: number, more: Partial<Schemas["StatementLineDto"]> = {}): Schemas["StatementLineDto"] => ({
     number,
     date: "2026-12-10",

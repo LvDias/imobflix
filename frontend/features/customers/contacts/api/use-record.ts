@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
@@ -89,17 +89,6 @@ export function useContactRentals(contactId: string) {
   });
   useForgetWithout(isAllowed, "contact-rentals");
   return query;
-}
-
-export function useRoleInDeal(dealId: string, contactId: string) {
-  return useQuery({
-    queryKey: ["customers", "role-in-deal", dealId, contactId],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/deals/{id}", { params: { path: { id: dealId } }, signal });
-      if (!data) throw new ApiError(response, error);
-      return data.data.parties.find(({ contact_id }) => contact_id === contactId)?.role ?? null;
-    },
-  });
 }
 
 export function useContactConsents(contactId: string) {

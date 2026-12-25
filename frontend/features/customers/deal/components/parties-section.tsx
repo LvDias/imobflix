@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { isAnonymized } from "@/features/customers/shared/api/use-lost-participants";
+import { isAnonymized, reachablePhone } from "@/features/customers/shared/api/use-lost-participants";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -142,6 +142,7 @@ function PartyRow({
   const report = useFailureReport(deal.id);
   const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields ?? [];
   const known = missing.filter((field) => field !== "restricted");
+  const phone = reachablePhone(party);
 
   async function remove() {
     const row = rowRef.current;
@@ -187,7 +188,7 @@ function PartyRow({
         {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
-      {whatsapp && !left_on && !isAnonymized(party) && <ReachLinks name={name} phone={whatsapp} />}
+      {phone && <ReachLinks name={name} phone={phone} />}
       {!deal.closed_on && (
         <div className="flex flex-wrap gap-2">
           <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />

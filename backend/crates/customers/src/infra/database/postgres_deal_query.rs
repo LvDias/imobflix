@@ -19,7 +19,7 @@ use crate::application::queries::{
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
-use crate::enterprise::value_objects::{ContactType, StageKind, WhatsApp};
+use crate::enterprise::value_objects::{ContactType, PartyRole, StageKind, WhatsApp};
 use crate::infra::database::{deals, departure_hold, leads};
 
 const LAST_MOVEMENT: &str = "greatest(d.created_at, \
@@ -83,6 +83,7 @@ struct CardRow {
     checklist_total: i64,
     possible_duplicate: bool,
     held_until: Option<Date>,
+    contact_role: Option<String>,
     last_movement_at: OffsetDateTime,
     updated_at: OffsetDateTime,
 }
@@ -128,6 +129,10 @@ impl TryFrom<CardRow> for DealCard {
             checklist_total: row.checklist_total,
             possible_duplicate: row.possible_duplicate,
             held_until: row.held_until,
+            contact_role: row
+                .contact_role
+                .map(|role| stored("deal_parties.role", PartyRole::parse(&role)))
+                .transpose()?,
             last_movement_at: row.last_movement_at,
             updated_at: row.updated_at,
         })
@@ -302,6 +307,7 @@ async fn cards(
     conn: &mut PgConnection,
     scope: Scope,
     ids: &[Uuid],
+    contact_id: Option<Uuid>,
 ) -> Result<Vec<DealCard>, UseCaseError> {
     let main_name = shown_name("c", "d.closed_on IS NOT NULL", scope);
     let sql = format!(
@@ -319,6 +325,8 @@ async fn cards(
          d.possible_duplicate AND NOT main.has_left AS possible_duplicate, \
          (SELECT min(h.held_until) FROM customers.departure_deals h WHERE h.workspace_id = d.workspace_id \
           AND h.deal_id = d.id AND h.status = 'held') AS held_until, \
+         (SELECT p.role FROM customers.deal_parties p WHERE p.workspace_id = d.workspace_id \
+          AND p.deal_id = d.id AND p.contact_id = $3) AS contact_role, \
          {LAST_MOVEMENT} AS last_movement_at, d.updated_at \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS picked (id, place) \
          JOIN customers.deals d ON d.id = picked.id AND d.workspace_id = $1 AND d.deleted_at IS NULL \
@@ -338,6 +346,7 @@ async fn cards(
     sqlx::query_as::<_, CardRow>(sqlx::AssertSqlSafe(sql))
         .bind(scope.workspace_id())
         .bind(ids)
+        .bind(contact_id)
         .fetch_all(conn)
         .await?
         .into_iter()
@@ -373,7 +382,7 @@ impl DealQuery for PostgresDealQuery {
         let picked: Vec<(Uuid, Uuid, i64)> = query.build_query_as().fetch_all(&mut *conn).await?;
 
         let ids: Vec<Uuid> = picked.iter().map(|(id, _, _)| *id).collect();
-        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, scope, &ids)
+        let mut by_id: HashMap<Uuid, DealCard> = cards(&mut conn, scope, &ids, None)
             .await?
             .into_iter()
             .map(|card| (card.id, card))
@@ -434,7 +443,7 @@ impl DealQuery for PostgresDealQuery {
             .push(" OFFSET ")
             .push_bind(page.offset());
         let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
-        let cards = cards(&mut conn, scope, &ids).await?;
+        let cards = cards(&mut conn, scope, &ids, filter.contact_id).await?;
         Ok((cards, totals))
     }
 
@@ -444,7 +453,7 @@ impl DealQuery for PostgresDealQuery {
         let Some(deal) = deals::find(&mut conn, scope, id).await? else {
             return Ok(None);
         };
-        let Some(card) = cards(&mut conn, scope, &[id]).await?.pop() else {
+        let Some(card) = cards(&mut conn, scope, &[id], None).await?.pop() else {
             return Ok(None);
         };
         let contact_ids: Vec<Uuid> = deal

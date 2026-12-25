@@ -114,6 +114,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 - **Load error:** shared error state: "Não foi possível carregar seu perfil."
 - **Save error:** form alert; what was typed stays. **422:** on the field. **409:** shared copy. **429:** shared copy.
 - **Unknown `?etapa=`:** opens the first incomplete step.
+- **Limit, a lost tap:** without `?etapa=` the page writes the step in the address as soon as it opens, and Next drops a navigation that is still on its way. A tap on another menu item at that very moment may do nothing; the person stays here and taps again, and nothing typed is lost. Seen in a test, on Perfil. By the code, the same can happen in Financeiro opened without a book in the address and in the invoice of a card opened without its month.
 
 ## Keyboard and screen readers
 

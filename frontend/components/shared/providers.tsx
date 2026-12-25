@@ -36,6 +36,9 @@ export function createQueryClient() {
   return queryClient;
 }
 
+// Above the bottom bar and the button that floats over it (`floatingAction`). In rem, because both grow with the text.
+const aboveBottomBar = { bottom: "calc(8.5rem + env(safe-area-inset-bottom))" };
+
 export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const [queryClient] = useState(createQueryClient);
   const desktop = useMediaQuery("(min-width: 1024px)");
@@ -50,8 +53,8 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
           {/* Inside, so that a page that stopped shows no notice of the request it cancelled. */}
           <Toaster
             position={desktop ? "bottom-right" : "bottom-center"}
-            offset={desktop ? undefined : { bottom: 88 }}
-            mobileOffset={{ bottom: 88 }}
+            offset={desktop ? undefined : aboveBottomBar}
+            mobileOffset={aboveBottomBar}
           />
         </PersonWatch>
         <ArrivalNotice />

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -666,8 +666,9 @@ describe("Cobranças a vencer", () => {
     expect(await screen.findByText("Livro: Empresa Exemplo")).toBeInTheDocument();
     notices = { ...notices, data: [], meta: { ...notices.meta, total: 0 } };
     await press("Registrar pagamento");
-    expect(await screen.findByText("Nenhuma cobrança para ver agora.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Cobranças a vencer (0)" })).toHaveFocus());
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Cobranças/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Início" })).toHaveFocus());
+    expect(await screen.findByText("As cobranças a vencer dos livros que você acessa aparecem aqui.")).toBeInTheDocument();
   });
 
   it("fails on its own and loads again", async () => {
@@ -701,8 +702,9 @@ describe("Cobranças a vencer", () => {
   it("is not there for who has no book", async () => {
     notices = { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] };
     openHome();
-    await screen.findByRole("region", { name: "Cobranças a vencer" });
-    await waitFor(() => expect(screen.queryByRole("region", { name: /^Cobranças/ })).not.toBeInTheDocument());
+    await screen.findByRole("heading", { name: "Início" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole("region", { name: /^Cobranças/ })).not.toBeInTheDocument();
   });
 });
 

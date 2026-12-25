@@ -432,6 +432,17 @@ describe("Início", () => {
     expect(await screen.findByRole("region", { name: "Negócios parados (7)" })).toBeInTheDocument();
   });
 
+  it("leaves out birthdays and stopped deals when there are none", async () => {
+    server.use(
+      http.get("*/api/contacts/birthdays", ({ request }) => pageOf(request, [birthday("b", 1)])),
+      http.get("*/api/deals", ({ request }) => pageOf(request, [])),
+    );
+    const { client } = open();
+    expect(await screen.findByRole("region", { name: "Para hoje (2)" })).toBeInTheDocument();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole("region", { name: /^(Negócios parados|Aniversários)/ })).not.toBeInTheDocument();
+  });
+
   it("invites who has no customer yet", async () => {
     contacts = [];
     serveFollowUps(() => []);
@@ -487,6 +498,8 @@ describe("Início", () => {
     await userEvent.click(await sheet.findByRole("button", { name: /Bia Inventada/ }));
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await within(today).findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    expect(today).toHaveTextContent("O próximo:Ação amanha");
+    expect(within(today).getByRole("button", { name: "Concluir: Ação amanha" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Para hoje (0)" })).toHaveFocus());
   });
 
@@ -498,6 +511,7 @@ describe("Início", () => {
     );
     open();
     expect(await screen.findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    expect(screen.queryByText("O próximo:")).not.toBeInTheDocument();
   });
 
   it("says that all is done only after knowing that there are customers", async () => {

@@ -74,7 +74,7 @@ First block of the page for those with `finance:access` and at least one book; f
 
 - Up to 5 active charges with notices on, in Avisar or Atrasado, oldest due date first, from **all** the person's books: name, badge, amount, "Venceu em 10/12/2026" / "Vence hoje" / "Vence em 24/12/2026", and the book's name when the person sees more than one. Button "Registrar pagamento", the same sheet as above.
 - Below, with one book: "Ver todas", or "Ver todas ({N})" with more than 5. With more than one book: one link for each book that has charges here, "{livro} ({n})", with the number of that book, so that the number is what the page shows.
-- **Empty:** `CircleCheck`, "Nenhuma cobrança para ver agora." No button.
-- **Loading:** 3 skeleton rows. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
+- **Empty:** the block is not there. After the payment of the last one, the focus goes to the title of the page. For who has no other block, Início says "Nada para mostrar no Início agora." † and "As cobranças a vencer dos livros que você acessa aparecem aqui." †, true with a book and without one.
+- **Loading:** nothing, and what comes after waits. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
 - 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.
 - Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups and what is late in the rentals (order in `phase-2-agenda.md`); if not, it is the only content.

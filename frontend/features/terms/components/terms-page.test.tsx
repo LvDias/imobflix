@@ -83,7 +83,7 @@ it("accepts the version on the screen and goes back to the page the person wante
   expect(sent).toEqual([{ version: "1.1", accepted: true }]);
 });
 
-it("tells only an owner that the others go on, and shows the way to the conversations", async () => {
+it("says what refusing does, tells only an owner that the others go on and how to close the account, and shows the way to the conversations", async () => {
   me = { pending_terms: { ...outdated, owns_an_account: true } };
   const client = createQueryClient();
   const { unmount } = render(
@@ -92,13 +92,16 @@ it("tells only an owner that the others go on, and shows the way to the conversa
     </QueryClientProvider>,
   );
   await box();
-  expect(screen.getByText(/Quem participa das suas contas continua usando\. Você ainda pode:$/)).toBeVisible();
+  expect(screen.getByText(/^Suas contas ficam fechadas para você\. Não aceitar não apaga nada\. Quem participa das suas contas continua usando\.$/)).toBeVisible();
+  expect(screen.getByText("Em Segurança, você cuida do seu acesso e baixa os seus dados.")).toBeVisible();
+  expect(screen.getByText(/^Quer excluir a conta\? Fale com o/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Suas conversas" })).toBeVisible();
   unmount();
   me = { pending_terms: { ...outdated, owns_an_account: false } };
   open();
   await box();
-  expect(screen.queryByText(/Quem participa das suas contas/)).not.toBeInTheDocument();
+  expect(screen.getByText("Suas contas ficam fechadas para você. Não aceitar não apaga nada.")).toBeVisible();
+  expect(screen.queryByText(/Quem participa das suas contas|excluir a conta/)).not.toBeInTheDocument();
 });
 
 it("sends nothing while the box is not ticked", async () => {

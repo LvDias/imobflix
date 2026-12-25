@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
@@ -13,6 +13,7 @@ import { localDateTime } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { isOpenStage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useBoard, useBoardCache, useRefreshDeals, type Column, type DealCard } from "../api/use-deals";
 import { BoardColumn } from "./board-column";
 import { LoadingBoard } from "./board-loading";
@@ -249,7 +250,12 @@ export function Board({
               Com filtros ligados, a posição considera só os cartões visíveis.
             </p>
           )}
-          <StageJump columns={columns} areaRef={areaRef} />
+          <StageJump
+            columns={columns}
+            areaRef={areaRef}
+            search={filtered ? JSON.stringify(filters) : ""}
+            answered={!query.isPlaceholderData && !filtering}
+          />
           <div
             ref={areaRef}
             aria-busy={query.isPlaceholderData}
@@ -312,8 +318,31 @@ export function Board({
   );
 }
 
-function StageJump({ columns, areaRef }: { columns: Column[]; areaRef: React.RefObject<HTMLElement | null> }) {
+function stagesInView(area: HTMLElement) {
+  const { left, right } = area.getBoundingClientRect();
+  return [...area.querySelectorAll<HTMLElement>("[data-stage]")].flatMap((column) => {
+    const box = column.getBoundingClientRect();
+    return column.dataset.stage && box.left >= left - 1 && box.right <= right + 1 ? [column.dataset.stage] : [];
+  });
+}
+
+function StageJump({
+  columns,
+  areaRef,
+  search,
+  answered,
+}: {
+  columns: Column[];
+  areaRef: React.RefObject<HTMLElement | null>;
+  // The filters that are on, empty without any.
+  search: string;
+  answered: boolean;
+}) {
+  const wide = useMediaQuery("(min-width: 1024px)");
   const [chosen, setChosen] = useState("");
+  const [arrived, setArrived] = useState({ name: "", turn: 0 });
+  const lastSearch = useRef("");
+  const slid = useRef<{ from: string; to: string }>(undefined);
   const stageIds = columns.map(({ stage }) => stage.id);
   const current = stageIds.includes(chosen) ? chosen : (stageIds[0] ?? "");
 
@@ -321,16 +350,40 @@ function StageJump({ columns, areaRef }: { columns: Column[]; areaRef: React.Ref
     const area = areaRef.current;
     if (!area) return;
     const follow = () => {
-      const { left, right } = area.getBoundingClientRect();
-      const shown = [...area.querySelectorAll<HTMLElement>("[data-stage]")].flatMap((column) => {
-        const box = column.getBoundingClientRect();
-        return column.dataset.stage && box.left >= left - 1 && box.right <= right + 1 ? [column.dataset.stage] : [];
-      });
+      const shown = stagesInView(area);
       setChosen((before) => (shown.length === 0 || shown.includes(before) ? before : (shown[0] ?? before)));
     };
     area.addEventListener("scroll", follow, { passive: true });
     return () => area.removeEventListener("scroll", follow);
   }, [areaRef]);
+
+  // One stage at a time is in view here, and an empty one would look like a search that found nothing. Once for each
+  // search: a card that moves later takes nobody anywhere.
+  const slide = useEffectEvent(() => {
+    const area = areaRef.current;
+    if (!area || !answered || search === lastSearch.current) return;
+    lastSearch.current = search;
+    if (wide) return;
+    const inView = stagesInView(area);
+    const shown = inView.length > 0 ? inView : [current];
+    // Who went to another stage by themselves meanwhile stays there.
+    const before = slid.current && shown.includes(slid.current.to) ? slid.current.from : undefined;
+    let to = before;
+    if (search) {
+      if (columns.some(({ stage, total }) => total > 0 && shown.includes(stage.id))) return;
+      to = columns.find(({ total }) => total > 0)?.stage.id;
+      if (!to) return;
+    }
+    slid.current = search && to ? { from: before ?? shown[0], to } : undefined;
+    const column = [...area.querySelectorAll<HTMLElement>("[data-stage]")].find(({ dataset }) => dataset.stage === to);
+    if (!to || !column || shown.includes(to)) return;
+    const margin = parseFloat(getComputedStyle(area).scrollPaddingLeft) || 0;
+    // Only to the side: the page stays where it is, with the search in sight.
+    area.scrollBy({ left: column.getBoundingClientRect().left - area.getBoundingClientRect().left - margin });
+    setChosen(to);
+    setArrived(({ turn }) => ({ name: columns.find(({ stage }) => stage.id === to)?.stage.name ?? "", turn: turn + 1 }));
+  });
+  useEffect(() => slide(), [search, answered, columns]);
 
   return (
     <div className="lg:hidden">
@@ -353,6 +406,9 @@ function StageJump({ columns, areaRef }: { columns: Column[]; areaRef: React.Ref
           </NativeSelect>
         )}
       </FormField>
+      <div role="status" className="sr-only">
+        {arrived.name && <p key={arrived.turn}>Mostrando a etapa {arrived.name}.</p>}
+      </div>
     </div>
   );
 }

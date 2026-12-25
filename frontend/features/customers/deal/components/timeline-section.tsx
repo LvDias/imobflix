@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { localDateTime, toInstant } from "@/features/customers/shared/components/dates";
+import { useOfferFollowUp } from "@/features/customers/shared/components/follow-ups";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -30,6 +31,8 @@ const typeParser = parseAsOption(typeLabels);
 
 export function TimelineSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const offerFollowUp = useOfferFollowUp(openerRef);
   const [type, setType] = useQueryState("historico", typeParser);
   const [registering, setRegistering] = useState(false);
   const query = useTimeline(dealId, type ?? undefined);
@@ -42,13 +45,14 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
       action={
         <ActivitySheet
           trigger={
-            <Button variant="outline" className="h-11 md:h-9">
+            <Button ref={openerRef} variant="outline" className="h-11 md:h-9">
               Registrar contato
             </Button>
           }
           open={registering}
           onOpenChange={setRegistering}
           onSave={register}
+          onSaved={offerFollowUp}
         />
       }
     >

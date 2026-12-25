@@ -31,7 +31,7 @@ See every deal by stage, move it, and find what is late or stopped.
 
 **≥ lg.** Columns 288 px, `gap-3`, side by side in one area with horizontal scroll. The board fills the height that is left, and each column scrolls on its own. Column header stays at the top of the column.
 
-**360 px.** One column at a time, 85% wide, so the next one shows at the edge, with scroll snap. Above it, a `native-select` labelled "Etapa", with "Novo (12)", goes straight to a stage and follows the scroll. The page itself scrolls vertically and never horizontally. Between the two, same layout with more columns visible.
+**360 px.** One column at a time, 85% wide, so the next one shows at the edge, with scroll snap. Above it, a `native-select` labelled "Etapa", with "Novo (12)", goes straight to a stage and follows the scroll. **With a filter,** if the stage in view has no result and another has, the board goes to the first that has, only to the side and without moving the focus, and says "Mostrando a etapa {etapa}." † to screen readers; without the filters, it goes back to the stage where the person was, unless they went to another one meanwhile. The page itself scrolls vertically and never horizontally. Between the two, same layout with more columns visible.
 
 **Column:** `<section aria-labelledby>` with `h2` "{etapa}" and the number of cards ("12", read as "12 negócios"). `bg-muted`, `rounded-lg`, `p-2`. Cards in an `<ul>`. After 30: "Carregar mais" ("Mostrando 30 de 84").
 

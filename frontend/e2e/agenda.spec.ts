@@ -298,7 +298,7 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
     });
 
-    test(`empty and failed blocks have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+    test(`failed blocks, without the empty ones, have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await page.route("**/api/follow-ups?*", (route) => route.fulfill({ status: 404, json: {} }));
       // Without any customer Início shows no block at all.
       await page.route("**/api/contacts?*", (route) => {
@@ -307,13 +307,49 @@ for (const width of [360, 1280]) {
       });
       await open(page, "/", width, colorScheme);
       await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
-      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
       await expectAccessible(page, width);
       await page.goto("/agenda");
       await expect(page.getByText("Não foi possível carregar sua agenda.")).toBeVisible();
       await expectAccessible(page, width);
     });
   }
+}
+
+for (const width of [320, 1280]) {
+  test(`a quiet day has the next follow-up, and leaves no empty column at ${width}px`, async ({ page }) => {
+    await serve(page);
+    const none = { data: [], meta: { page: 1, per_page: 20, total: 0 } };
+    await page.route("**/api/contacts/birthdays?*", (route) => route.fulfill({ json: none }));
+    await page.route("**/api/follow-ups?*", (route) => {
+      const data = route.request().url().includes("until_today") ? [] : [followUp("depois", "Levar o contrato", 2)];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 1, total: data.length } } });
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/deals?*", async (route) => {
+      await held;
+      await route.fulfill({ json: { ...none, counts: dealCounts([]) } });
+    });
+    await open(page, "/", width);
+    const today = region(page, "Para hoje (0)");
+    await expect(today.getByText("O próximo:")).toBeVisible();
+    await expect(today.getByRole("button", { name: "Concluir: Levar o contrato" })).toBeVisible();
+    const before = (await today.boundingBox())!;
+    release();
+    if (width === 320) {
+      await expect(page.locator("[data-loading]")).toHaveCount(0);
+      expect((await today.boundingBox())!.width).toBe(before.width);
+    } else {
+      // Half of the page while something may come beside it, and then up to the width of a comfortable line.
+      expect(before.width).toBeLessThan(560);
+      await expect.poll(async () => (await today.boundingBox())!.width).toBeGreaterThan(700);
+      const after = (await today.boundingBox())!;
+      expect(after.width).toBeLessThanOrEqual(768);
+      expect(after.x).toBe(before.x);
+    }
+    await expectAccessible(page, width);
+  });
 }
 
 test("follow-ups are completed on Início by keyboard, with the focus on the next one", async ({ page }) => {

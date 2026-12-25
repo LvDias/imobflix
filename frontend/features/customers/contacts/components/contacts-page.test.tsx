@@ -79,6 +79,13 @@ describe("list", () => {
     expect(number).toHaveTextContent(/^\(62\) 99999-0000$/);
     expect(number).toHaveAttribute("href", "https://wa.me/5562999990000");
     expect(within(table).getByText("01/12/2026")).toBeInTheDocument();
+    // On the phone, the card opens the record and the number is another link, never inside it.
+    const card = screen.getAllByRole("link", { name: "Bia Inventada" }).find((link) => !table.contains(link))!.closest("li")!;
+    const [record, write] = within(card).getAllByRole("link");
+    expect(record).toHaveAttribute("href", "/clientes/bia");
+    expect(record).not.toContainElement(write!);
+    expect(write).toHaveAccessibleName("(62) 99999-0000, escrever no WhatsApp: Bia Inventada (abre em nova aba)");
+    expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
     expect(Object.fromEntries(asked[0])).toEqual({
       text: "bia",
       profile: "buyer",

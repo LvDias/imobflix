@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
@@ -30,6 +30,35 @@ function Block({ title, load }: { title: string; load: () => Promise<string[]> }
 
 const show = (blocks: React.ReactNode) =>
   render(<QueryClientProvider client={createQueryClient()}>{blocks}</QueryClientProvider>);
+
+describe("a block that leaves by itself", () => {
+  const page = (hasBlock: boolean) => (
+    <QueryClientProvider client={client}>
+      <h1 tabIndex={-1}>Início</h1>
+      <button>Outro</button>
+      {hasBlock && <Block title="Para hoje" load={async () => ["Ligar"]} />}
+    </QueryClientProvider>
+  );
+  const client = createQueryClient();
+
+  it.each([
+    ["gives its focus to the title of the page", { role: "link", name: "Ver agenda" }, { role: "heading", name: "Início" }],
+    ["leaves the focus that is somewhere else", { role: "button", name: "Outro" }, { role: "button", name: "Outro" }],
+  ])("%s", async (_, from, to) => {
+    const { rerender } = render(page(true));
+    (await screen.findByRole(from.role, { name: from.name })).focus();
+    rerender(page(false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.getByRole(to.role, { name: to.name })).toHaveFocus();
+  });
+
+  it("takes no focus when nobody had one", async () => {
+    const { rerender } = render(page(true));
+    rerender(page(false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.body).toHaveFocus();
+  });
+});
 
 describe("HomeBlock", () => {
   it("shows its number, items and link", async () => {

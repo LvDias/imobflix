@@ -13,6 +13,7 @@ import { SaveFailure } from "@/components/shared/save-failure";
 import { BackLink } from "@/components/shared/settings-back-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { SupportContact } from "@/components/shared/support-contact";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/lib/api/schema";
 import { legalVersions, type LegalVersion } from "@/lib/legal";
@@ -185,10 +186,15 @@ function Refusal({ isOwner, children }: { isOwner: boolean; children: React.Reac
     <section className="space-y-3 border-t pt-6">
       <h2 className="text-base font-semibold">Se você não quiser aceitar</h2>
       <p className="text-sm">
-        Suas contas ficam fechadas para você, e nada é apagado.{" "}
-        {isOwner && "Quem participa das suas contas continua usando. "}
-        Você ainda pode:
+        Suas contas ficam fechadas para você. Não aceitar não apaga nada.
+        {isOwner && " Quem participa das suas contas continua usando."}
       </p>
+      <p className="text-sm">Em Segurança, você cuida do seu acesso e baixa os seus dados.</p>
+      {isOwner && (
+        <p className="text-sm">
+          Quer excluir a conta? <SupportContact />
+        </p>
+      )}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col items-start md:flex-row md:gap-6">
           {children}

@@ -373,7 +373,8 @@ test("through a deal, a colleague gets the name and the WhatsApp of the customer
   await expect(page.getByText("Falta dado do cliente. Fale com quem o atende.").first()).toBeVisible();
   await expect(page.getByText(/CPF ou CNPJ/)).toHaveCount(0);
   // The number comes with the deal, and the page of the customer does not.
-  await expect(page.getByRole("link", { name: /^Escrever no WhatsApp: Bia Inventada/ })).toBeVisible();
+  // At the top and in the section.
+  await expect(page.getByRole("link", { name: /^Escrever no WhatsApp: Bia Inventada/ })).toHaveCount(2);
   await expect(page.locator(`a[href*="/clientes/${contact.id}"]`)).toHaveCount(0);
   await page.goto(`/clientes/${contact.id}`);
   await expect(heading(page, "Não encontramos este cliente")).toBeVisible();

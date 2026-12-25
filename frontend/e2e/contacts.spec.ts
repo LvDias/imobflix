@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -96,7 +97,7 @@ async function serve(page: Page, { total = 45 } = {}) {
       if (method === "PATCH") contact = { ...contact, ...request.postDataJSON(), version: contact.version + 1 };
       return route.fulfill({ json: { data: contact } });
     }
-    if (path === "deals") return route.fulfill({ json: { data: [deal], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
+    if (path === "deals") return route.fulfill({ json: { data: [{ ...deal, contact_role: "buyer" }], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
     if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
     if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
@@ -269,6 +270,30 @@ test("a section is edited, a number revealed and a file removed by keyboard", as
   await expect(region(page, "Sobre a pessoa").getByText("Engenheira")).toBeVisible();
   await expect(edit).toBeFocused();
 });
+
+for (const isLarge of [false, true]) {
+  test(`the notice of a conversation leads to the next follow-up at 320px${isLarge ? " with large text" : ""}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await serve(page);
+    await page.route("**/api/activities", (route) => route.fulfill({ status: 201, json: { data: {} } }));
+    await open(page, record, 320);
+    const opener = page.getByRole("button", { name: "Registrar contato" });
+    await opener.click();
+    await page.getByRole("dialog", { name: "Registrar contato" }).getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Registro salvo.")).toBeVisible();
+    const next = page.getByRole("button", { name: "Marcar follow-up" });
+    await expectInReach(next);
+    if (isLarge) await expectNothingLost(page);
+    await next.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Novo follow-up" });
+    await expect(sheet.getByLabel("O que fazer?")).toBeFocused();
+    await expect(sheet.getByText(longName)).toBeVisible();
+    await expect(next).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+}
 
 test("without the permission there is no way to a number or a file", async ({ page }) => {
   await serve(page);

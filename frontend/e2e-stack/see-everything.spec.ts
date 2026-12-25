@@ -73,7 +73,7 @@ test("the script to see everything works step by step, on the computer and on th
   await test.step("before: the three parts are there", async () => {
     await take("computer");
     await goTo("Imóveis");
-    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Empreendimentos", "Aluguéis do mês"]);
+    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês", "Empreendimentos"]);
   });
 
   await test.step("1. a house for rent, with its owner", async () => {

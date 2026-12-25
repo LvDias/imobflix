@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 
@@ -137,6 +137,7 @@ async function serve(
   {
     isOn = true,
     hasRental = true,
+    hasDevelopments = false,
     receiver = "broker" as Schemas["PropertyRentReceiverDto"],
     month = {} as Partial<Detail>,
     // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
@@ -156,6 +157,7 @@ async function serve(
     properties_enabled: true,
     can_register_properties: true,
     rental_months_enabled: true,
+    developments_enabled: hasDevelopments,
     workspace: { ...owner.workspace, permissions },
   };
   const has = (kind: string) => changes.some(({ content }) => content.type === "record" && !content.is_removed && content.kind === kind);
@@ -353,6 +355,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 }
 const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
 const row = (page: Page) => page.getByRole("button", { name: /^Novembro de 2026/ });
+const menu = (page: Page) => page.getByRole("navigation", { name: "Principal" });
 const month = (page: Page) => page.getByRole("region", { name: "Novembro de 2026", exact: true });
 
 for (const width of [320, 360, 768, 1280]) {
@@ -488,19 +491,18 @@ for (const width of [320, 1280]) {
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
     );
     const authorizations = page.getByRole("region", { name: "Autorizações vencendo ou vencidas (9)" });
-    const stopped = page.getByRole("heading", { name: /^Negócios parados/ });
     const read = page.waitForResponse("**/api/properties/authorization-notices?*");
     await open(page, "/", width);
     await read;
     await expect(page.getByRole("heading", { name: /^Para hoje/ })).toBeVisible();
-    // They wait for the notice that comes before them.
-    await expect(stopped).toBeHidden();
+    // It waits for the notice that comes before it.
     await expect(authorizations).toBeHidden();
     answer();
     await expect(authorizations).toBeVisible();
-    await expect(stopped).toBeVisible();
+    // With nothing to say, they do not come in between.
+    await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
     const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
-    const places = ["Para hoje", "Aluguéis em atraso", "Aniversários de hoje", "Negócios parados", "Autorizações vencendo"].map((name) =>
+    const places = ["Para hoje", "Aluguéis em atraso", "Autorizações vencendo"].map((name) =>
       titles.findIndex((text) => text.startsWith(name)),
     );
     expect(places).not.toContain(-1);
@@ -515,6 +517,8 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await open(page, "/", 360);
   const notices = page.getByRole("region", { name: "Aluguéis em atraso (1)" });
   await expect(notices).not.toContainText("R$");
+  const area = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Imóveis/ });
+  await expect(area).toHaveAccessibleName(/^Imóveis ?, 1 para ver$/);
   await notices.getByRole("link", { name: title }).press("Enter");
   await expect(row(page)).toBeFocused();
 
@@ -530,6 +534,7 @@ test("a late month goes from Início to paid and transferred, and a record is re
     if (left) await expect(row(page)).toContainText(`Faltam ${left}`);
   }
   await expect(row(page)).toContainText("Pago");
+  await expect(area).toHaveAccessibleName("Imóveis");
   await expect(row(page)).toContainText("A repassar: R$ 2.250,00 em 15/12/2026");
 
   await month(page).getByRole("button", { name: /^Registrar repasse/ }).press("Enter");
@@ -722,6 +727,94 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
     await expectNothingLost(page);
+  });
+
+  for (const { receiver, steps, text } of [
+    {
+      receiver: "broker",
+      steps: [["Registrar recebimento", "Salvar recebimento"], ["Registrar repasse", "Salvar repasse"]],
+      text: "Repasse registrado.A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.",
+    },
+    {
+      receiver: "landlord",
+      steps: [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]],
+      text: "Taxa registrada.Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.",
+    },
+  ] as const) {
+    test(`the notice of the fee is read whole and holds nobody, when the rent goes to the ${receiver}`, async ({ page }) => {
+      await serve(page, receiver === "landlord" ? { receiver, month: { landlords: [], actions: ["receipt"] } } : {});
+      await open(page, address, 320);
+      for (const [action, submit] of steps) {
+        await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+        await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+        await expect(page.getByRole("dialog")).toBeHidden();
+      }
+      const notice = page.locator("[data-sonner-toast]").filter({ hasText: "não vai sozinha" });
+      await expect(notice.locator("[data-content]")).toHaveText(text);
+      await expect(notice).toBeInViewport({ ratio: 0.99 });
+      await expectNothingLost(page);
+      const [box, bar] = [(await notice.boundingBox())!, (await menu(page).boundingBox())!];
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+      const close = notice.getByRole("button", { name: "Fechar" });
+      await expectInReach(close);
+      // The page goes on with the notice open.
+      await row(page).click({ trial: true });
+      await menu(page).getByRole("link", { name: "Início" }).click({ trial: true });
+      await close.press("Enter");
+      await expect(notice).toHaveCount(0);
+    });
+  }
+
+  test("the tallest notice stays on the screen: its text scrolls, with the buttons in sight", async ({ page }) => {
+    await serve(page, { receiver: "landlord", month: { landlords: [], actions: ["receipt"] } });
+    await open(page, address, 320);
+    for (const [action, submit] of [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
+    const notice = page.locator("[data-sonner-toast]").filter({ has: page.getByRole("button", { name: "Fechar" }) });
+    await expect(notice).toContainText("Taxa registrada.");
+    const close = notice.getByRole("button", { name: "Fechar" });
+    await expect(close).toHaveCSS("font-size", "24px");
+    // The longest texts of the site, of a request to erase that was refused after the person left the page.
+    await notice.evaluate((element) => {
+      element.querySelector("[data-title]")!.textContent = "Nada foi pedido: uma locação encerrada guarda estes dados.";
+      element.querySelector("[data-description]")!.textContent =
+        "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página. É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
+    });
+    const content = notice.locator("[data-content]");
+    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const [box, bar, text, button] = await Promise.all([notice, menu(page), content, close].map(async (part) => (await part.boundingBox())!));
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(button.y).toBeGreaterThanOrEqual(text.y + text.height);
+    expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+    await content.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  });
+
+  test("the number of late rents and the three parts of Imóveis fit", async ({ page }) => {
+    await serve(page, { hasDevelopments: true });
+    await page.route("**/api/properties/rental-month-notices?*", (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 12 } } }),
+    );
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(menu(page).getByRole("link", { name: /^Imóveis ?, 12 para ver$/ })).toBeVisible();
+    const parts = page.getByRole("navigation", { name: "Partes de Imóveis" });
+    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês (12), 12 para ver", "Empreendimentos"]);
+    await expectNothingLost(page);
+    // They scroll in their own place: the text of each one has to fit in it, and to be reached.
+    const room = (await parts.boundingBox())!.width;
+    for (const part of await parts.getByRole("link").all()) {
+      const text = await part.evaluate((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        return range.getBoundingClientRect().width;
+      });
+      expect(text).toBeLessThanOrEqual(room);
+      await part.click({ trial: true });
+    }
   });
 
   test("nothing of turning the control on is lost", async ({ page }) => {

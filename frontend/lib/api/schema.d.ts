@@ -6419,6 +6419,7 @@ export interface components {
             checklist: components["schemas"]["ChecklistCountDto"];
             /** Format: date */
             closed_on?: string | null;
+            contact_role?: components["schemas"]["PartyRoleDto"] | null;
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;

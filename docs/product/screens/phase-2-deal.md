@@ -16,6 +16,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 
 - Link "← Negócios" (returns to the board or list as it was).
 - `h1`: main customer's name; under it, the property or "Imóvel não informado".
+- WhatsApp of the main customer, with "Escrever no WhatsApp" (new tab) and "Ligar" †, by the same rule as in "Participantes": nothing for who left with a broker, was erased, or whose number the reader does not see.
 - Stage as `Badge`, highlights as on the board, `LabelBadge` list with "Editar etiquetas".
 - Actions: "Mover para" (same sheet as the board, with Fechado and Perdido) and, for an open deal, "Fechar negócio" (`deal:close` only). In a closed deal: "Reabrir". In a lost one: "Mover para" with the open stages.
 - "Pode ser repetido", when marked: `Alert` "Há outros clientes com este WhatsApp. Veja se é a mesma pessoa." with the matches as links, "Não é repetido" (removes the mark) and, for owner and admin, "Unir cadastros" (`phase-2-privacy.md`). For the others: "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros." In an agency the last sentence is another one (`phase-4-customer-ownership.md`).

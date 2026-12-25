@@ -168,7 +168,7 @@ Repeating after a lost answer sends the same action, so nothing is recorded twic
 
 ## 5. "Aluguéis do mês"
 
-Third link at the top of Imóveis, after "Empreendimentos", only for who may read it. The filters show their numbers once they arrive. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
+Second link at the top of Imóveis, before "Empreendimentos", only for who may read it: with the three, the last one starts cut at the edge of a phone. With late rents it has their number, "Aluguéis do mês (2)" †, and so has "Imóveis" in the menu ("Imóveis, 2 para ver" for who hears it). It is the reading of "Aluguéis em atraso" of Início, asked once when the site opens and again when a month changes or the person comes back; without this control turned on, never. The filters show their numbers once they arrive. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
 - **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`. The API says which is the last month, the ones due next month: there "Próximo mês" is off, and keeps the focus.

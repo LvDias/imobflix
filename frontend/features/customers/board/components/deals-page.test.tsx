@@ -957,6 +957,96 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Lista" })).toHaveAttribute("href", expect.stringContaining("responsavel=eu"));
   });
 
+  describe("on the phone, with one stage in view", () => {
+    let left: number;
+    const stageInView = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapa" }).selectedOptions[0]!.text;
+    const area = () => document.querySelector("[data-stage]")!.parentElement!;
+    const goTo = (index: number) => {
+      left = index * 300;
+      act(() => void area().dispatchEvent(new Event("scroll")));
+    };
+    const search = async (text: string) => {
+      const field = screen.getByLabelText("Buscar por cliente");
+      await userEvent.clear(field);
+      if (text) await fill(field, text);
+      await waitFor(() => expect(asked.at(-1)).toBe(text && `?customer=${text}`));
+      await waitFor(() => expect(area()).toHaveAttribute("aria-busy", "false"));
+      return field;
+    };
+
+    beforeEach(() => {
+      left = 0;
+      const media = vi.spyOn(window, "matchMedia").mockImplementation(
+        () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList,
+      );
+      const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const index = this.matches("[data-stage]") ? [...this.parentElement!.children].indexOf(this) : -1;
+        return index < 0 ? new DOMRect(0, 0, 320, 600) : new DOMRect(index * 300 - left, 0, 290, 600);
+      });
+      Element.prototype.scrollBy = ((to: ScrollToOptions) => goTo((left + to.left!) / 300)) as typeof Element.prototype.scrollBy;
+      const found: Record<string, string> = { Dora: "visita", Elis: "fechado", Zeca: "" };
+      server.use(
+        http.get("*/api/deals/board", ({ request }) => {
+          const { search, searchParams } = new URL(request.url);
+          asked.push(search);
+          const customer = searchParams.get("customer");
+          const shown = columns.map((item) =>
+            customer === null || customer === "Cliente" || found[customer] === item.stage.id ? item : { ...item, deals: [], total: 0 },
+          );
+          return HttpResponse.json({ data: shown });
+        }),
+      );
+      return () => {
+        media.mockRestore();
+        box.mockRestore();
+      };
+    });
+
+    it("goes to the first stage with a result, says it, and goes back without the search", async () => {
+      open();
+      await stageRegion("Novo");
+      expect(stageInView()).toBe("Novo (3)");
+      const field = await search("Dora");
+      await waitFor(() => expect(stageInView()).toBe("Visita (1)"));
+      expect(screen.getByText("Mostrando a etapa Visita.").parentElement).toHaveAttribute("role", "status");
+      expect(field).toHaveFocus();
+      await search("Elis");
+      await waitFor(() => expect(stageInView()).toBe("Fechado (1)"));
+      await search("Zeca");
+      expect(stageInView()).toBe("Fechado (0)");
+      await search("");
+      await waitFor(() => expect(stageInView()).toBe("Novo (3)"));
+      expect(screen.getByText("Mostrando a etapa Novo.")).toBeInTheDocument();
+    });
+
+    it("stays where there is a result, and where the person went meanwhile", async () => {
+      open();
+      await stageRegion("Novo");
+      goTo(1);
+      await search("Cliente");
+      expect(stageInView()).toBe("Visita (1)");
+      await search("Elis");
+      await waitFor(() => expect(stageInView()).toBe("Fechado (1)"));
+      goTo(3);
+      await search("");
+      expect(stageInView()).toBe("Perdido (0)");
+    });
+
+    it("moves nobody without a filter, or when a card leaves the stage in view", async () => {
+      open();
+      await stageRegion("Novo");
+      goTo(3);
+      await search("Dora");
+      await waitFor(() => expect(stageInView()).toBe("Visita (1)"));
+      await search("");
+      await waitFor(() => expect(stageInView()).toBe("Perdido (0)"));
+      columns = columns.map((item) => (item.stage.id === "visita" ? { ...item, deals: [], total: 0 } : item));
+      goTo(1);
+      act(() => void window.dispatchEvent(new Event("visibilitychange")));
+      await waitFor(() => expect(stageInView()).toBe("Visita (0)"));
+    });
+  });
+
   it("never says that a filter is off while its options load, or when they fail", async () => {
     const { held, release } = heldRequest();
     let failing = false;
