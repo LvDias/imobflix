@@ -211,7 +211,7 @@ for (const width of [360, 1280]) {
       await expectNothingCut(page);
       await expectAccessible(page, width);
       await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
-      await expect(dialog).toBeHidden();
+      await expect(privacy(page).getByRole("button", { name: "Exportar dados" })).toBeFocused();
       await start(page, "Anonimizar");
       await expect(dialog.getByText("Casa Exemplo Removida")).toBeVisible();
       await expect(dialog.getByRole("checkbox", { name: "O cliente pediu para apagar também na imobiliária" })).not.toBeChecked();

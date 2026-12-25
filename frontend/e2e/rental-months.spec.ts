@@ -367,10 +367,13 @@ for (const width of [320, 360, 768, 1280]) {
       await expect(row(page)).toBeInViewport();
       await expectAccessible(page, width);
       await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
-      await month(page).getByRole("button", { name: /^Mudar valores do mês/ }).press("Enter");
+      const amounts = month(page).getByRole("button", { name: /^Mudar valores do mês/ });
+      await amounts.press("Enter");
       await expect(page.getByRole("dialog", { name: "Mudar valores do mês" })).toBeVisible();
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
+      // The focus comes back right after the sheet leaves, and would take the next key with it.
+      await expect(amounts).toBeFocused();
       await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
       await expect(page.getByRole("dialog", { name: "Registrar recebimento" })).toBeVisible();
       await expectAccessible(page, width);

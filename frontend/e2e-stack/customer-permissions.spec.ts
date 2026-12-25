@@ -222,7 +222,7 @@ test("an assistant works every deal on the screens without the fee, the document
     await expect(sheet.getByRole("radio", { name: "Perdido" })).toBeVisible();
     await expect(sheet.getByRole("radio", { name: "Fechado" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(sheet).toHaveCount(0);
+    await expect(button(page, `Mover negócio de ${bia}`)).toBeFocused();
     await button(page, `Arrastar negócio de ${bia}`).focus();
     await page.keyboard.press("Space");
     for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowRight");
