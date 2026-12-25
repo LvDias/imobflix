@@ -8,10 +8,10 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
+import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { WhatsappLink } from "@/features/customers/shared/components/reach-links";
 import { useCurrentUser } from "@/lib/session";
 import type { MonthAction, MonthChange, MonthDetail, MonthRecord, MonthSummary } from "../schemas/month";
 import { ConfirmedRemoval, ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
