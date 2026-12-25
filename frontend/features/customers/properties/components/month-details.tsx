@@ -378,7 +378,7 @@ function HowItWasMade({ month }: { month: MonthDetail }) {
   const shown = rows.filter(([, value]) => value);
   return (
     <Fold
-      title="Como este valor foi feito"
+      title="De onde vêm os valores"
       about={`em ${monthText(month.month)}`}
       summary={shown.map(([label]) => label).join(" · ")}
       isOpen={isOpen}

@@ -441,7 +441,7 @@ for (const width of [320, 1280]) {
     // What changes how the amount reads comes before the button that records it.
     const receipt = month(page).getByRole("button", { name: /^Registrar recebimento/ });
     expect((await changed.boundingBox())!.y).toBeLessThan((await receipt.boundingBox())!.y);
-    const made = month(page).getByRole("button", { name: /^Como este valor foi feito/ });
+    const made = month(page).getByRole("button", { name: /^De onde vêm os valores/ });
     await expect(made).toHaveAttribute("aria-expanded", "false");
     await expectAccessible(page, width);
     await made.press("Enter");
@@ -739,7 +739,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, address, 320);
     await expect(month(page).getByText(/^A conversa abre com o texto pronto/)).toBeVisible();
     await expectNothingLost(page);
-    await month(page).getByRole("button", { name: /^Como este valor foi feito/ }).press("Enter");
+    await month(page).getByRole("button", { name: /^De onde vêm os valores/ }).press("Enter");
     await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
     await expectNothingLost(page);
     for (const [action, submit] of [
@@ -754,7 +754,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }
-    const contract = page.getByRole("button", { name: /^Ver contrato/ });
+    const contract = page.getByRole("button", { name: /^Dados do contrato/ });
     await expect(contract).toHaveAttribute("aria-expanded", "false");
     await contract.press("Enter");
     await expect(page.getByRole("button", { name: /^Arquivos da locação de / })).toBeVisible();

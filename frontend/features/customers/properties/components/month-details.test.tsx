@@ -43,7 +43,7 @@ const buttons = () =>
   within(region())
     .queryAllByRole("button")
     .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim())
-    .filter((text) => !text?.startsWith("Como este valor foi feito"));
+    .filter((text) => !text?.startsWith("De onde vêm os valores"));
 const value = (label: string) => screen.queryByText(label, { selector: "dt" })?.nextElementSibling?.textContent;
 
 it("says the situation in the name of the row", () => {
@@ -158,9 +158,9 @@ it("keeps on sight what asks for something, and closes what explains it", async 
   const shown = () => within(region()).getAllByRole("term").map(({ textContent }) => textContent);
   const onSight = ["Valor do mês", "Vencimento", "Recebido", "Multa e juros", "A repassar", "Pago a mais"];
   expect(shown()).toEqual(onSight);
-  const fold = within(region()).getByRole("button", { name: /^Como este valor foi feito/ });
+  const fold = within(region()).getByRole("button", { name: /^De onde vêm os valores/ });
   const inside = ["Aluguel", "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse", "Devolvido ao inquilino"];
-  expect(fold).toHaveTextContent(`Como este valor foi feito em janeiro de 2027 ${inside.join(" · ")}`);
+  expect(fold).toHaveTextContent(`De onde vêm os valores em janeiro de 2027 ${inside.join(" · ")}`);
   await userEvent.click(fold);
   expect(shown()).toEqual([...onSight, ...inside]);
   expect(fold).toHaveFocus();
@@ -173,7 +173,7 @@ it("says that the contract changed after what is missing and before the button t
     screen.getByText("Falta receber", { selector: "dt" }),
     screen.getByText(/^Pelo contrato, este mês seria/),
     screen.getByRole("button", { name: /^Registrar recebimento/ }),
-    screen.getByRole("button", { name: /^Como este valor foi feito/, expanded: false }),
+    screen.getByRole("button", { name: /^De onde vêm os valores/, expanded: false }),
   ];
   for (const [index, element] of inOrder.slice(1).entries()) {
     expect(inOrder[index]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

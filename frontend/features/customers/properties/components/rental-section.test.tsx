@@ -309,8 +309,8 @@ describe("the rental of a property", () => {
     expect(await screen.findByText("Bia Inventada (cliente removido)")).toBeInTheDocument();
     expect(screen.getByText("Uma pessoa teve os dados apagados.")).toBeInTheDocument();
     // How many, and never who.
-    const contract = screen.getByRole("button", { name: /^Ver contrato/, expanded: false });
-    expect(contract).toHaveTextContent(/^Ver contrato da locação de 01\/01\/2026 1 locador · /);
+    const contract = screen.getByRole("button", { name: /^Dados do contrato/, expanded: false });
+    expect(contract).toHaveTextContent(/^Dados do contrato da locação de 01\/01\/2026 1 locador · /);
     expect(contract).not.toHaveTextContent("Caio");
     expect(screen.queryByRole("link", { name: "Caio Exemplo" })).not.toBeInTheDocument();
     await userEvent.click(contract);
