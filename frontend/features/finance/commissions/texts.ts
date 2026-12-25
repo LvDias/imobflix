@@ -21,7 +21,7 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
   return `${settled_count} de ${total} ${total === 1 ? "recebida" : "recebidas"}`;
 }
 
-export const confirmed = "Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.";
+export const confirmed = "Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.";
 
 // The person removed an equal income, which had come in: the installment still waits. It says only what the person typed, and
 // the day only when it is the one of that income.
@@ -31,7 +31,7 @@ export function leftToSettleText({ amount, date, parts }: Confirmation, income: 
   const part = sameDay ?? typed.find((part) => part.amount === income.amount);
   const which = part ? ` de R$\u00a0${formatMoney(part.amount)}` : "";
   const day = sameDay ? `, com a data ${shownDate(income.date)}` : "";
-  return `Comissão confirmada. Falta marcar a parcela${which} como efetivado${day}.`;
+  return `Comissão confirmada. Agora, em Lançamentos, toque em Marcar como efetivado na parcela${which}${day}.`;
 }
 
 // For who already left the form: no value, day or description.

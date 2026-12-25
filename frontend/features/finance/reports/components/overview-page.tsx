@@ -190,7 +190,7 @@ function IncomeCard({
           </div>
         ))}
       </dl>
-      <LeftHelp />
+      <LeftHelp isShort={left < 0} />
       {pendingExpense > 0 && (
         <div className="flex">
           <Link
@@ -223,11 +223,13 @@ function IncomeCard({
   );
 }
 
-function LeftHelp() {
+function LeftHelp({ isShort = false }: { isShort?: boolean }) {
   return (
     <p className="text-sm text-muted-foreground">
-      O que sobrou são as entradas menos as saídas já efetivadas. Não é o saldo do banco: a compra no cartão só conta
-      quando a fatura é paga.
+      {isShort
+        ? "O que faltou é o Saldo do mês só com o que já foi efetivado: as saídas passaram das entradas."
+        : "O que sobrou é o Saldo do mês só com o que já foi efetivado: as entradas menos as saídas."}{" "}
+      Não é o saldo do banco: a compra no cartão só conta quando a fatura é paga.
     </p>
   );
 }

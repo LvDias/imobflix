@@ -284,8 +284,8 @@ export function ReviewForm({
         )}
         {count && (
           <p className="text-sm wrap-anywhere">
-            Cria {count === 1 ? "1 receita" : `${count} receitas`} aguardando no livro {book.name}. Quando receber, marque
-            como efetivado.
+            Cria {count === 1 ? "1 receita" : `${count} receitas`} aguardando no livro {book.name}. Quando receber, em
+            Lançamentos, toque em Marcar como efetivado.
           </p>
         )}
       </RecordForm>

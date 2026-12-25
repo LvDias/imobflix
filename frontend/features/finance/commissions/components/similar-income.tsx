@@ -57,7 +57,7 @@ export function SimilarIncomeQuestion({
                 <li>
                   Volte aqui, ponha a data {shownDate(date)} na parcela que já entrou e confirme a comissão.
                 </li>
-                <li>Em Lançamentos, marque essa parcela como Efetivado. Se usa contas, escolha a conta no lançamento.</li>
+                <li>Em Lançamentos, toque em Marcar como efetivado nessa parcela. Se usa contas, escolha a conta no lançamento.</li>
               </>
             )}
           </ol>

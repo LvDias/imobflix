@@ -285,9 +285,13 @@ test("says what to leave out and how to choose the categories", async () => {
   openPreview();
   await row(1);
   expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
-  const items = within(screen.getByRole("note")).getAllByRole("listitem");
+  const note = screen.getByRole("note");
+  expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
+  const items = within(note).getAllByRole("listitem");
+  expect(items).toHaveLength(3);
+  expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
+    "Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
@@ -307,19 +311,21 @@ test.each([
   expect(await row(1)).not.toBeChecked();
   expect(screen.queryAllByRole("table")).toHaveLength(Number(matches));
   expect(await row(1)).toHaveAccessibleDescription(
-    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.",
+    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: em Lançamentos, toque em Marcar como efetivado na comissão, com a data do extrato.",
   );
   expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
+  expect(await row(1)).toHaveAccessibleName(/, Confira$/);
+  expect(screen.queryByText("Parece repetida")).not.toBeInTheDocument();
 });
 
 const twoLeftOut =
-  "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.";
+  "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma.";
 
 test.each([
   [
     "one commission",
     ["2026-11-10"],
-    "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado.",
+    "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão.",
     [["Ver lançamentos aguardando", "2026", "11"]],
   ],
   [

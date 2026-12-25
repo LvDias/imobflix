@@ -433,7 +433,7 @@ describe("the review", () => {
       return saved();
     };
     await confirm();
-    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(sent).toEqual([
       {
         path: "a/confirmation",
@@ -583,7 +583,7 @@ describe("the review", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
     answer = () => saved();
     await confirm();
-    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(sent).toHaveLength(2);
     expect(sent[0]).toEqual(sent[1]);
     expect(sent[0].body).toMatchObject({ amount: 800_000, accepts_difference: true });
@@ -659,7 +659,7 @@ describe("the review", () => {
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
         "Em Lançamentos, exclua esta receita.",
         "Volte aqui, ponha a data 10/12/2026 na parcela que já entrou e confirme a comissão.",
-        "Em Lançamentos, marque essa parcela como Efetivado. Se usa contas, escolha a conta no lançamento.",
+        "Em Lançamentos, toque em Marcar como efetivado nessa parcela. Se usa contas, escolha a conta no lançamento.",
       ]);
       expect(steps).toHaveAccessibleDescription(/exclua esta receita/);
       expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
@@ -686,7 +686,7 @@ describe("the review", () => {
       ]);
       answer = () => saved();
       await confirm();
-      expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
+      expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     });
 
     it("keeps the steps and the form while the income is removed on the other page", async () => {
@@ -708,7 +708,7 @@ describe("the review", () => {
       await confirm();
       expect(
         await screen.findByText(
-          "Comissão confirmada. Falta marcar a parcela de R$ 7.500,00 como efetivado, com a data 10/12/2026.",
+          "Comissão confirmada. Agora, em Lançamentos, toque em Marcar como efetivado na parcela de R$ 7.500,00, com a data 10/12/2026.",
         ),
       ).toBeInTheDocument();
       expect(sent[1].body).toMatchObject({ amount: 750_000, date: "2026-12-10" });
@@ -730,7 +730,7 @@ describe("the review", () => {
       await press("É esta comissão");
       answer = () => saved({ amount: Number(amount[0]) * 100_000 });
       await confirm();
-      expect(await screen.findByText(`Comissão confirmada. Falta marcar a parcela${which} como efetivado.`)).toBeInTheDocument();
+      expect(await screen.findByText(`Comissão confirmada. Agora, em Lançamentos, toque em Marcar como efetivado na parcela${which}.`)).toBeInTheDocument();
     });
 
     it("keeps the steps when the confirmation fails", async () => {
@@ -923,7 +923,7 @@ describe("the review", () => {
     await review("b");
     fill("Valor da comissão em reais", "7.500,00");
     arrive();
-    expect(await screen.findByText("Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.")).toBeInTheDocument();
+    expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Revisar comissão" })).toHaveTextContent(name("b"));
     expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
   });

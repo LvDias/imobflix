@@ -59,8 +59,8 @@ export function ResultStep({
           <div>
             <p>
               {awaited.length === 1
-                ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado."
-                : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.`}
+                ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão."
+                : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma.`}
             </p>
             {years.map((filters) => (
               <p key={filters.ano}>
