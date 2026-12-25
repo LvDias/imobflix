@@ -21,7 +21,7 @@ export function InvoiceEntries({ entries, ...props }: Props) {
     return (
       <p className="py-8 text-center text-sm">
         Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão. Depois do fechamento, o botão Registrar pagamento
-        aparece aqui.
+        aparece aqui. Se você já importou o pagamento como Gasto, não lance as compras de novo.
       </p>
     );
   }
