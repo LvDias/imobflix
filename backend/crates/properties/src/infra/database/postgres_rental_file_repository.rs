@@ -4,6 +4,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::postgres_document_repository::hold_property;
 use super::property_row::stored;
 use super::write_door::{WriteDoor, lock_in_agency};
@@ -160,6 +161,7 @@ impl RentalFileRepository for PostgresRentalFileRepository {
         .bind(record.created_at)
         .execute(&mut *tx)
         .await?;
+        tell_captor(&mut tx, writer, record.property_id, &[Told::Rental]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -183,6 +185,7 @@ impl RentalFileRepository for PostgresRentalFileRepository {
         if removed.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("property rental file"));
         }
+        tell_captor(&mut tx, writer, record.property_id, &[Told::Rental]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

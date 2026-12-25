@@ -263,7 +263,7 @@ const DECIDED: &[Decided] = &[
         table: "owner_notices",
         goes: "",
         goes_on_a_condition: "",
-        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id",
     },
     Decided {
         table: "ownership_requests",

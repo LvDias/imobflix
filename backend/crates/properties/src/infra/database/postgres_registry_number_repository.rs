@@ -3,6 +3,7 @@ use shared_kernel::{Actor, Encryption, OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::postgres_property_repository::{MATCH_LIMIT, insert_event, touch};
 use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_in_agency};
@@ -85,6 +86,7 @@ impl RegistryNumberRepository for PostgresRegistryNumberRepository {
         let (kind, sections) = (HistoryKind::Updated, [Section::RegistryNumber]);
         let author = Some(update.member_id);
         insert_event(&mut tx, kind, None, &sections, record, author).await?;
+        tell_captor(&mut tx, &writer, record.id, &[Told::RegistryNumber]).await?;
         outbox::publish(&mut tx, &update.audit).await?;
         tx.commit().await?;
         Ok(())

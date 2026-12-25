@@ -219,6 +219,10 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
             .is_ok_and(|lost| lost == "authorization left without who gave it")
     });
     assert_eq!(signerless.count(), 1);
+    let told = "SELECT property_id = id('i', 3) AND fields = '{photos}' FROM customers.owner_notices \
+                WHERE contact_id IS NULL";
+    let told: Vec<bool> = sqlx::query_scalar(told).fetch_all(&restored).await.unwrap();
+    assert_eq!(told, [true]);
 
     // Conversation 4 is of a membership that was lost.
     let chat = async |database: &PgPool| -> Vec<String> {

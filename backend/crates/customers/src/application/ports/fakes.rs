@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{
     FloorPlanLink, Limit, Limits, Member, MemberDirectory, PasswordCheck, PropertyDirectory,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
 };
 use crate::application::repositories::traits::DevelopmentCopied;
 use crate::infra::database::PropertyLock;
@@ -175,6 +175,20 @@ impl InMemoryPropertyDirectory {
 
 #[async_trait]
 impl PropertyDirectory for InMemoryPropertyDirectory {
+    async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
+        let named = self
+            .properties
+            .iter()
+            .filter(|(of, property)| *of == actor.workspace_id() && ids.contains(&property.id))
+            .map(|(_, property)| PropertyName {
+                id: property.id,
+                code: property.code.clone(),
+                title: property.title.clone(),
+                is_removed: property.is_removed,
+            });
+        Ok(named.collect())
+    }
+
     async fn find(
         &self,
         actor: &Actor,

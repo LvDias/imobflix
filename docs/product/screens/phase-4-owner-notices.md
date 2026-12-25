@@ -128,7 +128,7 @@ Previous values are personal data: the query lives under the `customers` key, so
 
 ## 7. E-mail
 
-One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number.
+One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number. With `AGENCY_PROPERTIES_ENABLED` on, subject and sentence are the ones of criterion 61 of `../properties.md`.
 
 ## Keyboard and screen readers
 

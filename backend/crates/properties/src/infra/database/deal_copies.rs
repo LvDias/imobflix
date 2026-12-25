@@ -91,6 +91,28 @@ pub async fn deal_copy(
     .transpose()
 }
 
+/// The code, the title and whether it was removed, of the ones that `actor` sees whole now.
+pub async fn named_properties(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String, String, bool)>, UseCaseError> {
+    let seen = Scope::from(actor).seen(Access::Everything);
+    let sql = format!(
+        "SELECT id, code_number, title, deleted_at IS NOT NULL FROM properties.properties p \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND {}",
+        seen_by("p", 3)
+    );
+    let rows = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(seen.workspace_id)
+        .bind(ids);
+    let rows: Vec<(Uuid, i32, String, bool)> = bind_seen!(rows, seen).fetch_all(pool).await?;
+    let named = rows
+        .into_iter()
+        .map(|(id, number, title, is_removed)| (id, property_code(number), title, is_removed));
+    Ok(named.collect())
+}
+
 /// Until the transaction ends, the property stays as it was in this version, and does not start to leave with its
 /// broker. Contacts and deals are locked before.
 pub async fn hold_property(

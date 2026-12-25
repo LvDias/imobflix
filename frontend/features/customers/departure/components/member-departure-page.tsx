@@ -79,8 +79,8 @@ export function MemberDeparturePage({ id }: { id: string }) {
                   <DepartedProperties properties={data.properties} left="saiu da imobiliária" />
                   {/* Always, and never which one is missing: the agency does not learn how the copy goes. */}
                   <p className="text-sm">
-                    A cópia para o corretor é feita depois da saída. Até ela terminar, e pelo prazo da imobiliária, os
-                    dados ficam guardados sem aparecer nas telas.
+                    Quando um imóvel sai da imobiliária, ele some das telas. Os dados dele ficam guardados até a cópia
+                    para o corretor ser feita e o prazo da imobiliária acabar.
                   </p>
                 </>
               )}

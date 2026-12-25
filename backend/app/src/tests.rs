@@ -48,6 +48,7 @@ mod assistant_reading;
 mod assistant_settings;
 mod bodies;
 mod busy_tables;
+mod captor_notices;
 mod closing_owners;
 mod commissions;
 mod customer_labels;

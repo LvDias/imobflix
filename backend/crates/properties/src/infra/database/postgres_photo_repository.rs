@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::photo_row::{COLUMNS, PhotoRow};
 use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_property};
@@ -415,6 +416,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         };
         let ids = placed(&places, new);
         write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
+        tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(Registered::New)
@@ -474,6 +476,7 @@ impl PhotoRepository for PostgresPhotoRepository {
             return Err(UseCaseError::validation("photo_ids", &message));
         }
         write_order(&mut tx, workspace_id, owner, &order.ids).await?;
+        tell_captor(&mut tx, writer, owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -501,6 +504,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         if written.rows_affected() == 0 {
             return Err(UseCaseError::NotFound("photo"));
         }
+        tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
@@ -525,6 +529,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         .execute(&mut *tx)
         .await?;
         if written.rows_affected() > 0 {
+            tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
             outbox::publish(&mut tx, &audit).await?;
         }
         tx.commit().await?;
@@ -552,6 +557,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         let places = places(&mut tx, record.workspace_id, record.owner).await?;
         let ids: Vec<Uuid> = places.iter().map(|photo| photo.id).collect();
         write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
+        tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())

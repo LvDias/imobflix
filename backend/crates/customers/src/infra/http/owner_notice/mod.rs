@@ -39,7 +39,10 @@ pub fn router(context: &CustomersContext) -> Router {
         .route("/owner-notices", get(list_owner_notices))
         .route("/owner-notices/seen", post(mark_owner_notices_seen))
         .with_state(OwnerNoticeState {
-            list: Arc::new(ListOwnerNoticesUseCase::new(notices.clone())),
+            list: Arc::new(ListOwnerNoticesUseCase::new(
+                notices.clone(),
+                context.property_directory.clone(),
+            )),
             mark_seen: Arc::new(MarkOwnerNoticesSeenUseCase::new(notices)),
         })
 }
@@ -51,7 +54,7 @@ pub fn router(context: &CustomersContext) -> Router {
     operation_id = "listOwnerNotices",
     params(ListOwnerNoticesQuery),
     responses(
-        (status = 200, description = "What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin", body = OwnerNoticeListResponse),
+        (status = 200, description = "What other people did to the contacts the reader brought and to the properties of their own that they capture, newest first. Only their own, also for owner and admin", body = OwnerNoticeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:read, or not an agency", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),

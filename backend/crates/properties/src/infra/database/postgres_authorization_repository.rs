@@ -7,6 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
@@ -345,6 +346,8 @@ async fn record_event(
     .bind(clock::now())
     .execute(&mut *conn)
     .await?;
+    let told = [Told::Authorization];
+    tell_captor(&mut *conn, update.writer, record.property_id, &told).await?;
     outbox::publish(conn, &update.audit).await
 }
 
