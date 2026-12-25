@@ -133,8 +133,13 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
             <AlertDescription>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como
-                  efetivado no que já está lá. Vale também se o valor caiu diferente: imposto, divisão ou parcelas juntas.
+                  Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
+                  está lá. Se a linha está marcada com Confira, responda nela.
+                  {/* Marcar como efetivado asks only for the date. */}
+                  <p className="leading-5!">
+                    Se o valor caiu diferente (imposto, divisão), abra o lançamento, corrija o valor e a data e mude para
+                    Efetivado. Se duas parcelas caíram juntas, marque cada uma.
+                  </p>
                 </li>
                 <li>
                   Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe

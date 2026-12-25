@@ -311,7 +311,7 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    "Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá. Vale também se o valor caiu diferente: imposto, divisão ou parcelas juntas.",
+    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se o valor caiu diferente \(imposto, divisão\), abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
