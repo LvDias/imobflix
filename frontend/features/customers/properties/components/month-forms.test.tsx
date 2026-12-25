@@ -79,7 +79,7 @@ describe("recording", () => {
   it("asks to confirm what was advanced only when the API asks, and again when the amount changes", async () => {
     save.mockRejectedValueOnce(refused("confirmsAdvance", "Confirme que você adiantou o resto."));
     record("transfer", january());
-    expect(screen.getByRole("radio", { name: "Bia Inventada" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Bia Inventada/ })).toBeChecked();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     await userEvent.type(amount(), "2.250");
     await press("Salvar repasse");
@@ -97,7 +97,7 @@ describe("recording", () => {
       { id: "caio", name: "Caio Exemplo", transferred: 0 },
     ];
     record("transfer", paid({ landlords }));
-    expect(screen.getByRole("radio", { name: "Bia Inventada" })).toHaveAccessibleDescription(
+    expect(screen.getByRole("radio", { name: /^Bia Inventada/ })).toHaveAccessibleDescription(
       "Já recebeu R$ 1.000,00 neste mês",
     );
     await press("Salvar repasse");
@@ -234,9 +234,9 @@ describe("turning the control on", () => {
     await press("Começar controle");
     expect(await screen.findByText("Escolha qual mês o vencimento cobra.")).toBeInTheDocument();
     expect(screen.queryByText("Quem paga o IPTU?")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "O próprio mês" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^O próprio mês/ }));
     expect(screen.getByRole("status")).toHaveTextContent("A lei só permite cobrar adiantado em alguns casos.");
-    await userEvent.click(screen.getByRole("radio", { name: "Vem com o aluguel" }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Vem com o aluguel/ }));
     await userEvent.selectOptions(screen.getByLabelText("Mês"), "janeiro");
     await press("Começar controle");
     await waitFor(() =>
@@ -260,6 +260,6 @@ describe("turning the control on", () => {
     expect(
       screen.getByText("O vencimento cobra o mês que terminou. Para mudar, remova antes os registros dos meses."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "O próprio mês" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^O próprio mês/ })).not.toBeInTheDocument();
   });
 });
