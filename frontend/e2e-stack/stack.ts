@@ -118,6 +118,11 @@ export const endRental = (rentalId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE properties.rentals SET ended_on = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${rentalId}'`);
 
+/** Who left can be told again now: a routine books the e-mail before it sends it, and then nobody tries for 5 minutes. */
+export const tellAgain = (departureId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE customers.departures SET next_tell_at = NULL WHERE id = '${departureId}'`);
+
 /** The last day of a hold was yesterday: the routine of the next API to start ends it. */
 export const endHoldTerm = (departureId: string, dealId: string) =>
   docker(

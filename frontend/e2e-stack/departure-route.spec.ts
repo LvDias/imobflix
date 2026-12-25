@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { authenticator, databaseDump, endHoldTerm, newCpf, takeMail, webUrl, withErasuresApplied } from "./stack";
+import { authenticator, databaseDump, endHoldTerm, newCpf, takeMail, tellAgain, webUrl, withErasuresApplied } from "./stack";
 import {
   address,
   button,
@@ -72,6 +72,20 @@ async function leave(broker: BrowserContext, { password }: Person) {
   const { status, body } = await start(broker, { version, current_password: password });
   expect(status, JSON.stringify(body)).toBe(201);
   return body.data.id;
+}
+
+/** The API of another test may book this e-mail and be stopped before it sends it: only then it is asked for again. */
+async function takeWaitingMail(departure: string, { email }: Person) {
+  let text = "";
+  let isAgain = false;
+  await expect(async () => {
+    if (isAgain) tellAgain(departure);
+    isAgain = true;
+    await withErasuresApplied(async () => {
+      text = await takeMail(email, "Clientes esperam por você no Imobflix");
+    });
+  }).toPass({ timeout: 100_000 });
+  return text;
 }
 
 const release = async (owner: BrowserContext, dealId: string) => {
@@ -405,7 +419,8 @@ test("a held deal has its commission and its contest answered, and ends closed, 
       closed_on: today,
       confirms_customer_leaves: true,
     });
-    expect(tooLate.status, JSON.stringify(tooLate.body)).toBe(409);
+    // Not found if the routine of another test already took it. That it was not closed is read in the next step.
+    expect([404, 409], JSON.stringify(tooLate.body)).toContain(tooLate.status);
     await withErasuresApplied(() =>
       expect.poll(async () => (await call(context, "GET", `/deals/${late}`)).status, { timeout: 40_000 }).toBe(404),
     );
@@ -436,9 +451,7 @@ test("who left reads the page without an account, and the customers arrive in th
 
   const page = await broker.newPage();
   await test.step("without an account, the page of the departure opens and the e-mail says who waits", async () => {
-    await withErasuresApplied(async () => {
-      expect(await takeMail(bruno.email, "Clientes esperam por você no Imobflix")).toContain("1 cliente que você trouxe espera");
-    });
+    expect(await takeWaitingMail(departure, bruno)).toContain("1 cliente que você trouxe espera");
     await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
     await expect(heading(page, `Sua saída de ${owner.account}`)).toBeVisible();
     await expect(region(page, "Negócios retidos").getByText("Em andamento")).toBeVisible();
@@ -508,7 +521,7 @@ test("requests of customers are recorded and answered by both sides, with a yes 
   ];
   await openHeld(broker, yes.id, "Casa da Sara");
   const departure = await leave(broker, bruno);
-  await withErasuresApplied(() => takeMail(bruno.email, "Clientes esperam por você no Imobflix").then(() => {}));
+  await takeWaitingMail(departure, bruno);
 
   const [own, agency] = [await broker.newPage(), await context.newPage()];
   await test.step("the agency says yes to one and no to the other, and who left reads neither", async () => {
@@ -860,7 +873,7 @@ test("the agency reads the same before who left has an account and after the cus
   await openHeld(broker, held.id, "Casa do Hugo");
   const departure = await leave(broker, bruno);
   await send(broker, "POST", `/departures/${departure}/customers/${goes.id}/requests`, { kind: "correction", note: "Endereço" });
-  await withErasuresApplied(() => takeMail(bruno.email, "Clientes esperam por você no Imobflix").then(() => {}));
+  await takeWaitingMail(departure, bruno);
 
   const page = await context.newPage();
   const audit = () => get<Schemas["AuditRecordDto"][]>(context, "/audit-records?per_page=100");
