@@ -191,7 +191,6 @@ function PlanRow({
   const { check, remove } = useFloorPlanWrites(developmentId);
   const [pending, setPending] = useState<"checking" | "removing">();
   const rowRef = useRef<HTMLLIElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   // Removed here, or found to be removed by somebody else.
   useLandingAfterRow(rowRef, sectionRef);
   const { availability, checked_on, name } = plan;
@@ -234,7 +233,6 @@ function PlanRow({
       <Cover plan={plan} />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
         <h3
-          ref={headingRef}
           id={headingId(plan.id)}
           tabIndex={-1}
           className="scroll-mt-20 text-base font-semibold wrap-anywhere"
@@ -296,7 +294,8 @@ function PlanRow({
                 description="Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar."
                 confirmLabel="Remover"
                 onConfirm={() => void run("removing", () => remove(plan), "Planta removida.")}
-                headingRef={headingRef}
+                // The row may leave before the question finishes closing.
+                headingRef={sectionRef}
               />
             )}
           </div>

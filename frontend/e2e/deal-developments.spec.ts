@@ -103,6 +103,7 @@ for (const width of [320, 360, 768, 1280]) {
       const sheet = page.getByRole("dialog", { name: "Ligar a um empreendimento" });
       await sheet.getByRole("searchbox").fill("inv");
       await sheet.getByRole("button", { name: new RegExp(longName) }).press("Enter");
+      await expect(sheet.getByRole("radio", { name: longPlan })).toBeVisible();
       await sheet.getByRole("button", { name: "Ligar empreendimento" }).press("Enter");
       await expect(sheet.getByText("Escolha a planta ou Ainda não sei.")).toBeVisible();
       await expect(sheet.getByRole("radio", { name: longPlan })).toBeFocused();
