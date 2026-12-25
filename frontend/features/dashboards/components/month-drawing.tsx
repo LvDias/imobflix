@@ -19,7 +19,7 @@ export type MonthProps = {
 };
 
 // Only through import(): it brings the library of charts.
-export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, wide }: MonthProps & { wide: boolean }) {
+export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, wide, isLargeText }: MonthProps & { wide: boolean; isLargeText: boolean }) {
   const config = Object.fromEntries(columns.map(({ label }, index) => [`value${index}`, { label, color: colors[index] }]));
   const data = rows.map(({ key, values }) => ({ key, ...Object.fromEntries(values.map((value, index) => [`value${index}`, value])) }));
   const rowOf = (key: unknown) => rows.find((row) => row.key === key);
@@ -31,7 +31,7 @@ export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, w
         aria-label={fact}
         data={data}
         barGap={2}
-        margin={{ top: 8, right: 4, bottom: 0, left: 0 }}
+        margin={{ top: 8, right: 4, bottom: 0, left: 8 }}
       >
         <CartesianGrid vertical={false} />
         <XAxis
@@ -46,6 +46,9 @@ export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, w
           tickFormatter={(key) => rowOf(key)?.label.slice(0, wide ? 3 : 1) ?? ""}
         />
         <YAxis
+          // The library measures the text before its font may have come, and on a phone with large text the amounts take the room
+          // of the months: there they are in "Ver em tabela" and at the touch of a month.
+          hide={isLargeText}
           width="auto"
           tick={{ fill: "var(--muted-foreground)" }}
           tickLine={false}
