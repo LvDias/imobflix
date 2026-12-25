@@ -316,14 +316,14 @@ async fn a_statement_waits_for_its_place_with_the_other_files_and_does_not_count
     );
 }
 
-/// Exactly 20% free: a file would take from what is kept.
-struct FullDisk;
+/// With this percent free: a file would take from what is kept.
+struct FullDisk(u64);
 
 impl Disk for FullDisk {
     fn space(&self) -> Result<DiskSpace, UseCaseError> {
         Ok(DiskSpace {
             total_bytes: 100_000_000_000,
-            free_bytes: 20_000_000_000,
+            free_bytes: 1_000_000_000 * self.0,
         })
     }
 }
@@ -354,7 +354,7 @@ async fn with_the_disk_almost_full_no_route_takes_a_file_and_a_form_without_one_
     let permissions = permissions.map(String::from).collect();
     let actor = Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, Channel::Web);
     let limits = UploadLimits::default();
-    let app = uploads::limit(api, limits, limiter, Arc::new(FullDisk)).layer(Extension(actor));
+    let app = uploads::limit(api, limits, limiter, Arc::new(FullDisk(10))).layer(Extension(actor));
     let send = async |method: &str, path: &str, length: Option<&str>| {
         let mut request = Request::builder().method(method).uri(path);
         if let Some(length) = length {
@@ -374,9 +374,17 @@ async fn with_the_disk_almost_full_no_route_takes_a_file_and_a_form_without_one_
             true => (200, Value::Null),
             false => (409, json!("server_full")),
         };
-        for length in [None, Some("16385")] {
-            assert_eq!(send(method, path, length).await, expected, "{path}");
-        }
+        // Without its size, only what is free now is known.
+        let expected_without_size = match path.contains("erasure-requests") {
+            true => (200, Value::Null),
+            false => expected.clone(),
+        };
+        assert_eq!(
+            send(method, path, None).await,
+            expected_without_size,
+            "{path}"
+        );
+        assert_eq!(send(method, path, Some("16385")).await, expected, "{path}");
         let form = send(method, path, Some("16384")).await;
         assert_eq!(form, (200, Value::Null), "{path}");
     }
@@ -407,7 +415,7 @@ async fn the_api_checks_the_disk_before_a_file_and_does_not_count_the_refused_on
             BodyLimits::default(),
         ))
     };
-    let full = with_disk(Arc::new(FullDisk));
+    let full = with_disk(Arc::new(FullDisk(20)));
     let ana = Person::ana(&pool).await.sign_in(&full).await;
     for route in [("PUT", PHOTO), ("POST", DOCUMENTS)] {
         let refused = upload(&full, &ana, route, JPG.to_vec()).await;
@@ -416,4 +424,43 @@ async fn the_api_checks_the_disk_before_a_file_and_does_not_count_the_refused_on
     let roomy = with_disk(Arc::new(RoomyDisk));
     let saved = upload(&roomy, &ana, ("PUT", PHOTO), JPG.to_vec()).await;
     assert_eq!(saved.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_15_percent_free_only_the_file_of_a_request_to_erase_enters(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let limiter = auth_context(
+        pool,
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    )
+    .rate_limiter();
+    async fn taken(_: Bytes) {}
+    let [documents, request, attachment] = [
+        "/api/contact-documents",
+        "/api/contacts/{id}/erasure-requests",
+        "/api/erasure-requests/{id}/attachment",
+    ];
+    let api = Router::new()
+        .route(documents, routing::post(taken))
+        .route(request, routing::post(taken))
+        .route(attachment, routing::post(taken));
+    let permissions = ["customer:document", "customer:manage"].map(String::from);
+    let actor = Actor::new(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        permissions.to_vec(),
+        Channel::Web,
+    );
+    let limits = UploadLimits::default();
+    let app = uploads::limit(api, limits, limiter, Arc::new(FullDisk(15))).layer(Extension(actor));
+    for (path, expected) in [(documents, 409), (request, 200), (attachment, 200)] {
+        let file = vec![0; 100_000];
+        let request = Request::post(path)
+            .header(header::CONTENT_LENGTH, file.len())
+            .body(Body::from(file))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status().as_u16(), expected, "{path}");
+    }
 }

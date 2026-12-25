@@ -48,9 +48,14 @@ pub const FILE_ROUTES: [(&str, &str, Option<&str>); 11] = [
     ("PUT", "/api/profile/photo", None),
     ("PUT", "/api/profile/creci-card", None),
 ];
-/// What the forms with an optional file take without it, so a request to erase somebody is always
-/// registered.
+/// What the forms with an optional file take without it, so a request to erase somebody without a
+/// file is registered with the disk full.
 const FORM_BYTES: u64 = 16 * 1024;
+/// Who asks to be erased has a deadline in the law, so its file still enters with less space.
+const ERASURE_FILES: [&str; 2] = [
+    "/api/contacts/{id}/erasure-requests",
+    "/api/erasure-requests/{id}/attachment",
+];
 const RETRY_WHEN_BUSY: Duration = Duration::seconds(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,7 +175,12 @@ async fn before_the_body(
     // A photo has a check of its own, which counts its versions and answers a repeated send. The
     // confirmation of a statement brings no file, and finishes what was already read.
     if !matches!(path, PROPERTY_PHOTOS | STATEMENT_CONFIRMATION) {
-        check_disk(uploads.disk.as_ref(), &request)?;
+        let kept_percent = if ERASURE_FILES.contains(&path) {
+            10
+        } else {
+            20
+        };
+        check_disk(uploads.disk.as_ref(), kept_percent, &request)?;
     }
     let _slot = Slot::take(&uploads, sender)?;
     let [person, account] = [actor.user_id(), actor.workspace_id()].map(|id| id.to_string());
@@ -209,11 +219,11 @@ async fn before_the_body(
         })
 }
 
-fn check_disk(disk: &dyn Disk, request: &Request) -> Result<(), UseCaseError> {
+fn check_disk(disk: &dyn Disk, kept_percent: u64, request: &Request) -> Result<(), UseCaseError> {
     let length = request.headers().get(CONTENT_LENGTH);
     let length: Option<u64> = length.and_then(|value| value.to_str().ok()?.parse().ok());
     if length.is_some_and(|bytes| bytes <= FORM_BYTES)
-        || disk.space()?.has_room_for(length.unwrap_or(0))
+        || disk.space()?.keeps_free(kept_percent, length.unwrap_or(0))
     {
         return Ok(());
     }

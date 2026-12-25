@@ -12,7 +12,12 @@ pub struct DiskSpace {
 impl DiskSpace {
     /// The database is on the same disk.
     pub fn has_room_for(self, bytes: u64) -> bool {
-        self.free_bytes.saturating_sub(bytes) >= self.total_bytes / 5
+        self.keeps_free(20, bytes)
+    }
+
+    /// After these bytes.
+    pub fn keeps_free(self, percent: u64, bytes: u64) -> bool {
+        self.free_bytes.saturating_sub(bytes) >= self.total_bytes / 100 * percent
     }
 }
 
@@ -29,13 +34,12 @@ pub struct PhotoSpace {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SpaceWarning {
-    pub used_bytes: i64,
-    pub total_bytes: i64,
-    pub disk: DiskSpace,
+pub enum SpaceWarning {
+    Photos { used_bytes: i64, total_bytes: i64 },
+    Disk(DiskSpace),
 }
 
-/// Tells who runs the server, at most once a day.
+/// Tells who runs the server, at most once a day of each one.
 #[async_trait]
 pub trait SpaceAlert: Send + Sync {
     async fn send(&self, warning: SpaceWarning) -> Result<(), UseCaseError>;
