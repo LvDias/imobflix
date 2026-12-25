@@ -5,10 +5,11 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
-import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter, useAfterRedraw } from "@/components/shared/focus-next";
 import { HomeBlock } from "@/components/shared/home-block";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
+import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
@@ -36,12 +37,16 @@ export function RentalNoticesBlock() {
   const permissions = useCurrentUser().data?.workspace?.permissions;
   const canChange = Boolean(permissions?.includes("property:write") && permissions.includes("customer:document"));
   const query = useRentalNotices();
+  // Here, because the row leaves, and with the last one so does the whole block.
+  const afterRedraw = useAfterRedraw();
+  const landAfter = (row: HTMLElement, next: HTMLElement | null) =>
+    afterRedraw(() => focusNext(row, next?.isConnected ? next : (headingRef.current ?? shownTitle())));
   if (!query.data?.total) return null;
   return (
     <HomeBlock title="Locações para acompanhar" count={query.data.total} empty="" query={query} headingRef={headingRef}>
       <ul ref={listRef} className="divide-y">
         {query.data.rows.map((row) => (
-          <NoticeRow key={row.id} row={row} canChange={canChange} headingRef={headingRef} />
+          <NoticeRow key={row.id} row={row} canChange={canChange} onDismissed={landAfter} />
         ))}
       </ul>
       <LoadMore query={query} listRef={listRef}>
@@ -54,11 +59,11 @@ export function RentalNoticesBlock() {
 function NoticeRow({
   row,
   canChange,
-  headingRef,
+  onDismissed,
 }: {
   row: RentalNotice;
   canChange: boolean;
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  onDismissed: (row: HTMLElement, next: HTMLElement | null) => void;
 }) {
   const { code, notice, property_id, title } = row;
   const rowRef = useRef<HTMLLIElement>(null);
@@ -71,7 +76,7 @@ function NoticeRow({
     setIsPending(true);
     try {
       await dismiss(row);
-      if (element) focusNext(element, next?.isConnected ? next : headingRef.current);
+      if (element) onDismissed(element, next);
     } catch (error) {
       if (!(error instanceof Error)) return;
       toast.error(error instanceof ApiError && error.status === 409 ? changeNotSaved : failureText(error));

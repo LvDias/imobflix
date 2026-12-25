@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,12 @@ function StatusForm({ Deals, ...props }: PropertyFormProps & { Deals: DealSlots[
       value,
       label: `${statuses[value].label}${value === property.status ? " (situação atual)" : ""}`,
     }));
+  // The rental may answer after the choice, and takes it out of the options.
+  const isOffered = options.some(({ value }) => value === chosen);
+  const { resetField } = form;
+  useEffect(() => {
+    if (!isOffered) resetField("status");
+  }, [isOffered, resetField]);
   return (
     <PropertyForm
       {...props}

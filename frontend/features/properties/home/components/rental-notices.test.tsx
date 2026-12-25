@@ -69,7 +69,21 @@ describe("rentals to follow, on Início", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Entendi: renovação do imóvel IM-0001" }));
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
     expect(dismissed).toEqual(["d?version=4"]);
-    expect(screen.getByRole("listitem")).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("listitem")).toHaveFocus());
+  });
+
+  it("goes to the title of the page when the only notice leaves with its block", async () => {
+    notices = [renewal];
+    renderSignedIn(
+      <>
+        <h1 tabIndex={-1}>Início</h1>
+        <RentalNoticesBlock />
+      </>,
+      both,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Entendi/ }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+    expect(screen.queryByRole("heading", { name: /Locações para acompanhar/ })).not.toBeInTheDocument();
   });
 
   it("asks nothing from who cannot change", async () => {

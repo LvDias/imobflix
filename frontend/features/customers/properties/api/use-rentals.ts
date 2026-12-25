@@ -72,14 +72,14 @@ export function useRentalChanges(id: string, rental_id: string) {
   });
 }
 
-// A calculation of the API that saves nothing.
+// A calculation of the API that saves nothing. Out of rentalsKey: read again after the ending, it would be refused.
 export function usePenalty(
   id: string,
   { id: rental_id, version }: Rental,
   asked: Schemas["PreviewPropertyRentalPenaltyBody"] | undefined,
 ) {
   return useQuery({
-    queryKey: [...rentalsKey, id, "penalty", rental_id, version, asked],
+    queryKey: ["customers", "property-rental-penalty", id, rental_id, version, asked],
     queryFn: ({ signal }) =>
       answer(
         api.POST("/api/properties/{id}/rentals/{rental_id}/penalty-previews", {

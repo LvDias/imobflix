@@ -379,6 +379,25 @@ describe("the rental of a property", () => {
     );
   });
 
+  it("shows in its field what the API says of a fee above the rent", async () => {
+    answerToRegister = () =>
+      HttpResponse.json(
+        { error: { code: "validation_error", field: "fee", message: "A taxa não pode passar do aluguel." } },
+        { status: 422 },
+      );
+    open();
+    const sheet = await openSheet();
+    await fillRequired(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: /^Administração e comissão/ }));
+    await choose(sheet, "Sim");
+    await choose(sheet, "Passa pela minha conta");
+    await choose(sheet, "Em reais");
+    await userEvent.type(sheet.getByLabelText("Taxa por mês em reais"), "9000,00");
+    await save(sheet);
+    expect(await sheet.findByText("A taxa não pode passar do aluguel.")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Taxa por mês em reais")).toHaveFocus();
+  });
+
   it("goes to the landlord before a refused group", async () => {
     owners = [caio, { ...caio, contact_id: "davi", name: "Davi Modelo" }];
     open();
@@ -872,6 +891,18 @@ describe("the end of a rental", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("lands on the section when another tab answered while the sheet was open", async () => {
+    rentals = [passed];
+    const { client } = openPage();
+    await userEvent.click((await alert()).getByRole("button", { name: "Renovar" }));
+    await screen.findByRole("dialog", { name: "Renovar locação" });
+    rentals = [rental];
+    await client.invalidateQueries({ queryKey: ["customers"] });
+    await waitFor(() => expect(screen.queryByText("O prazo da locação terminou em 30/11/2026.")).not.toBeInTheDocument());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+  });
+
   it("goes on without an end after a confirmation", async () => {
     rentals = [passed];
     answerToWrite = () => {
@@ -896,7 +927,7 @@ describe("the end of a rental", () => {
   });
 
   it("shows the penalty that the API calculates, only before the end, and ends with it", async () => {
-    rentals = [{ ...rental, ends_on: "2027-11-30", term_started_on: "2026-06-01" }];
+    rentals = [{ ...rental, ends_on: "2099-11-30", term_started_on: "2026-06-01" }];
     const asked: unknown[] = [];
     server.use(
       http.post(`${path}/locacao/penalty-previews`, async ({ request }) => {
@@ -913,7 +944,10 @@ describe("the end of a rental", () => {
     openPage("off_market");
     await press(/^Encerrar/);
     const sheet = within(await screen.findByRole("dialog", { name: "Encerrar locação" }));
-    expect(sheet.queryByText("Multa proporcional")).not.toBeInTheDocument();
+    for (const refused of ["2025-12-31", "2099-10-30"]) {
+      day("Data do encerramento", refused);
+      expect(sheet.queryByText("Multa proporcional")).not.toBeInTheDocument();
+    }
     day("Data do encerramento", "2026-12-20");
     await userEvent.type(sheet.getByLabelText("Multa combinada (opcional)"), "7500,00");
     expect(await sheet.findByText("Multa pelo tempo que falta: R$ 4.500,00")).toBeInTheDocument();
@@ -931,6 +965,8 @@ describe("the end of a rental", () => {
     const box = (await screen.findByText("Locação encerrada em 20/12/2026.")).closest("div");
     await waitFor(() => expect(box).toHaveFocus());
     expect(box).toHaveTextContent("O imóvel está Fora do mercado.");
+    // Not calculated again for a rental that already ended.
+    expect(asked).toHaveLength(1);
   });
 
   it("does not take a day to come, nor one before the start", async () => {

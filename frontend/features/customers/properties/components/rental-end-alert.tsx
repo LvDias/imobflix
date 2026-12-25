@@ -1,13 +1,13 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import { useRef } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useRentals, type RentalProperty } from "../api/use-rentals";
 import { GoOnWithoutEnd } from "./rental-actions";
 import { useCanChangeRentals } from "./register-rental";
+import { rentalEndId, rentalEndPlace } from "./rental-places";
 import { useRentalSheets } from "./rental-sheets";
 
 // At the top of the record, until somebody says what happened.
@@ -16,11 +16,10 @@ export function RentalEndAlert({ property }: { property: RentalProperty }) {
 }
 
 function EndPassed({ property }: { property: RentalProperty }) {
-  const boxRef = useRef<HTMLDivElement>(null);
   const rental = useRentals(property.id).data?.rows.find(({ state }) => state === "end_passed");
-  const { open, sheets } = useRentalSheets(property, boxRef);
+  const { open, sheets } = useRentalSheets(property, rentalEndPlace);
   return (
-    <div ref={boxRef} tabIndex={-1} className="empty:hidden">
+    <div id={rental && rentalEndId} tabIndex={-1} className="empty:hidden">
       {rental?.ends_on && (
         <Alert role="note">
           <CircleAlert aria-hidden />
@@ -36,7 +35,7 @@ function EndPassed({ property }: { property: RentalProperty }) {
                 </Button>
               )}
               {rental.can_go_on_without_end && (
-                <GoOnWithoutEnd propertyId={property.id} rental={rental} headingRef={boxRef} />
+                <GoOnWithoutEnd propertyId={property.id} rental={rental} headingRef={rentalEndPlace} />
               )}
               {rental.can_end && (
                 <Button

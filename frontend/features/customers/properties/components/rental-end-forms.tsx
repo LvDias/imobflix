@@ -6,12 +6,14 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { businessDate, invalidDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { failureText } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { text } from "@/features/customers/shared/schemas/text";
+import { ApiError } from "@/lib/api/client";
 import { usePenalty, useRentalWrites, type Rental } from "../api/use-rentals";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
@@ -63,23 +65,25 @@ export function RenewForm({ start: rental, propertyId, ...props }: PropertyFormP
   );
 }
 
-const endingSchema = ({ starts_on, ends_on }: Rental) =>
+const endingSchema = (rental: Rental) =>
   z
     .object({
       ended_on: z
         .string()
         .refine(isValidDate, invalidDate)
         .refine((day) => !isValidDate(day) || day <= businessDate(), "A data do encerramento não pode ser depois de hoje.")
-        .refine((day) => !isValidDate(day) || day >= starts_on, "O encerramento não pode ser antes do início."),
+        .refine((day) => !isValidDate(day) || day >= rental.starts_on, "O encerramento não pode ser antes do início."),
       reason: text(500),
       agreed_penalty_cents: z.string(),
     })
     .superRefine(({ agreed_penalty_cents: agreed, ended_on }, context) => {
-      if (isBeforeEnd(ended_on, ends_on) && agreed.trim() && parseMoney(agreed) === undefined)
+      if (mayHavePenalty(ended_on, rental) && agreed.trim() && parseMoney(agreed) === undefined)
         context.addIssue({ code: "custom", path: ["agreed_penalty_cents"], message: invalidMoney });
     });
 
-const isBeforeEnd = (day: string, end: string | null | undefined) => Boolean(end && isValidDate(day) && day < end);
+// Only of a day that the ending takes.
+const mayHavePenalty = (day: string, { starts_on, ends_on }: Rental) =>
+  Boolean(ends_on && isValidDate(day) && day >= starts_on && day <= businessDate() && day < ends_on);
 
 export function EndRentalForm({
   start: rental,
@@ -95,7 +99,7 @@ export function EndRentalForm({
   const { control, formState, register } = form;
   const { errors } = formState;
   const [endedOn, agreed] = useWatch({ control, name: ["ended_on", "agreed_penalty_cents"] });
-  const hasPenalty = isBeforeEnd(endedOn, rental.ends_on);
+  const hasPenalty = mayHavePenalty(endedOn, rental);
   return (
     <PropertyForm
       {...props}
@@ -110,7 +114,7 @@ export function EndRentalForm({
           version: rental.version,
           ended_on,
           reason: reason || null,
-          agreed_penalty_cents: (isBeforeEnd(ended_on, rental.ends_on) && parseMoney(agreed_penalty_cents)) || null,
+          agreed_penalty_cents: (mayHavePenalty(ended_on, rental) && parseMoney(agreed_penalty_cents)) || null,
         })
       }
     >
@@ -171,12 +175,12 @@ function Penalty({
     );
     return () => clearTimeout(timer);
   }, [agreed, endedOn]);
-  const { data, isError } = usePenalty(propertyId, rental, asked);
+  const { data, error } = usePenalty(propertyId, rental, asked);
   const isCurrent = asked?.ended_on === endedOn && asked.agreed_penalty_cents === agreed;
   const penalty = isCurrent && data?.has_penalty ? data : undefined;
   return (
     <div className="space-y-1 text-sm">
-      <div role="status" className="space-y-1 tabular-nums empty:hidden">
+      <div role="status" className="space-y-1 tabular-nums empty:sr-only">
         {penalty && typeof penalty.penalty_cents === "number" && (
           <>
             <p className="font-semibold">Multa pelo tempo que falta: R$ {formatMoney(penalty.penalty_cents)}</p>
@@ -189,7 +193,13 @@ function Penalty({
             {rental.term_started_on !== rental.starts_on && <p>Conta feita sobre o prazo da renovação.</p>}
           </>
         )}
-        {isCurrent && isError && <p>Não foi possível mostrar a conta agora. Ela é feita de novo ao encerrar.</p>}
+        {isCurrent && error && (
+          <p>
+            {error instanceof ApiError && error.status === 422
+              ? failureText(error)
+              : "Não foi possível mostrar a conta agora. Ela é feita de novo ao encerrar."}
+          </p>
+        )}
       </div>
       <p className="text-muted-foreground">É só uma conta, não uma cobrança. Nada é enviado nem lançado.</p>
     </div>

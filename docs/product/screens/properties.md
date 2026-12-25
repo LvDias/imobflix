@@ -234,7 +234,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 **"Encerrar",** `FormSheet`:
 
 - "Data do encerramento", today or before, empty. "Motivo (opcional)": "Não escreva dados de saúde nem de dinheiro das pessoas. O texto é apagado junto com os dados delas."
-- Before the end of a contract with a term, a block "Multa proporcional": "Multa combinada (opcional)", then "Multa pelo tempo que falta: R$ 4.500,00", "R$ 7.500,00 × 18 meses que faltam ÷ 30 meses de contrato." and "É só uma conta, não uma cobrança. Nada é enviado nem lançado." **[confirmar]** After a renewal: "Conta feita sobre o prazo da renovação." When the calculation does not answer: "Não foi possível mostrar a conta agora. Ela é feita de novo ao encerrar." Without a term, the block is not there.
+- With a day between the start and today, before the end of a contract with a term, a block "Multa proporcional": "Multa combinada (opcional)", then "Multa pelo tempo que falta: R$ 4.500,00", "R$ 7.500,00 × 18 meses que faltam ÷ 30 meses de contrato." and "É só uma conta, não uma cobrança. Nada é enviado nem lançado." **[confirmar]** After a renewal: "Conta feita sobre o prazo da renovação." When the calculation does not answer: "Não foi possível mostrar a conta agora. Ela é feita de novo ao encerrar." Without a term, the block is not there.
 - "O imóvel vai para Fora do mercado. Você pode desfazer enquanto não registrar outra locação." Then "Encerrar locação" / "Encerrando…".
 - After it, in "Locação", with the focus: "**Locação encerrada em 30/11/2026.** O imóvel está Fora do mercado." + "Marcar como Disponível", which saves at once, and "Desfazer encerramento". It comes from what the API answers, not from the page: it is the same after a reload, and stays while the ending can be undone. A property that was sold has neither the second sentence nor the first button.
 - **"Desfazer encerramento",** in that notice, while no other contract was recorded: `ConfirmDialog` "Desfazer o encerramento?", "A locação volta a valer, e o imóvel volta para Alugado.", "Desfazer".
@@ -252,7 +252,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 | Adjustment, 30 days | "Reajuste em 15/01/2027" / "Reajuste era em 15/12/2026" |
 | Guarantee, 30 days | "Garantia termina em 15/01/2027" / "Garantia terminou em 15/12/2026" |
 | End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
-| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one or the heading |
+| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page |
 
 Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need both. Loading and failing show nothing, as in the other notices.
 
