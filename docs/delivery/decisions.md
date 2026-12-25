@@ -1191,3 +1191,22 @@ Decided by the Maestro; the product owner may review it:
 - **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
 - **The same save sent again is not a change:** it answers 200 and writes nothing.
 - **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.
+
+## 2026-12-25 — Many people at the same time
+
+- **The API keeps its 10 connections to the database.** They fill only when the processor is already all in use, and then more of them would not help.
+- **Measured** with the release build and the limits of production, on a GitHub runner with 4 cores: 60 accounts, 1.2 million entries, and in each stage pages, saves, photos and one statement of 500 lines. Nothing failed.
+
+  | | 10 people | 30 | 60 | 60 without a pause |
+  |---|---|---|---|---|
+  | Requests a second | 12 | 42 | 82 | 300 |
+  | Início, median / 95% within | 35 / 51 ms | 33 / 46 ms | 38 / 66 ms | 1,340 / 1,607 ms |
+  | The slowest page or save | 87 ms | 109 ms | 152 ms | 2,268 ms |
+  | Connections in use, on average | 0.1 | 0.3 | 0.8 | 7.5 |
+  | Cores in use, API / Postgres | 0.06 / 0.10 | 0.22 / 0.28 | 0.40 / 0.56 | 1.14 / 2.30 |
+  | Memory of the API, at most | 148 MB | 149 MB | 151 MB | 170 MB |
+
+  The first three pause 2 to 6 seconds between pages, as people do. The last one is an effort on purpose: there the processor ends first, most of it in Postgres, and a page takes 1 to 2 seconds.
+- **What it does not prove:** the server is shared and has another processor and another disk. Who asked was on the same machine, without the internet, HTTPS, a browser or the site. Several people in the same account were not measured, and each stage took about a minute.
+- **Look at it again** when Postgres uses more than half of the processor of the server for long, or when a page of the day passes 1 second.
+- **Left as an option:** a request waits up to 30 seconds for a connection. Waiting 5 would answer sooner if the database stopped, but nobody waited even 2 here, so it stays.
