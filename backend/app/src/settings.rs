@@ -17,6 +17,7 @@ pub struct Database {
     pub is_superuser: bool,
     pub rewrites_audit: bool,
     pub log_verbosity: String,
+    /// Of the last hour, so that the ones from before a change in the proxy do not hide that it broke.
     /// The hash of an address changes with the limit, so only the ones of one limit are counted together.
     pub visitor_addresses: i64,
 }
@@ -30,7 +31,8 @@ impl Server {
              has_table_privilege(current_user, 'audit.records', 'UPDATE, DELETE') AS rewrites_audit, \
              current_setting('log_error_verbosity') AS log_verbosity, \
              (SELECT coalesce(max(addresses), 0) FROM (SELECT count(*) AS addresses FROM auth.rate_limits \
-             WHERE scope LIKE '%\\_per\\_ip' GROUP BY scope) AS of_each_limit) AS visitor_addresses \
+             WHERE scope LIKE '%\\_per\\_ip' \
+             AND EXISTS (SELECT FROM unnest(hits) AS hit WHERE hit > now() - interval '1 hour') GROUP BY scope) AS of_each_limit) AS visitor_addresses \
              FROM pg_roles WHERE rolname = current_user",
         )
         .fetch_one(pool)

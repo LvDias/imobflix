@@ -251,10 +251,11 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_c
     // The same two people in two limits, where each address has another hash.
     sqlx::query(
         "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES \
-         ('failed_sign_ins_per_ip', 'hash-a', '{}'), ('failed_sign_ins_per_ip', 'hash-b', '{}'), \
-         ('codes_per_ip', 'hash-c', '{}'), ('codes_per_ip', 'hash-d', '{}'), \
-         ('failed_sign_ins_per_email_and_ip', 'hash-e', '{}'), ('failed_sign_ins_per_email_and_ip', 'hash-f', '{}'), \
-         ('failed_sign_ins_per_email_and_ip', 'hash-g', '{}')",
+         ('failed_sign_ins_per_ip', 'hash-a', ARRAY[now()]), ('failed_sign_ins_per_ip', 'hash-b', ARRAY[now()]), \
+         ('codes_per_ip', 'hash-c', ARRAY[now()]), ('codes_per_ip', 'hash-d', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-e', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-f', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-g', ARRAY[now()])",
     )
     .execute(&pool)
     .await
@@ -279,6 +280,17 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_c
         assert!(logs.contains(part), "{part}: {logs}");
     }
     assert!(!logs.contains("hash-"), "{logs}");
+
+    // Two of yesterday and one of now: the proxy may have broken in between.
+    sqlx::query(
+        "UPDATE auth.rate_limits SET hits = ARRAY[now() - interval '1 day'] \
+         WHERE subject_hash IN ('hash-a', 'hash-c', 'hash-d')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let logs = line(&app).await;
+    assert!(logs.contains("visitor_addresses=1"), "{logs}");
 
     let logs = line(&pool).await;
     for part in [

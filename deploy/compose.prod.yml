@@ -131,6 +131,9 @@ services:
     <<: *hardened
     image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
     restart: "no"
+    user: node
+    mem_limit: 128m
+    memswap_limit: 128m
     entrypoint: ["node", "/etc/evolution/instance.mjs"]
     networks: [whatsapp]
     depends_on: [imobflix-evolution]

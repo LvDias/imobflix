@@ -107,7 +107,8 @@ If something is not what the panel should say, read the name of that variable le
 
 | Last line | What to do |
 |---|---|
-| `WhatsApp instance ready: …` | nothing |
+| `WhatsApp instance ready: …` | nothing. With `baileys` a phone is connected. With `cloud_api` it does not prove that the token of Meta works: only a code that arrives does |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: …no phone is connected…` | only with `baileys`: connect the phone, below, and press **Deploy** again to read the line that says it is ready. Right after the instance is created this is expected |
 | `ERROR, NO WHATSAPP MESSAGE LEAVES: the instance is there, but EVOLUTION_API_KEY is not its key` | the key changed in the panel and not in Evolution, which keeps the one of when the instance was created. Put the former one back. If it does not work any more, choose another `EVOLUTION_INSTANCE`, such as `otp-cloud-2`, and press **Deploy** |
 | `ERROR, NO WHATSAPP MESSAGE LEAVES: to create the instance, set EVOLUTION_META_PHONE_NUMBER_ID…` | write the two variables and press **Deploy** |
 | `ERROR, NO WHATSAPP MESSAGE LEAVES: Evolution refused to create the instance…` or `…Evolution did not answer in 5 minutes…` | read the log of `imobflix-evolution`, and press **Deploy** again |
@@ -141,7 +142,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Enter once with a wrong password from two networks (home and mobile data), and within a day restart the API. In the line `settings in force`, `visitor_addresses` must be 2 or more. It is only a number: how many different addresses the limits of the last two days have seen, of who signs up, enters with a wrong password, recovers a password or sends a form. If it is 1, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Enter once with a wrong password from two networks (home and mobile data), and within an hour restart the API. In the line `settings in force`, `visitor_addresses` must be 2 or more. It is only a number: how many different addresses the limits have seen in the last hour, of who signs up, enters with a wrong password, recovers a password or sends a form. If it is 1, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
 7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. The one of the API is `open_files`, in the line `settings in force`. The site and Caddy are other containers, and the API does not see theirs. This only reads the three:
 
    ```
