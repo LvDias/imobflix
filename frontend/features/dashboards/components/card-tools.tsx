@@ -5,7 +5,6 @@ import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
 import type { Card } from "../catalog";
 import { nameOf } from "../texts";
-import { CardForm, type Book } from "./card-form";
 
 const square = "size-11 aria-disabled:opacity-50 md:size-9";
 
@@ -14,11 +13,10 @@ export function CardTools({
   place,
   count,
   leaving,
-  books,
+  form,
   headingRef,
   onPointerDown,
   onMove,
-  onApply,
   onRemove,
 }: {
   card: Card;
@@ -26,15 +24,15 @@ export function CardTools({
   count: number;
   // The formulas that calculate with this card, which leave with it.
   leaving: Card[];
-  books: Book[];
+  form: (close: () => void) => React.ReactNode;
   headingRef: React.RefObject<HTMLElement | null>;
   onPointerDown: (event: React.PointerEvent) => void;
   onMove: (to: number, button: HTMLElement) => void;
-  onApply: (card: Card) => void;
   onRemove: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const name = nameOf(card);
+  const isFormula = card.kind === "formula";
   const remove = (onClick?: () => void) => (
     <Button variant="ghost" size="icon" className={square} aria-label={`Tirar ${name}`} title="Tirar do painel" onClick={onClick}>
       <X aria-hidden />
@@ -72,23 +70,16 @@ export function CardTools({
       <span className="flex-1" />
       {card.kind !== "unknown" && (
         <FormSheet
-          title="Ajustar cartão"
+          title={isFormula ? "Editar fórmula" : "Ajustar cartão"}
           open={open}
           onOpenChange={setOpen}
           trigger={
-            <Button variant="ghost" size="icon" className={square} aria-label={`Ajustar ${name}`} title="Gráfico, período e tamanho">
+            <Button variant="ghost" size="icon" className={square} aria-label={`Ajustar ${name}`} title={isFormula ? "Fórmula, título e tamanho" : "Gráfico, período e tamanho"}>
               <SlidersHorizontal aria-hidden />
             </Button>
           }
         >
-          <CardForm
-            start={card}
-            books={books}
-            onApply={(changed) => {
-              onApply(changed);
-              setOpen(false);
-            }}
-          />
+          {form(() => setOpen(false))}
         </FormSheet>
       )}
       {leaving.length === 0 ? (

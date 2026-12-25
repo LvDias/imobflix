@@ -228,3 +228,40 @@ test("a card is dragged with the finger on a phone, and the page does not scroll
   await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
   await context.close();
 });
+
+for (const width of [360, 1280]) {
+  test(`a card is made with a formula at ${width}px, by the names offered, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await page.getByRole("button", { name: /^Criar com fórmula/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Criar com fórmula" });
+    const field = sheet.getByRole("combobox", { name: "Fórmula" });
+    await expect(field).toBeFocused();
+    await page.keyboard.type("rec");
+    await expect(sheet.getByRole("listbox", { name: "Sugestões" })).toBeInViewport();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("-ga");
+    await sheet.getByRole("option", { name: /^Gastos,/ }).click();
+    await expect(field).toHaveValue("=[Receitas]-[Gastos]");
+    await expect(field).toBeFocused();
+    await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Pôr no painel" }).click();
+    await expect(page.getByRole("region", { name: "Minha conta" })).toBeFocused();
+    await page.getByRole("button", { name: "Pronto" }).click();
+    await expect(page.getByRole("region", { name: "Minha conta" })).toContainText("R$");
+  });
+}
+
+test("nothing of the formula is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await edit(page);
+  await page.getByRole("button", { name: "Pôr cartão" }).click();
+  await page.getByRole("button", { name: /^Criar com fórmula/ }).click();
+  await page.keyboard.type("s");
+  await expect(page.getByRole("listbox", { name: "Sugestões" })).toBeVisible();
+  await expectNothingLost(page);
+});

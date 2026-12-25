@@ -171,7 +171,7 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
   );
 }
 
-function FormulaResult({ result }: { result: Result }) {
+export function FormulaResult({ result }: { result: Result }) {
   if (result.state === "loading") return <Waiting className="h-9 w-32" />;
   if (result.state !== "ready") return <Unread icon={result.state === "denied" ? Lock : CircleAlert}>{result.message}</Unread>;
   const { value, isPartial, notes } = result;

@@ -1,6 +1,6 @@
 # Panel (`/painel`)
 
-The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. The field of a formula comes next. Texts marked † wait for the owner of the product.
+The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. Texts marked † wait for the owner of the product.
 
 ## Menu
 
@@ -64,12 +64,24 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - Without a change, "Pronto" sends nothing.
 - **"Voltar ao painel pronto"** †, below the cards and only for who already saved one, erases the panel of the person after a question. It does not wait for "Pronto". A second try after a lost answer finds nothing to erase, and that is a success.
 
+### The formula
+
+"Criar com fórmula" †, first in "Pôr cartão", and "Ajustar" on a card that already has one. At most 30.
+
+- **"Fórmula":** starts with "=". The names of the cards, the columns after a point and the functions are offered while the person types; arrows and Enter choose, and the first Escape closes only the list. "Usar um cartão" †, "Exemplos prontos" † and "Funções" † put the same by touch, where the cursor is. An example is only there when the panel has its cards.
+- **"Como vai ficar"** †: the result, calculated after a pause of the typing and with the ceiling of the panel. With a card that was not read yet: "A conta usa um cartão que ainda não foi lido. O resultado aparece quando você tocar em Pronto." †
+- What is wrong is said below the field, in the words of the engine. A formula that cannot be read does not enter the panel. One that only has no result now, as a division by zero, does, and the card says why.
+- **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, and what only counts is a number.
+- "Título", with "Não escreva nome de pessoa." †, and the width.
+- It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
+
 ### Saving
 
 - The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
 - **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
 - **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
 - **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
+- **After a lost answer,** "Pronto" sends even when everything is back to how it began, and "Cancelar" reads the panel again and says "O último envio pode ter sido salvo." †
 - **Limit:** two devices that make the first panel at the same instant make two, and the page shows the older one.
 - A card of a newer version of the site only offers "Tirar": the server does not save a panel with it.
 - The code of a new card is short (`c9`), because a formula cites cards by their codes and has a ceiling.

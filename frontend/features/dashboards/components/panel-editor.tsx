@@ -18,13 +18,12 @@ import { useRemovePanel, useSavePanel, type Panel } from "../api/use-saved-panel
 import { engineCards } from "../calculation";
 import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry } from "../catalog";
 import { nameOf } from "../texts";
-import type { Book } from "./card-form";
+import { CardForm, type Book } from "./card-form";
 import { CardGallery } from "./card-gallery";
 import { CardTools } from "./card-tools";
+import { FormulaForm } from "./formula-form";
 import { panelGrid, PanelCardBox } from "./panel-card";
 import { useCardDrag } from "./use-card-drag";
-
-const maxNumbers = 24;
 
 export function PanelEditor({
   start: startNow,
@@ -67,9 +66,12 @@ export function PanelEditor({
   const lost = useRef<string[]>([]);
   const lateFailure = useLateFailure(undefined, { name: "Painel" });
   const dirty = written(cards) !== written(start);
-  const formulas = useMemo(() => engineCards(cards, undefined), [cards]);
-  const read = new Set(asked.map((each) => JSON.stringify(each)));
-  const count = cards.filter(({ kind }) => kind !== "formula").length;
+  // Only prepared: a formula is calculated in its own sheet, so that a heavy panel always opens to be changed.
+  const { isRead, engine } = useMemo(() => {
+    const read = new Set(asked.map((each) => JSON.stringify(each)));
+    const isRead = (card: Card) => askedOf(card).some((now) => read.has(JSON.stringify(now)));
+    return { isRead, engine: engineCards(cards, numbers, (card) => !isRead(card) || isReading) };
+  }, [asked, cards, numbers, isReading]);
   useLeaveGuard(dirty, setExit);
   useEffect(() => focusOnMount(headingRef.current), []);
 
@@ -107,14 +109,18 @@ export function PanelEditor({
   function add(entry: Entry) {
     // The book that the panel already uses: the person did not choose another one.
     const used = cards.map(({ filter }) => filter?.book_id).find((id) => books.some((book) => book.id === id));
-    const card = cardOf(entry, freeId(cards), used ?? bookId);
-    change([...cards, card], `${entry.title} entrou no fim do painel.`);
+    return put(cardOf(entry, freeId(cards), used ?? bookId));
+  }
+
+  function put(card: Card) {
+    change([...cards, card], `${nameOf(card)} entrou no fim do painel.`);
     return focusCard(card.id);
   }
 
   async function save() {
     if (isBusy) return;
-    if (!dirty) return onEnd();
+    // With a lost answer, what is saved may not be how it began.
+    if (!dirty && lost.current.length === 0) return onEnd();
     // Not the callbacks of the mutation: they do not run on a page left behind.
     try {
       await saving.mutateAsync({ cards, base, lost: lost.current });
@@ -124,6 +130,14 @@ export function PanelEditor({
     }
     toast.success("Painel salvo.");
     onEnd();
+  }
+
+  function leave() {
+    onEnd();
+    if (lost.current.length === 0) return;
+    toast.warning("O último envio pode ter sido salvo.");
+    // Failed, it leaves the panel as it was read before, and the notice already said what may have happened.
+    onReload().catch(() => {});
   }
 
   async function goBack(id: string) {
@@ -150,12 +164,23 @@ export function PanelEditor({
             Editar painel
           </h2>
           <div inert={isBusy} className="flex flex-wrap items-center gap-2 inert:opacity-60">
-            {count < maxNumbers ? (
-              <CardGallery entries={entries} cards={cards} onAdd={add} />
-            ) : (
-              <p className="text-sm text-muted-foreground">O painel já tem {maxNumbers} cartões, que é o máximo.</p>
-            )}
-            <Button variant="outline" className="h-11 md:h-9" onClick={() => (dirty ? setAsking(true) : onEnd())}>
+            <CardGallery
+              entries={entries}
+              cards={cards}
+              onAdd={add}
+              formula={(done) => (
+                <FormulaForm
+                  start={{ id: freeId(cards), kind: "formula", title: "Minha conta", width: 1, height: 1 }}
+                  isNew
+                  cards={cards}
+                  engine={engine}
+                  isReading={isReading}
+                  submitLabel="Pôr no painel"
+                  onApply={(card) => done(put(card))}
+                />
+              )}
+            />
+            <Button variant="outline" className="h-11 md:h-9" onClick={() => (dirty ? setAsking(true) : leave())}>
               Cancelar
             </Button>
           </div>
@@ -182,15 +207,14 @@ export function PanelEditor({
       )}
       <div ref={listRef} inert={isBusy} className={cn(panelGrid, "inert:opacity-60")}>
         {cards.map((card, place) => {
-          const [now] = askedOf(card);
-          const isRead = Boolean(now) && read.has(JSON.stringify(now));
+          const isKnown = isRead(card);
           return (
             <PanelCardBox
               key={card.id}
               card={card}
               books={books}
-              numbers={isRead ? numbers?.find(({ id }) => id === card.id) : undefined}
-              isReading={isRead && isReading}
+              numbers={isKnown ? numbers?.find(({ id }) => id === card.id) : undefined}
+              isReading={isKnown && isReading}
               lifted={drag?.id === card.id}
               target={drag !== null && drag.over === card.id && drag.id !== card.id}
               tools={
@@ -199,7 +223,17 @@ export function PanelEditor({
                   place={place}
                   count={cards.length}
                   leaving={leavingWith(cards, card.id).filter((each) => each !== card)}
-                  books={books}
+                  form={(close) => {
+                    const apply = (changed: Card) => {
+                      change(cards.map((each) => (each === card ? changed : each)), `${nameOf(changed)} mudou.`);
+                      close();
+                    };
+                    return card.kind === "formula" ? (
+                      <FormulaForm start={card} isNew={false} cards={cards} engine={engine} isReading={isReading} submitLabel="Aplicar" onApply={apply} />
+                    ) : (
+                      <CardForm start={card} books={books} onApply={apply} />
+                    );
+                  }}
                   headingRef={headingRef}
                   onPointerDown={(event) => onPointerDown(event, card.id)}
                   onMove={(to, button) => {
@@ -207,15 +241,14 @@ export function PanelEditor({
                     // The browser takes the focus from what changes place in the page.
                     afterRedraw(() => button.focus());
                   }}
-                  onApply={(changed) => change(cards.map((each) => (each === card ? changed : each)), `${nameOf(changed)} mudou.`)}
                   onRemove={() => remove(card)}
                 />
               }
             >
               {card.kind === "formula" ? (
-                <code className="text-sm wrap-anywhere">{toTyped(card.text ?? "", formulas)}</code>
+                <code className="text-sm wrap-anywhere">{toTyped(card.text ?? "", engine)}</code>
               ) : (
-                card.kind === "numbers" && !isRead && <p className="text-sm text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
+                card.kind === "numbers" && !isKnown && <p className="text-sm text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
               )}
             </PanelCardBox>
           );
@@ -253,7 +286,7 @@ export function PanelEditor({
         onLeave={() => {
           setAsking(false);
           setExit(undefined);
-          onEnd();
+          leave();
           if (exit) router.push(exit);
         }}
         fallbackFocus={headingRef}
