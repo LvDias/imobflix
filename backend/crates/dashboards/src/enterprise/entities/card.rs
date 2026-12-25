@@ -7,8 +7,9 @@ use crate::enterprise::value_objects::{
     CardKind, Chart, Format, Grouping, Measure, Period, Source,
 };
 
-const COLUMNS: u16 = 4;
-const MAX_HEIGHT: u16 = 3;
+/// In steps of the grid, which has 12 columns. Small steps, so that a card follows the hand that drags its edge.
+pub const MIN_SIZE: u16 = 2;
+const MAX_SIZE: u16 = 12;
 const MAX_MEASURES: usize = 2;
 const MAX_ID: usize = 36;
 const MAX_TITLE: usize = 60;
@@ -126,14 +127,14 @@ impl Card {
             "Use até 60 caracteres no título.",
         )?;
         require(
-            (1..=COLUMNS).contains(&data.width),
+            (MIN_SIZE..=MAX_SIZE).contains(&data.width),
             "width",
-            "Escolha uma largura de 1 a 4.",
+            "Escolha uma largura de 2 a 12.",
         )?;
         require(
-            (1..=MAX_HEIGHT).contains(&data.height),
+            (MIN_SIZE..=MAX_SIZE).contains(&data.height),
             "height",
-            "Escolha uma altura de 1 a 3.",
+            "Escolha uma altura de 2 a 12.",
         )?;
         match data.kind {
             CardKind::Numbers => check_numbers(&data)?,
@@ -280,8 +281,8 @@ pub mod tests {
             id: id.into(),
             kind: CardKind::Numbers,
             title: None,
-            width: 4,
-            height: 2,
+            width: 6,
+            height: 4,
             chart: Some(Chart::Number),
             source: Some(Source::OpenDeals),
             measures: vec![Measure::Count],
@@ -535,13 +536,13 @@ pub mod tests {
             height,
             ..numbers("a")
         };
-        Card::new(sized(1, 1)).unwrap();
-        Card::new(sized(4, 3)).unwrap();
+        Card::new(sized(2, 2)).unwrap();
+        Card::new(sized(12, 12)).unwrap();
         for (field, data) in [
-            ("width", sized(0, 1)),
-            ("width", sized(5, 1)),
-            ("height", sized(1, 0)),
-            ("height", sized(1, 4)),
+            ("width", sized(1, 2)),
+            ("width", sized(13, 2)),
+            ("height", sized(2, 1)),
+            ("height", sized(2, 13)),
         ] {
             assert_eq!(refused(data).as_deref(), Some(field));
         }

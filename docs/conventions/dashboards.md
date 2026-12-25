@@ -2,7 +2,7 @@
 
 `crates/dashboards`, schema `dashboards`. Each person arranges up to 10 dashboards in each account.
 
-- **Only the arrangement is stored:** the cards, their order, size, filters and formulas. Never a number, nor the result of a formula. The ready-made dashboard belongs to the page and is not stored.
+- **Only the arrangement is stored:** the cards, their order, size, filters and formulas. Never a number, nor the result of a formula. A card has from 2 to 12 columns and from 2 to 12 steps of height, in a grid of 12; the smallest size of each chart is of the page. The ready-made dashboard belongs to the page and is not stored.
 - **A dashboard is of one membership.** `member_id` comes from the session, never from the request. The one of a colleague, of another account and an invented one get the same 404, for the owner of the account too.
 - Every role may arrange one: it opens nothing. What a card shows is checked at each reading.
 - A book, category or stage of another account is stored like an invented one. Only the reading of the card says that there is no access: the saving never tells them apart.

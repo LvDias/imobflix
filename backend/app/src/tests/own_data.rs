@@ -157,7 +157,7 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
     }
     let card = |title: &str| {
         json!({ "name": "Painel", "cards": [{ "id": "a", "kind": "formula", "title": title,
-            "width": 1, "height": 1, "text": "=1+1" }] })
+            "width": 2, "height": 2, "text": "=1+1" }] })
     };
     let (status, _) = call(&router, &session, "POST", "/api/dashboards", card("Meta")).await;
     assert_eq!(status, 201);

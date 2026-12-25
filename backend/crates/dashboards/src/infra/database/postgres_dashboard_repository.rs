@@ -254,7 +254,7 @@ mod tests {
         repository.insert(&made, 10).await.unwrap();
         sqlx::query(
             "UPDATE dashboards.dashboards SET cards = '[{\"id\": \"a\", \"kind\": \"note\"}, \
-             {\"id\": \"b\", \"kind\": \"formula\", \"width\": 1, \"height\": 1, \"text\": \"=1\"}]'",
+             {\"id\": \"b\", \"kind\": \"formula\", \"width\": 2, \"height\": 2, \"text\": \"=1\"}]'",
         )
         .execute(&pool)
         .await
