@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
@@ -75,6 +76,15 @@ export const endContestTerm = (requestId: string) =>
     "exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE customers.erasure_requests SET contest_until = CURRENT_DATE - 2,
      question_since = question_since - interval '16 days' WHERE id = '${requestId}'`,
+  );
+
+/** Runs the script of `suspend-account.md` as the guide does. */
+export const changeSuspension = (step: "suspend" | "lift", workspaceId: string) =>
+  execFileSync(
+    "docker",
+    ["exec", "-i", `${project}-postgres-1`, "psql", "-q", "-v", "ON_ERROR_STOP=1", "-v", `step=${step}`, "-v", `account=${workspaceId}`,
+      "-U", "imobflix", "-d", "imobflix"],
+    { input: readFileSync("../docs/ops/suspend-account.sql"), stdio: ["pipe", "ignore", "pipe"] },
   );
 
 /** An account whose owner is gone, which cannot happen: storing a lead of its site form there is an error of the server. */
