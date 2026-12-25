@@ -54,6 +54,7 @@ beforeEach(() => {
   server.use(
     http.get(at, () => HttpResponse.json({ data: saved })),
     http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
+    http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: false } })),
     http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
     http.patch(at, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
@@ -231,6 +232,41 @@ describe("situation", () => {
     expect(await screen.findByText("Situação alterada para Vendido.")).toBeInTheDocument();
     expect(sent).toEqual([{ method: "PUT", path: "status", body: { status: "sold", version: 3 } }]);
     await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it.each([
+    ["rent", ["Alugado (situação atual)"]],
+    ["sale_and_rent", ["Vendido", "Alugado (situação atual)"]],
+  ] as const)("leaves only what a rental in force allows, for %s", async (purpose, labels) => {
+    server.use(http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: true } })));
+    open({ purpose, status: "rented" });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mudar situação" });
+    expect(
+      await within(dialog).findByText("Há uma locação em vigor. Para voltar ao mercado, encerre a locação."),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("radio").map((radio) => (radio as HTMLButtonElement).labels[0]?.textContent)).toEqual(labels);
+  });
+
+  it("drops the choice that the rental in force takes away", async () => {
+    let answerRental = () => {};
+    const held = new Promise<void>((resolve) => (answerRental = resolve));
+    server.use(
+      http.get(`${at}/rentals/situation`, async () => {
+        await held;
+        return HttpResponse.json({ data: { is_rented: true } });
+      }),
+    );
+    open({ purpose: "rent", status: "rented" });
+    await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
+    const dialog = await screen.findByRole("dialog", { name: "Mudar situação" });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Disponível" }));
+    answerRental();
+    await waitFor(() => expect(within(dialog).queryByRole("radio", { name: "Disponível" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: /^Alugado/ })).toBeChecked());
+    await save(dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent).toEqual([]);
   });
 
   it("sends nothing when it does not change, and never offers Vendido for a rent", async () => {

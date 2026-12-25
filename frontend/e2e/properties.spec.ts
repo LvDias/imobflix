@@ -104,6 +104,10 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       json: { error: { code: "validation_error", field: "district", message: "Informe o bairro." } },
     });
   });
+  // Not the list of properties: Início asks for both, and each test answers only its own.
+  await page.route("**/api/properties/*-notices?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 0 } } }),
+  );
   await page.route("**/api/properties/places", (route) =>
     route.fulfill({ json: { data: [{ state: "GO", city: "Goiânia", districts: ["Centro", "Setor Bueno"] }] } }),
   );
@@ -127,6 +131,8 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
     "/registry-number": { data: { property_version: 1, masked: null } },
     "/documents": { data: [] },
     "/authorizations": { data: [] },
+    "/rentals": { data: [], meta: { page: 1, per_page: 20, total: 0 }, can_register: true },
+    "/rentals/situation": { data: { is_rented: false } },
     "/authorizations/situation": { data: [{ purpose: "sale", standing: null }] },
     "/price-changes": {
       data: [{ ...priceChange, changed_at: "2026-12-20T15:00:00Z", ...by }],
@@ -176,6 +182,26 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Filtros" }).click();
         await expect(sheet(page, "Filtros")).toBeVisible();
+        await expectAccessible(page, width);
+      });
+
+      test("the rentals to follow, on Início, have no axe violations", async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/properties/rental-notices?*", (route) => {
+          const row = { property_id: id(1), code: "IM-0001", title: record.title, rental_id: id(3), rental_version: 1 };
+          return route.fulfill({
+            json: {
+              data: [
+                { ...row, notice: { kind: "end", date: "2026-12-15", until: null, is_past: true } },
+                { ...row, notice: { kind: "renewal", date: "2026-12-20", until: "2027-06-20", is_past: false } },
+              ],
+              meta: { page: 1, per_page: 5, total: 2 },
+            },
+          });
+        });
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: "Locações para acompanhar (2)" });
+        await expect(block.getByRole("listitem")).toHaveCount(2);
         await expectAccessible(page, width);
       });
 
@@ -420,6 +446,9 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/(documents|authorizations|authorizations/situation)$`), (route) =>
     route.fulfill({ json: { data: [] } }),
+  );
+  await page.route(new RegExp(`/api/properties/${id(2)}/rentals`), (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, can_register: false } }),
   );
   await page.route(new RegExp(`/api/properties/${id(2)}/photos$`), (route) =>
     route.fulfill({ json: { data: [], meta: { version: 1 } } }),

@@ -1,0 +1,210 @@
+# Screens: the month of a rental (P4c1)
+
+**Status, 2026-12-25: approved to build by the product owner.** Rules: `../rentals-monthly.md`; "R 19" is criterion 19 there. Contract screens: `properties.md`, "Locação" (P4a), whose words, sheets, permissions and patterns hold here. Every text in Portuguese is †. The contract of the API is the backend's and wins: "What the API answers" is a request, not a contract.
+
+The texts follow the decisions of the product owner of 2026-12-25, at the end of the rules.
+
+**The API calculates everything (R 38).** The screen shows amounts, situations and dates as they come, and adds nothing up.
+
+## Who sees it
+
+| Who | Sees |
+|---|---|
+| `customer:document` | months, "Aluguéis do mês" and the notices, only to read |
+| and also `property:write` ("both", below) | the buttons too |
+| only `property:read`, or the routes answer 404 | nothing, not even that the control exists. Nothing is requested without `customer:document` |
+
+No name of a person outside the property page and its sheets: never in "Aluguéis do mês", Início, a URL, a tab title, a toast or a notice.
+
+## 1. Turning it on
+
+In "Locação", after the contract and before "Arquivos", only in one managed by the broker, not temporada, that has no control yet:
+
+- `h3` "Meses". "Acompanhe o que foi recebido, o que está atrasado e o que falta repassar." + "Controlar o mês a mês" (`outline`, with both).
+- Without `property:write`: "O controle mês a mês não está ligado."
+- Also in an ended rental, to record its last months.
+
+**"Controlar o mês a mês",** `FormSheet`. First line: "O sistema guarda o que você registrar. Ele não movimenta dinheiro nem emite boleto."
+
+1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
+2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
+3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
+4. Only when the money goes through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa."
+
+- "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the `h3` "Meses".
+- Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
+- Turned on in another tab (409): the shared pattern, and the sheet closes to the months that exist.
+
+**"Ajustar controle"** (`ghost`, with both, beside the `h3`): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." With something recorded, 2 is only text, "O vencimento cobra o mês que terminou. Já há registros, então isso não muda mais.", and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
+
+## 2. "Meses", in the rental
+
+Newest first, the last three, then "Ver todos os meses (14)", which loads the rest in the same list, 12 at a time with "Carregar mais", and puts the focus on the first new one.
+
+**Row,** a button that opens the month (`aria-expanded`): "**Janeiro de 2027**", badge of the situation, "R$ 2.500,00 · vence em 10/02/2027". A second line only with what is missing:
+
+| Case | Badge | Second line |
+|---|---|---|
+| Before the due date | "A vencer" (neutral) | "Faltam R$ 1.000,00", only when part was paid |
+| Late | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …" |
+| Paid, with money to pass on | "Pago" (success) | "A repassar: R$ 2.250,00 em 15/02/2027" |
+| Paid, second way, with fee to receive | "Pago" | "Taxa a receber: R$ 250,00" |
+| Paid, all done | "Pago" | none |
+| Given up | "Dispensado" (neutral) | none |
+| Advanced | the one it has | "Você adiantou R$ 2.250,00" |
+| Paid in excess | "Pago" | "Pago a mais: R$ 1.428,57" |
+
+Late and to pass on at once: both, late first. In a due date on a weekend: "vence em 10/04/2027, sábado". Never only the color: the badge has the word.
+
+**Open month,** in `Values`, only what exists, in this order:
+
+- "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
+- "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar"; "Multa e juros".
+- First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado"; "A repassar", with "até 15/02/2027".
+- Second way: "Taxa de administração", "Taxa recebida", "Taxa a receber". Nothing about transfer or deduction. While late: "Confirme com o proprietário se o aluguel foi pago."
+- "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
+
+**Buttons,** with both. One is `default`, the next thing to do: the receipt while something is missing, then the transfer (or the fee), and none when all is done. The others are `outline`; from the fourth on, in "Mais ações".
+
+| Button | When |
+|---|---|
+| "Registrar recebimento" / second way "Registrar pagamento" | something missing |
+| "Registrar repasse" | first way, and not dismissed |
+| "Registrar desconto" | first way, and not dismissed |
+| "Registrar taxa" | second way, with fee or brokerage to receive |
+| "Registrar devolução" | paid in excess |
+| "Mudar valores do mês" | not dismissed |
+| "Dispensar o mês" | nothing received |
+| "Desfazer dispensa" | dismissed |
+
+**The contract changed after something was recorded** (R 7), an `Alert` inside the month: "Pelo contrato, este mês seria R$ 2.620,50. Aqui está R$ 2.500,00." + "Usar este valor" (with both). `ConfirmDialog` "Usar R$ 2.620,50 neste mês?", "A taxa e o repasse são calculados de novo. O que você já registrou continua.", "Usar este valor". Toast "Valor do mês alterado." By the contract the month would not exist: "Pelo contrato, este mês não teria aluguel. O que foi pago passa a ser pago a mais."
+
+**"Registros do mês",** under it, newest first: "Recebido · R$ 1.500,00 · 10/02/2027", with "e R$ 60,00 de multa e juros"; "Repassado para {nome} · …"; "Desconto: Condomínio · …"; "Taxa recebida: Administração · …"; "Devolvido ao inquilino · …"; and "Valores alterados: aluguel de R$ 2.500,00 para R$ 2.400,00". Each with "por {autor}, 11/02/2027 às 14:32". A removed one stays, crossed out and with the word "Removido", without for whom it was. "Remover" on each active one.
+
+**States**
+
+- Loading: three rows of skeleton. The contract is already on the screen.
+- Failed: "Não foi possível carregar os meses." + "Tentar novamente", only in this block.
+- On, with no month yet, which is only when the first one is two months ahead or more: "O primeiro mês é março de 2027. Ele aparece aqui um mês antes."
+- No longer managed: "Você não administra mais este aluguel. Dá para completar os meses que já têm registro."
+- A party was anonymized: "Os dados de uma pessoa desta locação foram apagados. Os meses ficam só para leitura." No button.
+- Refused, 403 or 404: what was read leaves the screen and the memory, as in the rest of the property.
+
+## 3. Recording
+
+Five `FormSheet`s with one shape: the title, a line with the code of the property and the month ("AP-012 · janeiro de 2027"), what is missing, day, amount, button. **Day:** filled with today, not after it. **Amount:** money field, selected when it gets the focus, so that typing replaces what was proposed.
+
+| | Recebimento | Repasse | Desconto | Devolução | Taxa (second way) |
+|---|---|---|---|---|---|
+| Title | "Registrar recebimento" / "Registrar pagamento ao proprietário" | "Registrar repasse" | "Registrar desconto do repasse" | "Registrar devolução ao inquilino" | "Registrar taxa recebida" |
+| What is missing | "Faltam R$ 1.000,00" | "A repassar: R$ 2.250,00" | "A repassar: R$ 2.250,00" | "Pago a mais: R$ 1.428,57" | "Taxa a receber: R$ 250,00" |
+| Day | "Dia do recebimento" / "Dia do pagamento" | "Dia do repasse" | "Dia do desconto" | "Dia da devolução" | "Dia do recebimento" |
+| Amount, proposed | what is missing | what is missing | empty | what is left | what is missing |
+| Other fields | "Multa e juros (opcional)" | "Para quem" | "Motivo do desconto" | none | "Tipo" |
+| Button | "Salvar recebimento" / "Salvar pagamento" | "Salvar repasse" | "Salvar desconto" | "Salvar devolução" | "Salvar taxa" |
+| Toast | "Recebimento registrado." / "Pagamento registrado." | "Repasse registrado." | "Desconto registrado." | "Devolução registrada." | "Taxa registrada." |
+
+- **Under every amount:** "Registre só o que já aconteceu. O sistema não movimenta dinheiro."
+- **"Multa e juros":** "Não entra no valor do mês. Vai para o proprietário e não tem taxa sua." No suggested number. In the second way, only "Não entra no valor do mês."
+- **"Para quem":** radios with the landlords, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
+- **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
+- **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
+
+**Advanced.** When the API asks for it, for a transfer or a deduction above what there is, the sheet stays open with a tick beside the notice, as the lower rent in "Reajustar": "**Este valor passa do que há para repassar.** O resto vai ficar como adiantado." + "Confirmo que adiantei o resto". The focus goes to the tick. Changing the amount, the day or for whom clears it. With nothing received: "O inquilino ainda não pagou este mês."
+
+**Errors,** beside the field, in the order of the screen, with the focus on the first one:
+
+| Case | Text |
+|---|---|
+| Empty | "Informe o dia.", "Informe o valor.", "Escolha para quem.", "Escolha o motivo do desconto." |
+| Zero | "Informe um valor maior que zero." |
+| Day after today | "Use hoje ou um dia que já passou." |
+| Receipt above what is missing | "Passa do que falta neste mês. Se houver multa e juros, informe ao lado." |
+| Return above the excess, brokerage or fee above what is missing | the message of the API, in the amount |
+| Somebody recorded before (409) | "Este mês mudou. Confira o que falta antes de salvar.", with the new amounts on the screen, the focus on the notice, and what was typed kept |
+| A party was anonymized (409) | the message of the API; the sheet has only "Fechar" |
+| No connection, or 5xx before the answer | "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.", with "Conferir", which reads the month again |
+
+Repeating after a lost answer sends the same action, so nothing is recorded twice.
+
+**After saving:** the sheet closes, the month stays open, the amounts and the badge change, and the focus goes to the button that opened it or, if it left, to the row of the month. The toast has no amount and no name.
+
+**"Remover",** `ConfirmDialog`: "Remover este recebimento?" (or "pagamento", "repasse", "desconto", "taxa", "devolução"), "R$ 1.500,00, de 10/02/2027. O histórico mostra que ele foi removido. Isso não mexe no dinheiro.", "Remover". For a receipt, also "A taxa e o repasse são calculados de novo." Toast "Registro removido." Focus on the row of that record. A receipt already returned to the tenant (409): "Parte deste valor já foi devolvida ao inquilino. Remova a devolução antes.", inside the dialog, which keeps only "Fechar".
+
+## 4. Changing or dismissing a month
+
+**"Mudar valores do mês",** `FormSheet`, filled: "Aluguel deste mês", "Condomínio" and "IPTU" when they come with the rent, "Taxa de administração", in reais. "Muda só janeiro de 2027. O contrato continua igual." "Use para um desconto combinado, um conserto pago pelo inquilino ou para dar o resto por perdoado." "Salvar valores". Toast "Valores do mês alterados."
+
+- Zero rent: "Para não cobrar nada, use Dispensar o mês." Fee above the rent: "A taxa não pode passar do aluguel do mês."
+- Below what was already received, under the field, after the API answers: "R$ 100,00 vão ficar como pago a mais." with the tick "Confirmo o novo valor".
+
+**"Dispensar o mês",** `ConfirmDialog`: "Dispensar o aluguel de janeiro de 2027?", "O inquilino não deve nada neste mês, e ele sai dos avisos. Você pode desfazer.", "Dispensar". Toast "Mês dispensado." With a transfer already recorded: the message of the API. **"Desfazer dispensa"** saves at once: toast "O mês voltou a valer." In both, the focus stays on the row.
+
+## 5. "Aluguéis do mês"
+
+Third link at the top of Imóveis, after "Empreendimentos", only for who may read it. `/imoveis/alugueis`; tab "Aluguéis do mês · {brand}". No new item in the menu.
+
+- `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
+- **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`.
+- **Sums,** a `dl`, not cards to press:
+
+| Name | Under it |
+|---|---|
+| "A receber" | "neste mês" |
+| "Em atraso" | "de todos os meses" |
+| "De proprietários com você" | "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato." |
+| "Adiantado por você" | only above zero: "Já repassado antes de receber." |
+| "Pago a mais por inquilinos" | only above zero: "Precisa ser devolvido ou combinado." |
+
+  "De proprietários com você" leaves when no rental goes through the account. In the second way, "A receber" has only the fee, with "sua taxa" in its line.
+- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
+- **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?mes=2027-01#meses`), with the focus on its row. Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
+
+| Case | Text |
+|---|---|
+| No rental with the control | "Nenhum aluguel com controle mês a mês." "Abra o imóvel alugado e, em Locação, toque em Controlar o mês a mês." + "Ver imóveis alugados" |
+| Month with nothing | "Nenhum aluguel vence em março de 2027." |
+| "Em atraso" empty | "Nenhum aluguel em atraso." |
+| "A repassar" empty | "Nada para repassar agora." |
+| Loading | skeleton of the sums and five rows; changing the month keeps the header still |
+| Failed | "Não foi possível carregar os aluguéis." + "Tentar novamente". Old sums never stay beside a new month |
+| Month in the URL that is not valid | the current one |
+| 404 of the routes, or no permission | the shared page "Não encontramos esta página" / "Acesso não permitido" |
+
+## 6. Início
+
+After "Locações para acompanhar", each only when it has something, only with `customer:document`. The first 5 of each, and the number in the title:
+
+| Block | Row | Link at the bottom |
+|---|---|---|
+| "Aluguéis em atraso (2)" | title, code, "Janeiro de 2027 · venceu em 10/02/2027, há 12 dias" | "Ver aluguéis em atraso" → `?mostrar=atraso` |
+| "Repasses para fazer (3)" | title, code, "Janeiro de 2027 · desde 15/02/2027", or "para hoje" on the day | "Ver repasses" → `?mostrar=repassar` |
+
+No amount and no name in the rows. The row opens the month in the property. Loading or failing shows nothing. No button to hide them: they leave when it is recorded or dismissed.
+
+## 7. What changes in P4a
+
+- **"Excluir registro"** with something recorded (409): "Esta locação tem pagamentos registrados. Remova os registros antes.", inside the dialog, with "Fechar".
+- **"Corrigir",** when who receives, the due day or the management changes, and there is a control: "Os meses que já têm registro não mudam."
+- **"Reajustar" and "Encerrar"** give no notice of months already recorded: the month itself says "Pelo contrato, este mês seria…" (R 7).
+- **"Encerrar",** after it: "Os meses até 12/02/2027 continuam aqui para você completar."
+- **Removing the property** with money to transfer, or paid in excess and not returned (409): the message of the API.
+- **Anonymizing,** in the preview: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.", or, with an excess, "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." With both, both.
+
+## 8. Focus, keyboard and 320 px
+
+- Rows are buttons in a list, 44 px high; the content of the open month is after its button, in a region named by the month. Only the row says the situation: the badge is part of the name of the button.
+- Sums and changes of the month are announced once, by the toast; the list is not a live region. Notices of a refusal take the focus only when it was in that sheet.
+- `aria-describedby` ties to each amount what is missing, the help and the error. "Mês anterior" and "Próximo mês" keep the focus, and the new month is announced ("Fevereiro de 2027, 8 aluguéis").
+- 320 px: month and badge in one line that may wrap, amounts below, nothing cut. `Values` in one column. Up to three buttons, one under the other, at full width; the rest in "Mais ações". The sums in one column, the first three before the list. The filters wrap. No table and no sideways scrolling.
+- Playwright at 320, 360 and 1280 px, light and dark, with axe: turning on; two receipts and a transfer; advanced; a late month from Início to paid; an excess returned; removed; the second way.
+
+## What the API answers
+
+A request to the backend; the names are its own.
+
+1. For each month: situation, days late, the amounts of section 2, the parts of a partial month, what the contract gives now when it is different, the records, a version, and **what may be done** (record, transfer, dismiss, only read), so that the screen repeats no rule.
+2. For the brokerage: what is missing and what fits in this month. For each landlord: what was already transferred in the month.
+3. For the page: the five sums, the number of each filter, and rows with id, title and code only.
+4. A reason, apart from the text, for each 409: month changed, person anonymized, receipt already returned.
+5. A 422 in the confirmation of advanced, separate from the one of the amount.

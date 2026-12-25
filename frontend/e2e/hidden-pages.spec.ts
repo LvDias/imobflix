@@ -397,7 +397,7 @@ test.describe("getElementById asks whether the form is still here", () => {
       special: async (path, method) => {
         if (path.endsWith("/anonymize")) {
           const preview: Schemas["AnonymizationPreviewDto"] = {
-            contest_until: "2099-01-03", deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
+            contest_until: "2099-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
             kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
           };
           return { json: { data: preview } };

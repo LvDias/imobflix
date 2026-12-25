@@ -1,0 +1,137 @@
+import { File as NodeFile } from "node:buffer";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { server } from "@/test/server";
+import { RentalFiles } from "./rental-files";
+
+type RentalFile = components["schemas"]["PropertyRentalFileDto"];
+const contract: RentalFile = {
+  id: "contrato",
+  kind: "contract",
+  file_name: "contrato.pdf",
+  content_type: "application/pdf",
+  size_bytes: 2048,
+  created_at: "2026-12-20T12:00:00Z",
+  sent_by: null,
+};
+const path = "*/api/properties/imovel/rentals/locacao/files";
+
+let files: RentalFile[];
+let canChange: boolean;
+
+beforeEach(() => {
+  files = [contract];
+  canChange = true;
+  server.use(http.get(path, () => HttpResponse.json({ data: files, can_send: canChange, can_remove: canChange })));
+});
+
+const open = () =>
+  renderSignedIn(
+    <>
+      <RentalFiles propertyId="imovel" rentalId="locacao" />
+      <input aria-label="Outro campo" />
+      <Toaster />
+    </>,
+    ["customer:document", "property:read", "property:write"],
+    "individual",
+    true,
+  );
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+const send = async (kind: string, name: string) => {
+  await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), kind);
+  await userEvent.upload(
+    screen.getByLabelText("Arquivo", { selector: "input" }),
+    new NodeFile(["%PDF"], name, { type: "application/pdf" }) as unknown as File,
+  );
+};
+
+describe("the files of a rental", () => {
+  it("says that the contract is missing until it is sent, with its name out of the address", async () => {
+    files = [];
+    const sent: { address: string; name: string | null }[] = [];
+    server.use(
+      http.post(path, ({ request }) => {
+        sent.push({ address: new URL(request.url).search, name: request.headers.get("X-File-Name") });
+        files = [contract];
+        return HttpResponse.json({ data: contract }, { status: 201 });
+      }),
+    );
+    open();
+    expect(await screen.findByText("Falta o contrato assinado.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Para trocar um arquivo/)).not.toBeInTheDocument();
+    await send("Contrato", "contrato novo.pdf");
+    expect(await screen.findByText("contrato.pdf", { selector: "p" })).toBeInTheDocument();
+    expect(sent).toEqual([{ address: "?kind=contract", name: "contrato%20novo.pdf" }]);
+    expect(screen.queryByText("Falta o contrato assinado.")).not.toBeInTheDocument();
+    expect(screen.getByText("Para trocar um arquivo, envie o novo e depois remova o antigo.")).toBeInTheDocument();
+  });
+
+  it("only opens them when the API takes no change", async () => {
+    canChange = false;
+    const replace = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({ location: { replace }, close: vi.fn() } as unknown as Window);
+    server.use(http.post(`${path}/contrato/reveals`, () => HttpResponse.json({ data: { url: "https://arquivos.test/x" } })));
+    open();
+    await press(/^Abrir/);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("https://arquivos.test/x"));
+    expect(screen.queryByRole("button", { name: /^(Remover|Escolher)/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the reason, with the focus, when the refusal takes the sending away", async () => {
+    server.use(
+      http.post(path, () => {
+        canChange = false;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Esta locação não recebe mais arquivos." } },
+          { status: 409 },
+        );
+      }),
+    );
+    open();
+    await send("Vistoria", "vistoria.pdf");
+    const reason = await screen.findByText("Esta locação não recebe mais arquivos.");
+    await waitFor(() => expect(document.activeElement).toContainElement(reason));
+    expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the focus with who went on to another field before the refusal", async () => {
+    let refuse = () => {};
+    const waiting = new Promise<void>((resolve) => (refuse = resolve));
+    server.use(
+      http.post(path, async () => {
+        await waiting;
+        canChange = false;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Esta locação não recebe mais arquivos." } },
+          { status: 409 },
+        );
+      }),
+    );
+    open();
+    await send("Vistoria", "vistoria.pdf");
+    await userEvent.click(screen.getByLabelText("Outro campo"));
+    refuse();
+    expect(await screen.findByText("Esta locação não recebe mais arquivos.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Outro campo")).toHaveFocus();
+  });
+
+  it("removes one after a question, and lands on the title when it was the last", async () => {
+    server.use(
+      http.delete(`${path}/contrato`, () => {
+        files = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    open();
+    await press(/^Remover/);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Arquivos da locação" })).toHaveFocus());
+  });
+});

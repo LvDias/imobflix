@@ -252,7 +252,7 @@ describe("the open card", () => {
     server.use(
       http.get("*/api/erasure-requests", () => list([])),
       http.get("*/api/contacts/:id/anonymize", () =>
-        HttpResponse.json({ data: { contest_until: "2027-01-03", deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
+        HttpResponse.json({ data: { contest_until: "2027-01-03", rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } }),
       ),
       http.get("*/api/contact-documents", () =>
         HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: bia.contact_id }] }),

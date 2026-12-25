@@ -1,0 +1,72 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { answer } from "@/features/customers/shared/api/answer";
+import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
+import { api, ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { sendWithProgress } from "@/lib/api/send";
+import { rentalsKey } from "./use-rentals";
+
+export type RentalFileKind = components["schemas"]["PropertyRentalFileKindDto"];
+
+export function useRentalFiles(id: string, rental_id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = ["customers", "property-rental-files", id, rental_id];
+  const path = { id, rental_id };
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/files", {
+        params: { path },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+  });
+  const reload = () => queryClient.invalidateQueries({ queryKey });
+
+  const upload: UploadDocument<RentalFileKind> = async ({ file, kind }, { onProgress, signal }) => {
+    try {
+      await answer(
+        api.POST("/api/properties/{id}/rentals/{rental_id}/files", {
+          params: { path, query: { kind }, header: { "X-File-Name": encodeURIComponent(file.name) } },
+          body: "",
+          bodySerializer: () => file,
+          headers: { "Content-Type": "application/octet-stream" },
+          fetch: sendWithProgress(onProgress),
+          signal,
+        }),
+      );
+    } catch (error) {
+      // The property was removed, or somebody was anonymized, after the page was read.
+      if (error instanceof ApiError && error.status === 409) {
+        for (const queryKey of [["properties"], rentalsKey]) void queryClient.invalidateQueries({ queryKey });
+      }
+      throw error;
+    } finally {
+      await reload();
+    }
+  };
+
+  return {
+    query,
+    upload,
+    // Also when the file is gone: the whole rental may be.
+    gone: () => Promise.all([reload(), queryClient.invalidateQueries({ queryKey: rentalsKey })]),
+    async remove(file_id: string) {
+      const { error, response } = await api.DELETE("/api/properties/{id}/rentals/{rental_id}/files/{file_id}", {
+        params: { path: { ...path, file_id } },
+      });
+      if (!response.ok) throw new ApiError(response, error);
+      await reload();
+    },
+    async addressOf(file_id: string) {
+      const { url } = await answer(
+        api.POST("/api/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals", {
+          params: { path: { ...path, file_id } },
+        }),
+      );
+      return url;
+    },
+  };
+}

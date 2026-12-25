@@ -119,7 +119,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
       return list(requests.filter((one) => !status || one.status === status));
     }
     if (path.endsWith("/arrival")) return reply(null);
-    if (path.endsWith("/anonymize")) return reply({ contest_until: until.contest_until, deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] });
+    if (path.endsWith("/anonymize")) return reply({ contest_until: until.contest_until, rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] });
     if (path === `contacts/${bia.id}`) {
       if (call.method() === "PATCH") {
         return refuse("Quem trouxe este cliente preencheu este dado. Só essa pessoa pode apagar; você pode corrigir.");
