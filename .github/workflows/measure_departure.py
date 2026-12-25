@@ -96,10 +96,7 @@ def agency():
 
 def fill(owner, leaver, colleague, customers, deals, properties):
     workspace = owner.account["X-Workspace-Id"]
-    for _ in range(60):  # the stages come after the account, by an event
-        if psql(f"SELECT count(*) FROM customers.stages WHERE workspace_id = '{workspace}';") != "0":
-            break
-        time.sleep(0.5)
+    owner.call("GET", "/stages")  # the first reading creates them
     sql = (HERE / "measure_departure.sql").read_text()
     ids = {member["name"]: member["id"] for member in owner.call("GET", "/members?per_page=100")}
     for role, person in (("owner", owner), ("leaver", leaver), ("colleague", colleague)):
