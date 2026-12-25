@@ -49,11 +49,12 @@ impl AnnounceTermsUseCase {
             text: format!(
                 "Os Termos de uso e a Política de privacidade do Imobflix têm uma versão nova, \
                  que vale a partir de {day}.\n\n\
-                 Leia os textos:\n{url}/termos\n{url}/privacidade\n\n\
+                 Leia os textos:\n{url}/termos/{version}\n{url}/privacidade/{version}\n\n\
                  Para aceitar, entre no Imobflix. A partir de {day}, você só volta a usar sua \
                  conta depois de aceitar. Nada é apagado enquanto isso.\n\n\
                  O Imobflix nunca pede sua senha ou código por e-mail.\n",
-                url = self.web_url
+                url = self.web_url,
+                version = announcement.version
             ),
         }
     }
@@ -106,7 +107,10 @@ mod tests {
             (claimed.id, "ana@example.com")
         );
         assert_eq!(sent[0].subject, "Novos Termos a partir de 15/01/2999");
-        assert!(sent[0].text.contains("https://imobflix.example/termos\n"));
+        for text in ["termos", "privacidade"] {
+            let link = format!("https://imobflix.example/{text}/1.0\n");
+            assert!(sent[0].text.contains(&link), "{link}");
+        }
         assert_eq!(*repository.sent.lock().unwrap(), [claimed.id]);
     }
 }
