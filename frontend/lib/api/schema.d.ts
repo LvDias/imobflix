@@ -2567,6 +2567,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/followed-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFollowedDeals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -3729,6 +3745,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["revealPropertyDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/followed-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyFollowedDeals"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7451,6 +7483,20 @@ export interface components {
         FollowUpResponse: {
             data: components["schemas"]["FollowUpDto"];
         };
+        /** @description A deal of somebody else, as the captor of its property follows it. since is null when the deal entered the stage before the date was kept. customer_name is the first name and the last initial of the buyer, null without one that the account still shows */
+        FollowedDealDto: {
+            /** @example Rui I. */
+            customer_name?: string | null;
+            /** Format: date-time */
+            since?: string | null;
+            stage: components["schemas"]["FollowedStageDto"];
+        };
+        FollowedDealListResponse: {
+            data: components["schemas"]["FollowedDealDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @enum {string} */
+        FollowedStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description The name of the customer is not said, nor whether they arrived. */
         FoundCustomerDto: {
             broker_name?: string | null;
@@ -7784,6 +7830,8 @@ export interface components {
             name: string;
         };
         LinkedPropertyDto: {
+            /** @description Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does. */
+            captor_follows?: string | null;
             /** @example IM-0042 */
             code: string;
             /** Format: uuid */
@@ -8064,6 +8112,21 @@ export interface components {
             deals: components["schemas"]["SettledDealDto"][];
             /** @description Of the broker, by code. Nothing else is said of them. */
             properties: components["schemas"]["DepartedPropertyDto"][];
+        };
+        /** @description The other fields are as in FollowedDealDto */
+        MyFollowedDealDto: {
+            /** @example IM-0017 */
+            code: string;
+            customer_name?: string | null;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: date-time */
+            since?: string | null;
+            stage: components["schemas"]["FollowedStageDto"];
+            title: string;
+        };
+        MyFollowedDealListResponse: {
+            data: components["schemas"]["MyFollowedDealDto"][];
         };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
@@ -8837,6 +8900,11 @@ export interface components {
             can_change_captor: boolean;
             can_edit: boolean;
             captor?: components["schemas"]["PropertyAuthorDto"] | null;
+            /**
+             * Format: uuid
+             * @description The captor as a member, with the id that the assignees of a deal have. They follow the stage of a deal linked to this property, unless they are an assignee of it. Null when they see every deal of the agency.
+             */
+            following_captor_id?: string | null;
             is_captor: boolean;
             sees_everything: boolean;
         };
@@ -10484,6 +10552,8 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @enum {string} */
+        SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
         SiteLeadBody: {
             campaign?: string | null;
@@ -10524,6 +10594,7 @@ export interface components {
             id: string;
             kind: components["schemas"]["StageKindDto"];
             name: string;
+            simple_stage?: components["schemas"]["SimpleStageDto"] | null;
         };
         /** @enum {string} */
         StageKindDto: "new" | "open" | "documentation" | "closed" | "lost";
@@ -11168,6 +11239,11 @@ export interface components {
         UpdatePropertyPhotoBody: {
             /** @description Null or empty leaves the photo without a caption. */
             caption: string | null;
+        };
+        UpdateStageBody: {
+            /** @description Without it, or null, it stays as it is, and then simple_stage has to come. */
+            name?: string | null;
+            simple_stage?: components["schemas"]["SimpleStageDto"] | null;
         };
         UpdateSubcategoryBody: {
             /** Format: uuid */
@@ -24518,6 +24594,53 @@ export interface operations {
             };
         };
     };
+    listFollowedDeals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last 5 that moved, of all the properties that the person captures now, as in listPropertyFollowedDeals. Empty for who captures none, and in an individual account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFollowedDealListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -29758,6 +29881,67 @@ export interface operations {
             };
         };
     };
+    listPropertyFollowedDeals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deals linked to the property that its captor does not attend, open or ended in the last 30 days, the last that moved first. Empty for a captor who sees every deal of the agency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedDealListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet, or the person is not the captor of this property now */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, of another broker, or the account is not an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listPropertyHistory: {
         parameters: {
             query?: {
@@ -33657,7 +33841,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new stage, right before the closed one */
+            /** @description The new stage, right before the closed one, with the simple_stage of the one before it */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -33842,11 +34026,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StageBody"];
+                "application/json": components["schemas"]["UpdateStageBody"];
             };
         };
         responses: {
-            /** @description The renamed stage; its kind never changes */
+            /** @description The changed stage; its kind never changes */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -33891,7 +34075,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid or repeated name, or a fixed stage */
+            /** @description Invalid or repeated name, neither name nor simple_stage, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account */
             422: {
                 headers: {
                     [name: string]: unknown;
