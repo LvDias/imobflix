@@ -69,7 +69,7 @@ beforeEach(async () => {
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
+        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true, has_left: false }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
     http.get("*/api/contacts/:id/erasure-items", () => HttpResponse.json({ data: { properties: [], ...kept } })),
@@ -83,11 +83,11 @@ beforeEach(async () => {
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
     ...kept,
-    erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
+    erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 0 }],
     kept_property_files: [
-      { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
+      { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, kind: "authorization", file_name: "assinada.pdf" },
     ],
-    kept_property_photos: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 12 }],
+    kept_property_photos: [{ property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, count: 12 }],
   };
   open({}, "agency", [...owner, "property:read", "property:manage"], true);
   await press("Pedir para apagar");
@@ -98,7 +98,7 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   );
 });
 
-const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_other_owners: false };
+const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_left: false, has_other_owners: false };
 
 it.each<[string, string[], boolean, components["schemas"]["OwnedPropertyDto"][]?]>([
   ["always, to who does not see every property", owner, true],
@@ -119,7 +119,7 @@ it("says that the files of rentals are erased, also as the only thing of a prope
   kept = {
     ...kept,
     erased_rental_files: [
-      { id: "f1", property_id: "imovel", code: "IM-0002", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+      { id: "f1", property_id: "imovel", code: "IM-0002", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
     ],
   };
   open();
@@ -337,7 +337,7 @@ it.each([
   await press("Pedir para apagar");
   await fill();
   let reads = 0;
-  const before = { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] };
+  const before = { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true, has_left: false }], properties: [], ...kept, arrived_from: [] };
   server.use(
     http.get("*/api/contacts/:id/anonymize", () => {
       reads += 1;
@@ -360,11 +360,11 @@ const leaving = (): typeof kept => ({
   ...kept,
   properties: [house, { ...house, id: "i2", is_removed: true }, { ...house, id: "i3", has_other_owners: true }],
   erased_property_authorizations: [
-    { ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, count: 2, signed_files: 0 },
-    { ids: ["a3"], property_id: "i4", code: "IM-0004", is_removed: false, count: 1, signed_files: 0 },
+    { ids: ["a1", "a2"], property_id: "i1", code: "IM-0001", is_removed: false, has_left: false, count: 2, signed_files: 0 },
+    { ids: ["a3"], property_id: "i4", code: "IM-0004", is_removed: false, has_left: false, count: 1, signed_files: 0 },
   ],
   erased_rental_files: [
-    { id: "f1", property_id: "i1", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+    { id: "f1", property_id: "i1", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
   ],
 });
 

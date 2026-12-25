@@ -51,7 +51,7 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
                     <TableCell>
                       <Badge variant="secondary">{channelLabel(r.channel)}</Badge>
                     </TableCell>
-                    <TableCell>{actionLabel(r.action)}</TableCell>
+                    <TableCell>{actionLabel(r.action, r.changes)}</TableCell>
                     <TableCell>{entityLabel(r.entity)}</TableCell>
                     <TableCell>
                       <ShortId id={r.entity_id} />
@@ -83,7 +83,7 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
               <Card className="gap-2 p-4">
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-semibold break-all">
-                    {actionLabel(r.action)} · {entityLabel(r.entity)}
+                    {actionLabel(r.action, r.changes)} · {entityLabel(r.entity)}
                   </p>
                   <Badge variant="secondary">{channelLabel(r.channel)}</Badge>
                 </div>
@@ -156,7 +156,7 @@ function ChangesToggle({
       className={className}
       aria-expanded={open}
       aria-controls={panelId}
-      aria-label={`${verb} de ${actionLabel(record.action)} ${entityLabel(record.entity)} em ${formatDateTime(record.occurred_at)}`}
+      aria-label={`${verb} de ${actionLabel(record.action, record.changes)} ${entityLabel(record.entity)} em ${formatDateTime(record.occurred_at)}`}
       onClick={onToggle}
     >
       {verb}

@@ -169,6 +169,8 @@ struct SharedDealDto {
     id: Uuid,
     property_title: Option<String>,
     is_removed: bool,
+    /// The deal left the agency with its broker: its page does not open.
+    has_left: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -178,6 +180,8 @@ pub(in crate::infra::http) struct OwnedPropertyDto {
     code: String,
     title: String,
     is_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     has_other_owners: bool,
 }
 
@@ -188,6 +192,7 @@ impl From<OwnedProperty> for OwnedPropertyDto {
             code: property.code,
             title: property.title,
             is_removed: property.is_removed,
+            has_left: property.has_left,
             has_other_owners: property.has_other_owners,
         }
     }
@@ -217,6 +222,8 @@ pub(in crate::infra::http) struct KeptPropertyFileDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     kind: String,
     id: Uuid,
     file_name: String,
@@ -228,6 +235,7 @@ impl From<KeptPropertyFile> for KeptPropertyFileDto {
             property_id: file.property_id,
             code: file.code,
             is_removed: file.is_removed,
+            has_left: file.has_left,
             kind: file.kind,
             id: file.id,
             file_name: file.file_name,
@@ -241,6 +249,8 @@ pub(in crate::infra::http) struct KeptPropertyPhotosDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     count: i64,
 }
 
@@ -250,6 +260,7 @@ impl From<KeptPropertyPhotos> for KeptPropertyPhotosDto {
             property_id: photos.property_id,
             code: photos.code,
             is_removed: photos.is_removed,
+            has_left: photos.has_left,
             count: photos.count,
         }
     }
@@ -262,6 +273,8 @@ pub(in crate::infra::http) struct PropertyAuthorizationCountDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     count: usize,
     signed_files: i64,
 }
@@ -272,6 +285,7 @@ impl From<PropertyAuthorizations> for PropertyAuthorizationCountDto {
             property_id: given.property_id,
             code: given.code,
             is_removed: given.is_removed,
+            has_left: given.has_left,
             count: given.ids.len(),
             signed_files: given.signed_files,
         }
@@ -287,6 +301,8 @@ pub(in crate::infra::http) struct ErasedPropertyAuthorizationsDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     count: usize,
     signed_files: i64,
     ids: Vec<Uuid>,
@@ -298,6 +314,7 @@ impl From<PropertyAuthorizations> for ErasedPropertyAuthorizationsDto {
             property_id: given.property_id,
             code: given.code,
             is_removed: given.is_removed,
+            has_left: given.has_left,
             count: given.ids.len(),
             signed_files: given.signed_files,
             ids: given.ids,
@@ -313,6 +330,8 @@ struct HoldingRentalDto {
     code: String,
     /// The page of the property does not open.
     is_property_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     /// In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended.
     has_end_passed: bool,
     #[serde(serialize_with = "iso_date::option::serialize")]
@@ -341,6 +360,8 @@ pub(in crate::infra::http) struct ErasedRentalFileDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_property_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     kind: RentalFileKindDto,
     #[serde(with = "time::serde::rfc3339")]
     sent_at: OffsetDateTime,
@@ -354,6 +375,8 @@ struct PendingRentalDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_property_removed: bool,
+    /// The property left the agency with its broker: its page does not open.
+    has_left: bool,
     has_money_to_transfer: bool,
     has_excess_to_return: bool,
 }
@@ -365,6 +388,7 @@ impl From<PendingRental> for PendingRentalDto {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             has_money_to_transfer: rental.has_money_to_transfer,
             has_excess_to_return: rental.has_excess_to_return,
         }
@@ -379,6 +403,7 @@ impl HoldingRentalDto {
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
+            has_left: rental.has_left,
             ends_on: rental.ends_on,
             ended_on: rental.ended_on,
         }
@@ -392,6 +417,7 @@ impl From<PersonRentalFile> for ErasedRentalFileDto {
             property_id: file.property_id,
             code: file.code,
             is_property_removed: file.is_property_removed,
+            has_left: file.has_left,
             kind: match file.kind.as_str() {
                 "contract" => RentalFileKindDto::Contract,
                 _ => RentalFileKindDto::Inspection,
@@ -452,6 +478,7 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                 id: deal.id,
                 property_title: deal.property_title,
                 is_removed: deal.is_removed,
+                has_left: deal.has_left,
             })
             .collect();
         let same_person = preview.same_person.into_iter().map(|other| SamePersonDto {

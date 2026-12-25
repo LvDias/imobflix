@@ -92,6 +92,7 @@ impl DealDirectory for InMemoryDealDirectory {
             .filter(|name| deal_ids.contains(&name.deal_id))
             .map(|name| DealName {
                 buyer_name: name.buyer_name.clone().filter(|_| sees_buyer),
+                can_open: sees_buyer,
                 ..name.clone()
             })
             .collect())

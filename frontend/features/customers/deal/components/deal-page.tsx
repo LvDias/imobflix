@@ -2,7 +2,7 @@
 
 import { Lock } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -201,6 +201,11 @@ function OpenDeal({
   const main = mainPartyOf(deal);
   const { closed_on, id, missing, property_title } = deal;
 
+  // From "Fechar negócio" on the board.
+  useEffect(() => {
+    if (window.location.hash === "#participantes") partiesRef.current?.focus();
+  }, []);
+
   function editProperty(opener: HTMLElement, field?: PropertyField) {
     setFirst(field);
     propertySheet.show(opener);
@@ -247,7 +252,9 @@ function OpenDeal({
             <MissingSection
               {...sections.missing}
               missing={missing}
+              parties={deal.parties}
               near={isNearClosing(stages, deal.stage_id)}
+              onShowParties={() => partiesRef.current?.focus()}
               onSolve={(field, opener) => {
                 if (field === "buyer") newParty.show(opener);
                 else if (field !== "closed_on") editProperty(opener, field === "value_cents" ? "value" : field);

@@ -38,6 +38,22 @@ pub fn property_departed(
     .into_event(actor.workspace_id())
 }
 
+/// By the term, in nobody's name. The event does not say where the property went.
+pub fn property_original_erased(
+    actor: &Actor,
+    property_id: Uuid,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("copy_of_who_left_erased", true);
+    AuditEntry::new(
+        actor,
+        AuditAction::Deleted,
+        "property",
+        property_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
 /// Of the account it arrived in, and never where it came from.
 pub fn property_arrived(
     actor: &Actor,

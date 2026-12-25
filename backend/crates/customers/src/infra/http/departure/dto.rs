@@ -44,7 +44,7 @@ pub struct DeparturePreviewResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term"
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now"
 )]
 struct DeparturePreviewDto {
     version: String,
@@ -67,6 +67,7 @@ struct DeparturePreviewDto {
     contestable_deals: Vec<ContestableDealDto>,
     contestable_total: usize,
     agency_copy_days: Option<i64>,
+    is_delivery_paused: bool,
     ownership_reviews: Option<DepartureReviewsDto>,
     properties: DeparturePropertiesDto,
 }
@@ -304,6 +305,7 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 held_customers: preview.held_customers.into_iter().map(Into::into).collect(),
                 contestable_total: preview.contestable_total,
                 agency_copy_days: preview.agency_copy_days,
+                is_delivery_paused: preview.is_delivery_paused,
                 properties: preview.properties.into(),
                 held_customers_total: preview.held_customers_total,
                 contestable_deals: preview

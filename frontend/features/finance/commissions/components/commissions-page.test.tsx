@@ -37,7 +37,7 @@ const personal = book("pessoal", "Pessoal Exemplo", "personal");
 const commission = (id: string, more: Partial<Commission> = {}): Commission => ({
   id,
   status: "to_review",
-  deal: { id: `negocio-${id}`, property_title: `Casa ${id}`, buyer_name: "Cliente Exemplo" },
+  deal: { id: `negocio-${id}`, property_title: `Casa ${id}`, buyer_name: "Cliente Exemplo", can_open: true },
   closed_on: "2026-12-20",
   sale_value: 35_000_000,
   fee: 800_000,
@@ -218,9 +218,16 @@ describe("who sees it", () => {
     expect(screen.queryByText(name("a"))).not.toBeInTheDocument();
   });
 
+  it("names without a link the deal whose page does not open", async () => {
+    lists.to_review = [commission("a", { deal: { id: "d", property_title: "Casa a", buyer_name: "Cliente Exemplo", can_open: false } })];
+    open();
+    expect(await screen.findByText(name("a"))).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Casa a/ })).not.toBeInTheDocument();
+  });
+
   it("links the deal only for who opens Negócios, and names it by the date when it cannot be read", async () => {
     permissions = ["finance:access"];
-    lists.to_review = [commission("a", { deal: { id: "d" } })];
+    lists.to_review = [commission("a", { deal: { id: "d", can_open: true } })];
     open();
     expect(await screen.findByText("Negócio fechado em 20/12/2026")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Negócio fechado/ })).not.toBeInTheDocument();

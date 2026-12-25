@@ -14,7 +14,7 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 - Text: "Ficam fora de todos os totais até você confirmar."
 - **Row:** the deal name, "Fechado em 20/12/2026", fee amount, and "2,6% de R$ 350.000,00". Buttons "Revisar" and "Descartar". No phone, document or other customer data shows here.
-- **Deal name:** "{imóvel} · {comprador}". The buyer only for those who can see customers; the property alone when there is no buyer to show; with neither, "Negócio fechado em 22/12/2026". It is a link only for those who can open Negócios.
+- **Deal name:** "{imóvel} · {comprador}". The buyer only for those who can see customers; the property alone when there is no buyer to show; with neither, "Negócio fechado em 22/12/2026". It is a link only when the page of the deal opens for the person (`can_open`): not without Negócios, for a deal they do not see, or for one that was removed or left the agency.
 
 **Sheet "Revisar comissão":**
 

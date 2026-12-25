@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { leftTheAgency } from "@/features/customers/shared/components/what-happens-to-properties";
 import { DealTabLink } from "./deal-tab-link";
 
 export type SharedDeal = components["schemas"]["SharedDealDto"];
@@ -22,12 +23,12 @@ export function WhatIsErased({ id, deals }: { id: string; deals: SharedDeal[] })
       {live.length > 0 && (
         <div className="space-y-2">
           <p id={`${id}-live`}>
-            Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam; confira se citam quem pediu.
+            Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam{live.every(({ has_left }) => has_left) ? " e podem citar" : "; confira se citam"} quem pediu.
           </p>
           <ul aria-labelledby={`${id}-live`} className="list-disc space-y-2 pl-5">
             {live.map((deal) => (
-              <li key={deal.id}>
-                <DealTabLink deal={deal} />
+              <li key={deal.id} className="wrap-anywhere">
+                {deal.has_left ? `${deal.property_title || "Negócio"} (${leftTheAgency})` : <DealTabLink deal={deal} />}
               </li>
             ))}
           </ul>

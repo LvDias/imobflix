@@ -1,10 +1,13 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
+import { useLeaveSheetFor } from "@/components/shared/form-sheet";
+import { shownElement } from "@/components/shared/shown-element";
 import { isFocusAround, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -206,7 +209,8 @@ export function MissingToClose({
               <p className="text-muted-foreground">Estes dados vão para o cadastro do cliente.</p>
             </div>
           )}
-          {people.map(({ contact_id, name }) => {
+          {people.map((party) => {
+            const { contact_id, name } = party;
             const fields = fieldsOf(contact_id);
             if (fields.length === 0) {
               return (
@@ -222,7 +226,13 @@ export function MissingToClose({
             };
             if (isRestricted(fields)) {
               return (
-                <RestrictedBuyer key={contact_id} ref={ref} name={name} onCheck={() => checkAgain(contact_id)} />
+                <RestrictedBuyer
+                  key={contact_id}
+                  ref={ref}
+                  dealId={deal?.id ?? ""}
+                  party={party}
+                  onCheck={() => checkAgain(contact_id)}
+                />
               );
             }
             return (
@@ -257,16 +267,26 @@ export function MissingToClose({
 }
 
 function RestrictedBuyer({
-  name,
+  dealId,
+  party,
   onCheck,
   ref,
 }: {
-  name: string;
+  dealId: string;
+  party: Deal["parties"][number];
   onCheck: () => Promise<void>;
   ref: React.Ref<BuyerHandle>;
 }) {
   const id = useId();
+  const router = useRouter();
+  const leaveFor = useLeaveSheetFor();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  function showParties() {
+    const path = `/negocios/${dealId}`;
+    if (window.location.pathname !== path) router.push(`${path}#participantes`);
+    // After the page gives the focus back to what opened the sheet.
+    else requestAnimationFrame(() => shownElement("#participantes")?.focus());
+  }
   useImperativeHandle(ref, () => ({
     focus: () => headingRef.current?.focus(),
     async check() {
@@ -277,9 +297,9 @@ function RestrictedBuyer({
   return (
     <section aria-labelledby={id} className="space-y-1 rounded-lg border p-4">
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
-        {name}
+        {party.name}
       </h4>
-      <RestrictedData />
+      <RestrictedData party={party} onShowParties={() => leaveFor(showParties)} />
     </section>
   );
 }

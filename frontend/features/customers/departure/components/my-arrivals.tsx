@@ -44,6 +44,10 @@ export function waitingText(...departures: MyDeparture[]) {
   return `${parts.join(" e ")} ${people + places === 1 ? "espera" : "esperam"} por você.`;
 }
 
+// Paused, the account alone does not bring them.
+export const createText = ({ is_delivery_paused }: MyDeparture) =>
+  `Crie a sua conta individual, que é grátis${is_delivery_paused ? "" : ", para receber"}.`;
+
 export function CreateAccount() {
   return (
     <Button asChild className={buttonClass}>
@@ -104,6 +108,9 @@ function Progress({ counted, words, opensAccount }: { counted: Counted; words: W
   );
 }
 
+// Not while the delivery is paused: nothing is being tried again.
+const isTrying = ({ is_late, is_delivery_paused }: MyDeparture) => is_late && !is_delivery_paused;
+
 function Late({ withProperties }: { withProperties: boolean }) {
   return (
     <p className="text-sm">
@@ -142,7 +149,7 @@ export function MyCustomers({ departure }: { departure: MyDeparture }) {
             <strong className="font-semibold">
               {count(waiting, customers)} {waiting === 1 ? "espera" : "esperam"} por você.
             </strong>{" "}
-            Crie a sua conta individual, que é grátis, para receber.
+            {createText(departure)}
           </p>
           <DocumentsTerm departure={departure} />
           <p className="text-sm">
@@ -154,7 +161,7 @@ export function MyCustomers({ departure }: { departure: MyDeparture }) {
         </>
       )}
       <Progress counted={counted} words={customers} opensAccount />
-      {departure.is_late && <Late withProperties={departure.properties_total > 0} />}
+      {isTrying(departure) && <Late withProperties={departure.properties_total > 0} />}
     </Section>
   );
 }
@@ -173,9 +180,11 @@ export function MyProperties({ departure, rows }: { departure: MyDeparture; rows
             <strong className="font-semibold">
               {count(waiting, properties)} {waiting === 1 ? "espera" : "esperam"} por você.
             </strong>{" "}
+            {!departure.is_delivery_paused &&
+              `${waiting === 1 ? "Ele chega" : "Eles chegam"} na sua conta individual, com fotos e arquivos. `}
             {waiting === 1
-              ? "Ele chega na sua conta individual, com fotos e arquivos. Enquanto espera, ninguém abre os dados dele, nem você."
-              : "Eles chegam na sua conta individual, com fotos e arquivos. Enquanto esperam, ninguém abre os dados deles, nem você."}
+              ? "Enquanto espera, ninguém abre os dados dele, nem você."
+              : "Enquanto esperam, ninguém abre os dados deles, nem você."}
           </p>
           {/* Seus clientes already has it. */}
           {departure.customers_waiting === 0 && <CreateAccount />}
@@ -212,11 +221,12 @@ export function MyProperties({ departure, rows }: { departure: MyDeparture; rows
       </ul>
       {waiting > 0 && (
         <p className="text-sm">
-          Um imóvel chega depois dos clientes ligados a ele. As fotos chegam depois do imóvel, uma a uma. Um
-          imóvel com locação em vigor ainda não chega à sua conta. Por enquanto, não há nada que você possa fazer aqui.
+          {!departure.is_delivery_paused &&
+            "Um imóvel chega depois dos clientes ligados a ele. As fotos chegam depois do imóvel, uma a uma. "}
+          Um imóvel com locação em vigor ainda não chega à sua conta. Por enquanto, não há nada que você possa fazer aqui.
         </p>
       )}
-      {departure.is_late && people.total === 0 && <Late withProperties />}
+      {isTrying(departure) && people.total === 0 && <Late withProperties />}
     </Section>
   );
 }

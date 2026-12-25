@@ -17,7 +17,7 @@ import { useDeparturePreview, useRereadDeparture, type DeparturePreview } from "
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingProperties, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
-import { amountsText, dealsText, firstOnesText, removeEffect } from "./departure-texts";
+import { amountsText, dealsText, firstOnesText, pausedHoldText, removeEffect } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 
 export function RemovePage({ memberId }: { memberId: string }) {
@@ -87,7 +87,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
 
 function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
   const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
-  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, properties } = preview;
+  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, is_delivery_paused, properties } = preview;
   return (
     <>
       <DepartureSummary
@@ -115,6 +115,9 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
                       Até o fim do dia {formatDay(held_until)}
                       {hold_days && `, pelo prazo de ${hold_days} ${hold_days === 1 ? "dia" : "dias"} que ${name} aceitou`}
                     </p>
+                  )}
+                  {held_until && is_delivery_paused && (
+                    <p className="font-normal">{pausedHoldText} Mas o negócio só pode ser fechado até o último dia.</p>
                   )}
                 </>
               ),

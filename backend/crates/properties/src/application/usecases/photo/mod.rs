@@ -17,7 +17,9 @@ use uuid::Uuid;
 
 use super::property::PropertyDesk;
 use crate::application::ports::PhotoLimits;
-use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository, PhotosWaiting};
+use crate::application::repositories::traits::{
+    PhotoAlbum, PhotoRepository, PhotosWaiting, WaitingReason,
+};
 use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
@@ -43,6 +45,7 @@ pub struct PhotoDesk {
     pub photo_repository: Arc<dyn PhotoRepository>,
     pub storage: Arc<dyn Storage>,
     pub photo_limits: Arc<dyn PhotoLimits>,
+    pub is_delivery_paused: bool,
 }
 
 impl PhotoDesk {
@@ -82,8 +85,14 @@ impl PhotoDesk {
         let PhotoAlbum {
             version,
             photos,
-            waiting,
+            mut waiting,
         } = album.await?;
+        if let Some(waiting) = &mut waiting
+            && waiting.reason == WaitingReason::Arriving
+            && self.is_delivery_paused
+        {
+            waiting.reason = WaitingReason::Paused;
+        }
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;
         let cover = photos.iter().find(|photo| is_ready(photo));
         let cover = cover.map(|photo| photo.record().id);

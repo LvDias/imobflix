@@ -57,6 +57,8 @@ struct CommissionDealDto {
     id: Uuid,
     property_title: Option<String>,
     buyer_name: Option<String>,
+    /// False when this person has no access to customers or does not see the deal, when it was removed or left with its broker, and when it could not be read.
+    can_open: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -105,13 +107,14 @@ impl From<CommissionDetails> for CommissionDto {
     fn from(details: CommissionDetails) -> Self {
         let record = details.commission.record();
         let day = |instant: Option<OffsetDateTime>| instant.map(clock::business_date);
-        let (property_title, buyer_name) = match details.deal {
+        let (property_title, buyer_name, can_open) = match details.deal {
             Some(DealName {
                 property_title,
                 buyer_name,
+                can_open,
                 ..
-            }) => (property_title, buyer_name),
-            None => (None, None),
+            }) => (property_title, buyer_name, can_open),
+            None => (None, None, false),
         };
         Self {
             id: record.id,
@@ -121,6 +124,7 @@ impl From<CommissionDetails> for CommissionDto {
                 id: record.deal.deal_id,
                 property_title,
                 buyer_name,
+                can_open,
             },
             closed_on: record.deal.closed_on,
             sale_value: record.deal.sale_value,

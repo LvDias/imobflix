@@ -61,7 +61,15 @@ impl RunCleanupUseCase {
     ) -> Result<(), UseCaseError> {
         let in_use = self.cleanup_repository.profile_files_in_use().await?;
         for workspace_id in self.cleanup_repository.workspace_ids().await? {
-            for key in self.storage.list(workspace_id, PROFILE_FILES).await? {
+            // One account whose folder does not open never keeps the files of the others.
+            let keys = match self.storage.list(workspace_id, PROFILE_FILES).await {
+                Ok(keys) => keys,
+                Err(error) => {
+                    tracing::error!(%workspace_id, %error, "the profile files of an account were not cleaned, will run again");
+                    continue;
+                }
+            };
+            for key in keys {
                 let file = StoredFile { workspace_id, key };
                 let is_old = uploaded_at(&file.key).is_some_and(|at| at < uploaded_before);
                 if is_old && !in_use.contains(&file) {
@@ -91,6 +99,7 @@ fn uploaded_at(key: &str) -> Option<OffsetDateTime> {
 mod tests {
     use std::collections::HashSet;
 
+    use async_trait::async_trait;
     use shared_kernel::InMemoryStorage;
     use uuid::{NoContext, Timestamp};
 
@@ -152,6 +161,78 @@ mod tests {
         }
         assert!(storage.get(workspace_id, &unused).is_none());
         assert!(storage.get(other, &same_key_elsewhere).is_none());
+    }
+
+    /// The folder of one account never opens.
+    struct ClosedFor(Uuid, InMemoryStorage);
+
+    #[async_trait]
+    impl Storage for ClosedFor {
+        async fn put(
+            &self,
+            workspace_id: Uuid,
+            key: &str,
+            bytes: Vec<u8>,
+            content_type: &str,
+        ) -> Result<(), UseCaseError> {
+            self.1.put(workspace_id, key, bytes, content_type).await
+        }
+
+        async fn read(
+            &self,
+            workspace_id: Uuid,
+            key: &str,
+        ) -> Result<Option<Vec<u8>>, UseCaseError> {
+            self.1.read(workspace_id, key).await
+        }
+
+        async fn presigned_get(
+            &self,
+            workspace_id: Uuid,
+            key: &str,
+            expires_in: std::time::Duration,
+        ) -> Result<String, UseCaseError> {
+            self.1.presigned_get(workspace_id, key, expires_in).await
+        }
+
+        async fn delete(&self, workspace_id: Uuid, key: &str) -> Result<(), UseCaseError> {
+            self.1.delete(workspace_id, key).await
+        }
+
+        async fn list(
+            &self,
+            workspace_id: Uuid,
+            folder: &str,
+        ) -> Result<Vec<String>, UseCaseError> {
+            if workspace_id == self.0 {
+                return Err(UseCaseError::ExternalService("no answer".into()));
+            }
+            self.1.list(workspace_id, folder).await
+        }
+    }
+
+    #[tokio::test]
+    async fn an_account_whose_folder_does_not_open_does_not_stop_the_next_one() {
+        let [closed, next, owner] = [(); 3].map(|()| Uuid::now_v7());
+        let unused = key(owner, Duration::hours(25));
+        let storage = Arc::new(ClosedFor(closed, InMemoryStorage::default()));
+        for workspace_id in [closed, next] {
+            let stored = storage.put(workspace_id, &unused, vec![1], "image/jpeg");
+            stored.await.unwrap();
+        }
+        let use_case = RunCleanupUseCase {
+            cleanup_repository: Arc::new(InMemoryCleanupRepository {
+                workspace_ids: vec![closed, next],
+                ..InMemoryCleanupRepository::default()
+            }),
+            storage: storage.clone(),
+            person_event_retention: None,
+        };
+
+        use_case.handle().await;
+
+        assert!(storage.1.get(closed, &unused).is_some());
+        assert!(storage.1.get(next, &unused).is_none());
     }
 
     #[tokio::test]

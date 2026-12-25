@@ -46,7 +46,8 @@ export function HeldDeals({ deals, who }: { deals: HeldDeal[]; who?: string }) {
                 )}
               </p>
             )}
-            {!deal.contact && <p>{who ? "Sem cliente informado." : unseenCustomer}</p>}
+            {/* The API does not tell one from the other. */}
+            {!deal.contact && <p>{who ? "Cliente que saiu da imobiliária ou sem cliente informado." : unseenCustomer}</p>}
             {deal.reasons.map((reason) => (
               <p key={reason.reason}>{reasonText(reason, who ?? "Você")}</p>
             ))}

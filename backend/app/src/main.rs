@@ -5,6 +5,7 @@ mod assistant_records;
 mod bodies;
 mod channel_routes;
 mod charge_mailer;
+mod cleanup;
 mod config;
 mod deal_properties;
 mod deals;
@@ -49,6 +50,7 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 
 use crate::charge_mailer::EmailChargeMailer;
+use crate::cleanup::CleanupStorage;
 use crate::config::Config;
 use crate::deal_properties::PropertiesOfDeals;
 use crate::finance_members::AuthFinanceMembers;
@@ -201,8 +203,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     tokio::spawn(auth::send_notices(auth.clone()));
     tokio::spawn(auth::announce_terms(auth.clone()));
-    tokio::spawn(auth::clean_up(auth.clone()));
-    tokio::spawn(customers::clean_up(customers.clone()));
     tokio::spawn(customers::apply_erasures(customers.clone()));
     tokio::spawn(customers::send_owner_notices(
         customers.clone(),
@@ -225,13 +225,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     tokio::spawn(assistant::clean_up(pool.clone()));
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
-    tokio::spawn(properties::clean_up_photos(properties.clone()));
-    tokio::spawn(properties::clean_up_documents(properties.clone()));
     let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway,
         rate_limiter: auth.rate_limiter(),
     });
+    let storage = CleanupStorage::new(customers.storage.clone(), operator_alert.clone());
+    cleanup::start(Arc::new(storage), &auth, &customers, &properties);
     tokio::spawn(dispatcher::watch(
         pool.clone(),
         dispatcher::Consumers::new(&pool).event_types(),

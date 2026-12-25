@@ -142,6 +142,8 @@ pub struct OwnedProperty {
     pub code: String,
     pub title: String,
     pub is_removed: bool,
+    /// With its broker, and its page does not open.
+    pub has_left: bool,
     pub has_other_owners: bool,
 }
 
@@ -150,6 +152,7 @@ pub struct KeptPropertyFile {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
+    pub has_left: bool,
     /// As `properties` names it.
     pub kind: String,
     /// Of the document, or of the authorization.
@@ -162,6 +165,7 @@ pub struct KeptPropertyPhotos {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
+    pub has_left: bool,
     pub count: i64,
 }
 
@@ -170,6 +174,7 @@ pub struct PropertyAuthorizations {
     pub property_id: Uuid,
     pub code: String,
     pub is_removed: bool,
+    pub has_left: bool,
     pub ids: Vec<Uuid>,
     pub signed_files: i64,
 }
@@ -190,6 +195,7 @@ pub struct PersonRental {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     pub ends_on: Option<Date>,
     /// None while it is in force, whatever its dates say.
     pub ended_on: Option<Date>,
@@ -250,6 +256,7 @@ pub struct PersonRentalFile {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     /// As `properties` names it.
     pub kind: String,
     pub sent_at: OffsetDateTime,
@@ -264,6 +271,7 @@ pub struct PendingRental {
     pub property_id: Uuid,
     pub code: String,
     pub is_property_removed: bool,
+    pub has_left: bool,
     pub has_money_to_transfer: bool,
     pub has_excess_to_return: bool,
 }
@@ -442,6 +450,8 @@ pub struct SharedDeal {
     pub id: Uuid,
     pub property_title: Option<String>,
     pub is_removed: bool,
+    /// With its broker, and its page does not open.
+    pub has_left: bool,
 }
 
 /// Another record with the same document. Nobody erases it together.
@@ -646,6 +656,7 @@ mod tests {
             property_id: Uuid::nil(),
             code: "IM-0042".into(),
             is_property_removed: false,
+            has_left: false,
             ends_on,
             ended_on,
         };

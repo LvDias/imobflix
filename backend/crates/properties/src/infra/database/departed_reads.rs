@@ -15,6 +15,7 @@ const FILES: &str = "still counts its files, or the clean-up would erase them";
 /// Only the ones that left: nothing of it is in a route, a log or an answer.
 const ARRIVES: &str = "writes in the account of the broker, and reads only the day it left";
 const COPIES: &str = "is what copies it for who left";
+const TERM: &str = "is what the term erases, once there is a checked copy";
 const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
@@ -22,7 +23,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 23] = [
+const DECIDED: [(&str, &[Decision]); 24] = [
     (
         "deal_copies.rs",
         &[
@@ -54,7 +55,8 @@ const DECIDED: [(&str, &[Decision]); 23] = [
             ("captors_naming", 1, HIDES),
             ("advance", 1, REACHES),
             ("move_owner", 2, REACHES),
-            ("erase_owner", 4, REACHES),
+            ("erase_owner", 2, REACHES),
+            ("empty", 2, REACHES),
             ("erase_documents", 1, REACHES),
             ("erase_photos", 1, REACHES),
         ],
@@ -167,6 +169,16 @@ const DECIDED: [(&str, &[Decision]); 23] = [
             ("refuse_both_sides", 4, HIDES),
             ("move_party", 4, REACHES),
             ("erase_party", 4, REACHES),
+        ],
+    ),
+    (
+        "ownership/original_term.rs",
+        &[
+            ("due", 2, TERM),
+            ("hold_original", 1, TERM),
+            ("originals", 4, TERM),
+            ("erase_original", 16, TERM),
+            ("count_kept_originals", 5, "only how many, for the log"),
         ],
     ),
     (

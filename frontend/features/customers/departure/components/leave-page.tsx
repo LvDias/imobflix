@@ -25,6 +25,7 @@ import {
   firstOnesText,
   leaveEffect,
   lowerFirst,
+  pausedHoldText,
   seenDealsText,
   unseenCustomer,
   unseenDeal,
@@ -95,7 +96,7 @@ export function LeavePage() {
 
 function Preview({ preview }: { preview: DeparturePreview }) {
   const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
-  const { held_customers, held_customers_total, contestable_total } = preview;
+  const { held_customers, held_customers_total, contestable_total, is_delivery_paused } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
   return (
     <>
@@ -125,6 +126,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
                   {held_until && (
                     <p className="font-normal">Prazo da retenção: até o fim do dia {formatDay(held_until)}</p>
                   )}
+                  {held_until && is_delivery_paused && <p className="font-normal">{pausedHoldText}</p>}
                 </>
               ),
           },
@@ -177,7 +179,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
   );
 }
 
-function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
+function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until, is_delivery_paused } }: { preview: DeparturePreview }) {
   const { own } = useOwnAccount();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
@@ -196,6 +198,12 @@ function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until }
           <Link href={newAccounts.individual.path} className="text-primary underline">
             Criar conta individual
           </Link>
+        </li>
+      )}
+      {is_delivery_paused && (
+        <li>
+          A entrega está parada no momento: os seus clientes e imóveis saem da imobiliária, mas ainda não chegam à sua
+          conta.
         </li>
       )}
       {attended_by_colleagues > 0 && (

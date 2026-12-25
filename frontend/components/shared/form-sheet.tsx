@@ -44,7 +44,8 @@ const SheetState = createContext<{
   title: string;
   startOver: () => void;
   refused: (error?: unknown, unconfirmed?: string) => void;
-}>({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {} });
+  leaveFor: (go: () => void) => void;
+}>({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {}, leaveFor: (go) => go() });
 const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
 
 const discardQuestion = {
@@ -67,6 +68,11 @@ export function useAskBeforeClosing(asks: boolean) {
 export function useLeavingSheet() {
   const { open, asking } = useContext(SheetState);
   return asking || !open;
+}
+
+// For what leads from the sheet to another place: it asks as closing does, and goes there once the sheet is closed.
+export function useLeaveSheetFor() {
+  return useContext(SheetState).leaveFor;
 }
 
 type SheetPlace = "shown" | "hidden" | "closed" | "gone";
@@ -274,6 +280,14 @@ export function FormSheet({
       wasLeftOpen.current = open;
     };
   }, [open]);
+  const wanted = useRef<() => void>(undefined);
+  const goes = useRef<() => void>(undefined);
+  const leaveFor = (go: () => void) => {
+    wanted.current = go;
+    if (dirty.current) return setAsking(true);
+    goes.current = go;
+    onOpenChange(false);
+  };
   const closed = useContext(SheetsClosed);
   const seen = useRef(closed);
   const close = useEffectEvent(() => {
@@ -300,6 +314,7 @@ export function FormSheet({
     <Sheet
       open={open}
       onOpenChange={(next) => {
+        if (!next) wanted.current = undefined;
         if (!next && dirty.current) setAsking(true);
         else onOpenChange(next);
       }}
@@ -320,7 +335,13 @@ export function FormSheet({
           // A field in a closed part does not take it.
           if (!failure || document.activeElement !== failure) titleRef.current?.focus();
         }}
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          // Also when Next hides the page, with the sheet still open.
+          if (open) return;
+          goes.current?.();
+          goes.current = undefined;
+        }}
         onInteractOutside={(event) => {
           if (event.target instanceof Element && event.target.closest("[data-sonner-toaster]")) event.preventDefault();
         }}
@@ -337,7 +358,7 @@ export function FormSheet({
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
-          <SheetState value={{ open, asking, title: noticeName, startOver, refused }}>
+          <SheetState value={{ open, asking, title: noticeName, startOver, refused, leaveFor }}>
             <AskBeforeClosing value={setAsks}>
               <Fragment key={turn}>{children}</Fragment>
             </AskBeforeClosing>
@@ -348,6 +369,7 @@ export function FormSheet({
           onStay={() => setAsking(false)}
           onLeave={() => {
             setAsking(false);
+            goes.current = wanted.current;
             onOpenChange(false);
           }}
           fallbackFocus={titleRef}

@@ -86,7 +86,8 @@ pub use lost_property_file_repository::{
     FilesOfProperty, LostPropertyFileRepository, PropertyLoss, StoredPropertyFile,
 };
 pub use original_term_repository::{
-    CopyOutside, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles, StoredFile,
+    CopyOutside, FileOutside, KeptOriginals, LostSharedFile, OriginalTermRepository, SharedFiles,
+    StoredFile,
 };
 pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};

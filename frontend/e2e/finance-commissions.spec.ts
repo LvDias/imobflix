@@ -16,6 +16,7 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
   id: id(number),
   status: "to_review",
   deal: {
+    can_open: true,
     id: id(number + 100),
     property_title: `Apartamento ${number} com vista para o parque e três vagas`,
     buyer_name: "Cliente Exemplo de Nome Bastante Comprido",
@@ -31,7 +32,7 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
 const inBook = { amount: most, book: { id: "empresa", name: longBook } };
 
 const lists: Record<string, Commission[]> = {
-  to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102) } })],
+  to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102), can_open: true } })],
   issues: [
     commission(3, { ...inBook, status: "issue", issue_reason: "received" }),
     commission(4, { ...inBook, status: "issue", issue_reason: "transfer" }),

@@ -19,6 +19,9 @@ type Preview = Pick<
 type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
+export const leftTheAgency = "saiu da imobiliária";
+const closedToAll = "O que é de um imóvel que saiu da imobiliária não pode mais ser aberto nem trocado aqui.";
+
 const copiedTitle = (
   <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
 );
@@ -99,18 +102,16 @@ function Properties({ id, preview }: { id: string; preview: Preview }) {
           <p id={`${id}-kept`}>
             Estes imóveis têm outro proprietário e continuam como estão, com as fotos e os arquivos
             {losesAuthorization && ", menos as autorizações apagadas da lista abaixo"}.{" "}
-            {canRead ? "Confira se citam quem pediu:" : "Eles podem citar esta pessoa:"}
+            {canRead && !kept.every(({ has_left }) => has_left)
+              ? "Confira se citam quem pediu:"
+              : "Eles podem citar esta pessoa:"}
           </p>
           <ul aria-labelledby={`${id}-kept`} className="list-disc space-y-2 pl-5">
             {kept.map((property) => (
               <li key={property.id} className="wrap-anywhere">
-                {property.is_removed ? (
+                <PropertyLink id={property.id} property={property}>
                   <Name property={property} />
-                ) : (
-                  <NewTab id={property.id}>
-                    <Name property={property} />
-                  </NewTab>
-                )}
+                </PropertyLink>
               </li>
             ))}
           </ul>
@@ -158,8 +159,11 @@ function AuthorizationCounts({ labelledBy, rows }: { labelledBy: string; rows: A
     <ul aria-labelledby={labelledBy} className="list-disc space-y-2 pl-5">
       {rows.map((row) => (
         <li key={row.property_id} className="wrap-anywhere">
-          {row.is_removed ? `${row.code} (removido)` : <NewTab id={row.property_id}>{row.code}</NewTab>}:{" "}
-          {countText(row)}
+          <PropertyLink id={row.property_id} property={row}>
+            {row.code}
+            {whereItWent(row)}
+          </PropertyLink>
+          : {countText(row)}
         </li>
       ))}
     </ul>
@@ -179,6 +183,7 @@ const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
 function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
   const { canRead } = usePropertyAccess();
   if (files.length === 0) return null;
+  const isMixed = new Set(files.map(({ has_left }) => has_left)).size > 1;
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2">
       <h3 id={`${id}-title`} className="text-base font-semibold">
@@ -186,22 +191,22 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
       </h3>
       <div id={id} className="space-y-2">
         <p id={`${id}-erased`}>
-          {canRead
+          {canRead && !files.every(({ has_left }) => has_left)
             ? "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:"
             : "Estes arquivos são apagados, também para as outras pessoas da locação. Você não consegue abri-los agora. Se precisar de uma cópia, não apague ainda:"}
         </p>
         <ul aria-labelledby={`${id}-erased`} className="list-disc space-y-2 pl-5">
           {files.map((file) => (
             <li key={file.id} className="wrap-anywhere">
-              {file.is_property_removed ? (
-                `${file.code} (removido)`
-              ) : (
-                <NewTab id={file.property_id}>{file.code}</NewTab>
-              )}
+              <PropertyLink id={file.property_id} property={{ ...file, is_removed: file.is_property_removed }}>
+                {file.code}
+                {whereItWent({ ...file, is_removed: file.is_property_removed })}
+              </PropertyLink>
               : {rentalFileKinds[file.kind]}, enviado em {formatDateTime(file.sent_at)}
             </li>
           ))}
         </ul>
+        {canRead && isMixed && <p>{closedToAll}</p>}
       </div>
     </section>
   );
@@ -222,11 +227,10 @@ function RentalMoney({ id, preview: { rentals_with_money: rentals } }: { id: str
           <li key={index} className="space-y-1 wrap-anywhere">
             <p>
               {rental.is_party ? "Locação" : "Locação anterior"} do imóvel{" "}
-              {rental.is_property_removed ? (
-                `${rental.code} (removido)`
-              ) : (
-                <NewTab id={rental.property_id}>{rental.code}</NewTab>
-              )}
+              <PropertyLink id={rental.property_id} property={{ ...rental, is_removed: rental.is_property_removed }}>
+                {rental.code}
+                {whereItWent({ ...rental, is_removed: rental.is_property_removed })}
+              </PropertyLink>
               :
             </p>
             {rental.has_money_to_transfer && <p>Ainda há dinheiro a repassar nesta locação. {nothingMore}</p>}
@@ -244,9 +248,10 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
   const { canRead } = usePropertyAccess();
   const { kept_property_files: files, kept_property_photos: photos, properties } = preview;
   const kept = [...new Map([...files, ...photos].map((row) => [row.property_id, row])).values()].map(
-    ({ property_id, code, is_removed }) => ({
+    ({ property_id, code, has_left, is_removed }) => ({
       id: property_id,
       code,
+      has_left,
       is_removed,
       files: files.filter((file) => file.property_id === property_id),
       photos: photos.find((row) => row.property_id === property_id)?.count ?? 0,
@@ -261,7 +266,7 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
         {photos.length === 0 ? "Arquivos que ficam" : files.length === 0 ? "Fotos que ficam" : "Arquivos e fotos que ficam"}
       </h3>
       <div id={id} className="space-y-2">
-        {canRead ? (
+        {canRead && !kept.every(({ has_left }) => has_left) ? (
           <>
             <p>Podem ter dados desta pessoa. Confira antes de continuar.</p>
             {withFiles.length > 0 && (
@@ -274,6 +279,9 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
             )}
             {withFiles.some(({ is_removed }) => is_removed) && (
               <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
+            )}
+            {kept.some(({ has_left }) => has_left) && (
+              <p>{closedToAll}</p>
             )}
           </>
         ) : (
@@ -288,7 +296,10 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
       <ul aria-labelledby={`${id}-title`} className="space-y-3">
         {kept.map((property) => (
           <li key={property.id} className="space-y-1 wrap-anywhere">
-            {property.is_removed ? `${property.code} (removido)` : <NewTab id={property.id}>{property.code}</NewTab>}
+            <PropertyLink id={property.id} property={property}>
+              {property.code}
+              {whereItWent(property)}
+            </PropertyLink>
             <ul className="list-disc space-y-1 pl-5">
               {property.files.map((file) => (
                 <li key={file.id}>
@@ -304,14 +315,19 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
   );
 }
 
-function Name({ property: { code, title, is_removed } }: { property: OwnedProperty }) {
-  return `${code}, ${title}${is_removed ? " (removido)" : ""}`;
+type Place = Pick<OwnedProperty, "has_left" | "is_removed">;
+
+const whereItWent = ({ has_left, is_removed }: Place) =>
+  has_left ? ` (${leftTheAgency})` : is_removed ? " (removido)" : "";
+
+function Name({ property }: { property: OwnedProperty }) {
+  return `${property.code}, ${property.title}${whereItWent(property)}`;
 }
 
 // The lists do not depend on the area being on: what is erased never comes back. Only the link does.
-function NewTab({ id, children }: { id: string; children: React.ReactNode }) {
+function PropertyLink({ id, property, children }: { id: string; property: Place; children: React.ReactNode }) {
   const { canRead } = usePropertyAccess();
-  if (!canRead) return children;
+  if (!canRead || property.has_left || property.is_removed) return children;
   return (
     <a href={`/imoveis/${id}`} target="_blank" rel="noopener" className="text-primary underline">
       {children}

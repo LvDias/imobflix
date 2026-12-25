@@ -3,9 +3,9 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::Departed;
+use super::{Departed, PropertyToCopy};
 
-/// What there is of a customer outside the agency.
+/// What there is of a customer, or of a property, outside the agency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyOutside {
     /// The files that wait.
@@ -25,6 +25,17 @@ pub struct FileOutside {
     pub is_given_up: bool,
     /// The same as in `lost_originals`, of who still waits.
     pub lost_original: Option<String>,
+}
+
+/// The properties whose term is over and that have no copy outside. They stay until there is a rule for them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeptOriginals {
+    /// The broker had removed it before leaving.
+    pub removed: i64,
+    /// Emptied, with somebody still in an ended rental of it.
+    pub emptied: i64,
+    /// With all its data, and no copy outside: it was never made, or it was erased.
+    pub whole: i64,
 }
 
 /// A file that names nobody and that someone decided that nobody has.
@@ -54,8 +65,32 @@ pub trait OriginalTermRepository: Send + Sync {
     /// The first who left first. Who was asked to be erased is not here: the request decides.
     async fn due(&self, now: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError>;
 
-    /// Who is an owner, gave an authorization or is in a rental, also of a removed property, stays until the
-    /// properties have a rule of their own.
+    /// The properties that left, the first one first, by the same term and also without an account on the other side.
+    /// An open request about somebody in one does not hold it: it would keep who asked for longer than who did not.
+    async fn properties_due(
+        &self,
+        now: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
+
+    async fn property_outside(
+        &self,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError>;
+
+    /// None: something changed since `properties_due`, or `checked` is not what is outside any more. The package is
+    /// not touched. Answers the files to delete.
+    async fn erase_property(
+        &self,
+        property: &PropertyToCopy,
+        checked: &CopyOutside,
+        now: OffsetDateTime,
+    ) -> Result<Option<Vec<String>>, UseCaseError>;
+
+    async fn kept_properties(&self, now: OffsetDateTime) -> Result<KeptOriginals, UseCaseError>;
+
+    /// Who is an owner, gave an authorization or is in a rental, also of a removed property. The term of the property
+    /// comes first, and takes them out of it.
     async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError>;
 
     async fn copy_outside(

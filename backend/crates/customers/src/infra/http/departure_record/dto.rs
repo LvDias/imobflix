@@ -120,6 +120,8 @@ struct MyDepartureDto {
     properties_arrived: i64,
     /// There is an individual account, and a customer or a property that was ready is still not there after a day.
     is_late: bool,
+    /// Nothing is copied nor arrives for now, in any departure. While true, `is_late` does not mean that it is tried again.
+    is_delivery_paused: bool,
     /// The nearest day until which the documents of a customer wait for an individual account. Null when no term runs. It is never of a property.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -340,6 +342,7 @@ impl From<DepartureView> for MyDepartureDto {
             properties_total: progress.properties.total,
             properties_arrived: progress.properties.arrived,
             is_late,
+            is_delivery_paused: view.is_delivery_paused,
             documents_until: documents_until.map(|(day, _)| day),
             documents_until_customers: documents_until.map_or(0, |(_, customers)| customers),
             documents_erased_customers: progress.customers_without_documents,

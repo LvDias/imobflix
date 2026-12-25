@@ -22,6 +22,28 @@ pub(super) async fn give(
     given["data"].clone()
 }
 
+/// Every property: it left with its broker, it waits to leave, or None, of nobody who left.
+pub(in crate::tests) async fn leave(pool: &PgPool, has_left: Option<bool>) {
+    let sql = "UPDATE properties.properties SET \
+               belongs_to = CASE WHEN $1::boolean IS NOT NULL THEN 'captor' END, \
+               captor_member_id = CASE WHEN $1::boolean IS NOT NULL THEN id END, \
+               leaving_since = CASE WHEN $1::boolean IS NOT NULL THEN now() END, \
+               transferred_at = CASE WHEN $1::boolean THEN now() END";
+    let changed = sqlx::query(sql).bind(has_left).execute(pool).await;
+    assert!(changed.unwrap().rows_affected() > 0);
+}
+
+/// In every line of the lists, and none of them is empty.
+pub(in crate::tests) fn assert_left(data: &Value, lists: &[&str], has_left: bool) {
+    for list in lists {
+        let lines = data[list].as_array().unwrap();
+        assert!(!lines.is_empty(), "{list}");
+        for line in lines {
+            assert_eq!(line["has_left"], has_left, "{list}: {line}");
+        }
+    }
+}
+
 pub(in crate::tests) async fn try_to_give(
     router: &Router,
     session: &str,
@@ -458,7 +480,7 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
     for file in kept {
         assert_eq!(file["is_removed"], file["code"] == "IM-0003");
     }
-    let of = |id: &str, code: &str, is_removed: bool, count: i64| json!({ "property_id": id, "code": code, "is_removed": is_removed, "count": count });
+    let of = |id: &str, code: &str, is_removed: bool, count: i64| json!({ "property_id": id, "code": code, "is_removed": is_removed, "has_left": false, "count": count });
     let photos = json!([
         of(&shared, "IM-0002", false, 2),
         of(&left, "IM-0003", true, 1)
@@ -472,6 +494,13 @@ async fn the_export_has_what_the_person_authorized_and_the_preview_the_files_tha
         (&kept[0]["property_id"], &kept[0]["file_name"]),
         (&json!(shared), &json!(SIGNED))
     );
+    for has_left in [false, true] {
+        leave(&pool, Some(has_left)).await;
+        let of_all = get_as(&router, &session, &uri).await.1;
+        let lists = ["properties", "kept_property_files", "kept_property_photos"];
+        assert_left(&of_all["data"], &lists, has_left);
+    }
+    leave(&pool, None).await;
     assert_eq!(
         anonymize(&router, &session, &rui, "Rui Inventado").await,
         204
@@ -643,7 +672,8 @@ async fn the_preview_counts_the_authorizations_that_go_and_the_ones_that_stay(po
         ]
     };
     let of = |id: &str, code: &str, is_removed: bool, count: i64, signed_files: i64| {
-        json!({ "property_id": id, "code": code, "is_removed": is_removed, "count": count,
+        json!({ "property_id": id, "code": code, "is_removed": is_removed,
+            "has_left": false, "count": count,
             "signed_files": signed_files })
     };
     let without_ids = |mut list: Value| {

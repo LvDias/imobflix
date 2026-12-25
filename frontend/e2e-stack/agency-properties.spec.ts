@@ -107,6 +107,10 @@ test("the owner of the agency, the captor and a colleague read the same property
     for (const name of ["Proprietários", "Anotações internas", "Arquivos", "Matrícula", "Histórico"]) await expect(region(ofCaio, name)).toHaveCount(0);
     await ofCaio.goto(`/imoveis/${brunos}`);
     await expect(heading(ofCaio, "Não encontramos este imóvel")).toBeVisible();
+    // The same for every cause: it does not say that the property exists.
+    await expect(
+      ofCaio.getByText("Ele pode ter sido removido, ter saído da imobiliária com o corretor que captou ou não estar mais disponível para você."),
+    ).toBeVisible();
     const answered = await toCaio();
     for (const secret of [...everything, ofBruno]) expect(answered).not.toContain(secret);
   });
