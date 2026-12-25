@@ -2,6 +2,22 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-25 — How fast the months of the rentals are read
+
+**Decided by the Maestro, after measuring; reversible:**
+
+- **The pages of the whole account stay as they are.** They read every recorded month, with its sums made in the database. Measured with the production build, 2 CPUs and 1.5 GB, on invented data, in p95:
+
+| Account | "Aluguéis do mês", sums and one notice of Início | The two notices of Início at once |
+|---|---|---|
+| Common: 50 rentals, 24 months, the last two open | 6 to 9 ms | 10 ms |
+| Large: 500 rentals, 60 months, the last two open | 140 to 143 ms | 209 ms |
+| Not realistic: 500 rentals, 60 months, all open | 167 to 187 ms, and 308 ms the transfers of Início | 365 ms |
+
+  In the last two, one rental in five also has 59 older months that were never recorded.
+- **The goal is 150 ms, and the two notices at once in a large account pass it: accepted.**
+- **When to change it:** once an account passes 500 rentals, the query stops returning the months that are already settled. Not before, because it puts the rule of what is settled in a second place.
+
 ## 2026-12-24 — The site does not wait for the API in a deploy
 
 **Decided by the Maestro, after measuring; reversible:**
@@ -1078,7 +1094,7 @@ Accepted recommendations worth naming: no birth date in the broker profile; spec
 - **`time` instead of `chrono`, `aws-sdk-s3` instead of `object_store`.** backend-dev. `cargo deny` flags chrono as unmaintained (RUSTSEC-2026-0543) and `object_store` depends on it; now no crate in the tree uses chrono.
 - **Each module keeps its own sqlx migrations table** (`<schema>._sqlx_migrations`). backend-dev. Keeps migration ownership per module.
 - **Dev actor is a middleware** (`inject_dev_actor`, only when `APP_ENV=development`); handlers extract `Actor` or return 401. backend-dev. Phase 1 replaces only that layer.
-- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Dead-lettered events have no requeue or alert yet; revisit when business modules publish events. Forja, verified by Ferrugem.
+- **Outbox retry policy:** a failed event retries after 2^attempts seconds, capped at 1 h; after 15 attempts (about 4 h) it gets `failed_at` and leaves the queue, with one error log. Forja, verified by Ferrugem. Since 2026-12-25 `ALERT_EMAIL` hears every day of the ones that gave up, and `docs/ops/gateways.md` says how to put one back. `shortcut:` that count reads the whole table every 10 minutes. Before the table has 1 million events, when the query takes more than 1 second, or together with the next migration of the kernel: create an index on `(failed_at) WHERE failed_at IS NOT NULL AND processed_at IS NULL`, and split the query into two counts, one for each partial index.
 - **`serde_path_to_error` as a direct backend dependency:** reads the failing field from axum's query rejection so 422 points at it; it was already in the lockfile through axum. Forja.
 - **Host ports are configurable in `.env`** (`POSTGRES_PORT`, `RUSTFS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`) because the host is shared with other projects.
 - **No `party` crate for now.** Luan. `customers` and `referrals` own their own person entities; create it only when a concrete need appears.

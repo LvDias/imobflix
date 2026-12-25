@@ -1,12 +1,14 @@
 use async_trait::async_trait;
 use shared_kernel::{Encryption, OutboxEvent, UseCaseError, outbox};
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 use super::postgres_property_repository::{MATCH_LIMIT, insert_event, touch};
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{
     AddressMatch, RegistryNumberRepository, RegistryNumberUpdate,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::property_code;
 use crate::enterprise::value_objects::{HistoryKind, RegistryNumber, Section};
 
@@ -81,21 +83,23 @@ impl RegistryNumberRepository for PostgresRegistryNumberRepository {
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         registry_number: &RegistryNumber,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
-        let rows: Vec<(Uuid, i32, String, String)> = sqlx::query_as(
-            "SELECT id, code_number, title, district FROM properties.properties \
+        let sql = format!(
+            "SELECT id, code_number, title, district FROM properties.properties p \
              WHERE workspace_id = $1 AND deleted_at IS NULL AND registry_number_hash = $2 \
-             AND id IS DISTINCT FROM $3 ORDER BY updated_at DESC, id DESC LIMIT $4",
-        )
-        .bind(workspace_id)
-        .bind(self.hash(workspace_id, registry_number))
-        .bind(except_id)
-        .bind(MATCH_LIMIT)
-        .fetch_all(&self.pool)
-        .await?;
+             AND id IS DISTINCT FROM $3 AND {} ORDER BY updated_at DESC, id DESC LIMIT $4",
+            seen_by("p", 5)
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
+            .bind(self.hash(seen.workspace_id, registry_number))
+            .bind(except_id)
+            .bind(MATCH_LIMIT);
+        let rows: Vec<(Uuid, i32, String, String)> =
+            bind_seen!(rows, seen).fetch_all(&self.pool).await?;
         let matches = rows
             .into_iter()
             .map(|(id, code_number, title, district)| AddressMatch {

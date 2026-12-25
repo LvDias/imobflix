@@ -3,6 +3,7 @@ use shared_kernel::{Actor, AuditChanges, OutboxEvent, PageRequest, UseCaseError}
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{Adjustment, Property, Rental};
 use crate::enterprise::value_objects::{RentalEventKind, RentalField};
 
@@ -114,13 +115,13 @@ pub trait RentalRepository: Send + Sync {
     /// The ones in force that have a date until `Rental::noticed_until`.
     async fn list_with_dates_until(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         until: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError>;
     /// The last to start first, whatever happened to the property.
     async fn list_of_contact(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<(RentedProperty, Rental)>, u64), UseCaseError>;

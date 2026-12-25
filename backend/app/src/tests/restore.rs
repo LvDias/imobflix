@@ -7,6 +7,7 @@ use super::*;
 pub(super) const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
 pub(super) const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
+const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
@@ -375,7 +376,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
 }
 
 #[sqlx::test(migrations = false)]
-async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
+async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(&pool)
@@ -389,10 +390,17 @@ async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
     }
     run(
         &restored,
-        "DELETE FROM properties.photos WHERE property_id IS NULL; \
+        "ALTER TABLE properties.properties DROP COLUMN belongs_to CASCADE, DROP COLUMN captor_member_id CASCADE; \
+         DELETE FROM properties.photos WHERE property_id IS NULL; \
          ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
          DROP TABLE properties.development_history, properties.price_list_changes, properties.price_list_prices, \
          properties.price_lists, properties.floor_plans, properties.developments, properties.developers",
+    )
+    .await;
+    // Every property is of an individual account: there is no side to lose.
+    run(
+        &pool,
+        "UPDATE properties.properties SET belongs_to = NULL, captor_member_id = NULL",
     )
     .await;
     let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
@@ -409,8 +417,8 @@ async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
 
     // Without the side of a property, who may not see its owner would see them.
     run(
-        &restored,
-        "ALTER TABLE properties.properties DROP COLUMN belongs_to CASCADE, DROP COLUMN captor_member_id CASCADE",
+        &pool,
+        "UPDATE properties.properties SET belongs_to = 'agency' WHERE id = id('i', 3)",
     )
     .await;
     let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(
@@ -425,6 +433,42 @@ async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
     );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_guide_counts_the_properties_on_the_wrong_kind_of_account(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, include_str!("restore/modules_backup.sql")).await;
+    run(
+        &pool,
+        "UPDATE properties.properties SET belongs_to = 'agency'; \
+         INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         VALUES (id('a', 90), 'Conta Inventada', 'individual', 'cnpj', '11444777000161', now(), now()); \
+         INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, \
+         category, status, title, title_is_manual, sale_price_cents, guarantees, state, city, district, reference_points, \
+         version, created_at, updated_at) \
+         SELECT id('i', 90), id('a', 90), id('ia', 90), 1, id('m', 90), 'sale', 'house', 'available', 'x', true, \
+         100, '{}', 'GO', 'Cidade', 'Bairro', '{}', 1, now(), now()",
+    )
+    .await;
+    let start = DEPLOY
+        .find("SELECT count(*) FROM properties.properties p JOIN auth.workspaces")
+        .unwrap();
+    let query = &DEPLOY[start..start + DEPLOY[start..].find('"').unwrap()];
+    for (change, expected) in [
+        ("SELECT 1", 0_i64),
+        (
+            "UPDATE properties.properties SET belongs_to = NULL, deleted_at = now(), \
+             removed_by_member_id = id('m', 1) WHERE id = id('i', 4); \
+             UPDATE properties.properties SET belongs_to = 'agency' WHERE id = id('i', 90)",
+            2,
+        ),
+    ] {
+        run(&pool, change).await;
+        let wrong: i64 = sqlx::query_scalar(query).fetch_one(&pool).await.unwrap();
+        assert_eq!(wrong, expected, "{change}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

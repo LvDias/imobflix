@@ -1,0 +1,439 @@
+use std::collections::HashMap;
+
+use axum::Extension;
+use axum::body::{Body, to_bytes};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::rental::tests::{ASSISTANT, Scene, WHOLE, in_days};
+use super::*;
+use crate::application::usecases::property::{READ, READ_DOCUMENTS, WRITE};
+use crate::infra::images::tests::jpg;
+
+const PDF: &[u8] = b"%PDF-1.7 inventado";
+const JSON: &str = "application/json";
+/// Answers 404 also to who sees the property, because it was not removed.
+const RESTORATION: &str = "POST /properties/{id}/restoration";
+
+struct Sent {
+    query: String,
+    content_type: &'static str,
+    body: Vec<u8>,
+}
+
+fn sent(query: &str, content_type: &'static str, body: Vec<u8>) -> Sent {
+    Sent {
+        query: query.into(),
+        content_type,
+        body,
+    }
+}
+
+fn with(body: Value) -> Sent {
+    sent("", JSON, body.to_string().into())
+}
+
+fn only(query: &str) -> Sent {
+    sent(query, JSON, vec![])
+}
+
+/// A property with everything that has an id of its own, and the routes without the door that hides them from
+/// the agencies: with it every answer is 404 and proves nothing.
+struct Hidden {
+    scene: Scene,
+    open: Router,
+    ids: HashMap<&'static str, String>,
+}
+
+impl Hidden {
+    async fn new(pool: &PgPool) -> Self {
+        let scene = Scene::new(pool).await;
+        let open = routes(&scene.api.context).merge(rental_month::router(&scene.api.context));
+        let month = in_days(0)[..7].to_string();
+        let mut hidden = Self {
+            open,
+            ids: HashMap::from([
+                ("id", scene.flat.replace("/properties/", "")),
+                ("month", month.clone()),
+                ("contact_id", scene.rui.to_string()),
+            ]),
+            scene,
+        };
+        let version = hidden.scene.version(&hidden.scene.flat).await;
+        let address = json!({ "version": version, "zip_code": "74000000", "number": "10" });
+        hidden.done("PATCH /properties/{id}", with(address)).await;
+        let version = hidden.scene.version(&hidden.scene.flat).await;
+        let number = json!({ "version": version, "registry_number": "54321" });
+        let route = "PUT /properties/{id}/registry-number";
+        hidden.done(route, with(number)).await;
+        for (route, id) in [
+            ("POST /properties/{id}/photos", "photo_id"),
+            ("POST /properties/{id}/documents", "document_id"),
+            ("POST /properties/{id}/authorizations", "authorization_id"),
+        ] {
+            let saved = hidden.done(route, hidden.sample(route)).await;
+            hidden.keep(id, &saved);
+        }
+        let managed = json!({ "ends_on": in_days(20), "management": { "rent_receiver": "broker",
+            "fee_cents": null, "fee_percentage": "10.00", "fee_base": "rent", "transfer_day": 5 } });
+        let rental = hidden.scene.registered(managed).await;
+        hidden.keep("rental_id", &json!({ "data": rental }));
+        let route = "POST /properties/{id}/rentals/{rental_id}/files";
+        let file = hidden.done(route, hidden.sample(route)).await;
+        hidden.keep("file_id", &file);
+        let route = "POST /properties/{id}/rentals/{rental_id}/adjustments";
+        hidden.done(route, hidden.sample(route)).await;
+        let route = "PUT /properties/{id}/rentals/{rental_id}/month-control";
+        let control =
+            json!({ "rental_version": 2, "first_month": month, "charged_month": "current" });
+        hidden.done(route, with(control)).await;
+        let route = "POST /properties/{id}/rentals/{rental_id}/months/{month}/records";
+        let record = json!({ "action_id": Uuid::now_v7(), "rental_version": 3, "month_version": 0,
+            "record": { "kind": "receipt", "on": in_days(0), "amount_cents": 1000 } });
+        hidden.done(route, with(record)).await;
+        for (id, sql) in [
+            (
+                "adjustment_id",
+                "SELECT id::text FROM properties.rental_adjustments",
+            ),
+            (
+                "record_id",
+                "SELECT id::text FROM properties.rental_month_records",
+            ),
+        ] {
+            let found = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
+            hidden.ids.insert(id, found);
+        }
+        hidden
+    }
+
+    fn keep(&mut self, id: &'static str, saved: &Value) {
+        let value = saved["data"]["id"].as_str().unwrap().to_string();
+        self.ids.insert(id, value);
+    }
+
+    fn id(&self, name: &str) -> &str {
+        let id = self.ids.get(name);
+        id.unwrap_or_else(|| panic!("no id of {name}: register one in Hidden::new"))
+    }
+
+    /// As its owner in an individual account, before it is of an agency.
+    async fn done(&self, route: &str, sent: Sent) -> Value {
+        let (status, answer) = self.answer(&self.scene.owner, route, sent, None).await;
+        assert!((200..300).contains(&status), "{route} {status} {answer}");
+        answer
+    }
+
+    async fn answer(
+        &self,
+        who: &Actor,
+        route: &str,
+        sent: Sent,
+        another_property: Option<Uuid>,
+    ) -> (u16, Value) {
+        let (method, path) = route.split_once(' ').unwrap();
+        let part = |part: &str| match part.strip_prefix('{') {
+            Some(name) => match (name.trim_end_matches('}'), another_property) {
+                ("id", Some(another)) => another.to_string(),
+                (name, _) => self.id(name).to_string(),
+            },
+            None => part.to_string(),
+        };
+        let uri = path.split('/').map(part).collect::<Vec<_>>().join("/");
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("{uri}{}", sent.query))
+            .header("content-type", sent.content_type)
+            .header("x-file-name", "inventado.pdf")
+            .body(Body::from(sent.body))
+            .unwrap();
+        let router = self.open.clone().layer(Extension(who.clone()));
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
+    /// The same for the routes of the lists.
+    fn sample_of_list(route: &str) -> Sent {
+        match route {
+            "POST /properties/matches" => with(json!({ "zip_code": "74000000", "number": "10" })),
+            "POST /properties/matches/registry-number" => {
+                with(json!({ "registry_number": "54321" }))
+            }
+            route if route.starts_with("GET ") => only(""),
+            _ => panic!("say in Hidden::sample_of_list what {route} takes"),
+        }
+    }
+
+    /// What a page sends in each route. It is well formed, so that only the property may refuse it.
+    fn sample(&self, route: &str) -> Sent {
+        let scene = &self.scene;
+        let key = Uuid::now_v7();
+        let versions = json!({ "rental_version": 1, "month_version": 0 });
+        let month = |fields: Value| {
+            let mut body = json!({ "action_id": key });
+            for part in [&versions, &fields] {
+                body.as_object_mut()
+                    .unwrap()
+                    .extend(part.as_object().unwrap().clone());
+            }
+            with(body)
+        };
+        let authorization = json!({ "purpose": "rent", "signer_ids": [scene.rui],
+            "given_to": "Pessoa Inventada", "is_exclusive": false,
+            "starts_on": in_days(-10), "ends_on": in_days(10) });
+        let Some((method, path)) = route.split_once(" /properties/{id}") else {
+            panic!("{route} is not of a property");
+        };
+        match (method, path) {
+            ("GET", _)
+            | ("POST", "/restoration" | "/registry-number/reveals")
+            | ("POST", "/documents/{document_id}/reveals")
+            | ("POST", "/authorizations/{authorization_id}/file/reveals")
+            | ("POST", "/rentals/{rental_id}/files/{file_id}/reveals")
+            | ("POST", "/photos/{photo_id}/preparation")
+            | ("DELETE", "/photos/{photo_id}" | "/documents/{document_id}")
+            | ("DELETE", "/rentals/{rental_id}/files/{file_id}") => only(""),
+            ("DELETE", "" | "/rentals/{rental_id}" | "/rentals/{rental_id}/ending")
+            | ("DELETE", "/rentals/{rental_id}/adjustments/{adjustment_id}")
+            | ("POST", "/rentals/{rental_id}/renewal-dismissal") => only("?version=1"),
+            ("DELETE", "/rentals/{rental_id}/months/{month}/dismissal")
+            | ("DELETE", "/rentals/{rental_id}/months/{month}/records/{record_id}") => {
+                only("?rental_version=1&month_version=0")
+            }
+            ("PATCH", "") => with(json!({ "version": 1 })),
+            ("PUT", "/status") => with(json!({ "version": 1, "status": "reserved" })),
+            ("PUT", "/owners") => with(json!({ "version": 1, "contact_ids": [scene.rui] })),
+            ("PUT", "/registry-number") => {
+                with(json!({ "version": 1, "registry_number": "54321" }))
+            }
+            ("POST", "/photos") => sent(
+                &format!("?action_id={key}&batch_id={key}&place=1"),
+                JSON,
+                jpg(10, 10),
+            ),
+            ("PUT", "/photos/order") => {
+                with(json!({ "version": 1, "photo_ids": [self.id("photo_id")] }))
+            }
+            ("PATCH", "/photos/{photo_id}") => with(json!({ "caption": "Sala" })),
+            ("POST", "/documents") => sent("?kind=other", JSON, PDF.into()),
+            ("POST", "/authorizations") => {
+                let mut form = format!(
+                    "--limit\r\ncontent-disposition: form-data; name=\"terms\"\r\n\r\n{authorization}\r\n\
+                     --limit\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.pdf\"\r\n\r\n"
+                )
+                .into_bytes();
+                form.extend(PDF);
+                form.extend(b"\r\n--limit--\r\n");
+                let kind = "multipart/form-data; boundary=limit";
+                sent(&format!("?action_id={key}"), kind, form)
+            }
+            ("PUT", "/authorizations/{authorization_id}") => {
+                with(json!({ "version": 1, "terms": authorization }))
+            }
+            ("POST", "/authorizations/{authorization_id}/file") => {
+                sent("?version=1&replaces_file=true", JSON, PDF.into())
+            }
+            ("POST", "/authorizations/{authorization_id}/ending") => {
+                with(json!({ "version": 1, "last_day": in_days(0) }))
+            }
+            ("POST", "/rentals") => {
+                let body = json!({ "property_version": 1, "terms": scene.terms(json!({})) });
+                let body = body.to_string().into_bytes();
+                sent(&format!("?action_id={key}"), JSON, body)
+            }
+            ("PUT", "/rentals/{rental_id}") => {
+                with(json!({ "version": 1, "terms": scene.terms(json!({})) }))
+            }
+            ("POST", "/rentals/{rental_id}/adjustments") => with(
+                json!({ "version": 1, "percentage": "5.00", "starts_on": in_days(0),
+                "from_rent_cents": 250_000, "confirms_early_adjustment": true }),
+            ),
+            ("PUT", "/rentals/{rental_id}/end") => {
+                with(json!({ "version": 1, "ends_on": in_days(400) }))
+            }
+            ("POST", "/rentals/{rental_id}/ending") => {
+                with(json!({ "version": 1, "ended_on": in_days(0) }))
+            }
+            ("POST", "/rentals/{rental_id}/penalty-previews") => {
+                with(json!({ "ended_on": in_days(0), "agreed_penalty_cents": 1000 }))
+            }
+            ("POST", "/rentals/{rental_id}/files") => sent("?kind=contract", JSON, PDF.into()),
+            ("PUT", "/rentals/{rental_id}/month-control") => with(json!({ "rental_version": 1,
+                "first_month": self.id("month"), "charged_month": "current" })),
+            ("POST", "/rentals/{rental_id}/months/{month}/records") => month(
+                json!({ "record": { "kind": "receipt", "on": in_days(0), "amount_cents": 1 } }),
+            ),
+            ("PUT", "/rentals/{rental_id}/months/{month}/amounts")
+            | ("POST", "/rentals/{rental_id}/months/{month}/contract-amounts") => {
+                month(json!({ "rent_cents": 250_000, "fee_cents": 0 }))
+            }
+            ("POST", "/rentals/{rental_id}/months/{month}/dismissal") => with(versions),
+            _ => panic!("say in Hidden::sample what {route} takes"),
+        }
+    }
+
+    async fn belongs(&self, belongs_to: &str, captor: Uuid) {
+        let moved = "UPDATE properties.properties SET belongs_to = $1, captor_member_id = $2, \
+                     status = 'available'";
+        let moved = sqlx::query(moved).bind(belongs_to).bind(captor);
+        moved.execute(&self.scene.api.pool).await.unwrap();
+    }
+
+    fn person(&self, permissions: &[&str], member_id: Uuid) -> Actor {
+        let account = self.scene.owner.workspace_id();
+        self.scene
+            .api
+            .person(account, permissions)
+            .in_agency(member_id)
+    }
+
+    /// Everything recorded, also in the audit.
+    async fn trace(&self) -> (i64, String) {
+        let trace = "SELECT (SELECT count(*) FROM kernel.outbox), \
+                     (SELECT string_agg(p::text, ' ') FROM properties.properties p)";
+        let trace = sqlx::query_as(trace).fetch_one(&self.scene.api.pool);
+        trace.await.unwrap()
+    }
+}
+
+/// From the contract, so that a new route enters by itself. The ones that erase come last, the deepest first.
+fn routes_of(is_theirs: impl Fn(&str) -> bool) -> Vec<String> {
+    let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+    let mut routes = Vec::new();
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        for method in operations.as_object().unwrap().keys() {
+            if is_theirs(path) {
+                routes.push(format!("{} {path}", method.to_uppercase()));
+            }
+        }
+    }
+    routes.sort_by_key(|route| {
+        let erases = route.starts_with("DELETE");
+        (erases, erases.then(|| usize::MAX - route.len()))
+    });
+    routes
+}
+
+const BROKER: [&str; 4] = [READ, WRITE, READ_DOCUMENTS, "customer:read"];
+
+#[sqlx::test(migrations = false)]
+async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    let colleague = hidden.person(&BROKER, Uuid::now_v7());
+    let assistant = hidden.person(&ASSISTANT, Uuid::now_v7());
+    let routes = routes_of(|path| path.starts_with("/properties/{id}"));
+    assert!(routes.len() > 50, "{}", routes.len());
+    for belongs_to in ["captor", "agency"] {
+        hidden.belongs(belongs_to, captor).await;
+        let before = hidden.trace().await;
+        for route in &routes {
+            let is_overview = route == "GET /properties/{id}/overview";
+            for (role, who) in [("broker", &colleague), ("assistant", &assistant)] {
+                let answer = hidden.answer(who, route, hidden.sample(route), None).await;
+                if is_overview && belongs_to == "agency" {
+                    assert_eq!(answer.0, 200, "{role} {}", answer.1);
+                    continue;
+                }
+                let nowhere = Some(Uuid::now_v7());
+                let unknown = hidden.answer(who, route, hidden.sample(route), nowhere);
+                assert_eq!(answer, unknown.await, "{role} {belongs_to} {route}");
+                // The assistant has no documents: refused before any property is read.
+                let is_refused = answer.0 == 404 || (role == "assistant" && answer.0 == 403);
+                assert!(is_refused, "{role} {route} {answer:?}");
+            }
+        }
+        assert_eq!(hidden.trace().await, before, "{belongs_to}");
+    }
+
+    // The ids above are real: who captures it is answered about each one.
+    let captor = hidden.person(&BROKER, captor);
+    for route in routes.iter().filter(|route| *route != RESTORATION) {
+        let answer = hidden.answer(&captor, route, hidden.sample(route), None);
+        let (status, answer) = answer.await;
+        assert!(status != 404 && status < 500, "{route} {status} {answer}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    let owner = hidden.person(&WHOLE, Uuid::now_v7());
+    let colleague = hidden.person(&BROKER, Uuid::now_v7());
+    let of_captor = hidden.person(&BROKER, captor);
+    // The months stay closed to the agencies, the removed ones have a test of their own.
+    let routes = routes_of(|path| {
+        path.starts_with("/properties")
+            && !path.contains("{id}")
+            && !path.contains("rental-month")
+            && !path.ends_with("/removed")
+    });
+    for belongs_to in ["captor", "agency"] {
+        hidden.belongs(belongs_to, captor).await;
+        for route in routes.iter().filter(|route| *route != "POST /properties") {
+            let of_the_team = ["GET /properties", "GET /properties/places"];
+            let is_seen = belongs_to == "agency" && of_the_team.contains(&route.as_str());
+            for (who, expected) in [
+                (&owner, 1),
+                (&of_captor, 1),
+                (&colleague, usize::from(is_seen)),
+            ] {
+                let (status, answer) = hidden
+                    .answer(who, route, Hidden::sample_of_list(route), None)
+                    .await;
+                assert_eq!(status, 200, "{route} {answer}");
+                let found = answer["data"].as_array().unwrap().len();
+                assert_eq!(found, expected, "{belongs_to} {route} {answer}");
+                if let Some(total) = answer["meta"]["total"].as_u64() {
+                    assert_eq!(total, expected as u64, "{belongs_to} {route}");
+                }
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) {
+    let mut hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    hidden.belongs("captor", captor).await;
+    let people = [
+        hidden.person(&WHOLE, Uuid::now_v7()),
+        hidden.person(&BROKER, captor),
+    ];
+    let routes = routes_of(|path| path.starts_with("/properties"));
+    let is_open = |route: &str| {
+        let route = route.split_once(' ').unwrap();
+        OPEN_TO_AGENCIES.contains(&route)
+    };
+    let opened = routes.iter().filter(|route| is_open(route)).count();
+    assert_eq!(opened, OPEN_TO_AGENCIES.len(), "a written route is gone");
+    for agency_properties_enabled in [false, true] {
+        let context = PropertiesContext {
+            agency_properties_enabled,
+            ..hidden.scene.api.context.clone()
+        };
+        hidden.open = crate::router(&context).merge(crate::rental_months_router(&context));
+        let before = hidden.trace().await.1;
+        for route in &routes {
+            let is_open = agency_properties_enabled && is_open(route);
+            for person in &people {
+                let sample = match (is_open, route.contains("/{id}")) {
+                    (true, false) => Hidden::sample_of_list(route),
+                    (true, true) => hidden.sample(route),
+                    // The door closes before the body is read.
+                    (false, _) => only(""),
+                };
+                let (status, answer) = hidden.answer(person, route, sample, None).await;
+                assert_eq!(status != 404, is_open, "{route} {status} {answer}");
+                assert!(status < 500, "{route} {status} {answer}");
+            }
+        }
+        assert_eq!(hidden.trace().await.1, before);
+    }
+}

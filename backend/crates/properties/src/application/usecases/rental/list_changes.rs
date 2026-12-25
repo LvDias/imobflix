@@ -35,6 +35,7 @@ impl ListRentalChangesUseCase {
 
         let workspace_id = actor.workspace_id();
         let (property_id, id) = (request.property_id, request.id);
+        self.desk.property_desk.allow(actor, property_id).await?;
         let repository = &self.desk.rental_repository;
         let found = repository.find(workspace_id, property_id, id).await?;
         found.ok_or(UseCaseError::NotFound("property rental"))?;

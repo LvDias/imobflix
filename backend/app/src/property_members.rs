@@ -28,6 +28,7 @@ pub fn properties_context(
         encryption: customers.encryption.clone(),
         storage: customers.storage.clone(),
         photo_space,
+        agency_properties_enabled: auth.agency_properties_enabled(),
     }
 }
 

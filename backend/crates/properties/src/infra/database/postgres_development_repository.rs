@@ -4,6 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::postgres_property_repository::{places, places_sql};
 use super::property_row::stored;
 use crate::application::repositories::traits::{
     DevelopmentChange, DevelopmentEvent, DevelopmentFilter, DevelopmentRepository, DevelopmentSort,
@@ -670,12 +671,11 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
     }
 
     async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
-        super::postgres_property_repository::places_of(
-            &self.pool,
-            "properties.developments",
-            workspace_id,
-        )
-        .await
+        let rows = sqlx::query_as(AssertSqlSafe(places_sql("properties.developments", "TRUE")))
+            .bind(workspace_id)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(places(rows))
     }
 
     async fn list_history(

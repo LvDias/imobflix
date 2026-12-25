@@ -10,11 +10,13 @@ use uuid::Uuid;
 use super::OwnerLock;
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::audit::rental_event;
 use crate::application::repositories::traits::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     Adjustment, Ending, Management, NOT_THE_OWNER, Rental, RentalFee, RentalRecord, RentalTerms,
     property_code,
@@ -892,53 +894,58 @@ impl RentalRepository for PostgresRentalRepository {
 
     async fn list_with_dates_until(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         [soon, end, renewal]: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let sql = select(
-            "r.ended_on IS NULL AND p.deleted_at IS NULL \
+        let sql = select(&format!(
+            "r.ended_on IS NULL AND p.deleted_at IS NULL AND {} \
              AND (least(r.next_adjustment_on, r.guarantee_ends_on) <= $2 OR r.ends_on <= $3 \
              OR (r.ends_on <= $4 AND r.kind = 'commercial' AND NOT r.is_renewal_dismissed))",
-        );
+            seen_by("p", 5)
+        ));
         let rows = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
+            .bind(seen.workspace_id)
             .bind(soon)
             .bind(end)
-            .bind(renewal)
-            .fetch_all(&mut *conn)
-            .await?;
-        read(&mut conn, workspace_id, rows).await
+            .bind(renewal);
+        let rows = bind_seen!(rows, seen).fetch_all(&mut *conn).await?;
+        read(&mut conn, seen.workspace_id, rows).await
     }
 
     async fn list_of_contact(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<(RentedProperty, Rental)>, u64), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let total: i64 = sqlx::query_scalar(
-            "SELECT count(DISTINCT rental_id) FROM properties.rental_parties \
-             WHERE workspace_id = $1 AND contact_id = $2",
-        )
-        .bind(workspace_id)
-        .bind(contact_id)
-        .fetch_one(&mut *conn)
-        .await?;
-        let sql = select(
-            "EXISTS (SELECT 1 FROM properties.rental_parties mine WHERE mine.workspace_id = r.workspace_id \
-             AND mine.rental_id = r.id AND mine.contact_id = $2) \
-             ORDER BY r.starts_on DESC, r.id DESC LIMIT $3 OFFSET $4",
+        let theirs = format!(
+            "EXISTS (SELECT 1 FROM properties.rental_parties mine \
+             WHERE mine.workspace_id = r.workspace_id AND mine.rental_id = r.id \
+             AND mine.contact_id = $2) AND {}",
+            seen_by("p", 3)
         );
+        let total = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT count(*) FROM properties.rentals r JOIN properties.properties p \
+             ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
+             WHERE r.workspace_id = $1 AND {theirs}"
+        )))
+        .bind(seen.workspace_id)
+        .bind(contact_id);
+        let total: i64 = bind_seen!(total, seen).fetch_one(&mut *conn).await?;
+        let sql = select(&format!(
+            "{theirs} ORDER BY r.starts_on DESC, r.id DESC LIMIT $5 OFFSET $6"
+        ));
         let rows = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
-            .bind(contact_id)
+            .bind(seen.workspace_id)
+            .bind(contact_id);
+        let rows = bind_seen!(rows, seen)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(&mut *conn)
             .await?;
-        let rentals = read(&mut conn, workspace_id, rows).await?;
+        let rentals = read(&mut conn, seen.workspace_id, rows).await?;
         Ok((rentals, total.unsigned_abs()))
     }
 }

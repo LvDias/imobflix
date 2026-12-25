@@ -55,7 +55,7 @@ use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
-use crate::photo_space::EmailSpaceAlert;
+use crate::photo_space::OperatorAlert;
 use crate::property_members::properties_context;
 use crate::spend_mailer::EmailSpendMailer;
 use crate::storage::PublicUrlStorage;
@@ -210,14 +210,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     tokio::spawn(properties::clean_up_photos(properties.clone()));
     tokio::spawn(properties::clean_up_documents(properties.clone()));
-    let space_alert = EmailSpaceAlert {
+    let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway,
         rate_limiter: auth.rate_limiter(),
-    };
+    });
+    tokio::spawn(dispatcher::watch(
+        pool.clone(),
+        dispatcher::Consumers::new(&pool).event_types(),
+        operator_alert.clone(),
+    ));
     tokio::spawn(properties::watch_photo_space(
         properties.clone(),
-        Arc::new(space_alert),
+        operator_alert,
     ));
     if auth.properties_enabled() {
         tokio::spawn(properties::prepare_photos(properties));

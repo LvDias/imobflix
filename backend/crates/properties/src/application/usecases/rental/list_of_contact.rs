@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::RentalDesk;
 use crate::application::repositories::traits::RentedProperty;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::entities::Rental;
 
@@ -42,7 +43,11 @@ impl ListRentalsOfContactUseCase {
         let (data, total) = self
             .desk
             .rental_repository
-            .list_of_contact(actor.workspace_id(), contact_id, request.page)
+            .list_of_contact(
+                Scope::from(actor).seen(Access::Everything),
+                contact_id,
+                request.page,
+            )
             .await?;
         Ok(ListRentalsOfContactResponse {
             data,

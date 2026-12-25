@@ -3,6 +3,7 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::Authorization;
 use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField, PriceKind};
 
@@ -73,7 +74,7 @@ pub trait AuthorizationRepository: Send + Sync {
     /// The ones that ended, or end until then, unless by hand. The first to end comes first.
     async fn list_notices(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         today: Date,
         page: PageRequest,
     ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError>;

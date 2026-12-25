@@ -27,6 +27,7 @@ impl RentalFileDesk {
         property_id: Uuid,
         id: Uuid,
     ) -> Result<Rental, UseCaseError> {
+        self.property_desk.allow(actor, property_id).await?;
         let found = self
             .rental_repository
             .find(actor.workspace_id(), property_id, id);

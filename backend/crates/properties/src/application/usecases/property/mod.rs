@@ -85,6 +85,20 @@ impl PropertyDesk {
         }
     }
 
+    /// Also of a removed one, which the caller answers for: only who sees everything of it goes on.
+    pub async fn allow(&self, actor: &Actor, id: Uuid) -> Result<(), UseCaseError> {
+        let (repository, workspace_id) = (&self.property_repository, actor.workspace_id());
+        let property = match repository.find(workspace_id, id).await? {
+            Some(stored) => Some(stored.property),
+            None => repository.find_removed(workspace_id, id).await?,
+        };
+        let access = property.and_then(|property| Scope::from(actor).access(property.record()));
+        match access {
+            Some(Access::Everything) => Ok(()),
+            _ => Err(UseCaseError::NotFound("property")),
+        }
+    }
+
     async fn seen(
         &self,
         actor: &Actor,

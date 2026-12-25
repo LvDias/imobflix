@@ -37,6 +37,7 @@ impl SendPhotoUseCase {
     ) -> Result<SendPhotoResponse, UseCaseError> {
         actor.require(WRITE)?;
 
+        self.desk.allow(actor, request.owner).await?;
         let kind = request.owner.kind();
         let file = PhotoFile::parse(request.bytes, kind)?;
         let mut sha256 = [0; 32];

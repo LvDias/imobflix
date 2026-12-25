@@ -5,6 +5,8 @@ use time::macros::date;
 
 use super::*;
 use crate::application::audit::property_event;
+use crate::application::scope::{Access, Scope};
+use crate::application::usecases::property::{MANAGE, READ, READ_DOCUMENTS, WRITE};
 use crate::enterprise::entities::{Listing, PropertyData};
 use crate::enterprise::value_objects::{BelongsTo, Guarantee, Purpose, TaxPeriod};
 use crate::test_support::{actor, flat, migrated};
@@ -38,6 +40,10 @@ impl Scene {
 
     fn workspace_id(&self) -> Uuid {
         self.ana.workspace_id()
+    }
+
+    fn seen(&self) -> SeenBy {
+        Scope::from(&self.ana).seen(Access::Everything)
     }
 
     fn new_property(&self, data: PropertyData) -> Property {
@@ -92,7 +98,7 @@ impl Scene {
 
     async fn codes(&self, filter: PropertyFilter) -> Vec<i32> {
         let page = PageRequest::default();
-        let listed = self.repository.list(self.workspace_id(), &filter, page);
+        let listed = self.repository.list(self.seen(), &filter, page);
         let (found, total) = listed.await.unwrap();
         assert_eq!(found.len() as u64, total);
         let codes = found
@@ -197,7 +203,7 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
     let (theirs, repository) = (bia.workspace_id(), &scene.repository);
     assert_eq!(bia.find(id).await, None);
     assert!(bia.codes(everything()).await.is_empty());
-    assert!(repository.list_places(theirs).await.unwrap().is_empty());
+    assert!(repository.list_places(bia.seen()).await.unwrap().is_empty());
     let prices = repository.list_price_changes(theirs, id, page).await;
     assert_eq!(prices.unwrap(), (vec![], 0));
     let history = repository.list_history(theirs, id, page).await;
@@ -209,7 +215,7 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
         block: text("b"),
         unit: text("1201"),
     };
-    let same = repository.list_matches(theirs, &address, None).await;
+    let same = repository.list_matches(bia.seen(), &address, None).await;
     assert!(same.unwrap().is_empty());
     let foreign = Property::restore(crate::enterprise::entities::PropertyRecord {
         workspace_id: theirs,
@@ -220,8 +226,98 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
 
     scene.touch(HistoryKind::Removed, &changed).await;
     assert_eq!(repository.find_removed(theirs, id).await.unwrap(), None);
-    let removed = repository.list_removed(theirs, None, page).await;
+    let removed = repository.list_removed(bia.seen(), page).await;
     assert_eq!(removed.unwrap(), (vec![], 0));
+}
+
+/// The rule is written twice, for one property and for the database: they never tell apart.
+#[sqlx::test(migrations = false)]
+async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (me, colleague) = (scene.member_id, Uuid::now_v7());
+    let sides = [
+        (BelongsTo::Agency, Some(me)),
+        (BelongsTo::Agency, Some(colleague)),
+        (BelongsTo::Agency, None),
+        (BelongsTo::Captor, Some(me)),
+        (BelongsTo::Captor, Some(colleague)),
+    ];
+    let mut listings = vec![None];
+    listings.extend(sides.map(|(belongs_to, captor_member_id)| {
+        Some(Listing {
+            belongs_to,
+            captor_member_id,
+        })
+    }));
+    let mut stored = Vec::new();
+    for (listing, by) in listings
+        .into_iter()
+        .flat_map(|listing| [(listing.clone(), me), (listing, colleague)])
+    {
+        let property = Property::restore(PropertyRecord {
+            listing,
+            registered_by_member_id: by,
+            ..scene.new_property(full()).record().clone()
+        });
+        let event = scene.event(&property);
+        let id = scene.repository.register(&property, Uuid::now_v7(), event);
+        stored.push(scene.find(id.await.unwrap()).await.unwrap().property);
+    }
+
+    let page = PageRequest::default();
+    let mut people = Vec::new();
+    for permissions in [
+        &[READ, WRITE, MANAGE, READ_DOCUMENTS][..],
+        &[READ, MANAGE, READ_DOCUMENTS],
+        &[READ, WRITE, MANAGE],
+        &[READ, WRITE, READ_DOCUMENTS],
+        &[READ, WRITE],
+        &[READ],
+        &[READ_DOCUMENTS],
+        &[],
+    ] {
+        let person = actor(scene.workspace_id(), permissions);
+        people.push((permissions, false, Scope::from(&person)));
+        people.push((permissions, true, Scope::from(&person.in_agency(me))));
+    }
+    let allowed = |may: &dyn Fn(&PropertyRecord) -> bool| -> Vec<Uuid> {
+        let records = stored.iter().map(Property::record);
+        let mut ids: Vec<_> = records.filter(|it| may(it)).map(|it| it.id).collect();
+        ids.sort_unstable();
+        ids
+    };
+    for (permissions, in_agency, scope) in &people {
+        for level in [Access::Overview, Access::Everything] {
+            let filter = everything();
+            let listed = scene.repository.list(scope.seen(level), &filter, page);
+            let (rows, total) = listed.await.unwrap();
+            let mut ids: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+            ids.sort_unstable();
+            let expected = allowed(&|it| match scope.access(it) {
+                Some(Access::Everything) => true,
+                Some(Access::Overview) => level == Access::Overview,
+                None => false,
+            });
+            let who = format!("{permissions:?} {in_agency} {level:?}");
+            assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
+            let places = scene.repository.list_places(scope.seen(level)).await;
+            assert_eq!(places.unwrap().is_empty(), expected.is_empty(), "{who}");
+        }
+    }
+
+    sqlx::query("UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (permissions, in_agency, scope) in &people {
+        let listed = scene.repository.list_removed(scope.removable(me), page);
+        let (rows, total) = listed.await.unwrap();
+        let mut ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+        ids.sort_unstable();
+        let expected = allowed(&|it| scope.can_remove(me, it));
+        let who = format!("{permissions:?} {in_agency}");
+        assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -319,14 +415,13 @@ async fn an_old_version_or_a_repeated_removal_saves_nothing(pool: PgPool) {
     assert_eq!(scene.find(id).await, None);
 
     let (workspace_id, page) = (scene.workspace_id(), PageRequest::default());
-    for (registered_by, expected) in [
-        (None, 1),
-        (Some(scene.member_id), 1),
-        (Some(Uuid::now_v7()), 0),
+    let who = Scope::from(&actor(workspace_id, &[WRITE]));
+    for (seen, expected) in [
+        (scene.seen(), 1),
+        (who.removable(scene.member_id), 1),
+        (who.removable(Uuid::now_v7()), 0),
     ] {
-        let listed = scene
-            .repository
-            .list_removed(workspace_id, registered_by, page);
+        let listed = scene.repository.list_removed(seen, page);
         let (rows, total) = listed.await.unwrap();
         assert_eq!((rows.len(), total), (expected, expected as u64));
         assert!(
@@ -451,7 +546,7 @@ async fn pages_neither_repeat_nor_skip_lines_of_the_same_instant(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let removed = by_two(|page| repository.list_removed(workspace_id, None, page)).await;
+    let removed = by_two(|page| repository.list_removed(scene.seen(), page)).await;
     let codes: Vec<_> = removed.iter().map(|row| row.code.as_str()).collect();
     assert_eq!(codes, ["IM-0005", "IM-0004", "IM-0003", "IM-0002"]);
 }
@@ -561,7 +656,7 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
     ] {
         assert_eq!(scene.codes(filter.clone()).await, expected, "{filter:?}");
     }
-    let places = scene.repository.list_places(scene.workspace_id());
+    let places = scene.repository.list_places(scene.seen());
     let places = places.await.unwrap();
     let shown: Vec<_> = places
         .iter()
@@ -570,7 +665,7 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
     assert_eq!(shown, [("Anápolis", 1), ("Goiânia", 1)]);
     let second = PageRequest::new(Some(2), Some(3)).unwrap();
     let filter = everything();
-    let listed = scene.repository.list(scene.workspace_id(), &filter, second);
+    let listed = scene.repository.list(scene.seen(), &filter, second);
     let (rows, total) = listed.await.unwrap();
     assert_eq!((rows.len(), total), (1, 4));
 }
@@ -587,12 +682,11 @@ async fn the_same_address_ignores_case_accents_and_removed_ones(pool: PgPool) {
         unit: unit.map(String::from),
     };
     let id = created.record().id;
-    let workspace_id = scene.workspace_id();
     let matches = async |unit, except_id| {
         let address = address(unit);
         let found = scene
             .repository
-            .list_matches(workspace_id, &address, except_id);
+            .list_matches(scene.seen(), &address, except_id);
         found.await.unwrap().len()
     };
     assert_eq!(matches(Some("1201"), None).await, 1);

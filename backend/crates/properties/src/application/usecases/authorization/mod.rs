@@ -56,6 +56,7 @@ impl AuthorizationDesk {
         actor: &Actor,
         property_id: Uuid,
     ) -> Result<Vec<AuthorizationView>, UseCaseError> {
+        self.property_desk.allow(actor, property_id).await?;
         let all = self
             .authorization_repository
             .list(actor.workspace_id(), property_id)

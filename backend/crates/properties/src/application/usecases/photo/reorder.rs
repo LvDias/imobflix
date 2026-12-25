@@ -36,6 +36,7 @@ impl ReorderPhotosUseCase {
         let ReorderPhotosRequest { owner, version, .. } = request;
         let workspace_id = actor.workspace_id();
         let repository = &self.desk.photo_repository;
+        self.desk.allow(actor, owner).await?;
         repository.album(workspace_id, owner).await?;
         let audit = photo_order_event(actor, owner)?;
         let order = PhotoOrder {

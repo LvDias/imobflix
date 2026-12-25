@@ -6,10 +6,12 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::photo_row::{COLUMNS, PhotoRow};
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
 use crate::enterprise::value_objects::{MAX_VERSIONS_BYTES, PhotoKind, PhotoOwner};
 
@@ -386,20 +388,27 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn covers(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         kind: PhotoKind,
         owner_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError> {
-        let (_, column) = names(kind);
-        let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
+        let (table, column) = names(kind);
+        let condition = match kind {
+            PhotoKind::Property => seen_by("p", 3),
+            // Only an individual account has them, and there everybody sees them.
+            PhotoKind::Development | PhotoKind::FloorPlan => {
+                "$3::text = 'account' AND $4::uuid IS NULL".into()
+            }
+        };
+        let rows = sqlx::query_as(AssertSqlSafe(format!(
             "SELECT DISTINCT ON (ph.{column}) {COLUMNS} FROM properties.photos ph \
+             JOIN {table} p ON p.workspace_id = ph.workspace_id AND p.id = ph.{column} \
              WHERE ph.workspace_id = $1 AND ph.{column} = ANY ($2) AND ph.status = 'ready' \
-             ORDER BY ph.{column}, ph.position"
+             AND {condition} ORDER BY ph.{column}, ph.position"
         )))
-        .bind(workspace_id)
-        .bind(owner_ids)
-        .fetch_all(&self.pool)
-        .await?;
+        .bind(seen.workspace_id)
+        .bind(owner_ids);
+        let rows: Vec<PhotoRow> = bind_seen!(rows, seen).fetch_all(&self.pool).await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
 

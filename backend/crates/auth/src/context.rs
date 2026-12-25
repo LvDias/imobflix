@@ -113,6 +113,11 @@ impl AuthContext {
         self.config.properties_enabled
     }
 
+    /// They are part of the properties, and do not exist without them.
+    pub fn agency_properties_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.agency_properties_enabled
+    }
+
     pub fn departures_enabled(&self) -> bool {
         self.config.departures_enabled
     }

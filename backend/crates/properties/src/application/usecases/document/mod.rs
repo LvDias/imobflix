@@ -31,6 +31,7 @@ impl DocumentDesk {
         property_id: Uuid,
         id: Uuid,
     ) -> Result<Document, UseCaseError> {
+        self.property_desk.allow(actor, property_id).await?;
         let documents = self
             .document_repository
             .list(actor.workspace_id(), property_id);

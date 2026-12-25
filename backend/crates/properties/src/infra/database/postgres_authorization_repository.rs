@@ -10,10 +10,12 @@ use uuid::Uuid;
 use super::OwnerLock;
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{
     AuthorizationChange, AuthorizationEvent, AuthorizationNotice, AuthorizationRepository,
     AuthorizationUpdate,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Terms, noticed_until, property_code,
 };
@@ -332,7 +334,9 @@ async fn record_event(
 }
 
 /// The one that counts is the one of `situations`: the last to start of the ones that started.
-const NOTICED: &str = "SELECT property_id, code_number, title, ends_on, \
+fn noticed() -> String {
+    format!(
+        "SELECT property_id, code_number, title, ends_on, \
      array_agg(kind ORDER BY kind DESC) AS kinds FROM (\
      SELECT DISTINCT ON (p.id, kind.name) a.id, a.ends_on, a.ended_on, kind.name AS kind, \
      p.id AS property_id, p.code_number, p.title \
@@ -341,10 +345,13 @@ const NOTICED: &str = "SELECT property_id, code_number, title, ends_on, \
      JOIN (VALUES ('sale'), ('rent')) AS kind (name) \
      ON a.purpose IN (kind.name, 'sale_and_rent') AND p.purpose IN (kind.name, 'sale_and_rent') \
      WHERE a.workspace_id = $1 AND a.starts_on <= $2 AND p.deleted_at IS NULL \
-     AND p.status IN ('available', 'reserved') \
+     AND p.status IN ('available', 'reserved') AND {} \
      ORDER BY p.id, kind.name, a.starts_on DESC, a.created_at DESC, a.id DESC) current \
      WHERE ended_on IS NULL AND ends_on <= $3 \
-     GROUP BY id, property_id, code_number, title, ends_on";
+     GROUP BY id, property_id, code_number, title, ends_on",
+        seen_by("p", 4)
+    )
+}
 
 #[derive(sqlx::FromRow)]
 struct NoticeRow {
@@ -498,22 +505,23 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
 
     async fn list_notices(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         today: Date,
         page: PageRequest,
     ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError> {
-        let sql = format!("SELECT count(*) FROM ({NOTICED}) noticed");
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(sql))
-            .bind(workspace_id)
+        let noticed = noticed();
+        let sql = format!("SELECT count(*) FROM ({noticed}) noticed");
+        let total = sqlx::query_scalar(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
             .bind(today)
-            .bind(noticed_until(today))
-            .fetch_one(&self.pool)
-            .await?;
-        let sql = format!("{NOTICED} ORDER BY ends_on, property_id, id LIMIT $4 OFFSET $5");
-        let rows: Vec<NoticeRow> = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
+            .bind(noticed_until(today));
+        let total: i64 = bind_seen!(total, seen).fetch_one(&self.pool).await?;
+        let sql = format!("{noticed} ORDER BY ends_on, property_id, id LIMIT $6 OFFSET $7");
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
             .bind(today)
-            .bind(noticed_until(today))
+            .bind(noticed_until(today));
+        let rows: Vec<NoticeRow> = bind_seen!(rows, seen)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(&self.pool)

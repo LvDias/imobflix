@@ -153,7 +153,8 @@ export function RentalMonths({
 
 function useMonthSheets(property: RentalProperty, rental: Rental, control: DocumentSheet, headingRef: Heading) {
   const [chosen, setChosen] = useState<{ action: SheetAction; month: MonthDetail; opener: HTMLElement }>();
-  const month = useRentalMonth(property.id, rental.id, chosen?.month.month);
+  // The row has just read the month: the sheet reads it again only after a conflict.
+  const month = useRentalMonth(property.id, rental.id, chosen?.month.month, false);
   const { changeAmounts, record } = useMonthWrites(property.id, rental.id);
 
   const openSheet: OpenSheet = (action, about, opener) => {

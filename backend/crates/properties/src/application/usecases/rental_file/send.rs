@@ -39,6 +39,8 @@ impl SendRentalFileUseCase {
         require_documents(actor)?;
         actor.require(WRITE)?;
 
+        let property_desk = &self.desk.property_desk;
+        property_desk.allow(actor, request.property_id).await?;
         let bytes = UploadedFile::parse(request.bytes)?;
         let workspace_id = actor.workspace_id();
         let member_id = self.desk.property_desk.member_id(actor).await?;

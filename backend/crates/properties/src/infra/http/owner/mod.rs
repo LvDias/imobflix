@@ -132,7 +132,7 @@ async fn set_property_owners(
         (status = 200, description = "What this customer owns, in any status, the last changed first. Without the removed ones", body = PropertyListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]

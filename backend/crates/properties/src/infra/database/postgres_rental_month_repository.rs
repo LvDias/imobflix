@@ -218,7 +218,6 @@ struct AccountMonthRow {
     #[sqlx(flatten)]
     month: MonthRow,
     records_count: i64,
-    receipts_count: i64,
     last_received_on: Option<Date>,
     received_cents: i64,
     late_charges_cents: i64,
@@ -252,7 +251,7 @@ impl AccountMonthRow {
 
 /// The records are added up before they meet their months: grouping by every column of a month is slow.
 const ACCOUNT_MONTHS: &str = "SELECT m.*, coalesce(r.records_count, 0) AS records_count, \
-     coalesce(r.receipts_count, 0) AS receipts_count, r.last_received_on, \
+     r.last_received_on, \
      coalesce(r.received_cents, 0)::bigint AS received_cents, \
      coalesce(r.late_charges_cents, 0)::bigint AS late_charges_cents, \
      coalesce(r.returned_cents, 0)::bigint AS returned_cents, \
@@ -263,7 +262,6 @@ const ACCOUNT_MONTHS: &str = "SELECT m.*, coalesce(r.records_count, 0) AS record
      coalesce(r.brokerage_cents, 0)::bigint AS brokerage_cents \
      FROM properties.rental_months m LEFT JOIN (\
      SELECT rental_id, month, count(*) AS records_count, \
-     count(*) FILTER (WHERE kind = 'receipt') AS receipts_count, \
      max(happened_on) FILTER (WHERE kind = 'receipt') AS last_received_on, \
      sum(amount_cents) FILTER (WHERE kind = 'receipt') AS received_cents, \
      sum(late_charges_cents) AS late_charges_cents, \
@@ -316,51 +314,13 @@ async fn read_ledgers(
         .bind(rental_ids)
         .fetch_all(&mut *conn)
         .await?;
-    let (mut of_rentals, mut of_months): (Vec<Uuid>, Vec<Date>) = (vec![], vec![]);
     for row in months {
-        let (rental_id, month) = (row.rental_id, row.month.month);
-        let Some(ledger) = ledgers.get_mut(&rental_id) else {
+        let Some(ledger) = ledgers.get_mut(&row.rental_id) else {
             continue;
         };
         ledger.has_records |= row.records_count > 0;
         ledger.brokerage_paid_cents += row.brokerage_cents;
-        let has_several = row.receipts_count > 1;
-        let mut sheet = row.read()?;
-        let has_day = sheet.transfer_day.is_some();
-        if has_several && has_day && sheet.account.balance().to_transfer_cents > 0 {
-            sheet.account.records.receipts.clear();
-            of_rentals.push(rental_id);
-            of_months.push(month);
-        }
-        ledger.stored.push(sheet);
-    }
-    let receipts: Vec<ReceiptRow> = sqlx::query_as(
-        "SELECT r.rental_id, r.month, r.id, r.happened_on, r.amount_cents, r.late_charges_cents \
-         FROM unnest($2::uuid[], $3::date[]) AS one (rental_id, month) \
-         JOIN properties.rental_month_records r \
-         ON r.workspace_id = $1 AND r.rental_id = one.rental_id AND r.month = one.month \
-         WHERE r.kind = 'receipt' AND r.removed_at IS NULL ORDER BY r.happened_on, r.id",
-    )
-    .bind(workspace_id)
-    .bind(of_rentals)
-    .bind(of_months)
-    .fetch_all(conn)
-    .await?;
-    for row in receipts {
-        let month = RentalMonth::of(row.month);
-        let ledger = ledgers.get_mut(&row.rental_id);
-        let sheet = ledger.and_then(|ledger| {
-            let mut stored = ledger.stored.iter_mut();
-            stored.find(|sheet| sheet.month == month)
-        });
-        if let Some(sheet) = sheet {
-            sheet.account.records.receipts.push(Receipt {
-                id: row.id,
-                received_on: row.happened_on,
-                amount_cents: row.amount_cents,
-                late_charges_cents: row.late_charges_cents,
-            });
-        }
+        ledger.stored.push(row.read()?);
     }
     Ok(ledgers)
 }
@@ -694,6 +654,39 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
             })
         };
         Ok(rentals.into_iter().filter_map(with_months).collect())
+    }
+
+    async fn list_receipts(
+        &self,
+        workspace_id: Uuid,
+        months: &[(Uuid, RentalMonth)],
+    ) -> Result<Vec<(Uuid, RentalMonth, Receipt)>, UseCaseError> {
+        let (rental_ids, first_days): (Vec<Uuid>, Vec<Date>) = months
+            .iter()
+            .map(|(id, month)| (*id, month.first_day()))
+            .unzip();
+        let rows: Vec<ReceiptRow> = sqlx::query_as(
+            "SELECT r.rental_id, r.month, r.id, r.happened_on, r.amount_cents, r.late_charges_cents \
+             FROM unnest($2::uuid[], $3::date[]) AS one (rental_id, month) \
+             JOIN properties.rental_month_records r \
+             ON r.workspace_id = $1 AND r.rental_id = one.rental_id AND r.month = one.month \
+             WHERE r.kind = 'receipt' AND r.removed_at IS NULL ORDER BY r.happened_on, r.id",
+        )
+        .bind(workspace_id)
+        .bind(rental_ids)
+        .bind(first_days)
+        .fetch_all(&self.pool)
+        .await?;
+        let read = |row: ReceiptRow| {
+            let receipt = Receipt {
+                id: row.id,
+                received_on: row.happened_on,
+                amount_cents: row.amount_cents,
+                late_charges_cents: row.late_charges_cents,
+            };
+            (row.rental_id, RentalMonth::of(row.month), receipt)
+        };
+        Ok(rows.into_iter().map(read).collect())
     }
 
     async fn save_control(

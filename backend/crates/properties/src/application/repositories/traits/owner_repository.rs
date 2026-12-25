@@ -3,6 +3,7 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::StoredProperty;
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{OwnersChange, Property};
 
 pub struct OwnersUpdate<'a> {
@@ -28,7 +29,7 @@ pub trait OwnerRepository: Send + Sync {
     /// The properties of an owner, the last changed first. Without the removed ones.
     async fn list_properties(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError>;

@@ -25173,7 +25173,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27584,7 +27584,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27703,7 +27703,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27763,7 +27763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27823,7 +27823,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27884,7 +27884,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27940,7 +27940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27990,7 +27990,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28231,7 +28231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28292,7 +28292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28537,7 +28537,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28678,7 +28678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28803,7 +28803,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29032,7 +29032,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29099,7 +29099,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29292,7 +29292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29589,7 +29589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30209,7 +30209,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30341,7 +30341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30677,7 +30677,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30950,7 +30950,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31146,7 +31146,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
