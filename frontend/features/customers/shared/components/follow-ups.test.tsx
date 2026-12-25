@@ -521,6 +521,60 @@ describe("follow-ups", () => {
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
   });
 
+  async function removeOne(followUp: FollowUp, create: FollowUpSource["create"]) {
+    renderSignedIn(<Example items={[followUp]} change={{ create }} />);
+    await press(`Remover: ${followUp.action}`);
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
+    expect(dialog).toHaveAccessibleDescription(
+      `“${followUp.action}”. Data: Amanhã às 14:00. ${
+        followUp.assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+      }`,
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
+    await screen.findByText("Follow-up removido.");
+  }
+  const removed = {
+    action: next.action,
+    due_on: next.due_on,
+    due_time: "14:00",
+    assignee_id: ana.id,
+    contact_id: "bia",
+    deal_id: null,
+  };
+
+  it("undoes a removal with an equal open follow-up, and trying again after no answer repeats the code", async () => {
+    const create = vi.fn(async () => {});
+    create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await removeOne(next, create);
+    await press("Desfazer");
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o follow-up voltou. Verifique sua conexão e toque em Tentar de novo: ele não vai repetir.",
+      ),
+    ).toBeInTheDocument();
+    await press("Tentar de novo");
+    expect(await screen.findByText("O follow-up voltou para a lista.")).toBeInTheDocument();
+    const code = (create.mock.calls as unknown[][])[0]?.[1];
+    expect(code).toEqual(expect.any(String));
+    expect(create.mock.calls).toEqual([
+      [removed, code],
+      [removed, code],
+    ]);
+  });
+
+  it("says why a removed follow-up did not come back", async () => {
+    await removeOne(next, () => Promise.reject(refusal(422, "assignee_id", "Escolha um responsável que faz parte da conta.")));
+    await press("Desfazer");
+    expect(
+      await screen.findByText("O follow-up não voltou. Escolha um responsável que faz parte da conta."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no undoing without a person in charge, whom the API asks for", async () => {
+    await removeOne({ ...next, assignee: null }, async () => {});
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
   it.each([
     [404, "Este follow-up já foi concluído ou removido."],
     [409, "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."],

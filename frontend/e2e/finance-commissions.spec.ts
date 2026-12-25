@@ -94,7 +94,7 @@ for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the lists have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       for (const [slug, text] of [
-        ["a-revisar", "Este negócio tem outra comissão com pendência."],
+        ["a-revisar", /^Este negócio foi reaberto, e a comissão de antes/],
         ["pendencias", "Negócio reaberto com parcela ligada a uma transferência"],
         ["confirmadas", "Negócio reaberto. Pendência resolvida em 21/12/2026."],
         ["encerradas", "Descartada em 21/12/2026."],

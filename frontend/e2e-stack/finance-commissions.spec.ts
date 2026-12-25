@@ -90,7 +90,7 @@ test("a commission is born with the deal, is confirmed in 3, received, and survi
 
   await test.step("closing again brings another commission, and reopening it before any payment cancels its entry", async () => {
     await closeOnScreen(page, id, "6.000,00");
-    await openList(page, "a-revisar", "Este negócio tem outra comissão com pendência.");
+    await openList(page, "a-revisar", /^Este negócio foi reaberto, e a comissão de antes/);
     await button(page, `Revisar ${deal}`).click();
     const form = dialog(page, "Revisar comissão");
     await form.getByLabel("Data", { exact: true }).fill("2026-11-30");

@@ -290,8 +290,9 @@ function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entr
   return {
     label: "Excluir",
     title: "Excluir este lançamento?",
-    description:
-      "Ele sai de todos os totais. Se ele só não aconteceu, você pode mudar a situação para Cancelado e manter o histórico.",
+    description: `Ele sai de todos os totais, e não dá para desfazer. Se ele só não aconteceu, mude a situação para Cancelado e mantenha o histórico.${
+      entry.origin === "commission" ? " A comissão não volta para A revisar." : ""
+    }`,
     choice: entry.installment && (
       <RadioField
         legend="O que excluir"
