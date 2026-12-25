@@ -88,10 +88,10 @@ describe("what who left recorded for a customer", () => {
     await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(reads).toBe(0);
-    expect(screen.queryByText(/já foi apagada pelo prazo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/já foi apagado, porque o prazo acabou/)).not.toBeInTheDocument();
   });
 
-  const erased = "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
+  const erased = "O cadastro deste cliente já foi apagado, porque o prazo acabou. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
 
   it("says what a yes still does after the term erased the copy, without a link to the record", async () => {
     rows = [{ ...waiting, is_copy_erased: true }];
@@ -166,7 +166,7 @@ describe("what who left recorded for a customer", () => {
     await userEvent.type(await form.findByLabelText("Senha atual"), "certa");
     rows = [{ ...waiting, is_copy_erased: true }];
     await client.invalidateQueries({ queryKey: ["customers"] });
-    const notice = await form.findByText(/^A cópia deste cliente foi apagada pelo prazo enquanto esta página estava aberta/);
+    const notice = await form.findByText(/^O prazo acabou enquanto esta página estava aberta: o cadastro deste cliente foi apagado/);
     expect(notice.closest("[tabindex='-1']")).toHaveFocus();
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
     expect(sent).toEqual([]);

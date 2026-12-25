@@ -90,4 +90,4 @@ export function reasonText({ reason, recorded_on, ended_on, ended_as }: HeldDeal
 }
 
 export const copyErased =
-  "A cópia deste cliente já foi apagada pelo prazo. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";
+  "O cadastro deste cliente já foi apagado, porque o prazo acabou. Se você concordar, a pessoa sai também dos imóveis e das autorizações.";

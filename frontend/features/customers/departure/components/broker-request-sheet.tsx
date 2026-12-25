@@ -42,7 +42,7 @@ type Props = {
 
 const unsure = "Não deu para confirmar se a resposta foi registrada. Confira na lista antes de tentar de novo.";
 const movedText = "A situação deste cliente mudou enquanto esta página estava aberta, e nada foi apagado. Leia de novo o que será apagado.";
-const termEndedText = "A cópia deste cliente foi apagada pelo prazo enquanto esta página estava aberta, e a sua resposta não foi registrada. Leia de novo o que será apagado.";
+const termEndedText = "O prazo acabou enquanto esta página estava aberta: o cadastro deste cliente foi apagado, e a sua resposta não foi registrada. Leia de novo o que será apagado.";
 const unreadText = "A situação deste cliente mudou, e nada foi apagado. Não foi possível ver como ela ficou. Feche e abra o pedido de novo.";
 const words = {
   erase: { send: "Apagar dados", sending: "Apagando…", done: "Pedido para apagar aceito." },
