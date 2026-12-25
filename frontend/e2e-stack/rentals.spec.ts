@@ -69,6 +69,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("radio", { name: "Não", exact: true }).click();
     await form.getByRole("button", { name: "Registrar locação" }).click();
     await expect(page.getByText("Locação registrada.").first()).toBeVisible();
     await expect(form).toBeHidden();

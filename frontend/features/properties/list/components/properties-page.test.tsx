@@ -341,6 +341,7 @@ describe("nothing to show", () => {
     answer(0);
     open();
     expect(await screen.findByText("Nenhum imóvel ainda")).toBeInTheDocument();
+    expect(screen.getByText(/cadastrar não publica anúncio\.$/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Cadastrar imóvel" })).toHaveLength(2);
   });
 

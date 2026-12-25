@@ -101,7 +101,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 | None | "Nenhuma tabela de preços." |
 | No floor plan yet | "Cadastre uma planta para informar os preços.", without "Nova tabela" |
 
-Buttons: "Nova tabela" (`outline`), "Corrigir tabela", "Todas as tabelas (4)". Always, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
+Buttons: "Nova tabela" (`outline`), "Corrigir tabela", "Todas as tabelas (4)". Once there is a list, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
 
 **The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons: "Criar negócio", "Conferi agora", "Editar", "Imagens (2)", "Remover", each with the name of the plan for screen readers. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
 

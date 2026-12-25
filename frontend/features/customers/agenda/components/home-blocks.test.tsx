@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import Link from "next/link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "@/features/home/components/home-page";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { ArrivalsBlock, BirthdaysBlock, ErasuresBlock, FirstCustomer, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
+import { ArrivalsBlock, BirthdaysBlock, ErasuresBlock, FirstCustomer, NextSteps, NoticesBlock, RequestsBlock, StoppedDealsBlock, TodayBlock } from "./home-blocks";
 import { ana, birthday, followUp, pageOf, serveFollowUps, stoppedDeal } from "./test-support";
 
 const permission = "customer:read";
@@ -319,6 +320,21 @@ describe("Início", () => {
     for (const name of [/^Para hoje/, /^Negócios parados/, /^Aniversários/]) {
       expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     }
+  });
+
+  it.each([
+    ["only after the first customer", [], 0],
+    ["once there is one", [{ id: "bia" }], 1],
+  ])("shows the next steps %s", async (_, registered, cards) => {
+    contacts = registered;
+    const { client } = renderSignedIn(
+      <NextSteps>
+        <Link href="/imoveis?novo=1">Cadastrar imóvel</Link>
+      </NextSteps>,
+      [permission],
+    );
+    await waitFor(() => expect(client.getQueryData(["customers", "has-no-contacts"])).toBe(cards === 0));
+    await waitFor(() => expect(screen.queryAllByRole("region", { name: "Próximos passos" })).toHaveLength(cards));
   });
 
   it("says that all is done only after knowing that there are customers", async () => {

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
-import { expect, financeBooks, test } from "./test";
+import { expect, financeBooks, owner, test } from "./test";
 
 const missing = ["document", "creci", "photo", "address"];
 
@@ -49,6 +49,33 @@ for (const width of [360, 1280]) {
       await expect(sheet.getByRole("searchbox")).toHaveCount(0);
       await expectAccessible(page, width);
       await shot(page, `novo-negocio-${at}`);
+    });
+
+    test(`after the first customer it goes on with what is missing, at ${at}`, async ({ page }) => {
+      const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
+      const user = { ...owner, properties_enabled: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+      await page.route("**/api/contacts?*", (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+      );
+      let properties = 0;
+      await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
+        const total = new URL(route.request().url()).pathname === "/api/properties" ? properties : 0;
+        return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total } } });
+      });
+      await open(page, "/", width, colorScheme);
+      const steps = page.getByRole("region", { name: "Próximos passos" });
+      await expect(steps.getByRole("link")).toHaveText(["Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
+      await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toHaveCount(0);
+      await expectAccessible(page, width);
+      await shot(page, `proximos-passos-${at}`);
+
+      // With the property and the book there, nothing is left to say.
+      properties = 1;
+      await serveCharges(page, 0);
+      await page.reload();
+      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(steps).toHaveCount(0);
     });
 
     test(`registering is always offered in the search, at ${at}`, async ({ page }) => {

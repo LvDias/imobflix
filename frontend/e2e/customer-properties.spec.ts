@@ -466,12 +466,14 @@ for (const width of [320, 1280]) {
     await open(page, "/imoveis/imovel", width);
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
-    await sheet.getByRole("button", { name: /^Administração e comissão/ }).click();
-    await sheet.getByRole("radio", { name: "Sim" }).click();
-    await sheet.getByRole("button", { name: /^Administração e comissão/ }).click();
+    const group = sheet.getByRole("button", { name: /^Reajuste/ });
+    await group.click();
+    await sheet.getByLabel("Índice").fill("x".repeat(61));
+    await group.click();
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
     await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
-    await expect(sheet.getByText("Escolha quem recebe o aluguel.")).toBeAttached();
+    await expect(sheet.getByText("Escolha se você administra este aluguel.")).toBeVisible();
+    await expect(sheet.getByText("Use no máximo 60 caracteres.")).toBeAttached();
     await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
     await expectAccessible(page, width);
 
@@ -482,10 +484,11 @@ for (const width of [320, 1280]) {
     await sheet.getByLabel("Buscar cliente").fill("Caio");
     await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
     await sheet.getByLabel("Dia do vencimento").fill("5");
-    await sheet.getByRole("button", { name: /^Administração e comissão/ }).click();
+    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
+    await group.click();
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
-    await expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toBeFocused();
-    await expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toBeInViewport();
+    await expect(sheet.getByLabel("Índice")).toBeFocused();
+    await expect(sheet.getByLabel("Índice")).toBeInViewport();
   });
 }
 
