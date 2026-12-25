@@ -658,15 +658,15 @@ describe("the review", () => {
       expect(steps).toHaveFocus();
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
         "Em Lançamentos, exclua esta receita.",
-        "Volte aqui, mude a data da parcela para 10/12/2026 e confirme a comissão.",
-        "Em Lançamentos, marque a parcela como Efetivado. Se usa contas, escolha a conta no lançamento.",
+        "Volte aqui, ponha a data 10/12/2026 na parcela que já entrou e confirme a comissão.",
+        "Em Lançamentos, marque essa parcela como Efetivado. Se usa contas, escolha a conta no lançamento.",
       ]);
       expect(steps).toHaveAccessibleDescription(/exclua esta receita/);
       expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
         "href",
         "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&grupo=receita",
       );
-      await press("Voltar");
+      await press("Voltar à pergunta");
       expect(await question()).toHaveFocus();
       expect(await question()).toHaveAccessibleDescription(/já tem uma receita parecida: Pix Inventado/);
       expect(sent).toHaveLength(1);
@@ -700,7 +700,8 @@ describe("the review", () => {
       await hidePage(true);
       await act(() => client.invalidateQueries({ queryKey: ["finance"] }));
       await hidePage(false);
-      expect(screen.getByText(/^Volte aqui, mude a data da parcela para 10\/12\/2026/)).toBeInTheDocument();
+      expect(screen.getByText(/^Volte aqui, ponha a data 10\/12\/2026 na parcela/)).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Para não contar duas vezes" })).toHaveFocus();
       expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
       fill("Data", "2026-12-10");
       answer = () => saved({ amount: 750_000 });
@@ -746,6 +747,23 @@ describe("the review", () => {
       answer = ask();
       await confirm();
       expect(await question()).toHaveFocus();
+    });
+
+    it("forgets that it was other money when the person changes the answer", async () => {
+      open();
+      await review();
+      answer = ask();
+      await confirm();
+      await question();
+      answer = () => refuse(500, "internal");
+      await press("É outro dinheiro");
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(sent[1].body).toHaveProperty("similar_income_id");
+      await press("É esta comissão");
+      answer = () => saved();
+      await confirm();
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[2].body).not.toHaveProperty("similar_income_id");
     });
 
     it("says only that there is one when the book was changed before the answer", async () => {

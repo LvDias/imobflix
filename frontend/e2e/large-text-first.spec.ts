@@ -974,7 +974,7 @@ test("large text loses nothing while the money of a commission may already be in
   await expectNothingLost(page, button(page, "É outro dinheiro"));
   await button(page, "É esta comissão").click();
   await expect(page.getByRole("group", { name: "Para não contar duas vezes" })).toBeFocused();
-  await expectNothingLost(page, button(page, "Voltar"));
+  await expectNothingLost(page, button(page, "Voltar à pergunta"));
 });
 
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {
