@@ -119,6 +119,9 @@ async function serve(
     const own = await special(path, call.method(), url.searchParams);
     if (own) return route.fulfill(own);
     const reply = (data: unknown) => route.fulfill({ json: { data } });
+    if (path.endsWith("/erasure-items")) {
+      return reply({ properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } satisfies Schemas["ErasureItemsDto"]);
+    }
     const list = (data: unknown[]) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     if (path === "me") {
       const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role: reader.role }];
@@ -1093,12 +1096,13 @@ test.describe("what was typed is there after more minutes than the cache keeps",
   const holders = [
     { list: "/clientes", name: "Editar Documentos pessoais", field: /^Órgão emissor/, text: typed, isLost: true },
     { list: "/negocios", name: "Editar link do contrato", field: /^Link do contrato/, text: link, isLost: true },
+    // Not of the documents: it stays in sight. Behind, everything of the customers leaves with any permission.
     { list: "/clientes", name: "Editar Contato", field: "Nome", text: typed, isLost: false },
   ];
   for (const how of ["with the page in sight", "on the way back"]) {
     for (const { list, name, field, text, isLost } of holders) {
       for (const isTyped of isLost ? [true, false] : [true]) {
-        test(`documents are not seen any more ${how}: ${name}, ${isTyped ? "typed" : "untouched"}, ${isLost ? "goes away" : "stays"}`, async ({ page }) => {
+        test(`documents are not seen any more ${how}: ${name}, ${isTyped ? "typed" : "untouched"}, ${isLost || how === "on the way back" ? "goes away" : "stays"}`, async ({ page }) => {
           if (how === "on the way back") await page.setViewportSize({ width: 320, height: 800 });
           await serve(page, { special });
           const lose = await seeDocuments(page);
@@ -1109,16 +1113,30 @@ test.describe("what was typed is there after more minutes than the cache keeps",
           const box = sheet(page).getByLabel(field);
           await expect(box).toBeVisible();
           if (isTyped) await box.fill(text);
+          // Whoever comes back before the tab acts on the new access finds the page as it was. The list tells that it did:
+          // it is read when the person goes to it, and once more then.
+          const listIsRead = async () => {
+            if (how !== "on the way back" || isLost) return;
+            await page.waitForRequest((request) => new URL(request.url()).pathname === "/api/contacts");
+          };
+          const arrived = listIsRead();
           if (how === "on the way back") {
             await page.goBack();
             await expect(page).toHaveURL(new RegExp(`${list}$`));
           }
+          await arrived;
+          const acted = listIsRead();
           await lose();
+          await acted;
           if (how === "on the way back") await page.goForward();
           const notice = page.getByText(noAccess);
           if (isLost) {
             await expect(sheet(page)).toHaveCount(0);
             await expect(notice).toHaveText(isTyped ? `${noAccess} O que você digitou não foi salvo.` : noAccess);
+            await expect(title(page, "Bia Teste")).toBeFocused();
+          } else if (how === "on the way back") {
+            await expect(page.getByText("O que você digitou não foi salvo.", { exact: true })).toBeVisible();
+            await expect(sheet(page)).toHaveCount(0);
             await expect(title(page, "Bia Teste")).toBeFocused();
           } else await expect(box).toHaveValue(text);
           await expect(page.locator("#arquivos")).toHaveCount(0);

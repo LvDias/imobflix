@@ -6,7 +6,7 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep,
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep, ShownToErase,
 };
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
@@ -275,6 +275,24 @@ pub fn erasure_request_event(
     let action = AuditAction::Updated;
     AuditEntry::new(actor, action, "contact", change.contact_id, changes)
         .into_event(actor.workspace_id())
+}
+
+pub fn erasure_items_confirmed(
+    actor: &Actor,
+    change: ErasureChange,
+    items: &ShownToErase,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut event = erasure_request_event(actor, "items_confirmed", change)?;
+    for (name, ids) in [
+        ("property_ids", &items.property_ids),
+        ("authorization_ids", &items.authorization_ids),
+        ("rental_file_ids", &items.rental_file_ids),
+    ] {
+        if !ids.is_empty() {
+            event.payload["changes"][name] = json!(ids);
+        }
+    }
+    Ok(event)
 }
 
 pub fn erasure_document_opened(

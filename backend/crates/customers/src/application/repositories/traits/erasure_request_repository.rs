@@ -70,6 +70,10 @@ pub struct ErasureChange {
 pub type ErasureRequestAudit<'a> =
     &'a (dyn Fn(ErasureChange) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
 
+/// Also what was confirmed, as the server found it.
+pub type ConfirmedItemsAudit<'a> =
+    &'a (dyn Fn(ErasureChange, &ShownToErase) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
+
 /// What the routine did to one request, for the audit and the bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettledErasure {
@@ -182,7 +186,7 @@ pub trait ErasureRequestRepository: Send + Sync {
         contact_id: Uuid,
         shown: &ShownToErase,
         now: OffsetDateTime,
-        audit: ErasureRequestAudit<'_>,
+        audit: ConfirmedItemsAudit<'_>,
     ) -> Result<(), UseCaseError>;
 
     /// Answers as attaching now would, before the file is stored.

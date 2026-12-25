@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useErasures } from "@/features/customers/shared/api/use-erasures";
 import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
-import { ClosingQuestion } from "./closing-question";
+import { ClosingQuestion, ItemsQuestion } from "./closing-question";
 import { ErasureActions, ErasureDetails } from "./erasure-request";
 import { ErasureSheet, useErasureSheet } from "./erasure-sheets";
 
@@ -31,13 +31,14 @@ export function ErasureNotices({ contactId }: { contactId: string }) {
       <ErasureSheet {...sheet} rows={rows} />
       {rows.map((request) => (
         <Alert key={request.id} role="note">
-          <CalendarClock className={request.can_contest || request.can_attach || request.can_answer_closing ? "text-warning!" : undefined} aria-hidden />
+          <CalendarClock className={request.can_contest || request.can_attach || request.can_answer_closing || request.items_waiting_since ? "text-warning!" : undefined} aria-hidden />
           <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">
             <h2 id={erasureHeadingId(request.id)} tabIndex={-1} className="font-semibold wrap-anywhere">
               Pedido para apagar {erasedItem(request)}
             </h2>
             <ErasureDetails request={request} />
             <ClosingQuestion request={request} onAct={sheet.show} />
+            <ItemsQuestion request={request} onAct={sheet.show} />
             <div className="flex flex-col gap-2 empty:hidden md:flex-row md:flex-wrap md:items-start">
               <ErasureActions request={request} onAct={sheet.show} />
             </div>

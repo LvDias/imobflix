@@ -38,6 +38,7 @@ const sentences: Record<OwnerNotice["kind"], string | ((changed: string[]) => st
   erasure_term_ending: "O prazo para anexar o pedido escrito está acabando",
   erasure_question: "Um pedido para apagar dados espera resposta",
   erasure_retained: "Pedido para apagar dados: guardado por enquanto",
+  erasure_items: "O que será apagado mudou. Confira para continuar.",
   customer_request: "Pedido de cliente registrado por um corretor que saiu",
   property_edited: propertyEdited,
   property_status_changed: "Situação do imóvel alterada",

@@ -982,6 +982,10 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
                 assert!(!shown.contains(field), "{role} {route} {field}");
             }
         }
+        let items = format!("{uri}/erasure-items");
+        let body = json!({ "current_password": PASSWORD });
+        let (status, answer) = call(&router, &session, "POST", &items, body).await;
+        assert_eq!(status, 403, "{role} {answer}");
         if role == "finance" {
             continue;
         }

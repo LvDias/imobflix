@@ -564,6 +564,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/erasure-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getErasureItems"];
+        put?: never;
+        post: operations["confirmErasureItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/erasure-requests": {
         parameters: {
             query?: never;
@@ -5746,6 +5762,15 @@ export interface components {
             /** @example 123456 */
             code?: string;
         };
+        ConfirmErasureItemsBody: {
+            current_password: string;
+            /** @description The ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[];
+            /** @description Every one of properties with has_other_owners false. 409 conflict when something else would leave. */
+            erased_property_ids?: string[];
+            /** @description Every one of erased_rental_files. */
+            erased_rental_file_ids?: string[];
+        };
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
@@ -6936,6 +6961,11 @@ export interface components {
             /** @description The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went. */
             is_only_agency_copy: boolean;
             /**
+             * Format: date-time
+             * @description What leaves of the properties is no longer what was confirmed: nothing is erased before confirmErasureItems. Only for who can answer.
+             */
+            items_waiting_since?: string | null;
+            /**
              * Format: date
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
              */
@@ -6960,6 +6990,19 @@ export interface components {
             waiting_since?: string | null;
             /** @description A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data. */
             waits_for_answer: boolean;
+        };
+        /** @description What erasing the whole customer would do to the properties today, as getAnonymizationPreview says it. Nothing about a hold or a departure */
+        ErasureItemsDto: {
+            erased_property_authorizations: components["schemas"]["ErasedPropertyAuthorizationsDto"][];
+            erased_rental_files: components["schemas"]["ErasedRentalFileDto"][];
+            kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
+            kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
+            kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. */
+            properties: components["schemas"]["OwnedPropertyDto"][];
+        };
+        ErasureItemsResponse: {
+            data: components["schemas"]["ErasureItemsDto"];
         };
         ErasureListResponse: {
             data: components["schemas"]["ErasureDto"][];
@@ -8279,7 +8322,7 @@ export interface components {
             property?: components["schemas"]["NoticePropertyDto"] | null;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request" | "property_edited" | "property_status_changed";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "erasure_items" | "customer_request" | "property_edited" | "property_status_changed";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -10203,12 +10246,18 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;
             /** Format: uuid */
             document_id?: string | null;
+            /** @description The ids of every line of erased_property_authorizations. */
+            erased_authorization_ids?: string[] | null;
+            /** @description Every one of properties with has_other_owners false. */
+            erased_property_ids?: string[] | null;
+            /** @description Every one of erased_rental_files. */
+            erased_rental_file_ids?: string[] | null;
             /** Format: binary */
             file?: string | null;
             reason: string;
@@ -13905,6 +13954,133 @@ export interface operations {
             };
         };
     };
+    getErasureItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a request about the whole customer takes, to show before asking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureItemsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, not an agency, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    confirmErasureItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmErasureItemsBody"];
+            };
+        };
+        responses: {
+            /** @description Kept in place of what was confirmed before */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not owner or admin, the broker of the request, not an agency, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: something else would leave, so read it again. refused, with the message to show: no open request about the whole customer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field current_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many wrong passwords */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     requestErasure: {
         parameters: {
             query?: never;
@@ -13965,7 +14141,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
+            /** @description conflict: the properties, authorizations or files of a rental that would leave are not all in the lists. refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
             409: {
                 headers: {
                     [name: string]: unknown;

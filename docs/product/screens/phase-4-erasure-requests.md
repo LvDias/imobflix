@@ -60,6 +60,7 @@ With an open request for the same item, the button is not there: the notice of s
 
 - Button "Enviar pedido" / "Enviando…". The name is not typed: the password confirms.
 - Leaving the page and coming back keeps only the reason: the file and the password are emptied, with no error on them. The term and what is erased are read again, and until then the button says "Verificando…". If they changed, "Mudou o prazo ou o que será apagado. Confira antes de enviar." (†, new text) takes the focus; for a single item, only the term counts. If they cannot be read, "Não foi possível conferir o prazo deste pedido." (†, new text) with "Tentar novamente", and nothing is sent. Without network there is no button to try again: "Sem conexão. Dá para enviar quando a internet voltar." (†, new text).
+- **What leaves of the properties is confirmed (whole customer, agency only):** the lists come from `GET /contacts/{id}/erasure-items`, and the request sends the ids of the properties without another owner, removed ones too, of the authorizations to erase and of the files of rentals, as they are on the screen, never of a reading made behind it. A single item reads and sends none.
 - When the preview is refused, on the way back or with the page in sight, the form goes away: "Não encontramos este cliente", or "Acesso não permitido" with "Você não tem permissão para fazer este pedido." (†, new text) and nothing to try again. If something was typed: "O que você digitou não foi salvo."
 - **Limit in "Clientes removidos":** the limit of 1 hour of the pages left behind does not count for this sheet. The name and the reason stay in the hidden page until the reading answers.
 - **When an earlier request of this customer ended without the document,** the file is required from the start: no "(opcional)", and the help begins "O pedido anterior terminou sem apagar, então este precisa do documento." Known from the list with `contact_id`: a request that was contested and is `fallen` or `cancelled`, for any item.
@@ -71,6 +72,7 @@ With an open request for the same item, the button is not there: the notice of s
 | 422 `target` | form alert |
 | 429 | form alert, shared text; what was typed stays |
 | 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi". With `of_rental`: "Esta pessoa estava em uma locação encerrada em {closed_on}." † in place of the first sentence |
+| 409 `conflict`, whole customer | nothing was asked. The lists are read again and the notice takes the focus: "O que será apagado mudou. Confira a lista e confirme de novo." † The password is emptied, the reason and the file stay, and nothing is sent without another click. If the new list does not load: "O que será apagado mudou. Não foi possível carregar a lista nova: digite a senha e tente de novo." † |
 | 409 `refused`, needs the document | API message on the file, which becomes required, with focus. The reason stays |
 | 409 `refused`, others | API message; requests and record are read again behind the sheet |
 | 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.", in a notice if the sheet was discarded meanwhile. Contesting and attaching say the same of theirs, in that notice |
@@ -187,6 +189,16 @@ Both reasons are null when the reader does not see the customer: the line is not
 - Each of them has the link "Ver pedido", to `/clientes/apagamentos` (`?situacao=` of the kind). The date is there, not in the notice.
 - `actor_id: null`: "Sistema". `erasure_applied` with `about: null`: no line of customer, because the record may no longer exist.
 - Owner and admin now receive notices of customers they did not bring. The description of the page becomes "O que outras pessoas fizeram em clientes que você trouxe e em pedidos de que você participa."
+
+## 8.1 What leaves changed after the request (agency only)
+
+- **When:** at the end of the term more would leave of the properties than what was confirmed, so nothing was erased (`items_waiting_since`). The API sends it only to who can answer; the others read nothing about it.
+- **In the request** (record and page), `h3`: "O que será apagado de {cliente} mudou. Confira para continuar.", without the name when it does not come. Below: "Enquanto ninguém conferir, nada é apagado. Espera desde {data}, há {n} dias." and "Conferir". "Atrasado" with `is_late`, except while a closed deal waits for its answer too: one of the two is late, and the API does not say which. "Os dados serão apagados em breve." never shows while it waits.
+- **Início:** with the questions, before any term, with "Conferir".
+- **Notice `erasure_items`:** "O que será apagado mudou. Confira para continuar.", "Enquanto ninguém conferir, nada é apagado." † and "Ver pedido". No code nor address of a property.
+- **Sheet "Conferir o que será apagado"** †: "Pedido para apagar todos os dados do cliente, {cliente}, feito em {data}. Desde então, mudou o que sai dos imóveis junto com ele." †, the same lists about properties as in "Pedir para apagar" (none: "Hoje, nenhum imóvel, autorização ou arquivo de locação sai junto." †) and "Senha atual". Effect, read by the button: "Ao confirmar, todos os dados do cliente são apagados em seguida. Não dá para desfazer." †, and the button is "Confirmar e apagar". With a closed deal to answer: "Falta também responder sobre o negócio fechado. Até lá, nada é apagado." †, and "Confirmar".
+- **Sending** takes the ids that are on the screen. 409 `conflict`, or another list read meanwhile: the same notice, focus and new click as when asking. 409 `refused`: the message of the API and "Fechar". 403: "Você não pode mais responder a este pedido." 404: "Não encontramos este cliente." Lost answer: "Não deu para confirmar se a conferência foi registrada. Confira no pedido antes de tentar de novo." †
+- **Success:** "Confirmado. Os dados são apagados em seguida." † or "Confirmado. Nada foi apagado ainda." †; focus on the heading of the request.
 
 ## 9. E-mail to the broker
 
