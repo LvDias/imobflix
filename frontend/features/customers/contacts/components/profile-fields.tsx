@@ -71,10 +71,10 @@ export function SourceField() {
   );
 }
 
-export function NotesField() {
+export function NotesField({ help }: { help?: string }) {
   const { formState, register } = useFormContext<Values>();
   return (
-    <FormField label="Anotações (opcional)" error={formState.errors.notes?.message}>
+    <FormField label="Anotações (opcional)" help={help} error={formState.errors.notes?.message}>
       {(control) => <Textarea {...control} {...register("notes")} />}
     </FormField>
   );

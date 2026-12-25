@@ -902,6 +902,39 @@ describe("saving a part", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it("keeps the description typed here when the other device changed it, and shows the other one", async () => {
+    const changes: unknown[] = [];
+    let isRefused = true;
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        if (isRefused) return refuse(409, "Mudou", null, "conflict");
+        return answerDeal();
+      }),
+    );
+    open();
+    await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: "Descrição" });
+    await userEvent.type(field, "Texto do computador");
+    await press("Salvar");
+    const reload = await screen.findByRole("button", { name: "Recarregar" });
+    expect(reload).toHaveAccessibleDescription("O que você digitou continua aqui.");
+    deal = { ...deal, version: 9, description: "Texto do celular" };
+    await userEvent.click(reload);
+    expect(await screen.findByText("Texto do celular")).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Texto do computador");
+    expect(field).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    // Still not saved: leaving asks.
+    await press("Cancelar");
+    expect(await screen.findByText("Descartar o que você digitou?")).toBeInTheDocument();
+    await press("Continuar editando");
+    isRefused = false;
+    await press("Salvar");
+    await waitFor(() => expect(changes).toHaveLength(2));
+    expect(changes[1]).toEqual({ version: 9, description: "Texto do computador" });
+  });
+
   it("holds a link while the description was not saved", async () => {
     open();
     await press("Adicionar descrição");

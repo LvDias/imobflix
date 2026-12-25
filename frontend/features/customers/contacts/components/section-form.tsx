@@ -11,7 +11,14 @@ import { AskErasureButton, useAskErasure } from "@/features/customers/shared/com
 import { ApiError } from "@/lib/api/client";
 import { useContactWrites, type Contact, type ContactChange } from "../api/use-contacts";
 
-export type SectionFormProps = { contact: Contact; onSaved: () => void; onReload: () => Promise<unknown> };
+// `before` is what the field had when the person started.
+export type KeptNotes = { typed: string; before: Contact["notes"] };
+export type SectionFormProps = {
+  contact: Contact;
+  kept?: KeptNotes;
+  onSaved: () => void;
+  onReload: (kept?: KeptNotes) => Promise<unknown>;
+};
 
 const addressParts = ["zip_code", "street", "number", "complement", "district", "city", "state"] as const;
 
@@ -32,8 +39,11 @@ export function SectionForm<Input extends FieldValues, Output>({
   onRefused,
   onSaved,
   onReload,
+  keepsTyped,
   children,
-}: SectionFormProps & {
+}: Omit<SectionFormProps, "onReload"> & {
+  onReload: () => Promise<unknown>;
+  keepsTyped?: boolean | string;
   form: UseFormReturn<Input, unknown, Output>;
   toChange: (values: Output) => ContactChange;
   saveFirst?: (values: Output) => Promise<unknown>;
@@ -80,7 +90,7 @@ export function SectionForm<Input extends FieldValues, Output>({
     <FormProvider {...form}>
       <form ref={formRef} tabIndex={-1} noValidate className="space-y-6" onSubmit={submit}>
         {failure && (
-          <SaveFailure error={failure} onReload={onReload}>
+          <SaveFailure error={failure} onReload={onReload} keepsTyped={keepsTyped}>
             {askErasure && failure instanceof ApiError && failure.detail?.code === "refused" && (
               <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                 {emptied.map((block) => (
@@ -147,12 +157,12 @@ function Snapshot({
   children: (props: SectionFormProps) => React.ReactNode;
 }) {
   const { reload } = useContactWrites();
-  const [start, setStart] = useState({ contact, reloads: 0 });
+  const [start, setStart] = useState<{ contact: Contact; kept?: KeptNotes; reloads: number }>({ contact, reloads: 0 });
   const id = useId();
 
-  async function onReload() {
+  async function onReload(kept?: KeptNotes) {
     const current = await reload(contact.id);
-    if (current) setStart(({ reloads }) => ({ contact: current, reloads: reloads + 1 }));
+    if (current) setStart(({ reloads }) => ({ contact: current, kept, reloads: reloads + 1 }));
   }
 
   // A save that ends after the sheet was discarded and opened again must not close the new one.
@@ -162,7 +172,7 @@ function Snapshot({
 
   return (
     <div key={start.reloads} id={id}>
-      {children({ contact: start.contact, onSaved: closeOwn, onReload })}
+      {children({ contact: start.contact, kept: start.kept, onSaved: closeOwn, onReload })}
     </div>
   );
 }
