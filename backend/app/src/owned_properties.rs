@@ -26,6 +26,15 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::lock_owned(conn, workspace_id, contact_id).await
     }
 
+    async fn developer_names(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        development_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, UseCaseError> {
+        properties::developer_names(conn, workspace_id, development_ids).await
+    }
+
     async fn list_rentals(
         &self,
         conn: &mut PgConnection,

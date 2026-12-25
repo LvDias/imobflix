@@ -123,6 +123,9 @@ async fn a_launch_is_sold_from_the_card_to_the_closing(pool: PgPool) {
     let removal = format!("/api/developments/{tower}/floor-plans/{plan}?version=1");
     let (status, answer) = call(&router, &session, "DELETE", &removal, Value::Null).await;
     assert_eq!(status, 204, "{answer}");
+    let exports = format!("/api/contacts/{buyer}/exports");
+    let exported = sent(&router, &session, "POST", &exports, json!({})).await;
+    assert_eq!(exported["deals"][0]["developer"], "Construtora Exemplo");
     let after = read(&router, &session, &uri).await["data"].clone();
     assert_eq!(
         after["linked_development"]["floor_plan"]["is_removed"],
