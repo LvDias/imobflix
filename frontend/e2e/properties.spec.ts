@@ -911,6 +911,22 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page, question.getByRole("button", { name: /^Remover/ }));
   });
 
+  test("the button that sends the property is whole, and its text has nothing of the door nor of the notes", async ({ page }) => {
+    const creci = { number: null, state: null, type: null, status: null };
+    await page.route("**/api/profile", (route) => route.fulfill({ json: { data: { public: { professional_name: null, creci } } } }));
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const send = page.getByRole("link", { name: "Enviar no WhatsApp (abre em nova aba)" });
+    await expect(send).toBeInViewport({ ratio: 0.99 });
+    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const address = new URL((await send.getAttribute("href"))!);
+    expect(address.origin + address.pathname).toBe("https://wa.me/");
+    const text = address.searchParams.get("text")!;
+    expect(text).toContain(`Código ${record.code}.`);
+    for (const kept of [record.street!, record.reference_points[0], record.private_notes!]) expect(text).not.toContain(kept);
+    await expect(send).toHaveAccessibleDescription(/O texto vai sem o seu CRECI.* Sem autorização em vigor para venda\./);
+    await expectNothingLost(page);
+  });
+
   test("nothing of the removed ones is lost", async ({ page }) => {
     await open(page, "/imoveis/removidos", 320);
     await expect(page.getByRole("button", { name: "Restaurar IM-0003" })).toBeVisible();

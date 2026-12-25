@@ -26,13 +26,15 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   saved = { ...flat, ...property };
   return renderSignedIn(
     <>
-      <PropertyPage id={flat.id} extra={extra} />
+      <PropertyPage id={flat.id} extra={extra} Send={Send} />
       <Toaster />
     </>,
     permissions,
   );
 }
 
+const Send = ({ property }: { property: Property }) => <button>Enviar {property.code}</button>;
+const sendName = `Enviar ${flat.code}`;
 const notFound = () => refuse(404, "Não encontrado", null, "not_found");
 const section = (name: string) => screen.findByRole("region", { name });
 
@@ -101,6 +103,19 @@ describe("record", () => {
     expect(screen.queryByText(/negócio|proprietário|matrícula|em breve/i)).not.toBeInTheDocument();
   });
 
+  it.each<[string, Partial<Property>, number]>([
+    ["without a price", { sale_price_cents: null }, 1],
+    ["reserved", { status: "reserved" }, 0],
+    ["sold", { status: "sold" }, 0],
+    ["rented", { status: "rented", purpose: "rent" }, 0],
+    ["off the market", { status: "off_market" }, 0],
+    ["whose data was erased", { anonymized_at: "2026-12-20T15:00:00Z" }, 0],
+  ])("offers to send only what is available: %s", async (_, change, links) => {
+    open(change);
+    expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: sendName })).toHaveLength(links);
+  });
+
   it("only reads without property:write", async () => {
     open({ missing: ["price"], can_manage: false, private_notes: undefined }, ["property:read"]);
     await section("Preços");
@@ -155,7 +170,7 @@ describe("in an agency", () => {
     saved = { ...flat, listing: to };
     return renderSignedIn(
       <>
-        <PropertyPage id={flat.id} />
+        <PropertyPage id={flat.id} Send={Send} />
         <Toaster />
       </>,
       permissions,
@@ -213,6 +228,18 @@ describe("in an agency", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
     expect(titles().slice(0, 3)).toEqual(["Captação", "Negócios", "Preços"]);
     expect(screen.queryAllByRole("button", { name: `Criar negócio de ${flat.code}` })).toHaveLength(buttons);
+  });
+
+  it.each([
+    ["the whole record", captor, 1],
+    ["only the overview", teamListing, 0],
+  ])("offers to send the property to who sees %s", async (_, to, links) => {
+    openIn(to);
+    await screen.findByRole("heading", { level: 1, name: flat.title });
+    await waitFor(() => expect(asked).toContain("overview"));
+    if (links) await screen.findByRole("button", { name: sendName });
+    else await screen.findByText(flat.description!.split("\n")[0], { exact: false });
+    expect(screen.queryAllByRole("button", { name: sendName })).toHaveLength(links);
   });
 
   it("sends a colleague to the titular when nobody is the captor", async () => {
