@@ -123,7 +123,10 @@ pub async fn depart(
     if leaver.user_id != actor.user_id() && !is_manager {
         return Err(UseCaseError::Forbidden);
     }
-    customers::hold_for_departure(&mut *conn, actor, leaver).await?;
+    let properties = PropertiesOfCustomers {
+        encryption: encryption.clone(),
+    };
+    customers::hold_for_departure(&mut *conn, actor, leaver, &properties).await?;
     auth::end_membership(&mut *conn, actor, member_id, &ManagersOfAccount).await?;
     // Again: the role may have changed while the locks were awaited.
     let member = members::list(&mut *conn, actor.workspace_id())
@@ -133,9 +136,6 @@ pub async fn depart(
         .ok_or(UseCaseError::NotFound("member"))?;
     let hold_days =
         members::accepted_hold_days(&mut *conn, actor.workspace_id(), member_id).await?;
-    let properties = PropertiesOfCustomers {
-        encryption: encryption.clone(),
-    };
     let leaving = Leaving {
         properties: &properties,
         actor,

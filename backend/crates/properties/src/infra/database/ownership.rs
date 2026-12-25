@@ -202,31 +202,54 @@ pub async fn export_owned(
         .collect()
 }
 
-/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own. All in one
-/// statement, by id: a second one could wait for who waits for the first. Nobody can become an owner,
-/// give an authorization or enter a rental meanwhile, because the caller holds the contact.
+/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own.
+/// Nobody can become an owner, give an authorization or enter a rental meanwhile, because the caller holds the
+/// contact.
 pub async fn lock_owned(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<(), UseCaseError> {
+    lock_linked(conn, workspace_id, &[contact_id], None).await
+}
+
+/// All that a departure may change: the ones of the customers it holds, and the ones that `leaver` captures, of
+/// both sides and also removed.
+pub async fn lock_for_departure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    leaver: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    lock_linked(conn, workspace_id, contact_ids, Some(leaver)).await
+}
+
+/// All in one statement, by id: a second one could wait for who waits for the first.
+async fn lock_linked(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    captor: Option<Uuid>,
+) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = $2) \
+         AND (p.captor_member_id = $3 \
+         OR EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+         AND o.property_id = p.id AND o.contact_id = ANY ($2)) \
          OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
          ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
-         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2) \
+         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = ANY ($2)) \
          OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
          ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = $2) \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = ANY ($2)) \
          OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
          ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = $2)) \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = ANY ($2))) \
          ORDER BY p.id FOR UPDATE",
     )
     .bind(workspace_id)
-    .bind(contact_id)
+    .bind(contact_ids)
+    .bind(captor)
     .execute(conn)
     .await?;
     Ok(())

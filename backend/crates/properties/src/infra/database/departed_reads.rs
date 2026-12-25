@@ -36,7 +36,7 @@ const DECIDED: [(&str, &[(&str, usize, &str)]); 16] = [
             ("is_named", 4, REACHES),
             ("list_owned", 2, REACHES),
             ("export_owned", 3, REACHES),
-            ("lock_owned", 5, REACHES),
+            ("lock_linked", 5, REACHES),
             ("advance", 1, REACHES),
             ("move_owner", 2, REACHES),
             ("erase_owner", 4, REACHES),

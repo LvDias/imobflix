@@ -54,6 +54,16 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::lock_owned(conn, workspace_id, contact_id).await
     }
 
+    async fn lock_for_departure(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaver: Uuid,
+        contact_ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        properties::lock_for_departure(conn, workspace_id, leaver, contact_ids).await
+    }
+
     async fn developer_names(
         &self,
         conn: &mut PgConnection,

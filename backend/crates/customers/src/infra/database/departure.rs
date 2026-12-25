@@ -43,18 +43,23 @@ struct Field {
     value: Option<Vec<u8>>,
 }
 
-/// The locks of a departure in `customers`. The caller takes them before the ones of `auth`: who
-/// answers about a closed deal holds the customer and only then the members (ADR 0003).
+/// The locks of a departure in `customers`, and then the ones of the properties (ADR 0004). The caller takes
+/// them before the ones of `auth`: who answers about a closed deal holds the customer and only then the members
+/// (ADR 0003).
 pub async fn hold_for_departure(
     conn: &mut PgConnection,
     actor: &Actor,
     member: &Member,
+    properties: &dyn OwnedProperties,
 ) -> Result<(), UseCaseError> {
     let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     let workspace_id = actor.workspace_id();
     let leaver = Leaver::from(member);
     membership::hold_for_departure(conn, workspace_id, leaver.member_id, author).await?;
-    lock_records(conn, workspace_id, leaver).await
+    let held = lock_records(conn, workspace_id, leaver).await?;
+    properties
+        .lock_for_departure(conn, workspace_id, leaver.member_id, &held)
+        .await
 }
 
 /// The part of `customers` in a departure, in the transaction that also ends the membership
@@ -207,33 +212,36 @@ pub async fn depart(
 
 /// The order of every other write: the customers and then the deals, each by id. The stages, which come
 /// between them, are skipped: the kind of a stage never changes, and nobody waits for one while holding a
-/// deal (ADR 0003). So the cards of the others move during a departure.
+/// deal (ADR 0003). So the cards of the others move during a departure. Gives the customers.
 async fn lock_records(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     leaver: Leaver,
-) -> Result<(), UseCaseError> {
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let contacts = format!(
+        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 \
+         AND (({MINE}) OR c.assignee_member_id = $2 OR c.id IN ( \
+         SELECT r.contact_id FROM customers.ownership_requests r WHERE r.workspace_id = $1 \
+         AND r.status = 'open' AND $2 IN (r.from_member_id, r.to_member_id)) OR c.id IN ( \
+         SELECT r.contact_id FROM customers.erasure_requests r WHERE r.workspace_id = $1 \
+         AND r.status = 'open' AND r.broker_member_id = $2)) \
+         ORDER BY c.id FOR NO KEY UPDATE"
+    );
+    let held = sqlx::query_scalar(sqlx::AssertSqlSafe(contacts))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .fetch_all(&mut *conn)
+        .await?;
     let deals = deals_of_the_departure();
-    for sql in [
-        format!(
-            "SELECT FROM customers.contacts c WHERE c.workspace_id = $1 AND $3::uuid IS NOT NULL \
-             AND (({MINE}) OR c.assignee_member_id = $2 OR c.id IN ( \
-             SELECT r.contact_id FROM customers.ownership_requests r WHERE r.workspace_id = $1 \
-             AND r.status = 'open' AND $2 IN (r.from_member_id, r.to_member_id)) OR c.id IN ( \
-             SELECT r.contact_id FROM customers.erasure_requests r WHERE r.workspace_id = $1 \
-             AND r.status = 'open' AND r.broker_member_id = $2)) \
-             ORDER BY c.id FOR NO KEY UPDATE"
-        ),
-        format!("SELECT FROM customers.deals d WHERE {deals} ORDER BY d.id FOR NO KEY UPDATE"),
-    ] {
-        sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(workspace_id)
-            .bind(leaver.member_id)
-            .bind(leaver.user_id)
-            .execute(&mut *conn)
-            .await?;
-    }
-    Ok(())
+    let deals =
+        format!("SELECT FROM customers.deals d WHERE {deals} ORDER BY d.id FOR NO KEY UPDATE");
+    sqlx::query(sqlx::AssertSqlSafe(deals))
+        .bind(workspace_id)
+        .bind(leaver.member_id)
+        .bind(leaver.user_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(held)
 }
 
 /// A value is stored only when the one of the customer will not serve: the agency changed it a

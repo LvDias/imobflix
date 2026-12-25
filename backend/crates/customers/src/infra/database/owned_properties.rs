@@ -22,6 +22,15 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<(), UseCaseError>;
 
+    /// In a departure, all of the customers it holds and all that `leaver` captures, at once.
+    async fn lock_for_departure(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        leaver: Uuid,
+        contact_ids: &[Uuid],
+    ) -> Result<(), UseCaseError>;
+
     /// Also of removed properties, and of the ones the person does not own.
     async fn list_rentals(
         &self,

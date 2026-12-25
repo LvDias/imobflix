@@ -16,8 +16,8 @@ pub use infra::database::ownership::{
     PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt, count_given,
     count_kept_photos, erase_owner, export_given, export_owned, export_party_rentals,
     export_rental_transfers, has_pending_money, is_named, list_kept_files, list_owned,
-    list_party_rental_files, list_party_rentals, list_pending_rentals, lock_owned, move_owner,
-    owns_any,
+    list_party_rental_files, list_party_rentals, list_pending_rentals, lock_for_departure,
+    lock_owned, move_owner, owns_any,
 };
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, OwnerLock, deal_copy, developer_names,

@@ -235,6 +235,16 @@ impl OwnedProperties for NoProperties {
         Ok(())
     }
 
+    async fn lock_for_departure(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
     async fn developer_names(
         &self,
         _: &mut PgConnection,
