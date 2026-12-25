@@ -121,6 +121,7 @@ struct ProfileRow {
     name: String,
     email: String,
     email_normalized: String,
+    is_person_removed: bool,
 }
 
 impl TryFrom<ProfileRow> for MemberProfile {
@@ -140,6 +141,7 @@ impl TryFrom<ProfileRow> for MemberProfile {
             ),
             name: row.name,
             email: Email::restore(row.email, row.email_normalized),
+            is_person_removed: row.is_person_removed,
         })
     }
 }
@@ -152,7 +154,8 @@ impl MemberRepository for PostgresMemberRepository {
         id: Uuid,
     ) -> Result<Option<MemberProfile>, UseCaseError> {
         sqlx::query_as::<_, ProfileRow>(
-            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized, \
+             u.deleted_at IS NOT NULL AS is_person_removed \
              FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
              WHERE m.workspace_id = $1 AND m.id = $2 AND m.deleted_at IS NULL",
         )
@@ -176,7 +179,8 @@ impl MemberRepository for PostgresMemberRepository {
         .fetch_one(&self.pool)
         .await?;
         let members = sqlx::query_as::<_, ProfileRow>(
-            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized \
+            "SELECT m.id, m.workspace_id, m.user_id, m.kind, m.role, m.finance_granted, u.name, u.email, u.email_normalized, \
+             u.deleted_at IS NOT NULL AS is_person_removed \
              FROM auth.members m JOIN auth.users u ON u.id = m.user_id \
              WHERE m.workspace_id = $1 AND m.deleted_at IS NULL \
              ORDER BY m.role = 'owner' DESC, lower(u.name), m.id LIMIT $2 OFFSET $3",

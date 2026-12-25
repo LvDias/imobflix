@@ -98,7 +98,7 @@ const DECIDED: &[Decided] = &[
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use simple_stage_since stage_id value_cents",
         goes_on_a_condition: "loss_reason",
-        stays: "closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
+        stays: "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
     Decided {
         table: "departure_commissions",
@@ -198,6 +198,13 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "",
         stays: "ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id",
+    },
+    // Ids of accounts that no longer exist, only for the cleanup of the files.
+    Decided {
+        table: "erased_accounts",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "workspace_id",
     },
     // What the agency answered about its own 5 years, and who answered.
     Decided {

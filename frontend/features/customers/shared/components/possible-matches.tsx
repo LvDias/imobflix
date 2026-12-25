@@ -17,8 +17,6 @@ export type PossibleMatch = {
   reasons: (keyof typeof reasonLabels)[];
 };
 
-export const dealMayExist = "pode já ter sido criado. Confira em Negócios antes de continuar.";
-
 // For the forms that look for a repeated person again after a lost answer.
 export const maybeCustomer = (error: unknown, button = "Salvar") =>
   maybeDone(
@@ -52,13 +50,11 @@ export function usePossibleMatches<Person>(find: (person: Person) => Promise<Pos
 export function PossibleMatches({
   matches,
   pending,
-  notice,
   onUse,
   onCreateAnyway,
 }: {
   matches: PossibleMatch[];
   pending: boolean;
-  notice?: string;
   onUse: (match: PossibleMatch) => void;
   onCreateAnyway: () => void;
 }) {
@@ -66,14 +62,9 @@ export function PossibleMatches({
   if (matches.length === 0) return null;
   return (
     <section aria-labelledby={id} className="space-y-3 rounded-lg border p-4">
-      <h3 id={id} ref={focusOnMount} tabIndex={-1} aria-describedby={notice && `${id}-notice`} className="text-base font-semibold">
+      <h3 id={id} ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
         Esta pessoa já está cadastrada?
       </h3>
-      {notice && (
-        <p id={`${id}-notice`} className="text-sm">
-          {notice}
-        </p>
-      )}
       <ul className="divide-y">
         {matches.map((match) => (
           <li key={match.id} className="flex flex-col gap-2 py-3 first:pt-0">

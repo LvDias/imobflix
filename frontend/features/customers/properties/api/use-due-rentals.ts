@@ -24,7 +24,13 @@ const toRentals = ({ data, meta }: components["schemas"]["AccountRentalMonthList
   total: meta.total,
 });
 
-const filters = { all: "all", late: "late", toTransfer: "to_transfer" } as const;
+const filters = {
+  all: "all",
+  late: "late",
+  toTransfer: "to_transfer",
+  feeToReceive: "fee_to_receive",
+  toCheck: "to_check",
+} as const;
 
 export function useDueRentals(due_month: string, filter: RentalFilter, page: number) {
   return useQuery({
@@ -49,11 +55,18 @@ export function useRentalSums(due_month: string) {
       const sums = await answer(api.GET("/api/properties/rental-months/summary", { params: { query: { due_month } }, signal }));
       return {
         last: sums.last_due_month,
-        counts: { all: sums.counts.all, late: sums.counts.late, toTransfer: sums.counts.to_transfer },
+        counts: {
+          all: sums.counts.all,
+          late: sums.counts.late,
+          toTransfer: sums.counts.to_transfer,
+          feeToReceive: sums.counts.fee_to_receive,
+          toCheck: sums.counts.to_check,
+        },
         sums: {
           toReceive: sums.to_receive_cents,
           late: sums.late_cents,
           ofOwners: sums.to_transfer_cents,
+          feeToReceive: sums.fee_to_receive_cents,
           advanced: sums.advanced_cents,
           paidInExcess: sums.excess_cents,
         },

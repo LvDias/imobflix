@@ -739,9 +739,11 @@ impl From<DealSortDto> for DealSort {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force"
+    description = "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force. action_id is made by the client once per form and content, and repeated until an answer arrives: a repetition by the same person answers the first deal and registers nothing, not even the customer, and 404 when it was removed meanwhile. The same code with another content is 409 refused, and the code of somebody else of the workspace is 404. Without it, every request registers another deal"
 )]
 pub struct CreateDealBody {
+    #[schema(value_type = Option<Uuid>)]
+    action_id: Option<Uuid>,
     contact_id: Option<Uuid>,
     name: Option<String>,
     whatsapp: Option<String>,
@@ -780,6 +782,7 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             },
         };
         Ok(Self {
+            action_id: body.action_id,
             customer,
             stage_id: body.stage_id,
             intent: body.intent.map_or(LeadIntent::Buy, Into::into),

@@ -148,6 +148,16 @@ impl Scene {
             number,
             situation: LineSituation::New,
             category_id: Some(self.company.category(group)),
+            settles: None,
+        }
+    }
+
+    pub fn settling(&self, number: usize, id: Uuid) -> ChosenLine {
+        ChosenLine {
+            number,
+            situation: LineSituation::Similar,
+            category_id: None,
+            settles: Some(id),
         }
     }
 

@@ -104,7 +104,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(status, 422);
     assert_eq!(refused["error"]["field"], "lines[0].category");
     let line = json!({ "number": 1, "situation": "new", "category": category });
-    let done = json!({ "data": { "entries": 1, "newest_on": "2026-12-22" } });
+    let done = json!({ "data": { "entries": 1, "settled_entries": 0, "newest_on": "2026-12-22" } });
     for _ in 0..2 {
         let answer = scene.confirm(id, json!({ "lines": [line] })).await;
         assert_eq!(answer, (200, done.clone()));
@@ -137,6 +137,14 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["date"], "2026-12-01");
     assert_eq!(line["similar"]["kind"], "awaited_commission");
+    let id = &csv["data"]["import"]["id"];
+    let line =
+        json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
+    let done = json!({ "data": { "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22" } });
+    for _ in 0..2 {
+        let answer = scene.confirm(id, json!({ "lines": [line] })).await;
+        assert_eq!(answer, (200, done.clone()));
+    }
 }
 
 #[sqlx::test(migrations = false)]

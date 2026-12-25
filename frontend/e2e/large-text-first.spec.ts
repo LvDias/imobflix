@@ -543,13 +543,18 @@ for (const [path, button, last] of sheets) {
 
 for (const [path, name, route, doubt] of [
   ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],
-  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão, feche e procure em Negócios. Se não estiver lá, crie de novo."],
+  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes."],
 ]) {
   test(`large text loses nothing when nobody knows whether ${name} was saved`, async ({ page }) => {
     await open(page, path);
     await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [] } }));
     // The lists are read from the same address.
-    await page.route(`**/api/${route}`, (request) => (request.request().method() === "POST" ? request.abort() : request.fallback()));
+    const sent: { action_id?: string }[] = [];
+    await page.route(`**/api/${route}`, (request) => {
+      if (request.request().method() !== "POST") return request.fallback();
+      sent.push(request.request().postDataJSON());
+      return request.abort();
+    });
     await page.getByRole("button", { name, exact: true }).first().click();
     const sheet = page.getByRole("dialog", { name });
     const register = sheet.getByRole("button", { name: "Cadastrar novo cliente" });
@@ -566,12 +571,18 @@ for (const [path, name, route, doubt] of [
     await expectAccessible(page, 320);
     if (route !== "deals") return;
 
-    // The person may have been registered with the deal, and using the record that is found would create a second deal.
+    // The person may have been registered with the deal: the same try goes again, and nothing asks about them.
     const found = { id: id(33), name: longName, whatsapp: "+5562999990000", reasons: ["whatsapp"] };
     await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [found] } }));
     await save.click();
-    await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toBeFocused();
-    await expect(sheet.getByText("O negócio também pode já ter sido criado. Confira em Negócios antes de continuar.")).toBeInViewport();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0]?.action_id).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
+    await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toHaveCount(0);
+
+    await sheet.getByLabel("Nome", { exact: true }).fill(`${longName} Filho`);
+    await expect(save).toHaveAccessibleDescription(/^O negócio de antes pode já ter sido criado\./);
     await expectNothingLost(page, save);
     await expectAccessible(page, 320);
   });
@@ -803,11 +814,13 @@ const lateMonth: Schemas["AccountRentalMonthDto"] = {
     due_on: "2026-11-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,
     advanced_cents: 0,
     fee_to_receive_cents: 0,
+    is_to_check: false,
   },
 };
 const asAdmin = { ...owner.workspace!, role: "admin" };
@@ -999,7 +1012,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   const statement = { id: id(110), format: "ofx", account, expires_at: "2099-12-24T12:00:00Z", lines };
   await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
     if (route.request().url().includes("/confirmation")) {
-      return route.fulfill({ json: { data: { entries: 1, newest_on: "2026-12-10" } } });
+      return route.fulfill({ json: { data: { entries: 1, settled_entries: 0, newest_on: "2026-12-10" } } });
     }
     if (route.request().method() === "GET") return route.fulfill({ json: { data: statement } });
     return route.fulfill({ status: 201, json: { data: { import: statement } } });
@@ -1011,7 +1024,10 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await button(page, "Continuar").click();
   await expect(step(page, "Confira o que vai entrar")).toBeVisible();
   await expect(page.getByText(/^Desmarque os aluguéis de imóveis de outras pessoas/)).toBeVisible();
-  await expectNothingLost(page, button(page, "Importar 1 lançamento"));
+  await page.getByRole("radio", { name: "É esta comissão" }).click();
+  await expect(page.getByText(/passa a Efetivado em/)).toBeVisible();
+  await expectNothingLost(page, button(page, "Importar 1 lançamento e efetivar 1 comissão"));
+  await page.getByRole("radio", { name: "Deixar de fora" }).click();
   await button(page, "Importar 1 lançamento").click();
   await button(page, "Definir categoria").click();
   const sheet = page.getByRole("dialog", { name: "Definir categoria" });

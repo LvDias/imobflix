@@ -20,5 +20,6 @@ pub struct ChargeNoticeEmail {
 
 #[async_trait]
 pub trait ChargeMailer: Send + Sync {
+    /// NotFound: the person or the account no longer exists.
     async fn send(&self, email: &ChargeNoticeEmail) -> Result<(), UseCaseError>;
 }

@@ -74,14 +74,22 @@ export function DueMonthPicker({
   );
 }
 
-export function MonthSumsList({ sums }: { sums: MonthSums }) {
+const onlyByContract = " Dos meses a conferir, só o que falta pelo contrato.";
+
+export function MonthSumsList({ sums, hasToCheck }: { sums: MonthSums; hasToCheck: boolean }) {
+  const ofContract = hasToCheck ? onlyByContract : "";
   const rows: [string, number | null, string][] = [
-    ["A receber", sums.toReceive, "Neste mês. Do que o inquilino paga direto ao proprietário, só a sua taxa."],
-    ["Em atraso", sums.late, "De todos os meses."],
+    ["A receber", sums.toReceive, `Neste mês. Do que o inquilino paga direto ao proprietário, só a sua taxa.${ofContract}`],
+    ["Em atraso", sums.late, `De todos os meses.${ofContract}`],
     [
       "De proprietários com você",
       sums.ofOwners,
       "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato.",
+    ],
+    [
+      "Taxa a receber",
+      sums.feeToReceive,
+      "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois.",
     ],
     ["Adiantado por você", sums.advanced || null, "Já repassado antes de receber."],
     ["Pago a mais por inquilinos", sums.paidInExcess || null, "Precisa ser devolvido ou combinado."],
@@ -102,6 +110,13 @@ export function MonthSumsList({ sums }: { sums: MonthSums }) {
   );
 }
 
+const everyMonth: [Exclude<RentalFilter, "all">, string][] = [
+  ["late", "Em atraso"],
+  ["toTransfer", "A repassar"],
+  ["feeToReceive", "Taxa a receber"],
+  ["toCheck", "A conferir"],
+];
+
 export function RentalFilters({
   value,
   counts,
@@ -119,8 +134,11 @@ export function RentalFilters({
       onValueChange={(filter) => onChange(filter as RentalFilter)}
       options={[
         { value: "all", label: "Todos" },
-        { value: "late", label: counts ? `Em atraso (${counts.late})` : "Em atraso", description: "De todos os meses" },
-        { value: "toTransfer", label: counts ? `A repassar (${counts.toTransfer})` : "A repassar", description: "De todos os meses" },
+        ...everyMonth.map(([filter, name]) => ({
+          value: filter,
+          label: counts ? `${name} (${counts[filter]})` : name,
+          description: "De todos os meses",
+        })),
       ]}
       className="flex flex-wrap gap-x-6 gap-y-0"
     />
@@ -130,6 +148,8 @@ export function RentalFilters({
 export function emptyText(filter: RentalFilter, month: string) {
   if (filter === "late") return "Nenhum aluguel em atraso.";
   if (filter === "toTransfer") return "Nada para repassar agora.";
+  if (filter === "feeToReceive") return "Nenhuma taxa a receber agora.";
+  if (filter === "toCheck") return "Nenhum mês a conferir.";
   return `Nenhum aluguel vence em ${monthText(month)}.`;
 }
 

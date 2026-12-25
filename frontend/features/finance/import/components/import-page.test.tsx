@@ -89,6 +89,10 @@ const preview = (format: "ofx" | "csv" = "ofx"): Schemas["StatementImportDto"] =
 const problem = (status: number, code: string, message = "Recusado", field?: string) =>
   HttpResponse.json({ error: { code, message, field } }, { status });
 const uploaded = (format: "ofx" | "csv" = "ofx") => HttpResponse.json({ data: { import: preview(format) } }, { status: 201 });
+const confirmed = ({ lines }: Schemas["ConfirmStatementImportBody"]) => {
+  const settled_entries = lines.filter(({ settles_entry_id }) => settles_entry_id).length;
+  return HttpResponse.json({ data: { entries: lines.length - settled_entries, settled_entries, newest_on: "2026-11-30" } });
+};
 const columns = () =>
   HttpResponse.json({
     data: {
@@ -140,7 +144,7 @@ function open(search = "?livro=empresa") {
     http.post(`${base}/books/:book/statement-imports/:id/confirmation`, async ({ request }) => {
       const body = (await request.json()) as Schemas["ConfirmStatementImportBody"];
       scene.confirmations.push(body);
-      return scene.confirm?.() ?? HttpResponse.json({ data: { entries: body.lines.length, newest_on: "2026-11-30" } });
+      return scene.confirm?.() ?? confirmed(body);
     }),
   );
   const { container } = render(
@@ -165,6 +169,14 @@ const attach = async (container: HTMLElement, name = "extrato.ofx") => {
   await userEvent.upload(container.querySelector("input[type=file]") as HTMLInputElement, file);
 };
 const row = (number: number) => screen.findByRole("checkbox", { name: new RegExp(`^Linha ${number},`) });
+const awaits = (number: number, id = `parcela-${number}`, date = "2026-11-10") =>
+  line(number, {
+    situation: "similar",
+    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission" },
+  });
+const ask = (number: number) => screen.findByRole("radiogroup", { name: new RegExp(`^O que fazer com Linha ${number},`) });
+const answer = async (number: number, name: string) =>
+  userEvent.click(within(await ask(number)).getByRole("radio", { name }));
 const categorize = async () => {
   await choose(/^Categoria de Linha 1,/, "Vendas");
   await choose(/^Categoria de Linha 2,/, "Marketing");
@@ -299,7 +311,7 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    "Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
+    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se o valor caiu diferente \(imposto, divisão\), abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
@@ -320,21 +332,113 @@ test("says that the rents of others are not of the person, only with the control
 test.each([
   ["cards", false],
   ["the table", true],
-])("in %s, a commission that is still awaited starts out and says what to do", async (_, matches) => {
+])("in %s, a commission that is still awaited starts out, with its three answers", async (_, matches) => {
   const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockReturnValue(media);
   onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
   const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
-  expect(await row(1)).not.toBeChecked();
+  const question = await ask(1);
   expect(screen.queryAllByRole("table")).toHaveLength(Number(matches));
-  expect(await row(1)).toHaveAccessibleDescription(
-    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: em Lançamentos, toque em Marcar como efetivado na comissão, com a data do extrato.",
+  expect(question).toHaveAccessibleName(/, Confira$/);
+  expect(question).toHaveAccessibleDescription(
+    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026.",
   );
+  expect(within(question).getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Categoria de/)).not.toBeInTheDocument();
+  await answer(1, "É outro dinheiro");
+  expect(screen.getByLabelText(/^Categoria de/)).toBeInTheDocument();
+  await answer(1, "É esta comissão");
+  expect(screen.queryByLabelText(/^Categoria de/)).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Comissão da Casa Inventada, prevista para 10/11/2026, passa a Efetivado em 10/12/2026, em Banco Exemplo. Nenhuma receita nova é criada.",
+    ),
+  ).toBeInTheDocument();
   expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
-  expect(await row(1)).toHaveAccessibleName(/, Confira$/);
   expect(screen.queryByText("Parece repetida")).not.toBeInTheDocument();
+});
+
+test("settles a commission beside the new lines, counts it apart and remembers when it was planned for", async () => {
+  scene.lines = [line(1), awaits(3)];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await answer(3, "É esta comissão");
+  expect(screen.getByText(/^1 comissão a efetivar:/)).toHaveTextContent("1 comissão a efetivar: R$ 30,00");
+  expect(screen.getByText("1 selecionada")).toBeInTheDocument();
+  await press("Importar 1 lançamento e efetivar 1 comissão");
+  await heading("Importação concluída");
+  expect(scene.confirmations).toEqual([
+    {
+      lines: [
+        { number: 1, situation: "new", category: sales },
+        { number: 3, situation: "similar", settles_entry_id: "parcela-3" },
+      ],
+    },
+  ]);
+  expect(screen.getByText("1 lançamento importado e 1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).toBeInTheDocument();
+  expect(screen.queryByText(/de fora/)).not.toBeInTheDocument();
+});
+
+test("a statement with only a commission settles it and speaks of no entry", async () => {
+  scene.lines = [awaits(3)];
+  openPreview();
+  await press("Importar lançamentos");
+  expect(await screen.findByText("Selecione ao menos uma linha.")).toBeInTheDocument();
+  await answer(3, "É esta comissão");
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
+});
+
+test("choosing many lines at once never answers for a commission", async () => {
+  scene.lines = [line(1), line(2), awaits(3)];
+  openPreview();
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Selecionar as 2 linhas deste filtro" }));
+  await userEvent.click(screen.getByRole("checkbox", { name: "Selecionar as 2 linhas deste filtro" }));
+  expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+});
+
+test("the same commission in two lines is pointed out, and nothing is sent", async () => {
+  scene.lines = [awaits(3, "a"), awaits(5, "a"), awaits(7, "b")];
+  openPreview();
+  for (const number of [3, 5, 7]) await answer(number, "É esta comissão");
+  await press("Efetivar 3 comissões");
+  expect(await screen.findByText("A mesma comissão está em mais de uma linha. Deixe em uma só.")).toBeInTheDocument();
+  await press("Mostrar essas linhas");
+  expect(screen.getAllByRole("radiogroup", { name: /^O que fazer com/ })).toHaveLength(2);
+  expect(scene.confirmations).toEqual([]);
+  await answer(5, "Deixar de fora");
+  await press("Efetivar 2 comissões");
+  await heading("Importação concluída");
+  // The line left out is of a commission that was settled: nothing to remind of.
+  expect(screen.queryByText(/^Uma linha parecida com a sua comissão/)).not.toBeInTheDocument();
+});
+
+test("a commission that is no longer the one shown has to be answered again", async () => {
+  scene.lines = [awaits(3, "a")];
+  openPreview();
+  await answer(3, "É esta comissão");
+  scene.lines = [awaits(3, "b")];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+});
+
+test("an answer that may be of an earlier request says no planned date", async () => {
+  scene.lines = [awaits(3)];
+  openPreview();
+  await answer(3, "É esta comissão");
+  scene.confirm = () => HttpResponse.error();
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  scene.confirm = undefined;
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.queryByText("Data prevista antes:")).not.toBeInTheDocument();
 });
 
 const twoLeftOut =
@@ -363,14 +467,12 @@ test.each([
     ],
   ],
 ])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, links) => {
-  const awaits = (number: number, date: string) =>
-    line(number, { situation: "similar", similar: { ...similar, date, kind: "awaited_commission" as const } });
   const invoice = line(11, { situation: "similar", similar: { ...similar, kind: "invoice" } });
   // The commission of 2025 was ticked: it went in. The invoice stayed out, and is no commission. Nothing to remind of either.
-  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, date)), awaits(9, "2025-01-05"), invoice];
+  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, undefined, date)), awaits(9, undefined, "2025-01-05"), invoice];
   openPreview();
   await choose(/^Categoria de Linha 1,/, "Vendas");
-  await userEvent.click(await row(9));
+  await answer(9, "É outro dinheiro");
   await choose(/^Categoria de Linha 9,/, "Vendas");
   await press("Importar 2 lançamentos");
   await heading("Importação concluída");
@@ -407,7 +509,7 @@ test("a category for many lines spares the ones that already have it", async () 
 
 test("both links of the result open the date of the newest entry, not the one of the address", async () => {
   scene.lines = [line(1, { date: "2024-12-30" }), line(3, { date: "2025-01-02" })];
-  scene.confirm = () => HttpResponse.json({ data: { entries: 2, newest_on: "2025-01-02" } });
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2025-01-02" } });
   open(`?livro=empresa&ano=2026&mes=12&importacao=${importId}`);
   await row(1);
   await press("Definir categoria");
@@ -452,7 +554,7 @@ test("trying again after a lost answer shows the first one", async () => {
   await press("Importar 2 lançamentos");
   expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
   await userEvent.click(await row(1));
-  scene.confirm = () => HttpResponse.json({ data: { entries: 2, newest_on: "2026-12-10" } });
+  scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2026-12-10" } });
   await press("Importar 1 lançamento");
   expect(await screen.findByText("2 lançamentos importados em Banco Exemplo.")).toBeInTheDocument();
 });
@@ -465,7 +567,7 @@ test("a confirmation that ends late becomes a notice and does not hold the next 
   await categorize();
   let answer = () => {};
   scene.confirm = () =>
-    new Promise((resolve) => (answer = () => resolve(HttpResponse.json({ data: { entries: 2, newest_on: "2026-12-10" } }))));
+    new Promise((resolve) => (answer = () => resolve(HttpResponse.json({ data: { entries: 2, settled_entries: 0, newest_on: "2026-12-10" } }))));
   const back = screen.getByRole("button", { name: "Voltar" });
   await press("Importar 2 lançamentos");
   await waitFor(() => expect(scene.confirmations).toHaveLength(1));

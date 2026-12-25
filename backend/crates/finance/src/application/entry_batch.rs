@@ -85,6 +85,11 @@ impl EntryBatch {
         self.created.iter().map(Entry::id).collect()
     }
 
+    pub fn saved_ids(&self) -> Vec<Uuid> {
+        let updated = self.updated.iter().map(|(before, _)| before.id());
+        self.created.iter().map(Entry::id).chain(updated).collect()
+    }
+
     pub fn events(&self) -> Result<Vec<OutboxEvent>, UseCaseError> {
         let Some(actor) = &self.actor else {
             return Ok(Vec::new());

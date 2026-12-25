@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{DealEdit, DealOutcome, DealRepository, NewCard};
+use crate::application::repositories::traits::{
+    DealAttempt, DealEdit, DealOutcome, DealRepository, NewCard,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
 use crate::enterprise::value_objects::Placement;
@@ -17,6 +19,7 @@ pub struct InMemoryDealRepository {
     placements: Mutex<Vec<Placement>>,
     outcomes: Mutex<Vec<HistoryChange>>,
     events: Mutex<Vec<OutboxEvent>>,
+    attempts: Mutex<Vec<(DealAttempt, Uuid)>>,
 }
 
 impl InMemoryDealRepository {
@@ -70,18 +73,37 @@ impl DealRepository for InMemoryDealRepository {
         Ok(deals.iter().find(found).cloned())
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: &DealAttempt,
+    ) -> Result<Option<Deal>, UseCaseError> {
+        let attempts = self.attempts.lock().unwrap().clone();
+        let first = attempts
+            .into_iter()
+            .find(|(first, _)| first.attempt == attempt.attempt);
+        match first {
+            None => Ok(None),
+            Some((first, _)) if first != *attempt => Err(DealAttempt::another_content()),
+            Some((_, id)) => self.find_by_id(scope, id).await,
+        }
+    }
+
     async fn insert(
         &self,
         _scope: Scope,
         card: &NewCard,
         _author_id: Uuid,
+        attempt: Option<&DealAttempt>,
         events: &[OutboxEvent],
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Option<Deal>, UseCaseError> {
+        let attempts = attempt.map(|attempt| (attempt.clone(), card.deal.id()));
+        self.attempts.lock().unwrap().extend(attempts);
         self.contacts.lock().unwrap().extend(card.contact.clone());
         self.deals.lock().unwrap().push(card.deal.clone());
         self.leads.lock().unwrap().push(card.lead.clone());
         self.events.lock().unwrap().extend_from_slice(events);
-        Ok(())
+        Ok(None)
     }
 
     async fn update(

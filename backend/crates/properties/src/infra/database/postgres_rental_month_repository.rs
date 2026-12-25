@@ -108,6 +108,7 @@ impl MonthRow {
                 property_tax_cents: self.contract_property_tax_cents,
                 fee_cents: self.contract_fee_cents,
             },
+            less_after_end: None,
         })
     }
 }

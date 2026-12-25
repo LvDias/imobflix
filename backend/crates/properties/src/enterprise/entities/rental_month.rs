@@ -3,6 +3,7 @@
 mod account;
 mod changes;
 
+use std::borrow::Cow;
 use std::{fmt, iter};
 
 use shared_kernel::UseCaseError;
@@ -500,6 +501,9 @@ pub struct MonthSheet {
     /// What the contract gave when the month was stored, or when somebody last chose its amounts: one agreed
     /// only for it is not a change of the contract.
     pub seen: MonthAmounts,
+    /// What the contract asks by now, only in a rental that ended and when it is less than the amounts kept:
+    /// somebody has to choose one of them. Filled by `MonthLedger::sheets`.
+    pub less_after_end: Option<MonthAmounts>,
 }
 
 impl MonthSheet {
@@ -520,7 +524,43 @@ impl MonthSheet {
             due_on: due_on(terms, control.charged_month, month),
             transfer_day: management.transfer_day,
             seen: amounts,
+            less_after_end: None,
         })
+    }
+
+    fn checked_after_end(self, rental: &Rental, control: &MonthControl) -> Self {
+        let kept = self.account.amounts.total_cents();
+        let has_ended = rental.record().ending.is_some();
+        let now = has_ended.then(|| self.by_contract(rental, control));
+        Self {
+            less_after_end: now.flatten().filter(|now| now.total_cents() < kept),
+            ..self
+        }
+    }
+
+    pub fn is_to_check(&self) -> bool {
+        self.less_after_end.is_some()
+    }
+
+    /// The account of what is surely owed: while a month is to be checked, only what the contract still asks.
+    fn surely_owed(&self) -> Cow<'_, MonthAccount> {
+        match self.less_after_end {
+            None => Cow::Borrowed(&self.account),
+            Some(amounts) => Cow::Owned(MonthAccount {
+                amounts,
+                ..self.account.clone()
+            }),
+        }
+    }
+
+    /// Late only while something is missing also by the contract of a rental that ended.
+    pub fn situation(&self, today: Date) -> MonthSituation {
+        match self.account.situation(self.due_on, today) {
+            MonthSituation::Late if self.surely_owed().balance().missing_cents == 0 => {
+                MonthSituation::Due
+            }
+            situation => situation,
+        }
     }
 
     /// What the month would be, only when the contract changed after it was recorded.
@@ -560,7 +600,8 @@ impl MonthLedger {
         let stored: Vec<_> = self.stored.iter().map(|sheet| sheet.month).collect();
         let sheet = |month: RentalMonth| {
             let ours = self.stored.iter().find(|sheet| sheet.month == month);
-            ours.cloned().or_else(|| {
+            let ours = ours.map(|sheet| sheet.clone().checked_after_end(rental, &self.control));
+            ours.or_else(|| {
                 MonthSheet::not_stored(rental, &self.control, month)
                     .filter(|sheet| sheet.account.amounts.total_cents() > 0)
             })

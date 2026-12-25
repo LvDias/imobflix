@@ -14,17 +14,21 @@ import {
   type ColumnsQuery,
   type StatementColumns,
   type StatementImport,
+  type StatementLine,
 } from "../api/imports";
-import { changedNumbers, counted, noChoices, type Choices, type ImportRow } from "../lines";
+import { changedNumbers, counted, doneText, noChoices, type Choices, type ImportRow } from "../lines";
 import { suggestedColumns, type ColumnValues } from "../schemas/import";
 
 type Sent = { file: File; account: string; table?: StatementColumns };
-export type Picked = { filter: "sem-categoria" | "mudaram"; label: string; numbers: ReadonlySet<number> };
+export type Picked = { filter: "sem-categoria" | "mesma-comissao" | "mudaram"; label: string; numbers: ReadonlySet<number> };
 export type ImportResult = {
   id: string;
   account: string;
   steps: number;
   entries: number;
+  settled: number;
+  // What each settled commission was planned for: the date in the book is now the one of the statement.
+  planned: { description: string; date: string }[];
   newestOn: string;
   alreadyImported: number;
   withError: number;
@@ -69,6 +73,8 @@ export function useImportFlow(book: Book) {
   const [state, setState] = useState(start);
   const shown = useRef<string>(null);
   const sending = useRef(new Set<string>());
+  // Sent before without an answer. The next answer may be of that first request, with other choices.
+  const unanswered = useRef(new Set<string>());
 
   const id = z.guid().safeParse(address.importacao).success ? address.importacao : null;
   const { sent, result } = state;
@@ -115,6 +121,7 @@ export function useImportFlow(book: Book) {
 
   const settle = async (preview: StatementImport, rows: ImportRow[], failure: unknown) => {
     const query = importQuery(book.id, preview.id);
+    if (!(failure instanceof ApiError) || failure.status >= 500) unanswered.current.add(preview.id);
     if (shown.current !== preview.id) {
       toast.error(failureAway(failure));
       return client.invalidateQueries({ queryKey: query.queryKey });
@@ -166,11 +173,14 @@ export function useImportFlow(book: Book) {
       changed: undefined,
     }));
     try {
-      const { entries, newest_on } = await confirmStatement(
+      const { entries, settled_entries: settled, newest_on } = await confirmStatement(
         book.id,
         preview.id,
-        rows.map(({ line: { number, situation }, category }) => ({ number, situation, category })),
+        rows.map(({ line: { number, situation, similar }, settles, category }) =>
+          settles ? { number, situation, settles_entry_id: similar?.id } : { number, situation, category },
+        ),
       );
+      const isSettled = ({ similar }: StatementLine) => rows.some(({ settles, line }) => settles && line.similar?.id === similar?.id);
       const count = (situation: string) => preview.lines.filter((line) => line.situation === situation).length;
       const [alreadyImported, withError] = [count("already_imported"), count("error")];
       const groups = categories.filter(({ id }) => rows.some(({ category }) => category === id)).map(({ group }) => group);
@@ -189,19 +199,23 @@ export function useImportFlow(book: Book) {
             account: preview.account.name,
             steps: preview.format === "csv" ? 4 : 3,
             entries,
+            settled,
+            planned: unanswered.current.has(preview.id)
+              ? []
+              : rows.flatMap(({ settles, line: { similar } }) => (settles && similar ? [similar] : [])),
             newestOn: newest_on,
             alreadyImported,
             withError,
-            notSelected: Math.max(0, preview.lines.length - entries - alreadyImported - withError),
+            notSelected: Math.max(0, preview.lines.length - entries - settled - alreadyImported - withError),
             awaited: preview.lines
-              .filter(({ number }) => !rows.some(({ line }) => line.number === number))
+              .filter((line) => !isSettled(line) && !rows.some((row) => row.line.number === line.number))
               .flatMap(({ similar }) => (similar?.kind === "awaited_commission" ? [similar.date] : [])),
             betweenBooks: book.kind === "business" && groups.some((group) => group === "contribution" || group === "withdrawal"),
           },
         }),
       }));
       if (stillShown) openPreview(null, "replace");
-      else toast.success(`${counted(entries, "lançamento importado", "lançamentos importados")} em ${preview.account.name}.`);
+      else toast.success(`${doneText(entries, settled)} em ${preview.account.name}.`);
       client.removeQueries({ queryKey: importQuery(book.id, preview.id).queryKey });
       void client.invalidateQueries({ queryKey: ["finance"] });
     } catch (failure) {

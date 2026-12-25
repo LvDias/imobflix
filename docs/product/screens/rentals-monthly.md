@@ -30,7 +30,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
 2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
 3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
-4. By who receives. Through the account: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." †
+4. By who receives. Through the account: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato." †
 
 - "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the title "Meses".
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
@@ -47,25 +47,29 @@ Newest first, the last three, then "Ver todos os meses (14)", which loads the re
 | Case | Badge | Second line |
 |---|---|---|
 | Before the due date | "A vencer" (neutral) | "Faltam R$ 1.000,00", only when part was paid |
-| Late, and the first line says "venceu em 10/02/2027" | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …" |
+| Late, and the first line says "venceu em 10/02/2027" | "Em atraso" (warning, with icon) | "Há 12 dias. Faltam R$ 1.000,00" / "Há 1 dia. …", with `late_cents`, the same as in the sum "Em atraso" |
+| Late, second way | "Em atraso" | "Em atraso há 12 dias" †, and "Taxa a receber" when there is one: there, `late_cents` is only the fee |
 | Paid, with money to pass on | "Pago" (success) | "A repassar: R$ 2.250,00 em 15/02/2027" |
 | Paid, second way, with fee to receive | "Pago" | "Taxa a receber: R$ 250,00" |
 | Paid, all done | "Pago" | none |
 | Given up | "Dispensado" (neutral) | none |
+| To check (`is_to_check`): the rental ended and its contract asks less than the month has | "A conferir" † (warning), **before any situation**, or it would say "A vencer" or "Pago" | the ones of its situation, starting with "Pago" when it is, or "Em atraso há 12 dias. Faltam R$ 971,43" † when late, which is what is missing **by the contract** (`late_cents`), so that nobody asks for more. `missing_cents`, of the amount kept in the month, is only the most that a receipt takes. Without the number of the contract (not late, or paid straight to the landlord) nothing says "Faltam" nor "Falta pagar" here; and always "A locação acabou e, pelo contrato, este mês vale menos." † |
 | Advanced | the one it has | "Você adiantou R$ 2.250,00" |
 | Paid in excess | "Pago" | "Pago a mais: R$ 1.428,57" |
 
 Late and to pass on at once: both, late first. In a due date on a weekend: "vence em 10/04/2027, sábado". Never only the color: the badge has the word.
 
+A month to check whose day is over says "venceu em", also when it is not late. Open, "Pelo contrato, este mês seria…" says how much it would be, and "Usar este valor" settles it; so does "Mudar valores do mês".
+
 **Open month,** in `Values`, only what exists, in this order:
 
 - "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
-- "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar"; "Multa e juros".
+- "Recebido", or in the second way "Pago ao proprietário"; "Falta receber" / "Falta pagar", which in a month to check is there only with the number of the contract (`late_cents`, late and through the account), with "Pelo contrato" † below. "Registrar recebimento" starts with the same amount there, and otherwise says what the contract asks and starts empty; "Multa e juros".
 - First way: "Taxa de administração", with "Já descontada: R$ 150,00" while the month is not paid whole; "Descontos do repasse"; "Repassado", with "R$ 1.000,00 para {nome}, que saiu da locação" † for each one who left; "A repassar", with "até 15/02/2027".
 - Second way: "Taxa de administração", "Taxa recebida", "Taxa a receber". Nothing about transfer or deduction. While late: "Confirme com o proprietário se o aluguel foi pago."
 - "Pago a mais", which is only what was not returned yet, and "Devolvido ao inquilino". "Recebido" is all that the tenant paid; "Falta receber" already counts what went back, as the API sends it.
 
-**Buttons,** with both. One is `default`, the next thing to do: the receipt while something is missing, then the transfer (or the fee), and none when all is done. The others are `outline`; from the fourth on, in "Mais ações".
+**Buttons,** with both. One is `default`, the next thing to do: the receipt while something is missing, then the transfer (or the fee), and none when all is done. In a month to check whose contract is already covered by what was paid, it is "Usar este valor", because another receipt or a transfer would be of an amount that nobody owes. The others are `outline`; from the fourth on, in "Mais ações".
 
 **A late month, first way** (`late_tenants`): after the buttons, for each tenant that the person may open, the name, the number and "Escrever no WhatsApp" (new tab, the name in the accessible name), with this text: "Olá, {primeiro nome}! Aqui é {nome}. Podemos conferir o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor." † {nome} is whoever is signed in. It is also true for who paid only a part. It never says that the rent is late, an amount, days, a penalty, the address or the landlord: somebody else may read it. A company, or a name whose first word has fewer than two letters, reads only "Olá!" †. Under them, and read with each link: "A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados." † Nothing is recorded and nothing says that it was sent. **Limit:** the tenants are the ones of today. After a correction that changes who the tenant is, an old month in arrears asks the new one about a rent that was not theirs. With real customers, only after the answer of the lawyer (B12).
 
@@ -112,6 +116,7 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 - **"Para quem":** radios with the landlords of today, never who left the rental, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
 - **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Comissão da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
 - **"Tipo"** of the fee: "Administração", already chosen, or "Comissão da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
+- **The same money in Financeiro,** above "Valor" and with it for the screen reader, never both: with the brokerage, here and in "Motivo do desconto", "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo." †; with the administration fee, "No Financeiro, lance este valor só se ele não veio pelo extrato." † **Limit:** these are only words. Nothing here looks at the entries or at the commissions, so who types the money twice counts it twice, until P4c2.
 
 **Bills in the transfer.** A month with condominium or IPTU, and no deduction yet, says under "A repassar", and with the amount: "Este mês inclui condomínio e IPTU. Se foi você quem pagou, registre o desconto antes do repasse." † Only the ones that the month has. Any deduction takes the notice away, also one for another reason: the API gives their sum, and not what each one was.
 
@@ -166,18 +171,21 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 | "A receber" | "Neste mês. Do que o inquilino paga direto ao proprietário, só a sua taxa." |
 | "Em atraso" | "De todos os meses." |
 | "De proprietários com você" | "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato." |
+| "Taxa a receber" † | "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois." † |
 | "Adiantado por você" | only above zero: "Já repassado antes de receber." |
 | "Pago a mais por inquilinos" | only above zero: "Precisa ser devolvido ou combinado." |
 
-  "De proprietários com você" leaves when no rental goes through the account.
-- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)". The last two are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`.
+  "De proprietários com você" leaves when no rental goes through the account, and "Taxa a receber" when no tenant pays the landlord. The screen never adds "Taxa a receber" to "Em atraso": the same month may be in both. While there is any month to check, "A receber" and "Em atraso" also say "Dos meses a conferir, só o que falta pelo contrato." †, because the row says what is missing of the amount kept.
+- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)"; "Taxa a receber (1)" †; "A conferir (4)" †. The last four are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`, `?mostrar=taxa`, `?mostrar=conferir`.
 - **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?locacao={rental}&mes=2027-01`, because two rentals of one property may have the same month), with the focus on its row. An old month comes in one reading, which asks for every month down to it (up to 100). When it is not there any more, "O mês deste link não aparece mais nesta locação." or "A locação deste link não está mais neste imóvel.", in "Locação", takes the focus; when the rental is on a later page, "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais." † Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
 
 | Case | Text |
 |---|---|
-| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Corrigir." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
+| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Mais ações, Corrigir." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
 | "Em atraso" empty | "Nenhum aluguel em atraso." |
 | "A repassar" empty | "Nada para repassar agora." |
+| "Taxa a receber" empty | "Nenhuma taxa a receber agora." † |
+| "A conferir" empty | "Nenhum mês a conferir." † |
 | Loading | skeleton of the sums and five rows; changing the month keeps the header still |
 | Failed | "Não foi possível carregar os aluguéis." + "Tentar novamente". Old sums never stay beside a new month |
 | Month in the URL that is not valid | the current one |

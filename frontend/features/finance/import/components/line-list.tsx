@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { cn } from "cn";
 import { Money } from "@/components/shared/money-text";
+import { RadioField } from "@/components/shared/radio-field";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -12,13 +13,15 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { Category } from "../../shared/api/use-catalog";
 import { CategoryChoices } from "../../shared/components/choices";
 import type { StatementLine } from "../api/imports";
-import { dateText, detailOf, groupsOf, nameOf, statusOf, type ImportRow } from "../lines";
+import { answerOf, dateText, detailOf, groupsOf, nameOf, settlesText, statusOf, type Answer, type ImportRow } from "../lines";
 
 type Props = {
   rows: ImportRow[];
+  account: string;
   categories: Category[];
   pointsMissing: boolean;
   onTick: (row: ImportRow, ticked: boolean) => void;
+  onAnswer: (row: ImportRow, answer: Answer) => void;
   onCategory: (row: ImportRow, category: string) => void;
 };
 
@@ -77,9 +80,34 @@ function LineCheckbox({ row, id, onTick }: Pick<LineProps, "row" | "id" | "onTic
   );
 }
 
-function CategorySelect({ row, categories, pointsMissing, onCategory }: Omit<LineProps, "id" | "onTick">) {
-  const { line, selectable, ticked, category } = row;
-  if (!selectable || !line.direction) return null;
+const answers: { value: Answer; label: string }[] = [
+  { value: "out", label: "Deixar de fora" },
+  { value: "settle", label: "É esta comissão" },
+  { value: "import", label: "É outro dinheiro" },
+];
+
+function AnswerField({ row, account, onAnswer }: Pick<LineProps, "row" | "account" | "onAnswer">) {
+  return (
+    <div className="space-y-1">
+      <RadioField
+        legend={`O que fazer com ${nameOf(row.line)}`}
+        hidesLegend
+        help={detailOf(row.line)}
+        className="gap-0"
+        value={answerOf(row)}
+        onValueChange={(answer) => onAnswer(row, answer as Answer)}
+        options={answers}
+      />
+      <p role="status" className="text-sm wrap-anywhere tabular-nums empty:sr-only">
+        {row.settles && settlesText(row.line, account)}
+      </p>
+    </div>
+  );
+}
+
+function CategorySelect({ row, categories, pointsMissing, onCategory }: Pick<LineProps, "row" | "categories" | "pointsMissing" | "onCategory">) {
+  const { line, selectable, asks, ticked, category } = row;
+  if (!selectable || !line.direction || (asks && answerOf(row) !== "import")) return null;
   return (
     <NativeSelect
       aria-label={`Categoria de ${line.description}, ${dateText(line)}`}
@@ -112,26 +140,40 @@ function Detail({ line, id }: { line: StatementLine; id: string }) {
 const mutedClass = ({ selectable }: ImportRow) => !selectable && "text-muted-foreground";
 const textClass = (row: ImportRow) => cn("font-normal", !row.selectable && "cursor-default", mutedClass(row));
 
+// The label of the checkbox, where the line has one.
+function LineText({ row, id, className, children }: { row: ImportRow; id: string; className?: string; children: React.ReactNode }) {
+  const classes = cn(className, textClass(row));
+  if (row.asks) return <div className={cn("flex text-sm", classes)}>{children}</div>;
+  return (
+    <Label htmlFor={id} className={classes}>
+      {children}
+    </Label>
+  );
+}
+
 function LineBlock({ row, id, ...props }: LineProps) {
   const { line } = row;
   return (
     <li className="space-y-2 px-4 py-3">
       <div className="flex gap-3">
-        <div className="pt-1">
-          <LineCheckbox row={row} id={id} onTick={props.onTick} />
-        </div>
-        <Label htmlFor={id} className={cn("min-h-11 min-w-0 flex-1 flex-col items-stretch gap-1", textClass(row))}>
+        {!row.asks && (
+          <div className="pt-1">
+            <LineCheckbox row={row} id={id} onTick={props.onTick} />
+          </div>
+        )}
+        <LineText row={row} id={id} className="min-h-11 min-w-0 flex-1 flex-col items-stretch gap-1">
           <span className="line-clamp-3 text-base leading-snug wrap-anywhere large-text:line-clamp-none">{line.description}</span>
           <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 tabular-nums">
             <span className="text-muted-foreground">{dateText(line)}</span>
             <Amount line={line} />
           </span>
-        </Label>
+        </LineText>
       </div>
       <div className="space-y-1">
         <StatusBadge status={statusOf(line)} />
-        <Detail line={line} id={id} />
+        {!row.asks && <Detail line={line} id={id} />}
       </div>
+      {row.asks && <AnswerField row={row} {...props} />}
       <CategorySelect row={row} {...props} />
     </li>
   );
@@ -142,17 +184,17 @@ function LineRow({ row, id, ...props }: LineProps) {
   return (
     <TableRow>
       <TableCell className="pl-4">
-        <LineCheckbox row={row} id={id} onTick={props.onTick} />
+        {!row.asks && <LineCheckbox row={row} id={id} onTick={props.onTick} />}
       </TableCell>
       <TableCell className={cn("tabular-nums", mutedClass(row))}>{dateText(line)}</TableCell>
       <TableCell className="min-w-36 space-y-1 whitespace-normal">
-        <Label htmlFor={id} className={textClass(row)}>
+        <LineText row={row} id={id}>
           <span className="line-clamp-3 leading-snug wrap-anywhere">{line.description}</span>
-        </Label>
+        </LineText>
         <div className="xl:hidden">
           <StatusBadge status={statusOf(line)} />
         </div>
-        <Detail line={line} id={id} />
+        {row.asks ? <AnswerField row={row} {...props} /> : <Detail line={line} id={id} />}
       </TableCell>
       <TableCell className="max-xl:hidden">
         <StatusBadge status={statusOf(line)} />

@@ -59,6 +59,13 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("does not offer to remove a follow-up, which cannot be undone", async () => {
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(within(today).getAllByRole("button", { name: /^Editar/ })).toHaveLength(2);
+    expect(within(today).queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
+  });
+
   it("calls who is for today without opening the record", async () => {
     const contact = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" };
     serveFollowUps(() => [followUp("hoje", 0, { contact })]);

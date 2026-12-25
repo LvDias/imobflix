@@ -1917,12 +1917,13 @@ test.describe("a property left behind", () => {
     await expect(title(page, "Imóveis")).toBeVisible();
   }
 
-  for (const { name, field, text } of [
-    { name: "Editar Descrição", field: "Descrição", text: "Texto digitado" },
-    { name: /^Encerrar da locação/, field: /^Motivo/, text: "Texto digitado" },
+  for (const { name, behind, field, text } of [
+    { name: "Editar Descrição", behind: undefined, field: "Descrição", text: "Texto digitado" },
+    { name: /^Encerrar da locação/, behind: /^Mais ações da locação/, field: /^Motivo/, text: "Texto digitado" },
   ]) {
     test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
       await open(page);
+      if (behind) await page.getByRole("button", { name: behind }).click();
       await page.getByRole("button", { name }).click();
       const box = sheet(page).getByRole("textbox", { name: field });
       await box.fill(text);

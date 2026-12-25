@@ -17,6 +17,7 @@ impl FinanceMembers for AuthFinanceMembers {
                 user_id: member.user_id,
                 name: member.name,
                 is_owner: member.is_owner,
+                is_person_removed: member.is_person_removed,
             })
             .collect())
     }
