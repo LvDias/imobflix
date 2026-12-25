@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -68,7 +69,7 @@ async function serve(page: Page, broker_name: string | null = broker) {
     if (path === "members") return answer(members, 1);
     if (path === "stages") return answer(stages);
     if (path === "deals/board") return answer([{ stage, deals: [card, free], total: 2 }]);
-    if (path === "deals") return answer([card, free], 2);
+    if (path === "deals") return route.fulfill({ json: { data: [card, free], meta: { page: 1, per_page: 20, total: 2 }, counts: dealCounts([card, free]) } });
     if (path === `deals/${deal.id}`) return answer({ ...deal, hold });
     if (path === `contacts/${contact.id}`) return answer({ ...contact, hold: { until, broker_name } });
     return answer([]);
@@ -253,7 +254,7 @@ async function serveLeaving(context: BrowserContext, { dealLeaves = true, answer
     if (path === "deals") {
       const contactId = url.searchParams.get("contact_id");
       const data = cards.filter((one) => !contactId || one.customer.contact_id === contactId);
-      return answer(data, data.length);
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: dealCounts(data) } });
     }
     if (path === `deals/${deal.id}`) return isGone ? notFound() : answer(current);
     if (path === `deals/${otherDeal.id}`) return answer(otherDeal);

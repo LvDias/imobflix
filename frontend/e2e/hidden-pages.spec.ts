@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -139,7 +140,7 @@ async function serve(
         return { stage, total: rows.length, deals: rows };
       }));
     }
-    if (path === "deals") return list(deals);
+    if (path === "deals") return route.fulfill({ json: { data: deals, meta: { page: 1, per_page: 20, total: deals.length }, counts: dealCounts(deals) } });
     const opened = deals.find(({ id }) => path === `deals/${id}`);
     if (opened) return reply(deal(opened.id.slice(-2), opened.customer.name));
     if (path.endsWith("/checklist") || ["contact-documents", "labels"].includes(path)) return reply([]);

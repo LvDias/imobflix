@@ -306,7 +306,7 @@ On saving "Localização" with the same CEP, number and complement (and, under a
 
 ### "Negócios"
 
-Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
+Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5: only then the others are read, 20 at a time, with "Carregar mais" and the focus on the first new one. The API counts the open and the closed ones. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
 
 ### In an agency (P3, reading)
 

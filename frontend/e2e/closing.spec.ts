@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, test } from "./test";
@@ -66,7 +67,7 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
       const columns = stages.map((stage) => ({ stage, deals: stage.id === deal.stage_id ? [card()] : [] }));
       return answer(columns.map((column) => ({ ...column, total: column.deals.length })));
     }
-    if (path === "deals") return answer([card()]);
+    if (path === "deals") return route.fulfill({ json: { data: [card()], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([card()]) } });
     if (path === `deals/${id}` && method === "GET") return answer(deal);
     const contact = /^contacts\/([\w-]+)$/.exec(path)?.[1];
     if (contact && contact !== "searches") {
@@ -694,7 +695,7 @@ test.describe("the page left behind", () => {
     await page.route("**/api/deals?*", (route) => {
       if (!readings) return route.fallback();
       const data = readings++ > 1 ? [{ ...openDeal, customer: caio, checklist: { done: 0, total: 0 } }] : [];
-      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: dealCounts(data) } });
     });
     await page.route(`**/api/deals/${id}`, (route) =>
       route.fulfill({ status: 500, json: { error: { code: "internal", message: "x", field: null } } }),
@@ -1042,7 +1043,9 @@ test.describe("the page left behind", () => {
           const state = { isRefused: false };
           const title = "Casa de título inventado";
           const card = { ...openDeal, ...ready, property_title: title, customer: bia, checklist: { done: 0, total: 0 }, held_until: hold.until };
-          const list = (data: unknown[]) => ({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+          const list = (data: (typeof card)[]) => ({
+            json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: dealCounts(data) },
+          });
           await page.route(/\/api\/deals(\/board)?(\?|$)/, (route) => {
             const cards = state.isRefused ? [] : [card];
             if (!route.request().url().includes("/board")) return route.fulfill(list(cards));

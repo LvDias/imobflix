@@ -3,6 +3,7 @@ import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
 import { legalVersion } from "../lib/legal";
+import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -265,7 +266,7 @@ const answers: [RegExp, unknown][] = [
   [/^contacts\/[^/]+$/, { data: contact }],
   [/^contacts\/[^/]+\/arrival$/, { data: null }],
   [/^contacts\/[^/]+\/(timeline|consents)$/, listed([])],
-  [/^deals$/, listed(cards)],
+  [/^deals$/, listed(cards, { counts: dealCounts(cards) })],
   [/^deals\/board$/, { data: stages.map((stage) => ({ stage, total: 1, deals: cards.filter(({ stage_id }) => stage_id === stage.id) })) }],
   [/^deals\/[^/]+$/, { data: deal }],
   [

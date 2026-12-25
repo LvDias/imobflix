@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, owner, test } from "./test";
@@ -76,7 +77,7 @@ async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
       return route.fulfill({ json: list(url, members) });
     }
     if (path === "stages") return route.fulfill({ json: { data: [stage] } });
-    if (path === "deals") return route.fulfill({ json: list(url, deals) });
+    if (path === "deals") return route.fulfill({ json: { ...list(url, deals), counts: dealCounts(deals) } });
     if (path === "contacts") return route.fulfill({ json: list(url, Array(url.searchParams.has("arrival") ? 0 : contacts).fill({})) });
     if (path === "contacts/birthdays") return route.fulfill({ json: list(url, birthdays) });
     if (path === "follow-ups") {

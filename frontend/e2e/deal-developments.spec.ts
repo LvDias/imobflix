@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -72,7 +73,10 @@ async function serve(page: Page) {
       }
       return reply(deal);
     }
-    if (path === "deals") return list(url.searchParams.get("development_id") ? [card(1, plan.id), card(2)] : []);
+    if (path === "deals") {
+      const rows = url.searchParams.get("development_id") ? [card(1, plan.id), card(2)] : [];
+      return route.fulfill({ json: { data: rows, meta: { page: 1, per_page: 20, total: rows.length }, counts: dealCounts(rows) } });
+    }
     if (path === "stages") return reply([{ id: "visita", name: "Visita", kind: "open" }]);
     if (path === "developments") return list([developmentSummary({ name: longName })]);
     if (path === `developments/${development.id}`) return reply(development);

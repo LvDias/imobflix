@@ -54,7 +54,7 @@ beforeEach(() => {
     http.get("*/api/deals", ({ request }) => {
       reads += 1;
       expect(new URL(request.url).searchParams.get("development_id")).toBe(palms.id);
-      return HttpResponse.json({ data: deals, meta: { page: 1, per_page: 100, total: deals.length } });
+      return HttpResponse.json({ data: deals, meta: { page: 1, per_page: 5, total: deals.length }, counts: { open: deals.length, closed: 0 } });
     }),
     http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
     http.get("*/api/contacts", found),

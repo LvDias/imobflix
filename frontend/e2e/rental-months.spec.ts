@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
@@ -308,7 +309,8 @@ async function serve(
     if (/\/(photos)$/.test(path)) return route.fulfill({ json: { data: [], meta: { version: 1 } } });
     if (["labels", "stages"].includes(path) || /authorizations(\/situation)?$|documents$/.test(path)) return reply([]);
     if (/registry-number$/.test(path)) return reply({ property_version: 1, masked: null });
-    if (/^(deals|follow-ups|members|contacts)|-notices$|\/(history|changes)$/.test(path)) return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (/^(follow-ups|members|contacts)|-notices$|\/(history|changes)$/.test(path)) return list([]);
     return refuse(404, { code: "not_found", message: "Não encontrado" });
   });
 }

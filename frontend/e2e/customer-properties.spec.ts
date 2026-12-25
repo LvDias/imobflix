@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
@@ -225,7 +226,8 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       } satisfies Schemas["AnonymizationPreviewDto"]);
     }
     if (["labels", "stages", "contact-documents"].includes(path)) return reply([]);
-    if (["deals", "follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
+    if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
+    if (["follow-ups", "members"].includes(path) || /\/(timeline|consents)$/.test(path)) return list([]);
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
   return addresses;
