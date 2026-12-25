@@ -41,7 +41,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 - **A property emptied with its owner keeps the rentals of the others,** with their people, history and files. The address leaves the property: the signed contract is the proof of which one it was.
 - **Limit:** with `PROPERTIES_ENABLED` off, who is in a rental in force cannot be anonymized. Turn it on, end the rental and anonymize.
 - **Limit:** who left a rental by "Corrigir" is no longer held by it nor found from it, and may still be named in the reason or in the files. Look at them before anonymizing.
-- **Limit:** the history goes with the rental, so whoever controls the API could erase both. What proves it then is the audit, which has ids and dates.
+- The history goes with the rental. What proves it then is the audit, which has ids and dates.
 
 | Table | Merge | Export | Anonymize |
 |---|---|---|---|
