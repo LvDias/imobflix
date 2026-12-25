@@ -877,6 +877,19 @@ describe("anonymizing", () => {
     ).toBeInTheDocument();
   });
 
+  it("only says why the files stay when the area is not there to replace them", async () => {
+    keptOfProperties.kept_property_files = [
+      { id: "a", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+    ];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByRole("list", { name: "Arquivos que ficam" })).toHaveTextContent("planta.pdf");
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /Ficam porque não são só desta pessoa, e podem ter dados dela\./,
+    );
+    expect(screen.queryByText(/troque antes|Confira antes|restaurar o imóvel/)).not.toBeInTheDocument();
+  });
+
   it("counts the photos alone, without speaking of replacing files", async () => {
     keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, count: 3 }];
     open();

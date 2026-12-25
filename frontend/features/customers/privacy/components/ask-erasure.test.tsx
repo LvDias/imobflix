@@ -89,7 +89,7 @@ it("lists the files that stay, and the button reads what to do about them", asyn
     ],
     kept_property_photos: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 12 }],
   };
-  open();
+  open({}, "agency", [...owner, "property:read", "property:manage"], true);
   await press("Pedir para apagar");
   const list = await screen.findByRole("list", { name: "Arquivos e fotos que ficam" });
   expect(list).toHaveTextContent("Autorização assinada: assinada.pdf12 fotos");
