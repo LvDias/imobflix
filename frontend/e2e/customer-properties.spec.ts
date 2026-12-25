@@ -92,6 +92,7 @@ const rental: Schemas["PropertyRentalDto"] = {
 
 async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, rentalNow = {} as Partial<typeof rental> } = {}) {
   let isOnlyOwner = false;
+  let undone: Partial<typeof rental> = {};
   let version = 1;
   const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
   let owners = hasOwner ? [first] : [];
@@ -150,7 +151,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       return reply([authorization, { ...authorization, id: "antiga", standing: "replaced", is_changeable: false }]);
     }
     if (path === "properties/imovel/rentals") {
-      return route.fulfill({ json: { data: hasRental ? [{ ...rental, ...rentalNow }] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
+      return route.fulfill({ json: { data: hasRental ? [{ ...rental, ...rentalNow, ...undone }] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
     }
     if (path === "properties/imovel/rentals/locacao/files") {
       const file = { content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at, sent_by: null };
@@ -160,8 +161,14 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       ];
       return route.fulfill({ json: { data, can_send: true, can_remove: true } });
     }
+    if (method === "DELETE" && path.startsWith("properties/imovel/rentals/locacao/adjustments/")) {
+      undone = { last_adjustment: null, can_undo_adjustment: false };
+      return reply({ ...rental, ...rentalNow, ...undone });
+    }
     if (path === "properties/imovel/rentals/locacao/changes") {
-      return list([{ kind: "registered", fields: [], changed_at: property.created_at, changed_by: null }]);
+      const adjustment = rentalNow.last_adjustment;
+      const adjusted = { kind: "adjusted", fields: [], adjustment, changed_at: property.created_at, changed_by: null };
+      return list([...(adjustment ? [adjusted] : []), { kind: "registered", fields: [], changed_at: property.created_at, changed_by: null }]);
     }
     if (path === "properties/imovel/documents") {
       const file = { kind: "registry_record", file_name: `${"matricula".repeat(12)}.pdf`, content_type: "application/pdf", size_bytes: 20480, created_at: property.created_at };
@@ -503,6 +510,19 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+test("undoing an adjustment lands on its row, after the question left with its animation", async ({ page }) => {
+  const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2026-06-01" };
+  await serve(page, { rentalNow: { last_adjustment: last, can_undo_adjustment: true } });
+  await open(page, "/imoveis/imovel", 360);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: /^Alterações da locação/ }).press("Enter");
+  await page.getByRole("button", { name: "Desfazer reajuste" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer" }).press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Desfazer reajuste" })).toBeHidden();
+  await expect(page.getByRole("listitem").filter({ hasText: /^Aluguel reajustado: / })).toBeFocused();
+});
 
 for (const width of [320, 1280]) {
   test(`the end of a rental at ${width} px fits and is accessible`, async ({ page }) => {

@@ -506,6 +506,19 @@ for (const width of [320, 1280]) {
   });
 }
 
+test("dismissing a month lands on its row, after the question left with its animation", async ({ page }) => {
+  await serve(page);
+  await open(page, address, 360);
+  await expect(row(page)).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
+  await month(page).getByRole("button", { name: /^Dispensar o mês/ }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Dispensar" }).press("Enter");
+  await expect(page.getByRole("alertdialog")).toBeHidden();
+  await expect(row(page)).toContainText("Dispensado");
+  await expect(row(page)).toBeFocused();
+});
+
 test("a link to a month that is not there any more says so", async ({ page }) => {
   await serve(page);
   await open(page, "/imoveis/imovel?locacao=locacao&mes=2025-01", 320);
