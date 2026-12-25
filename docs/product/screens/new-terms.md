@@ -10,13 +10,13 @@ Criteria 9 to 15 of `../legal-and-own-account.md`. API: `GET /api/me` (`pending_
 
 The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts of the version asked in a new tab (`/termos/{versão}`), the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
 
-- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas conversas", "Abrir Segurança" and "Sair"; an owner (`owns_an_account`) also reads that the others go on using. Downloading and deleting one's own data enter there with L3 and L4.
+- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas contas ficam fechadas para você. Não aceitar não apaga nada." †, "Em Segurança, você cuida do seu acesso e baixa os seus dados." †, "Suas conversas", "Abrir Segurança" and "Sair". An owner (`owns_an_account`) also reads that the others go on using, and "Quer excluir a conta? Fale com o suporte." † Before agencies and the departure of a broker are turned on, whoever did not accept has to be able to see and answer the request of a customer.
 - A newer version came meanwhile: "Os textos mudaram de novo. Leia antes de aceitar.", the box unticked and with the focus.
 - A version that only tells has no box.
 
 ## Who has to accept
 
-With `outdated`, the API leaves the accounts out of `/me`. `useNewTermsFirst` looks at it before the app says that there is no account, and takes the person to the page. Segurança stays open.
+With `outdated`, the API leaves the accounts out of `/me`. `useNewTermsFirst` looks at it before the app says that there is no account, and takes the person to the page. Segurança stays open. There, "Baixar meus dados" says that, for the data of a customer, the new version has to be accepted first †.
 
 "Suas conversas" lists, reads and erases the person's own conversations of "Ajuda com IA", without `GET /api/assistant`, which is closed. It shows only when there is one. The writes carry `pending_terms.active_workspace_id`.
 
