@@ -11,7 +11,7 @@ use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
 use crate::infra::database::erasure::{
     Cause, Closings, Reach, deals_of, erase, erase_package, erase_what_may_be_of, last_closing,
-    lock_deals, lock_deals_of_person,
+    lock_deals, lock_deals_of_person, rented,
 };
 
 /// In the order of an arrival and of a copy, which wait here. Whether the customer already arrived.
@@ -102,7 +102,7 @@ pub async fn take_copy(
 }
 
 /// The term erased the copy, and left what may be of them with the other customers of their deals, and
-/// the properties with the agency. None: a property of theirs that was sold keeps it.
+/// the properties with the agency. None: a property of theirs that was sold or rented keeps it.
 async fn erase_what_the_term_left(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -118,7 +118,7 @@ async fn erase_what_the_term_left(
     erase_what_may_be_of(conn, workspace_id, contact_id).await?;
     // Not the locked ones, which are also the ones they were taken out of.
     let deal_ids = deals_of(conn, workspace_id, contact_id).await?;
-    if is_kept(conn, departed, &deal_ids, now).await? {
+    if is_kept(conn, properties, departed, &deal_ids, now).await? {
         return Ok(None);
     }
     let gone = properties
@@ -133,8 +133,11 @@ async fn erase_what_the_term_left(
     }))
 }
 
-async fn is_kept(
+/// By a deal closed in the last 5 years, or a rental in force or ended in them. The caller holds the
+/// customer and the deals.
+pub async fn is_kept(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     departed: Departed,
     deal_ids: &[Uuid],
     now: OffsetDateTime,
@@ -144,11 +147,17 @@ async fn is_kept(
         contact_id,
         ..
     } = departed;
-    let closed_on = last_closing(conn, workspace_id, contact_id, deal_ids, Closings::Every).await?;
+    properties.lock(conn, workspace_id, contact_id).await?;
+    let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+    if rented.refusal.is_some() {
+        return Ok(true);
+    }
+    let of_deals = last_closing(conn, workspace_id, contact_id, deal_ids, Closings::Every).await?;
+    let closed_on = of_deals.max(rented.ended_on);
     Ok(closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)))
 }
 
-/// None: a closed deal still keeps it.
+/// None: a closed deal or a rental still keeps it.
 async fn erase_original(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -161,7 +170,7 @@ async fn erase_original(
         ..
     } = departed;
     let deal_ids = lock_deals(conn, workspace_id, contact_id).await?;
-    if is_kept(conn, departed, &deal_ids, now).await? {
+    if is_kept(conn, properties, departed, &deal_ids, now).await? {
         return Ok(None);
     }
     let cause = Cause::Request {

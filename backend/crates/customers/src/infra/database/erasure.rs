@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -135,6 +135,31 @@ pub async fn last_closing(
         .bind(matches!(which, Closings::Every))
         .fetch_one(conn)
         .await?)
+}
+
+/// What the rentals of a person do to their data.
+pub struct Rented {
+    /// What to do first, while one is in force.
+    pub refusal: Option<String>,
+    /// The end of the last one that ended.
+    pub ended_on: Option<Date>,
+}
+
+/// Only to show, unless the caller holds the properties: before that a rental may start or change.
+pub async fn rented(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Rented, UseCaseError> {
+    let today = clock::business_date(now);
+    let rentals = properties.list_rentals(conn, workspace_id, contact_id);
+    let rentals = rentals.await?;
+    Ok(Rented {
+        refusal: rentals.iter().find_map(|one| one.refusal(today)),
+        ended_on: rentals.iter().filter_map(|one| one.ended_on).max(),
+    })
 }
 
 /// What waits for a broker who left is stored apart from the copy of the agency (criterion 72).

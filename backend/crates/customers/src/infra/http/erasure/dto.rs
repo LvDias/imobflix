@@ -108,7 +108,9 @@ pub struct RequestErasureResponseDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "id when it was asked; the two dates when a closed deal keeps the data")]
+#[schema(
+    description = "id when it was asked; the two dates when a closed deal or a rental that ended keeps the data"
+)]
 struct ErasureAttemptDto {
     id: Option<Uuid>,
     #[serde(serialize_with = "iso_date::option::serialize")]

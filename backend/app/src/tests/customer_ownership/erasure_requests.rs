@@ -505,7 +505,7 @@ async fn who_brought_the_customer_erases_at_once_and_the_open_request_ends(pool:
 }
 
 /// Properties are closed to agencies until P3, so what is stored here comes by SQL.
-async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
+pub(super) async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
@@ -531,6 +531,86 @@ async fn property_of(pool: &PgPool, workspace_id: Uuid, owners: &[Uuid]) -> Uuid
             .unwrap();
     }
     id
+}
+
+/// Of a property nobody owns here, still in force.
+pub(super) async fn rental_of(pool: &PgPool, workspace_id: Uuid, tenant: Uuid) {
+    let id = property_of(pool, workspace_id, &[]).await;
+    sqlx::query(
+        "WITH rental AS (INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, \
+         kind, starts_on, term_started_on, rent_cents, due_day, registered_by_member_id, created_at) \
+         VALUES ($1, $2, $1, $1, 'residential', '2015-01-01', '2015-01-01', 100, 5, $1, now())) \
+         INSERT INTO properties.rental_parties VALUES ($2, $1, $3, 'tenant')",
+    )
+    .bind(id)
+    .bind(workspace_id)
+    .bind(tenant)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// None: it is in force again.
+pub(super) async fn rental_ended(conn: impl sqlx::PgExecutor<'_>, years_ago: Option<i32>) {
+    let changed = sqlx::query(
+        "UPDATE properties.rentals SET ended_on = \
+         ((now() AT TIME ZONE 'America/Sao_Paulo')::date - make_interval(years => $1))::date",
+    )
+    .bind(years_ago)
+    .execute(conn);
+    assert_eq!(changed.await.unwrap().rows_affected(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    rental_of(&pool, workspace_id, contact).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let (status, refused) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 409, "{refused}");
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(message.ends_with("Encerre a locação antes."), "{message}");
+    for (years, expected) in [(4, 200), (5, 201)] {
+        rental_ended(&pool, Some(years)).await;
+        let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+        assert_eq!(status, expected, "{answer}");
+        assert_eq!(answer["data"]["allowed_on"].is_string(), years == 4);
+    }
+
+    // The rental changes after the request, and the routine follows it.
+    let is_erased = async || -> bool {
+        sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
+            .bind(contact)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    for (years, has_date) in [
+        (None, false),
+        (Some(4), true),
+        (None, false),
+        (Some(4), true),
+    ] {
+        rental_ended(&pool, years).await;
+        days_later(&app, 6).await;
+        assert!(!is_erased().await, "{years:?}");
+        let seen = closing_questions::read(&router, &of_ana).await;
+        assert_eq!(seen["retained_until"].is_string(), has_date, "{seen}");
+    }
+    sqlx::query("DELETE FROM properties.rentals")
+        .execute(&pool)
+        .await
+        .unwrap();
+    days_later(&app, 6).await;
+    assert!(is_erased().await, "registered by mistake, and removed");
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

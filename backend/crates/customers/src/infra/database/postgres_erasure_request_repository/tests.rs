@@ -478,7 +478,7 @@ async fn a_deal_closed_meanwhile_keeps_the_data_until_the_law_allows(pool: PgPoo
 
     assert_eq!(scene.settle(id, due).await, None);
     assert_eq!(scene.count(ERASED).await, 0);
-    assert!(scene.due(due).await.is_empty());
+    assert_eq!(scene.due(due).await, [id], "what keeps it may change");
     let written = "SELECT (SELECT count(*) FROM customers.erasure_requests) \
          + (SELECT count(*) FROM customers.owner_notices) \
          + (SELECT count(*) FROM customers.erasure_request_emails)";
