@@ -40508,7 +40508,7 @@
         "allOf": [
           {
             "type": "object",
-            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
+            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. files are all the ones of the rental, and are opened in the property",
             "required": [
               "property_code",
               "roles",
@@ -40519,7 +40519,8 @@
               "has_adjustment_index",
               "due_day",
               "has_ending_reason",
-              "months"
+              "months",
+              "files"
             ],
             "properties": {
               "adjustments": {
@@ -40559,6 +40560,12 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedRentalFileDto"
+                }
               },
               "guarantee": {
                 "type": [
@@ -41116,6 +41123,23 @@
           "starts_on": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "ExportedRentalFileDto": {
+        "type": "object",
+        "description": "kind is contract or inspection. The name of the file is left out because it may have the one of somebody else",
+        "required": [
+          "kind",
+          "sent_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

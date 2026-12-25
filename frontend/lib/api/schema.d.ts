@@ -7323,6 +7323,7 @@ export interface components {
             ended_on?: string | null;
             /** Format: date */
             ends_on?: string | null;
+            files: components["schemas"]["ExportedRentalFileDto"][];
             guarantee?: string | null;
             /** Format: date */
             guarantee_ends_on?: string | null;
@@ -7476,6 +7477,12 @@ export interface components {
             percentage?: string | null;
             /** Format: date */
             starts_on: string;
+        };
+        /** @description kind is contract or inspection. The name of the file is left out because it may have the one of somebody else */
+        ExportedRentalFileDto: {
+            kind: string;
+            /** Format: date-time */
+            sent_at: string;
         };
         /** @description tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other. */
         ExportedRentalMonthDto: {
