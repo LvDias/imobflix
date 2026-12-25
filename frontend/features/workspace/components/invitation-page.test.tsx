@@ -22,8 +22,10 @@ vi.mock("@/lib/session", async (original) => ({
 const url = "*/api/opened-invitation";
 const invitation = (changes: Partial<OpenedInvitation> = {}) =>
   HttpResponse.json({
-    data: { id: "convite-a", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
+    data: { id: "convite-a", kind: "member", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
   });
+const ownAccount = (viewer: OpenedInvitation["viewer"] = "recipient") =>
+  HttpResponse.json({ data: { id: "convite-b", kind: "own_account", viewer } });
 const accept = (respond: () => Response) => http.post(`${url}/accept`, respond);
 const title = "Convite para Corretora Exemplo";
 
@@ -32,6 +34,70 @@ beforeEach(() => {
   server.use(signedIn(), http.get(url, () => invitation()));
 });
 afterEach(() => vi.mocked(replaceDocument).mockReset());
+
+describe("an invitation only to create an account", () => {
+  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
+  const team = { ...own, id: "conta-b", name: "Conta B", role: "broker" } as const;
+  let forgotten: number;
+
+  beforeEach(() => {
+    forgotten = 0;
+    server.use(
+      http.get(url, () => ownAccount()),
+      http.delete(url, () => {
+        forgotten += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+  });
+
+  it("offers the sign-up first, and never to accept", async () => {
+    server.use(signedOut(), http.get(url, () => ownAccount("signed_out")));
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Convite para criar a sua conta" })).toBeInTheDocument();
+    expect(screen.getByText(/^A conta é só sua: quem convidou não vê o que você cadastra/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Fazer cadastro", "Entrar"]);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no account", [], "Criar minha conta", ["Criar minha conta"], "/criar-conta?convite=conta"],
+    ["only takes part in one", [team], "Criar conta individual", ["Criar conta individual", "Agora não"], "/criar-conta?tipo=individual"],
+    ["gives it up", [team], "Agora não", ["Criar conta individual", "Agora não"], "/"],
+    ["already has their own", [own], "Ir para o Início", ["Ir para o Início"], "/"],
+  ])("is forgotten before leaving, by who %s", async (_, workspaces, chosen, buttons, path) => {
+    server.use(signedIn(workspaces[0] ? { id: workspaces[0].id, role: workspaces[0].role, permissions: [] } : null, workspaces));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name: chosen });
+    expect(screen.getAllByRole("button").map((each) => each.textContent)).toEqual(buttons);
+    expect(forgotten).toBe(0);
+    await userEvent.click(button);
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
+    expect(forgotten).toBe(1);
+  });
+
+  it("stays with the reason when it could not be forgotten", async () => {
+    server.use(http.delete(url, () => fail(429)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Criar minha conta" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Aceitar convite", "Nada foi aceito"],
+    ["Agora não", "Nada foi recusado"],
+  ])("opened in another tab, %s answers nothing and says so of the first", async (name, text) => {
+    server.use(http.get(url, () => invitation()), accept(() => fail(409, null, "Outro", "invitation_changed")));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name });
+    server.use(http.get(url, () => ownAccount()));
+    await userEvent.click(button);
+    expect(await screen.findByRole("heading", { level: 1, name: text })).toBeInTheDocument();
+    expect(screen.getByText(/o da conta Corretora Exemplo, abra o link dele de novo\.$/)).toBeInTheDocument();
+    expect(forgotten).toBe(0);
+  });
+});
 
 describe("InvitationPage", () => {
   it("sends the token of the link once it knows the person, and takes it out of the address", async () => {

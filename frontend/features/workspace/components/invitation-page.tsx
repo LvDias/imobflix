@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { newAccounts, newAccountsFor } from "@/components/shared/account-kind";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
@@ -13,12 +14,14 @@ import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
-import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
+import { ownAccountPath, replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
 import {
   useAcceptInvitation,
   useDismissInvitation,
   useOpenedInvitation,
+  isToJoin,
   type OpenedInvitation,
+  type TeamInvitation,
 } from "../api/use-opened-invitation";
 import { ruleChanged } from "../api/use-agency-rule";
 import { AccountReady } from "./account-ready";
@@ -81,14 +84,26 @@ export function InvitationPage() {
     );
   }
   if (invitation.data) {
-    const Content = { signed_out: SignedOut, recipient: Recipient, other_email: OtherEmail }[invitation.data.viewer];
+    const opened = invitation.data;
+    if (opened.viewer !== "recipient") {
+      const Content = opened.viewer === "signed_out" ? SignedOut : OtherEmail;
+      return (
+        <div key={opened.viewer} className="space-y-6">
+          <Content invitation={opened} />
+        </div>
+      );
+    }
     return (
-      <div key={invitation.data.viewer} className="space-y-6">
-        <Content
-          invitation={invitation.data}
-          onChanged={() => invitation.refetch()}
-          onUndone={(answer) => setUndone({ answer, account: invitation.data.workspace_name })}
-        />
+      <div key={`recipient-${opened.kind}`} className="space-y-6">
+        {isToJoin(opened) ? (
+          <Recipient
+            invitation={opened}
+            onChanged={() => invitation.refetch()}
+            onUndone={(answer) => setUndone({ answer, account: opened.workspace_name })}
+          />
+        ) : (
+          <OwnAccount invitation={opened} />
+        )}
       </div>
     );
   }
@@ -119,8 +134,11 @@ export function InvitationPage() {
 type Answer = "aceito" | "recusado";
 const verbs = { aceito: "aceitar", recusado: "recusar" };
 
-type ContentProps = {
-  invitation: OpenedInvitation;
+const titleOf = (invitation: OpenedInvitation) =>
+  isToJoin(invitation) ? `Convite para ${invitation.workspace_name}` : "Convite para criar a sua conta";
+
+type RecipientProps = {
+  invitation: TeamInvitation;
   onChanged: () => Promise<{ data?: OpenedInvitation; error: Error | null }>;
   onUndone: (answer: Answer) => void;
 };
@@ -128,11 +146,29 @@ type ContentProps = {
 const conflictCode = (error: unknown) =>
   error instanceof ApiError && error.status === 409 ? (error.detail?.code ?? "conflict") : undefined;
 
-function SignedOut({ invitation }: ContentProps) {
+const apartText = "A conta é só sua: quem convidou não vê o que você cadastra, e você não vê nada da conta de quem convidou.";
+
+function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
+  if (!isToJoin(invitation)) {
+    return (
+      <>
+        <PageHeader title={titleOf(invitation)} description="Faça seu cadastro com o e-mail que recebeu o convite." />
+        <p className="text-sm">{apartText}</p>
+        <div className="space-y-3">
+          <Button asChild className="h-11 w-full">
+            <Link href="/cadastro">Fazer cadastro</Link>
+          </Button>
+          <Button asChild variant="outline" className="h-11 w-full">
+            <Link href={signInPath({ returnTo: invitationPath })}>Entrar</Link>
+          </Button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader
-        title={`Convite para ${invitation.workspace_name}`}
+        title={titleOf(invitation)}
         description={`O convite é para o papel de ${roles[invitation.role].label}. Entre ou faça seu cadastro com o e-mail que recebeu o convite.`}
       />
       <div className="space-y-3">
@@ -147,11 +183,11 @@ function SignedOut({ invitation }: ContentProps) {
   );
 }
 
-function OtherEmail({ invitation }: ContentProps) {
+function OtherEmail({ invitation }: { invitation: OpenedInvitation }) {
   return (
     <>
       <PageHeader
-        title={`Convite para ${invitation.workspace_name}`}
+        title={titleOf(invitation)}
         description="Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite."
       />
       <SignOutButton onSignOut={signOut} leaveTo={signInPath({ returnTo: invitationPath })} />
@@ -159,7 +195,53 @@ function OtherEmail({ invitation }: ContentProps) {
   );
 }
 
-function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
+// There is nothing to accept. Whatever the person chooses, the invitation is forgotten first.
+function OwnAccount({ invitation }: { invitation: OpenedInvitation }) {
+  const { data: user } = useCurrentUser();
+  const dismiss = useDismissInvitation();
+  const [left, setLeft] = useState(false);
+  const isFirst = !user?.workspace && !user?.workspaces?.length;
+  const path = isFirst
+    ? ownAccountPath
+    : user && newAccountsFor(user).includes("individual")
+      ? newAccounts.individual.path
+      : undefined;
+  const goTo = (next: string) => {
+    if (left || dismiss.isPending) return;
+    // Not the callbacks of mutate: another invitation opened in this browser takes this component off the screen.
+    void dismiss.mutateAsync(invitation.id).then(
+      () => {
+        setLeft(true);
+        replaceDocument(next);
+      },
+      () => {},
+    );
+  };
+  const busy = left || dismiss.isPending;
+  return (
+    <>
+      <PageHeader
+        title={titleOf(invitation)}
+        description={path ? apartText : "Você já tem a sua conta no Imobflix. Não precisa fazer mais nada."}
+      />
+      {dismiss.error && <FormAlert>{failureText(dismiss.error)}</FormAlert>}
+      <div className="space-y-3">
+        {path && (
+          <Button className="h-11 w-full" aria-disabled={busy} onClick={() => goTo(path)}>
+            {isFirst ? "Criar minha conta" : newAccounts.individual.label}
+          </Button>
+        )}
+        {!isFirst && (
+          <Button variant={path ? "outline" : "default"} className="h-11 w-full" aria-disabled={busy} onClick={() => goTo("/")}>
+            {path ? "Agora não" : "Ir para o Início"}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Recipient({ invitation, onChanged, onUndone }: RecipientProps) {
   const { data: user, refetch } = useCurrentUser();
   const accept = useAcceptInvitation();
   const dismiss = useDismissInvitation();
@@ -209,7 +291,7 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
             const gone = unread instanceof ApiError && (unread.status === 404 || unread.status === 409);
             return gone ? onUndone("aceito") : undefined;
           }
-          if (other?.viewer !== "recipient") return onUndone("aceito");
+          if (other?.viewer !== "recipient" || !isToJoin(other)) return onUndone("aceito");
           accept.reset();
           return setNotDone("aceito");
         }
@@ -229,7 +311,7 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
     void dismiss.mutateAsync(invitation.id).then(
       (other) => {
         if (!other) replaceDocument("/");
-        else if (other.viewer === "recipient") setNotDone("recusado");
+        else if (other.viewer === "recipient" && isToJoin(other)) setNotDone("recusado");
         else onUndone("recusado");
       },
       () => {},
@@ -239,7 +321,7 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
   return (
     <>
       <PageHeader
-        title={`Convite para ${invitation.workspace_name}`}
+        title={titleOf(invitation)}
         description={`Você terá o papel de ${roles[invitation.role].label}.`}
       />
       <p className="text-sm">{roles[invitation.role].description}</p>

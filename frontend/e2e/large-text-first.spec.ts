@@ -164,7 +164,7 @@ const members: Schemas["MemberDto"][] = [
   { ...caio, email: `${"endereco.muito.longo.".repeat(3)}@exemplo.com`, role: "broker", finance_granted: true, is_current_user: false },
 ];
 const invitations: Schemas["InvitationDto"][] = [
-  { id: id(62), email: "davi@exemplo.com", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+  { id: id(62), email: "davi@exemplo.com", kind: "member", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
 ];
 
 const category = { id: id(70), name: "Marketing e anúncios em portais de imóveis de todo o estado" };
@@ -1192,6 +1192,7 @@ test("large text loses nothing in Redefinir senha", async ({ page }) => {
 
 const invitation: Schemas["OpenedInvitationDto"] = {
   id: id(130),
+  kind: "member",
   workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
   workspace_kind: "individual",
   role: "assistant",

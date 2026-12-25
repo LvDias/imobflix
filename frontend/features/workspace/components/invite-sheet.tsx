@@ -18,12 +18,19 @@ import { isEmailNotSent, useInvite } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
 import { assignableRoles, roleOptions } from "./roles";
 
+// Among the roles, because it is one or the other: who creates an account of their own takes no part in this one.
+const ownAccount = {
+  value: "own_account",
+  label: "Criar a própria conta",
+  description: "Não entra nesta conta e não vê nada dela. Você também não vê a conta que a pessoa criar.",
+} as const;
+
 const schema = z.object({
   email: z
     .string()
     .trim()
     .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Informe um e-mail válido, como nome@exemplo.com."),
-  role: z.enum(assignableRoles, "Escolha um papel."),
+  role: z.enum([...assignableRoles, ownAccount.value], "Escolha um papel."),
 });
 
 const formFields = schema.keyof();
@@ -63,7 +70,8 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
 
   const submit = (event: React.FormEvent) => handleSubmit(async (values) => {
     try {
-      await mutateAsync(values);
+      const { email, role } = values;
+      await mutateAsync(role === ownAccount.value ? { email, kind: ownAccount.value } : { email, kind: "member", role });
     } catch (failure) {
       if (saidLate(failure, isEmailNotSent(failure) ? undefined : maybeInvitedLate)) return;
       const detail = failure instanceof ApiError ? failure.detail : undefined;
@@ -107,7 +115,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
             {...props}
             value={value}
             legend="Papel"
-            options={roleOptions(kind, isOwner)}
+            options={kind === "agency" ? roleOptions(kind, isOwner) : [...roleOptions(kind, isOwner), ownAccount]}
             error={errors.role?.message}
             onValueChange={onChange}
           />

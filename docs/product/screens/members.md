@@ -9,7 +9,7 @@ Uses `access-shared.md`. Criteria 27, 42 to 46, 57. Most brokers work alone, so 
 
 **List "Pessoas na conta"**, Titular first, then by name: name, role `Badge` (`secondary`), "Você" on the person's own row. The e-mail appears only to Titular and Administrador.
 
-**List "Convites pendentes"** (Titular and Administrador only): e-mail, role, "Expira em 28/12/2026" or "Expirado", buttons "Reenviar" and "Cancelar convite".
+**List "Convites pendentes"** (Titular and Administrador only): e-mail, role, "Expira em 28/12/2026" or "Expirado", buttons "Reenviar" and "Cancelar convite". The invitation only to create an account has "Para criar conta" † in place of the role and, until it expires, "Fica aqui até vencer, mesmo se já foi usado." †: the API never says that it was used, because that would tell whether the e-mail has an account.
 
 ### Roles, as explained on screen
 
@@ -34,6 +34,7 @@ The section "Regra da imobiliária" comes first on the page: `agency-rule.md`.
 A bottom `Sheet` at 360 px and a right one from md. Title "Convidar pessoa".
 
 - "E-mail" (`type="email"`, `autocomplete="off"`) and a radio group "Papel" with the descriptions above, in the order Assistente, Financeiro, Corretor, Administrador. No role is preselected: "Escolha um papel."
+- **Only to create an account of their own**, last in the same group and only in an individual account: "Criar a própria conta" †, "Não entra nesta conta e não vê nada dela. Você também não vê a conta que a pessoa criar." † It is sent as `own_account`, with no role. It is also how somebody new signs up while the sign-up is closed.
 - Button "Enviar convite" / "Enviando…". Text: "O convite vale por 7 dias."
 - Success: toast "Convite enviado para {e-mail}." **The same whether or not that e-mail has a login.**
 - Already a member of this account: "Esta pessoa já é membro da conta." Already invited: "Já existe um convite pendente para este e-mail." Both are already visible in the lists above, so nothing leaks.
@@ -70,6 +71,8 @@ Access layout. Opening the link accepts nothing.
 | Situation | Content |
 |---|---|
 | Not signed in | `h1` "Convite para {conta}". "O convite é para o papel de {papel}. Entre ou faça seu cadastro com o e-mail que recebeu o convite." Buttons "Entrar" and "Fazer cadastro"; both lead back here |
+| Only to create an account (`own_account`), not signed in | `h1` "Convite para criar a sua conta" †. "Faça seu cadastro com o e-mail que recebeu o convite." † "A conta é só sua: quem convidou não vê o que você cadastra, e você não vê nada da conta de quem convidou." † Buttons "Fazer cadastro" and, second, "Entrar". It never names who invited |
+| The same, signed in, right e-mail | Same `h1`. There is nothing to accept, and "Aceitar convite" never shows. Without any account: the text above and "Criar minha conta" †, to `/criar-conta?convite=conta`. In somebody else's account only: "Criar conta individual" and "Agora não". With an individual account of their own: "Você já tem a sua conta no Imobflix. Não precisa fazer mais nada." † and "Ir para o Início". Every button forgets the invitation first; if that fails, the page stays and says why |
 | Signed in, right e-mail | `h1` "Convite para {conta}", "Você terá o papel de {papel}.", the role's description. For an individual account, also: "Quem tem acesso a clientes nesta conta vê todos eles, inclusive os que você cadastrar. Se você sair, todos continuam na conta." For an agency, the rule to accept: `agency-rule.md`. Buttons "Aceitar convite" and "Agora não" |
 | Signed in, other e-mail | "Este convite foi enviado para outro e-mail. Saia e entre com o e-mail que recebeu o convite." Button "Sair". It does not show which e-mail |
 | Already in this account, **only when accepting** | "Você já participa desta conta. Ela aparece na sua lista de contas.", and "Ir para o Início" in place of the buttons. The inviter is not told |

@@ -85,7 +85,16 @@ function entryOf(user: Person, kind: AccountKind | undefined) {
   return kind && (user.workspace || user.suspended) && newAccountsFor(user).includes(kind) ? "another" : "leave";
 }
 
-export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; waiting?: React.ReactNode }) {
+export function CreateWorkspacePage({
+  kind,
+  invited = false,
+  waiting,
+}: {
+  kind?: AccountKind;
+  // Only to create this account: a text about joining the one of who invited would stop the person here.
+  invited?: boolean;
+  waiting?: React.ReactNode;
+}) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
   const termsFirst = useNewTermsFirst(true, true);
   const signedOut = error instanceof ApiError && error.status === 401;
@@ -99,8 +108,8 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
   const another = entry === "first" ? undefined : kind;
   // Whoever signed up in another browser than the one of the invitation arrives here, one click from an account of their own.
   // With sign-up closed only the browser of the invitation signs up, and it goes to the invitation.
-  const signUp = useSignUpAccess(entry === "first" && !leaving);
-  const warnsInvited = !another && !leaving && signUp.data === "open";
+  const signUp = useSignUpAccess(entry === "first" && !leaving && !invited);
+  const warnsInvited = !another && !leaving && !invited && signUp.data === "open";
 
   useEffect(() => {
     if (signedOut) {
@@ -126,7 +135,7 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
       />
       {user && !leaving && another !== "agency" && waiting}
       {/* In its place while the answer is on the way: arriving later, it would push the form under the finger. */}
-      {(warnsInvited || (!another && !leaving && signUp.isPending)) && (
+      {(warnsInvited || (!another && !leaving && !invited && signUp.isPending)) && (
         <p className={cn("rounded-md border p-3 text-sm", !warnsInvited && "invisible")}>
           Recebeu um convite? Não crie outra conta: abra de novo o link do e-mail, neste navegador.
         </p>
@@ -154,7 +163,7 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
       )}
       {!another && (
         <div className="space-y-3 border-t pt-6">
-          {!warnsInvited && (
+          {!warnsInvited && !invited && (
             <p className="text-sm">
               Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
             </p>
