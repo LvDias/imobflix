@@ -142,7 +142,7 @@ async fn list_property_documents(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the property was removed, or lost the data of its owner", body = ErrorBody),
+        (status = 409, description = "refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large or already 50 files. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),

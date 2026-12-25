@@ -32,7 +32,7 @@ pub struct EmailSpaceAlert {
 impl SpaceAlert for EmailSpaceAlert {
     async fn send(&self, warning: SpaceWarning) -> Result<(), UseCaseError> {
         let Some(to) = &self.to else {
-            tracing::error!("the space of photos is ending and there is no alert address");
+            tracing::error!("the space of the files is ending and there is no alert address");
             return Ok(());
         };
         let once_a_day = RateLimit::daily("app.photo_space_alerts", 1);
@@ -48,12 +48,12 @@ impl SpaceAlert for EmailSpaceAlert {
         let message = EmailMessage {
             id: Uuid::now_v7(),
             to: to.address().to_string(),
-            subject: "Imobflix: o espaço das fotos de imóveis está acabando".into(),
+            subject: "Imobflix: o espaço dos arquivos está acabando".into(),
             text: format!(
                 "As fotos de imóveis ocupam {} GB dos {} GB reservados para elas, \
                  e o disco do servidor tem {} GB livres de {} GB.\n\n\
-                 O envio de fotos para quando elas chegam ao total reservado ou quando o disco \
-                 fica com menos de 20% livres. Nenhuma foto é apagada.\n\n\
+                 O envio de fotos para quando elas chegam ao total reservado. Com menos de 20% do \
+                 disco livres, para o envio de qualquer arquivo. Nada é apagado.\n\n\
                  Se houver disco, aumente PROPERTY_PHOTOS_TOTAL_GB. Se não, aumente o disco antes.\n",
                 gigabytes(warning.used_bytes.unsigned_abs()),
                 gigabytes(warning.total_bytes.unsigned_abs()),

@@ -264,10 +264,11 @@ Taken by the developer of the task; reversible:
 - **`PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` is 120 and apart from the daily limits of files,** so that photos do not use up the ones of customer files.
 - **`PROPERTY_PHOTOS_TOTAL_GB` is 20 until the disk of the server is measured.** Each photo holds 3 MB for its versions until they are ready, and a failed one keeps them, so that trying again always has room.
 - **The disk is read from `/` of the container,** which is on the same disk as the volumes of Docker. When it cannot be read, sending is refused.
+- **The same check of the disk is made for every file** (2026-12-25), before it is read and before it counts in the limit of the day: 409 `server_full` when it would leave less than 20% free. A body of up to 16 KB goes on, so a request to erase a customer is always registered without its file, which is attached later. The confirmation of a statement goes on too. What the server itself writes, such as the versions of a photo, the package of a departure and the arrival, is not checked.
 - **The alert goes to `ALERT_EMAIL`,** checked every hour and sent at most once a day.
 - **A failure of the storage does not count as one of the 3 attempts:** the photo waits as long as it already waited, from 1 minute to 1 hour, so the backup never turns a good photo into a failed one. Without its original in the storage, it fails at once.
 - **Known limit: the photos of a removed property still take space of the account.** To free it, the property is restored and the photos are removed. The message of the space says that they count.
-- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation and the alert depend on it.
+- **The cleanup runs also with `PROPERTIES_ENABLED` off,** so that a file that did not leave when its photo was erased never stays. Only the preparation depends on it.
 - **The cleanup runs every hour and spares files less than an hour old,** because the file arrives before its row.
 - **After a restore that keeps the current data, the photos stay as they are now,** not as in the backup: the files are the current ones.
 - **New dependencies:** `webp` (the encoder of ADR 0002), `moxcms` (converts to sRGB; `image` already used it) and `rustix` (reads the free disk, because the standard library does not and `unsafe` is forbidden here).

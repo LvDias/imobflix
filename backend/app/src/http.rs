@@ -76,8 +76,14 @@ pub fn closed_api(
 ) -> Router {
     let close = |api| channel_routes::close(api, channel_routes::OPEN);
     let config = chat.as_ref().map(|chat| chat.config.clone());
+    let disk = photo_space.disk.clone();
     let api = routes(pool.clone(), auth, customers, config, photo_space);
-    let api = close(uploads::limit(api, upload_limits, auth.rate_limiter()));
+    let api = close(uploads::limit(
+        api,
+        upload_limits,
+        auth.rate_limiter(),
+        disk,
+    ));
     let asking = close(asking(pool, auth, chat, api.clone()));
     api.merge(asking)
 }
