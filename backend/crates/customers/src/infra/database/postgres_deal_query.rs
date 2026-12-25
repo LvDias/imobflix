@@ -15,7 +15,7 @@ use super::scope::{names_who_left, push_assigned_to, push_sees_deal, sees_contac
 use super::stored;
 use crate::application::queries::{
     AssigneeFilter, BoardPage, CardLabel, DealCard, DealDetail, DealFilter, DealQuery, DealSort,
-    NextAction, PartyDetail, SourceFilter,
+    DealTotals, NextAction, PartyDetail, SourceFilter,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Address, DealParty, PartyIdentity};
@@ -28,6 +28,8 @@ const LAST_MOVEMENT: &str = "greatest(d.created_at, \
       AND a.kind IN ('call', 'message', 'visit', 'proposal', 'note', 'stage_changed', 'deal_reopened')), \
      (SELECT max(f.completed_at) FROM customers.follow_ups f \
       WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
+
+const IS_OPEN: &str = "(d.closed_on IS NULL AND d.loss_reason IS NULL)";
 
 pub struct PostgresDealQuery {
     pool: PgPool,
@@ -398,11 +400,19 @@ impl DealQuery for PostgresDealQuery {
         filter: &DealFilter,
         sort: DealSort,
         page: PageRequest,
-    ) -> Result<(Vec<DealCard>, u64), UseCaseError> {
+    ) -> Result<(Vec<DealCard>, DealTotals), UseCaseError> {
         let mut conn = self.pool.acquire().await?;
-        let mut count = QueryBuilder::new("SELECT count(*)");
+        let mut count = QueryBuilder::new(format!(
+            "SELECT count(*), count(*) FILTER (WHERE {IS_OPEN}), count(d.closed_on)"
+        ));
         push_matching(&mut count, scope, filter);
-        let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
+        let (total, open, closed): (i64, i64, i64) =
+            count.build_query_as().fetch_one(&mut *conn).await?;
+        let totals = DealTotals {
+            total: total.unsigned_abs(),
+            open: open.unsigned_abs(),
+            closed: closed.unsigned_abs(),
+        };
 
         let mut query = QueryBuilder::new("SELECT d.id");
         push_matching(&mut query, scope, filter);
@@ -414,6 +424,9 @@ impl DealQuery for PostgresDealQuery {
             DealSort::DueDate => query.push("d.due_on NULLS LAST, d.id"),
             DealSort::Board => query.push("d.position, d.id"),
             DealSort::LongestStopped => query.push(LAST_MOVEMENT).push(", d.id"),
+            DealSort::OpenFirst => query
+                .push(IS_OPEN)
+                .push(" DESC, d.updated_at DESC, d.id DESC"),
         };
         query
             .push(" LIMIT ")
@@ -422,7 +435,7 @@ impl DealQuery for PostgresDealQuery {
             .push_bind(page.offset());
         let ids: Vec<Uuid> = query.build_query_scalar().fetch_all(&mut *conn).await?;
         let cards = cards(&mut conn, scope, &ids).await?;
-        Ok((cards, total.unsigned_abs()))
+        Ok((cards, totals))
     }
 
     async fn detail(&self, scope: Scope, id: Uuid) -> Result<Option<DealDetail>, UseCaseError> {

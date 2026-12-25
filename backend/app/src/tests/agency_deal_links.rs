@@ -137,10 +137,15 @@ async fn a_link_that_is_not_available_says_neither_which_property_nor_why(pool: 
         let edited = json!({ "version": 1, "description": "Texto" });
         let edited = change(&team.router, &team.of_caio, &uri, edited).await;
         assert_eq!(edited.0, 200, "{}", edited.1);
-        let list = format!("/api/deals?property_id={property}");
+        let list = format!("/api/deals?property_id={property}&sort=open_first");
         for (session, total) in [(&team.of_caio, 1), (&team.of_bia, 0)] {
             let listed = read(&team.router, session, &list).await;
             assert_eq!(listed["meta"]["total"], total);
+            let counts = json!({ "open": total, "closed": 0 });
+            assert_eq!(
+                listed["counts"], counts,
+                "never of a deal that the person does not see"
+            );
         }
         let free = json!({ "version": 2, "property_id": null });
         let free = change(&team.router, &team.of_caio, &uri, free).await;
