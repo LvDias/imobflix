@@ -15,7 +15,7 @@ use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 use crate::application::scope::Scope;
-use crate::application::usecases::follow_up::assignee_without_access;
+use crate::application::usecases::follow_up::{assignee_without_access, changed_elsewhere};
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
 /// `member` is the parameter with `scope.only_member()`. The number is of who the person may write to now: a
@@ -343,6 +343,7 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
+        is_compared: bool,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let (workspace_id, old, new) = (after.workspace_id(), before.data(), after.data());
@@ -360,7 +361,8 @@ impl FollowUpRepository for PostgresFollowUpRepository {
             "UPDATE customers.follow_ups SET contact_id = $3, deal_id = $4, assignee_id = $5, \
              action = $6, due_on = $7, due_time = $8, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND completed_at IS NULL AND deleted_at IS NULL \
-             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id IS NOT DISTINCT FROM $11",
+             AND contact_id = $9 AND deal_id IS NOT DISTINCT FROM $10 AND assignee_id IS NOT DISTINCT FROM $11 \
+             AND (NOT $12 OR (action = $13 AND due_on = $14 AND due_time IS NOT DISTINCT FROM $15))",
         )
         .bind(workspace_id)
         .bind(after.id())
@@ -373,8 +375,15 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(old.contact_id)
         .bind(old.deal_id)
         .bind(old.assignee_id)
+        .bind(is_compared)
+        .bind(&old.action)
+        .bind(old.due_on)
+        .bind(old.due_time)
         .execute(&mut *tx)
         .await?;
+        if is_compared && updated.rows_affected() == 0 {
+            return Err(changed_elsewhere());
+        }
         require_one(updated)?;
         outbox::publish(&mut tx, event).await?;
         let record = find(&mut tx, scope, after.id())

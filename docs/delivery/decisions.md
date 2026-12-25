@@ -588,7 +588,7 @@ Taken by the developer of the task; all reversible. Contract in `docs/convention
 - **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
 - **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
 - **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
-- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+- **Activities and follow-ups have no version:** the last save wins. No longer so: an activity has a `version`, and for the follow-up see "A follow-up edited in two places". Completing or removing happens only once, and the second attempt gets 409 or 404.
 
 ## 2026-12-22 — Phase 2, agenda and Início (W5)
 
@@ -1184,3 +1184,10 @@ Decided by the Maestro; the product owner may review it:
 
 - **"Para hoje" shows the follow-ups of today first, up to 5, and then up to 3 late ones.** Before, the five oldest came first, and five late ones hid a visit of the same day. The number in the title is still of all of them, and "Ver agenda (mais 4)" says how many are not in the block.
 - **The blocks go by what cannot wait:** today, late rents, transfers, charges, birthdays, stopped deals, and last the authorizations, rentals and price lists of the next weeks. The notices of properties were above "Para hoje" before.
+
+## 2026-12-25 — A follow-up edited in two places
+
+- **Editing says what the person saw.** `seen` in `PUT /follow-ups/{id}` has the six fields as they were on the screen. When the follow-up is no longer so, nothing is saved: 409 `refused`, "Este follow-up mudou em outro lugar. Confira e edite de novo.". No version and no migration.
+- **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
+- **The same save sent again is not a change:** it answers 200 and writes nothing.
+- **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.

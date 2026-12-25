@@ -155,6 +155,7 @@ impl FollowUpRepository for InMemoryFollowUpRepository {
         _assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
+        _is_compared: bool,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let position = self.open_position(before)?;
