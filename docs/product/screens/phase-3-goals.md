@@ -24,7 +24,7 @@ Compare each category's spending with its monthly limit, and see how many months
 
 - "R$ 18.000,00 guardados", `Meter`, "Meta: R$ 30.000,00, o equivalente a 6 meses de gastos." and "Hoje cobre 3 meses e meio" (rounded down to half a month; under half a month, "Hoje cobre menos de meio mês").
 - "Faltam R$ 12.000,00" or `CircleCheck` "Meta atingida".
-- How it is counted, always visible: "Conta os investimentos de baixo risco, menos os resgates, efetivados até hoje. Gasto médio usado: R$ 5.000,00 por mês, dos últimos 12 meses completos." ("dos {N} meses completos deste livro" in a newer book). The amount saved never shows below zero (criterion 95).
+- How it is counted, closed behind "Como esta conta é feita" †: "Conta os investimentos de baixo risco, menos os resgates, efetivados até hoje. Gasto médio usado: R$ 5.000,00 por mês, dos últimos 12 meses completos." ("dos {N} meses completos deste livro" in a newer book). The amount saved never shows below zero (criterion 95).
 - "Alterar meta": sheet with "Meses de gastos" (number, 1 to 60; starts at 6).
 - **No complete month yet** (criterion 55): "Ainda não dá para calcular a meta. Ela aparece depois do primeiro mês completo de gastos." with the amount saved and no bar.
 - **Nothing saved:** `R$ 0,00` and "Nada guardado em investimentos de baixo risco hoje. Lance um para ele contar na reserva." The same text serves who never invested and who redeemed everything.
