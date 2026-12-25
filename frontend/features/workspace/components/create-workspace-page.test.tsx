@@ -76,6 +76,16 @@ describe("CreateWorkspacePage", () => {
       expect(screen.getByText(below)).toBeInTheDocument();
     });
 
+    it("reads nothing about joining an account when invited only to create one", async () => {
+      const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
+      server.use(http.get("*/api/sign-ups", asked));
+      renderPage(<CreateWorkspacePage invited />);
+      await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+      expect(screen.queryByText(/^Recebeu um convite/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+      expect(asked).not.toHaveBeenCalled();
+    });
+
     it("is not warned with an account already, and sign-up is not asked about", async () => {
       const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
       const account = { id: "conta", role: "owner", permissions: [] };

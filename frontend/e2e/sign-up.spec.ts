@@ -39,7 +39,7 @@ async function mockApi(page: Page, { waitSeconds = 60, invitation = 404, open = 
   await page.route("**/api/terms", (route) =>
     api.terms ? route.fulfill({ json: { data: { version: api.terms } } }) : refuse(route, 404),
   );
-  await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: invitation, json: {} }));
+  await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: invitation, json: invitation === 200 ? { data: { kind: "member" } } : {} }));
   await page.route("**/api/sign-ups", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: { open } } });
     const body = route.request().postDataJSON();

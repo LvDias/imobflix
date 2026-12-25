@@ -51,7 +51,7 @@ async function invite(page: Page) {
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspace: null, workspaces: [] } } }));
   await page.route("**/api/opened-invitation", (route) =>
     route.fulfill({
-      json: { data: { id: api.id, workspace_name: api.name, workspace_kind: "agency", role: "broker", viewer: "recipient", rule: api.rule } },
+      json: { data: { id: api.id, kind: "member", workspace_name: api.name, workspace_kind: "agency", role: "broker", viewer: "recipient", rule: api.rule } },
     }),
   );
   await page.route("**/api/opened-invitation/accept", (route) => {

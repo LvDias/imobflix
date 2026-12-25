@@ -170,7 +170,7 @@ test("the warning about the last recovery code stays until the person closes it"
 test("an invitation survives the sign-in with a second step", async ({ page, context }) => {
   await mockAccess(context);
   await context.route("**/api/opened-invitation", (route) =>
-    route.fulfill({ json: { data: { workspace_name: "Imóveis Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient" } } }),
+    route.fulfill({ json: { data: { kind: "member", workspace_name: "Imóveis Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient" } } }),
   );
   await page.goto("/entrar?voltar=/convite");
   await page.getByLabel("E-mail").fill(owner.email);

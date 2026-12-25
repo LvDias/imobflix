@@ -36,12 +36,20 @@ export function useCurrentUser() {
   });
 }
 
+// For who was invited only to create an account of their own: nothing there speaks of joining another one.
+export const ownAccountPath = "/criar-conta?convite=conta";
+
 export function useAccountEntry(enabled: boolean) {
   return useQuery({
     queryKey: ["account-entry"],
     enabled,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/opened-invitation");
+      if (data?.data.kind === "own_account") {
+        // It did what it was for: kept, it would come back at each sign-in. If this fails, the person goes on all the same.
+        await api.DELETE("/api/opened-invitation").catch(() => {});
+        return ownAccountPath;
+      }
       if (data) return "/convite";
       if (response.status === 404) return "/criar-conta";
       // Already accepted: the person has an account, which the page did not know of yet.
