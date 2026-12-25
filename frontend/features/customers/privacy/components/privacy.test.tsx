@@ -1121,6 +1121,61 @@ describe("anonymizing", () => {
       expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
     });
 
+    const reopen = async () => {
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await press("Anonimizar");
+      expect(await screen.findByLabelText(/^Digite/)).toHaveValue("");
+    };
+
+    it("does not ask twice when the sheet is closed and opened again", async () => {
+      server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429), { once: true }));
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await screen.findByText(/Os dados daqui ainda não foram apagados\./);
+      await reopen();
+      expect(screen.getByText("O pedido à imobiliária já foi enviado.")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: label })).not.toBeInTheDocument();
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    // The API keeps one: telling_the_agency_again_leaves_one_request, in the backend.
+    it("offers it again after a lost answer, without saying that it was sent", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      answer = () => HttpResponse.error() as Response;
+      await submit();
+      await screen.findByText(/^Não deu para confirmar se o pedido chegou à imobiliária\./);
+      await reopen();
+      expect(screen.queryByText(/O pedido à imobiliária já foi enviado/)).not.toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: label })).not.toBeChecked();
+      answer = () => new HttpResponse(null, { status: 204 });
+      await userEvent.click(screen.getByRole("checkbox", { name: label }));
+      await type();
+      await submit();
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], ["saida/la", { kind: "erasure" }], erased]);
+    });
+
+    it("asks once with two clicks", async () => {
+      open();
+      await press("Anonimizar");
+      await userEvent.click(await screen.findByRole("checkbox", { name: label }));
+      await type();
+      await userEvent.dblClick(within(screen.getByRole("dialog")).getByRole("button", { name: "Anonimizar" }));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
+      expect(sent).toEqual([["saida/la", { kind: "erasure" }], erased]);
+    });
+
     it("does not say of another customer that the agency was told", async () => {
       server.use(http.post("*/api/contacts/:id/anonymize", () => refuse(429)));
       const sheet = (contact: Person) => (
