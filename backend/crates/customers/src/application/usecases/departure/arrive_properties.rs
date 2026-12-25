@@ -7,7 +7,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::copy_checked;
-use crate::application::ports::{Member, MemberDirectory};
+use crate::application::ports::{Member, MemberDirectory, StuckProperty};
 use crate::application::repositories::traits::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,
     PropertyFileArriving,
@@ -25,7 +25,9 @@ pub struct ArrivePropertiesUseCase {
 }
 
 impl ArrivePropertiesUseCase {
-    pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    /// The ones that wait for a file.
+    pub async fn handle(&self, now: OffsetDateTime) -> Result<Vec<StuckProperty>, UseCaseError> {
+        let mut stuck = Vec::new();
         let mut accounts = HashMap::new();
         for property in self.arrivals.waiting().await? {
             let user_id = property.user_id;
@@ -42,9 +44,15 @@ impl ArrivePropertiesUseCase {
             if let Err(error) = delivered {
                 let departure_id = property.departure_id;
                 tracing::error!(%departure_id, property_id = %property.property_id, %error, "a property of who left did not arrive whole, will run again");
+                if let UseCaseError::ExternalService(_) = error {
+                    stuck.push(StuckProperty {
+                        departure_id,
+                        property_id: property.property_id,
+                    });
+                }
             }
         }
-        Ok(())
+        Ok(stuck)
     }
 
     async fn account_of(&self, user_id: Uuid) -> Result<Option<(Uuid, Member)>, UseCaseError> {

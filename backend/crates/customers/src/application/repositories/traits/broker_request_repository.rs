@@ -66,9 +66,9 @@ pub struct BrokerRequest {
     pub recorded_at: OffsetDateTime,
 }
 
-/// Of who left: more would leave of the properties than was confirmed, and nothing goes before that.
+/// Of who left. Nothing goes until somebody confirms, or until a property has its copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnconfirmedErasure {
+pub struct WaitingErasure {
     pub contact_id: Uuid,
     /// None: the agency has no copy of the customer any more.
     pub customer_name: Option<String>,
@@ -114,11 +114,18 @@ pub trait BrokerRequestRepository: Send + Sync {
     /// The open ones, the oldest first.
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<BrokerRequest>, UseCaseError>;
 
-    /// The first to leave first.
+    /// More would leave of the properties than was confirmed. The first to leave first.
     async fn list_to_confirm(
         &self,
         workspace_id: Uuid,
-    ) -> Result<Vec<UnconfirmedErasure>, UseCaseError>;
+    ) -> Result<Vec<WaitingErasure>, UseCaseError>;
+
+    /// Recorded after they left: the agency keeps the only copy of a property that names them. The first to leave
+    /// first.
+    async fn list_waiting_for_property_copy(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError>;
 
     /// None: not an open request of the account.
     async fn kind_of(

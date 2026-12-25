@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::AccountManagers;
 use super::departure_package::term;
-use super::owned_properties::OwnedProperties;
+use super::owned_properties::{OwnedProperties, has_properties_that_wait};
 use crate::application::repositories::traits::{
     Arriving, Departed, Waiting, WaitingTermRepository,
 };
@@ -124,6 +124,11 @@ impl WaitingTermRepository for PostgresWaitingTermRepository {
     async fn waiting(&self) -> Result<Vec<Waiting>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         waiting_of(&mut conn, self.properties.as_ref(), None).await
+    }
+
+    async fn has_properties(&self, user_id: Uuid) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        has_properties_that_wait(&mut conn, self.properties.as_ref(), user_id).await
     }
 
     async fn claim_email(
@@ -243,7 +248,9 @@ mod tests {
 
     use super::*;
     use crate::application::ports::fakes::InMemoryMemberDirectory;
-    use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
+    use crate::application::ports::{
+        LossEmail, RequestEmail, StuckProperty, WaitingEmail, WaitingMailer,
+    };
     use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
     use crate::infra::database::TheseManagers;
     use crate::test_support::{insert_contact, member, no_properties};
@@ -275,7 +282,13 @@ mod tests {
 
     #[async_trait]
     impl WaitingMailer for Mailer {
-        async fn tell_who_left(&self, _: Uuid, _: Uuid, _: i64) -> Result<(), UseCaseError> {
+        async fn tell_who_left(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+            _: bool,
+        ) -> Result<(), UseCaseError> {
             unreachable!("it goes out with the departure")
         }
 
@@ -301,6 +314,14 @@ mod tests {
 
         async fn alert_of_originals(&self, _: Date) -> Result<(), UseCaseError> {
             unreachable!("it goes out with the originals")
+        }
+
+        async fn alert_of_properties(
+            &self,
+            _: Date,
+            _: &[StuckProperty],
+        ) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the deliveries")
         }
 
         async fn alert_of_loss(&self, _: &LossEmail) -> Result<(), UseCaseError> {

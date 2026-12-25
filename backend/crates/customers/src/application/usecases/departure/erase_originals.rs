@@ -245,7 +245,7 @@ mod tests {
     use async_trait::async_trait;
 
     use super::*;
-    use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail};
+    use crate::application::ports::{LossEmail, RequestEmail, StuckProperty, WaitingEmail};
     use crate::application::repositories::traits::{
         FileOutside, LostSharedFile, SharedFiles, StoredFile,
     };
@@ -364,7 +364,13 @@ mod tests {
 
     #[async_trait]
     impl WaitingMailer for World {
-        async fn tell_who_left(&self, _: Uuid, _: Uuid, _: i64) -> Result<(), UseCaseError> {
+        async fn tell_who_left(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+            _: bool,
+        ) -> Result<(), UseCaseError> {
             unreachable!()
         }
 
@@ -387,6 +393,14 @@ mod tests {
         async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError> {
             self.alerts.lock().unwrap().push(day);
             Ok(())
+        }
+
+        async fn alert_of_properties(
+            &self,
+            _: Date,
+            _: &[StuckProperty],
+        ) -> Result<(), UseCaseError> {
+            unreachable!("it goes out with the deliveries")
         }
 
         async fn alert_of_loss(&self, _: &LossEmail) -> Result<(), UseCaseError> {

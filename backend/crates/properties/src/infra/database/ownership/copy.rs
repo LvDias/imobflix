@@ -9,7 +9,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::lost::{end_losses, given_up};
+use super::lost::{end_every_loss, given_up};
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{HistoryKind, Section};
 use crate::infra::database::departure_columns::DECIDED;
@@ -435,7 +435,7 @@ pub async fn store_package(
         .execute(&mut *conn)
         .await?;
     }
-    end_losses(conn, id, now).await?;
+    end_every_loss(conn, property, now).await?;
     Ok(true)
 }
 

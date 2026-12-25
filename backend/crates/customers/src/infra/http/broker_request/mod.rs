@@ -145,7 +145,7 @@ async fn list_broker_requests(
     tag = "departure",
     operation_id = "listErasuresToConfirm",
     responses(
-        (status = 200, description = "Customers who left, asked to be erased, and wait because more would leave of the properties than was confirmed. The first to leave first. At most 500. A request from before the departure is in listErasureRequests instead", body = ErasureToConfirmListResponse),
+        (status = 200, description = "Customers who left, asked to be erased, and wait. data: more would leave of the properties than was confirmed. waits_for_property_copy: the copy of a property that left with the broker is not made yet, and there is nothing to do. The first to leave first, at most 500 of each. A request from before the departure is in listErasureRequests instead, and one that the broker passed on in listBrokerRequests", body = ErasureToConfirmListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency, on the web channel", body = ErrorBody),
     )
@@ -154,7 +154,7 @@ async fn list_erasures_to_confirm(
     State(requests): State<Requests>,
     actor: Actor,
 ) -> Result<Json<ErasureToConfirmListResponse>, UseCaseError> {
-    Ok(Json(requests.list_to_confirm(&actor).await?.into()))
+    Ok(Json(requests.list_waiting(&actor).await?.into()))
 }
 
 #[utoipa::path(

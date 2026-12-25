@@ -240,6 +240,14 @@ impl OwnedProperties for PropertiesOfCustomers {
             .collect())
     }
 
+    async fn wait_for_who_left(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+    ) -> Result<bool, UseCaseError> {
+        properties::wait_for_who_left(conn, departure_ids).await
+    }
+
     async fn is_in_the_only_copy(
         &self,
         conn: &mut PgConnection,

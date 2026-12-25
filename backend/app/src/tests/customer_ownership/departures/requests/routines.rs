@@ -28,6 +28,112 @@ async fn run_at(asked: &Asked, now: time::OffsetDateTime, switches: DepartureSwi
     routines.handle(now).await;
 }
 
+/// The e-mails to the operation about a property that waits, with the same id only once, as the provider sends them.
+fn told_of_properties(asked: &Asked) -> Vec<String> {
+    let mut told = std::collections::BTreeMap::new();
+    for email in asked.emails.sent() {
+        if email.to == ALERTS && email.subject.contains("imóvel que saiu") {
+            let text = told.entry(email.id).or_insert_with(|| email.text.clone());
+            assert_eq!(*text, email.text, "the provider refuses another text");
+        }
+    }
+    told.into_values().collect()
+}
+
+/// Before the copy, and again before the arrival.
+#[sqlx::test(migrations = false)]
+async fn the_operation_is_told_once_a_day_of_a_property_that_waits_for_a_file(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let of = "SELECT format(E'Saída: %s\\nImóvel: %s', departure_id, property_id) FROM properties.departure_properties";
+    let of = text(&asked.pool, of).await;
+    let (agency, storage) = (asked.agency().await, &asked.context.storage);
+    let key = "property-documents/iptu.pdf";
+    let file = storage.read(agency, key).await.unwrap().unwrap();
+    storage.delete(agency, key).await.unwrap();
+    let now = clock::now();
+    run(&asked, false).await;
+    assert!(told_of_properties(&asked).is_empty(), "turned off");
+    let on = DepartureSwitches {
+        packages: true,
+        ..DepartureSwitches::default()
+    };
+    run_at(&asked, now, on).await;
+    run_at(&asked, now, on).await;
+    let told = told_of_properties(&asked);
+    assert_eq!(told.len(), 1);
+    assert!(told[0].contains(&of), "{}", told[0]);
+    assert!(!told[0].contains("iptu") && !told[0].contains("Rui"));
+    run_at(&asked, now + time::Duration::days(1), on).await;
+    assert_eq!(told_of_properties(&asked).len(), 2);
+
+    let back = storage.put(agency, key, file, "application/pdf");
+    back.await.unwrap();
+    run_at(&asked, now, on).await;
+    assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+    assert_eq!(told_of_properties(&asked).len(), 2, "it waits no more");
+
+    let packed = "SELECT departure_id::text || ' ' || storage_key FROM properties.departure_package_files f \
+                  JOIN properties.departure_packages k ON k.id = f.package_id WHERE f.kind = 'document'";
+    let packed = text(&asked.pool, packed).await;
+    let (departure, outside) = packed.split_once(' ').unwrap();
+    let departure = departure.parse().unwrap();
+    storage.delete(departure, outside).await.unwrap();
+    asked.open_account(&asked.people[1]).await;
+    run_at(&asked, now + time::Duration::days(2), on).await;
+    assert_eq!(told_of_properties(&asked).len(), 3);
+}
+
+/// In the e-mail of the departure and in the one of the term, never how many nor which.
+#[sqlx::test(migrations = false)]
+async fn who_left_reads_that_the_properties_wait_only_when_one_does(pool: PgPool) {
+    const TOO: &str =
+        "\n\nOs seus imóveis também esperam e chegam depois dos clientes.\n\nPara receber";
+    let asked = Asked::with_a_whole_property(pool).await;
+    asked.copy().await;
+    let noon = |days| {
+        let day = clock::business_time(clock::now() + time::Duration::days(days));
+        day.replace_time(time::Time::from_hms(12, 0, 0).unwrap())
+    };
+    let last = async |days| {
+        asked
+            .run("UPDATE customers.departures SET told_at = NULL, next_tell_at = NULL")
+            .await;
+        let mailer = Arc::new(asked.mailer());
+        let notices = customers::departure_notices(&asked.context, mailer.clone());
+        notices.handle(noon(days)).await.unwrap();
+        let notice = asked.emails.sent().pop().unwrap();
+        asked
+            .run("UPDATE customers.departure_packages SET told_days = NULL")
+            .await;
+        asked
+            .run("DELETE FROM customers.departure_wait_emails")
+            .await;
+        let before = asked.emails.sent().len();
+        let waits = customers::departure_waits(&asked.context, mailer);
+        waits.handle(noon(days)).await.unwrap();
+        let sent = asked.emails.sent();
+        assert_eq!(sent.len(), before + 1, "the one of the term");
+        (notice, sent.last().unwrap().clone())
+    };
+    asked.copy_properties().await;
+    let (notice, term) = last(60).await;
+    let id = text(&asked.pool, "SELECT id::text FROM properties.properties").await;
+    for email in [&notice, &term] {
+        assert!(email.text.contains(TOO), "{}", email.text);
+        assert!(!email.text.contains(&id), "{}", email.text);
+    }
+
+    // It arrived, or was erased: nothing waits.
+    asked
+        .run("UPDATE properties.departure_packages SET content = NULL, erased_at = now()")
+        .await;
+    let (after, term) = last(60).await;
+    assert_ne!(after.id, notice.id, "another text has another id");
+    for email in [&after, &term] {
+        assert!(!email.text.contains("imóveis"), "{}", email.text);
+    }
+}
+
 /// Each switch alone, on the day after both terms.
 #[sqlx::test(migrations = false)]
 async fn nothing_is_erased_by_a_term_that_is_off(pool: PgPool) {
