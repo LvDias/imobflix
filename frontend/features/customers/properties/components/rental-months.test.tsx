@@ -438,6 +438,13 @@ async function typeReceipt() {
   await userEvent.keyboard("400");
 }
 
+it("does not read the month again to open a sheet of it", async () => {
+  open();
+  await typeReceipt();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(reads.filter((path) => path.endsWith("/months/2027-01"))).toHaveLength(1);
+});
+
 it("closes the sheet of a month, and says that the text is gone, without the documents any more", async () => {
   const { client } = open();
   await typeReceipt();
@@ -461,9 +468,12 @@ it("keeps for an hour what the sheets of the months need, with what was typed", 
   const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true, false, true);
   await typeReceipt();
   const kept = client.getQueryCache().findAll({ queryKey: ["customers", "property-rentals", "imovel", "months"] });
-  const hourly = kept.filter(({ queryKey }) => queryKey[5] !== "changes");
+  // Without a month chosen, the reading of the sheet is never made.
+  const hourly = kept.filter(({ queryKey, state }) => queryKey[5] !== "changes" && state.data);
   expect(hourly.map(({ queryKey }) => queryKey[5]).sort()).toEqual(["control", "list", "month"]);
   for (const { gcTime } of hourly) expect(gcTime).toBe(60 * 60 * 1000);
+  // Only jsdom says that a hidden field lost the focus, when the form no longer knows it: leaves it before.
+  await userEvent.tab();
   rerender(page("hidden"));
   await new Promise((resolve) => setTimeout(resolve, 20));
   rerender(page("visible"));

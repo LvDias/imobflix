@@ -53,8 +53,8 @@ export function useRentalMonths(id: string, rental_id: string) {
   });
 }
 
-// Without a month, reads nothing.
-export function useRentalMonth(id: string, rental_id: string, month = "") {
+// Without a month, or with `isRead` off, it reads only when asked with `refetch`.
+export function useRentalMonth(id: string, rental_id: string, month = "", isRead = true) {
   return useQuery({
     queryKey: [...monthsKey(id, rental_id), "month", month],
     queryFn: async ({ signal }) =>
@@ -67,7 +67,7 @@ export function useRentalMonth(id: string, rental_id: string, month = "") {
           }),
         ),
       ),
-    enabled: month !== "",
+    enabled: isRead && month !== "",
     ...keptForReturn,
   });
 }
