@@ -519,9 +519,18 @@ describe("registering", () => {
   const sheet = () => screen.findByRole("dialog", { name: "Cadastrar imóvel" });
   const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
 
+  const press = (dialog: HTMLElement, name: string) => userEvent.click(within(dialog).getByRole("button", { name }));
+  const next = async (dialog: HTMLElement, title: string) => {
+    await press(dialog, "Continuar");
+    await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: title })).toHaveFocus());
+  };
+  const [where, price, sizes] = ["Onde fica", "Preço (opcional)", "Medidas e cômodos (opcional)"];
+
+  // Ends in the second step, which can save.
   async function fillRequired(dialog: HTMLElement, { purpose = "Venda", category = "Apartamento" } = {}) {
     await userEvent.click(within(dialog).getByRole("radio", { name: purpose }));
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), category);
+    await next(dialog, where);
     await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
     await userEvent.type(within(dialog).getByLabelText("Cidade"), "Goiânia");
     await userEvent.type(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
@@ -530,12 +539,19 @@ describe("registering", () => {
   it("asks only for the five required fields, and goes to the record", async () => {
     open("?novo=1");
     const dialog = await sheet();
-    expect(within(dialog).queryByRole("button", { name: "Mais dados" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Salvar" })).not.toBeInTheDocument();
+    await press(dialog, "Continuar");
+    for (const text of ["Escolha a finalidade.", "Escolha a categoria."]) expect(await within(dialog).findByText(text)).toBeVisible();
+    // The next step was not seen yet, so nothing is wrong there.
+    expect(within(dialog).queryByText("Escolha o estado.")).not.toBeInTheDocument();
+    await fillRequired(dialog, { category: "Apartamento" });
+    await userEvent.clear(within(dialog).getByLabelText("Bairro"));
     await save(dialog);
-    for (const text of ["Escolha a finalidade.", "Escolha a categoria.", "Escolha o estado.", "Informe a cidade.", "Informe o bairro."]) {
-      expect(within(dialog).getByText(text)).toBeInTheDocument();
-    }
-    await fillRequired(dialog);
+    expect(await within(dialog).findByText("Informe o bairro.")).toBeVisible();
+    await userEvent.type(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
+    expect(within(dialog).getByRole("button", { name: "Salvar" })).toHaveAccessibleDescription(
+      "Preço, medidas e cômodos podem vir depois, na ficha do imóvel.",
+    );
     await save(dialog);
     await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith(`/imoveis/${flat.id}`));
     expect(sent).toEqual([
@@ -568,13 +584,15 @@ describe("registering", () => {
     );
     const dialog = await sheet();
     expect(within(dialog).queryByText(/peça que ele cadastre/)).not.toBeInTheDocument();
-    await fillRequired(dialog);
-    await save(dialog);
+    await press(dialog, "Continuar");
     expect(await within(dialog).findByText("Escolha para quem foi a autorização.")).toBeInTheDocument();
     expect(sent).toEqual([]);
     const option = within(dialog).getByRole("radio", { name: new RegExp(`^${label}`) });
     expect(option).toHaveAccessibleDescription(/^O imóvel é /);
     await userEvent.click(option);
+    // What was chosen no longer has its message, before anything is checked again.
+    await waitFor(() => expect(within(dialog).queryByText("Escolha para quem foi a autorização.")).not.toBeInTheDocument());
+    await fillRequired(dialog);
     await save(dialog);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ belongs_to, purpose: "sale" });
@@ -600,17 +618,22 @@ describe("registering", () => {
     open("?novo=1");
     const dialog = await sheet();
     await fillRequired(dialog, { purpose: "Venda e locação" });
-    await userEvent.type(within(dialog).getByLabelText("Preço de venda (opcional)"), "650000");
-    await userEvent.type(within(dialog).getByLabelText("Aluguel por mês (opcional)"), "2500");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Mais dados" }));
+    await next(dialog, price);
+    await userEvent.type(within(dialog).getByLabelText("Preço de venda"), "650000");
+    await userEvent.type(within(dialog).getByLabelText("Aluguel por mês"), "2500");
+    await next(dialog, sizes);
     await userEvent.type(within(dialog).getByLabelText("Área total (m²)"), "95,5");
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "3");
+    for (let step = 0; step < 3; step += 1) await press(dialog, "Voltar");
+    expect(within(dialog).getByRole("heading", { level: 3, name: "O imóvel" })).toHaveFocus();
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Fazenda");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Locação" }));
-    expect(within(dialog).queryByLabelText("Preço de venda (opcional)")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Preço de venda")).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText("Área do terreno (hectares)")).toHaveValue("");
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Lote");
     expect(within(dialog).queryByLabelText("Quartos")).not.toBeInTheDocument();
+    await next(dialog, where);
+    expect(within(dialog).getByLabelText("Bairro")).toHaveValue("Setor Bueno");
     await save(dialog);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ purpose: "rent", category: "lot", total_area: "95.5", rent_cents: 250_000 });
@@ -621,29 +644,47 @@ describe("registering", () => {
   it("brings back what was typed when the category returns", async () => {
     open("?novo=1");
     const dialog = await sheet();
-    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Mais dados" }));
+    await fillRequired(dialog, { category: "Casa" });
+    await next(dialog, price);
+    await next(dialog, sizes);
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "4");
+    for (let step = 0; step < 3; step += 1) await press(dialog, "Voltar");
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Terreno");
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
     expect(within(dialog).getByLabelText("Quartos")).toHaveValue("4");
   });
 
-  it("opens the closed part when the mistake is there", async () => {
+  it("opens the step of the mistake, with the focus on it", async () => {
     open("?novo=1");
     const dialog = await sheet();
     await fillRequired(dialog);
-    const more = within(dialog).getByRole("button", { name: "Mais dados" });
-    await userEvent.click(more);
+    await next(dialog, price);
+    await next(dialog, sizes);
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "1");
     await userEvent.type(within(dialog).getByLabelText("Suítes"), "2");
     await userEvent.type(within(dialog).getByLabelText("Área privativa (m²)"), "82.5");
-    await userEvent.click(more);
+    await press(dialog, "Voltar");
+    await press(dialog, "Voltar");
     await save(dialog);
     expect(await within(dialog).findByText("As suítes não podem passar do número de quartos.")).toBeVisible();
     expect(within(dialog).getByText("Informe a área, como 82,5.")).toBeVisible();
-    expect(more).toHaveAttribute("aria-expanded", "true");
+    expect(within(dialog).getByLabelText("Área privativa (m²)")).toHaveFocus();
+    expect(within(dialog).getByText("Etapa 4 de 4")).toBeInTheDocument();
     expect(sent).toEqual([]);
+  });
+
+  it("goes on with Enter, and saves with it only in the last step", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    await fillRequired(dialog);
+    await userEvent.type(within(dialog).getByLabelText("Bairro"), "{Enter}");
+    await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: price })).toHaveFocus());
+    await userEvent.type(within(dialog).getByLabelText("Preço de venda"), "650000{Enter}");
+    await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: sizes })).toHaveFocus());
+    expect(sent).toEqual([]);
+    await userEvent.type(within(dialog).getByLabelText("Quartos"), "3{Enter}");
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ sale_price_cents: 65_000_000, bedrooms: 3 });
   });
 
   it("repeats the same action after a lost answer, and shows a refusal in its field", async () => {
@@ -666,7 +707,8 @@ describe("registering", () => {
     );
     await waitFor(() => expect(main().length).toBeGreaterThan(before));
     await save(dialog);
-    expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeVisible();
+    expect(within(dialog).getByLabelText("Preço de venda")).toHaveFocus();
     expect(within(dialog).queryByText(/Não deu para confirmar/)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
     // For the page that takes the sheet away: the refusal says nothing of the first try.
@@ -724,7 +766,6 @@ describe("registering", () => {
       const dialog = await sheet();
       const city = within(dialog).getByLabelText("Cidade");
       await waitFor(() => expect(city).toHaveValue("Goiânia"));
-      await userEvent.clear(city);
       await fillRequired(dialog);
       await userEvent.clear(city);
       await userEvent.type(city, "Anápolis");
@@ -753,6 +794,9 @@ describe("registering", () => {
       const id = within(dialog).getByLabelText(label).getAttribute("list") ?? "";
       return [...(document.getElementById(id)?.children ?? [])].map((option) => option.getAttribute("value"));
     };
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
+    await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+    await next(dialog, where);
     await waitFor(() => expect(options("Cidade")).toEqual(["Goiânia", "São Paulo"]));
     await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
     expect(options("Cidade")).toEqual(["Goiânia"]);

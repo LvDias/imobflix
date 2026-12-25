@@ -90,13 +90,30 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 Short on purpose: enough to create it during a call. The rest is filled in the record.
 
+In four steps (`FormSteps`), sent once, at the end:
+
+| Step | Fields | "Salvar" |
+|---|---|---|
+| "O imóvel" † | 1 and 2 below, and who the owner authorized, in an agency | no: something mandatory is left |
+| "Onde fica" † | 3 | yes, with "Preço, medidas e cômodos podem vir depois, na ficha do imóvel." † |
+| "Preço (opcional)" † | 4 | yes, with "Medidas e cômodos podem vir depois, na ficha do imóvel." † |
+| "Medidas e cômodos (opcional)" † | 5 | yes, as the main button, beside "Cancelar" |
+
+**Steps, in every form that has them:**
+
+- "Etapa 2 de 4" †, a bar with one line per step (`aria-hidden`), and the title of the step, `h3`, which takes the focus in each change.
+- "Continuar" † (default) checks only the fields of the step. Enter does the same, and saves only in the last one. "Voltar" checks nothing. While something mandatory is left, "Cancelar" is beside "Continuar"; then "Salvar" (`outline`) takes its place, and the "Fechar" of the sheet leaves.
+- Every step stays in the document: going back and forth loses nothing. What is typed is only in memory: never in the browser nor in the address, and neither is the step.
+- A field that is refused, by the form or by the API, opens its step, with the focus on it. A message goes away when its field changes.
+- Only for registering. In the record, each part is changed by itself, without steps.
+
+The fields:
+
 1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
 2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
 3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
-4. "Preço de venda (opcional)" and, or, "Aluguel por mês (opcional)", by the purpose.
-5. "Mais dados" (`aria-expanded`, closed): the areas, bedrooms, suites, bathrooms and parking spaces of that category. Not shown before a category.
-
-Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro são obrigatórios."
+4. "Preço de venda" and, or, "Aluguel por mês", by the purpose.
+5. The areas, bedrooms, suites, bathrooms and parking spaces of that category.
 
 - "Salvar" / "Salvando…". Success: the new record, focus on the `h1`, toast "Imóvel cadastrado: IM-0042."
 - Changing the purpose or category hides the fields that no longer apply and does not send them; what was typed comes back if the person goes back.
@@ -111,7 +128,6 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 | "Eu, como captador" | "O imóvel é seu e vai com você se você sair. O titular e os administradores veem. A equipe não vê." To the titular: "O imóvel é seu, dentro desta imobiliária. Os administradores veem. A equipe não vê." |
 
 - To titular and admin, help of the group: "Para registrar no nome de um corretor, peça que ele cadastre."
-- The line of what is mandatory starts with "Só a autorização, finalidade, …".
 
 ### Fields by category
 
