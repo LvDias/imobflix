@@ -386,7 +386,7 @@ async fn record_property_rental_month(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 409, description = "receipt_returned, with the message to show: part of this receipt was already returned to the tenant, and the return is removed first. month_changed. Never person_erased: a record leaves also after somebody was anonymized, or it would hold the rental forever", body = PropertyRentalMonthErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]

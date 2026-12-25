@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::{Found, MonthDesk};
 use crate::application::ports::OwnerContact;
+use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::{MonthAction, MonthLedger, MonthSheet, Rental, RentalMonth};
 use crate::enterprise::value_objects::RentReceiver;
 
@@ -54,6 +55,7 @@ impl GetMonthUseCase {
         let ledger = ledger.ok_or(UseCaseError::NotFound("property rental month"))?;
         let actions = match can_change {
             true => sheet.actions(&rental, &ledger),
+            false if actor.require(WRITE).is_ok() => sheet.actions_after_an_erasure(),
             false => vec![],
         };
         let mut ids = match sheet.account.rent_receiver {

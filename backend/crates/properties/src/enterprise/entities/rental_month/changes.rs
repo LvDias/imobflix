@@ -8,7 +8,7 @@ use super::{
     MonthAmounts, MonthControl, MonthLedger, MonthRecords, MonthRefusal, MonthSheet, Receipt,
 };
 use crate::enterprise::entities::property::MAX_CENTS;
-use crate::enterprise::entities::rental::{CHARGE, PRICE, Rental};
+use crate::enterprise::entities::rental::{CHARGE, PRICE, Rental, YEARS};
 use crate::enterprise::value_objects::{DeductionReason, MonthFeeKind, RentReceiver};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,6 +95,9 @@ fn invalid<T>(field: &str, message: &str) -> Result<T, UseCaseError> {
 }
 
 fn check_day(day: Date, today: Date) -> Result<(), UseCaseError> {
+    if day.year() < *YEARS.start() {
+        return invalid("on", "Informe uma data válida.");
+    }
     match day > today {
         true => invalid("on", "Use hoje ou um dia que já passou."),
         false => Ok(()),
@@ -147,7 +150,7 @@ fn check_brokerage(
     match left {
         None => invalid(field, "O contrato não tem corretagem da locação."),
         Some([_, fits_cents]) if amount_cents > fits_cents => {
-            let message = "Passa do que falta da comissão, ou do que cabe neste mês.";
+            let message = "Passa do que falta da corretagem da locação, ou do que cabe neste mês.";
             invalid("amount_cents", message)
         }
         Some(_) => Ok(()),
@@ -176,8 +179,8 @@ impl MonthSheet {
                 amount_cents,
             } => {
                 check_day(returned_on, today)?;
-                if amount_cents <= 0 {
-                    return invalid("amount_cents", "Informe um valor maior que zero.");
+                if !(1..=MAX_CENTS).contains(&amount_cents) {
+                    return invalid("amount_cents", PRICE);
                 }
                 if amount_cents > self.account.balance().excess_cents {
                     let message = "Passa do que foi pago a mais neste mês.";
@@ -307,6 +310,12 @@ impl MonthSheet {
         .collect()
     }
 
+    /// After somebody was anonymized: only what was recorded by mistake leaves, or it would hold the rental.
+    pub fn actions_after_an_erasure(&self) -> Vec<MonthAction> {
+        let removal = self.has_records().then_some(MonthAction::RemoveRecord);
+        removal.into_iter().collect()
+    }
+
     /// The way of the money of the month, which may not be the one of the contract any more.
     fn check_way(&self, rent_receiver: RentReceiver) -> Result<(), UseCaseError> {
         match self.account.rent_receiver {
@@ -353,8 +362,11 @@ impl MonthSheet {
             let message = "Este mês já está pago. Informe a multa e os juros.";
             return invalid("late_charges_cents", message);
         }
-        if receipt.amount_cents < 0 || receipt.amount_cents + receipt.late_charges_cents == 0 {
-            return invalid("amount_cents", "Informe um valor maior que zero.");
+        // The rent, the condominium and the tax together may be worth more than one record holds.
+        if !(0..=MAX_CENTS).contains(&receipt.amount_cents)
+            || receipt.amount_cents + receipt.late_charges_cents == 0
+        {
+            return invalid("amount_cents", PRICE);
         }
         if receipt.amount_cents > missing_cents {
             let message = "Passa do que falta neste mês. Se houver multa e juros, informe ao lado.";

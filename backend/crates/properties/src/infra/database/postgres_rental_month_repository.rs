@@ -6,7 +6,9 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::postgres_rental_repository::{self, RentalRow, lock_property};
+use super::postgres_rental_repository::{
+    self, RentalRow, lock_property, lock_property_of_a_mistake,
+};
 use super::property_row::stored;
 use crate::application::repositories::traits::{
     MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalLedger,
@@ -248,24 +250,33 @@ impl AccountMonthRow {
     }
 }
 
-const ACCOUNT_MONTHS: &str = "SELECT m.*, count(r.id) AS records_count, \
-     count(*) FILTER (WHERE r.kind = 'receipt') AS receipts_count, \
-     max(r.happened_on) FILTER (WHERE r.kind = 'receipt') AS last_received_on, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'receipt'), 0)::bigint AS received_cents, \
-     coalesce(sum(r.late_charges_cents), 0)::bigint AS late_charges_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'return'), 0)::bigint AS returned_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'deduction'), 0)::bigint AS deducted_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'transfer'), 0)::bigint AS transferred_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.reason = 'administration'), 0)::bigint \
-     AS administration_fee_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'fee' AND r.reason = 'brokerage'), 0)::bigint \
-     AS brokerage_fee_cents, \
-     coalesce(sum(r.amount_cents) FILTER (WHERE r.reason = 'brokerage'), 0)::bigint AS brokerage_cents \
-     FROM properties.rental_months m LEFT JOIN properties.rental_month_records r \
-     ON r.workspace_id = m.workspace_id AND r.rental_id = m.rental_id AND r.month = m.month \
-     AND r.removed_at IS NULL \
-     WHERE m.workspace_id = $1 AND m.rental_id = ANY ($2) \
-     GROUP BY m.workspace_id, m.rental_id, m.month ORDER BY m.month";
+/// The records are added up before they meet their months: grouping by every column of a month is slow.
+const ACCOUNT_MONTHS: &str = "SELECT m.*, coalesce(r.records_count, 0) AS records_count, \
+     coalesce(r.receipts_count, 0) AS receipts_count, r.last_received_on, \
+     coalesce(r.received_cents, 0)::bigint AS received_cents, \
+     coalesce(r.late_charges_cents, 0)::bigint AS late_charges_cents, \
+     coalesce(r.returned_cents, 0)::bigint AS returned_cents, \
+     coalesce(r.deducted_cents, 0)::bigint AS deducted_cents, \
+     coalesce(r.transferred_cents, 0)::bigint AS transferred_cents, \
+     coalesce(r.administration_fee_cents, 0)::bigint AS administration_fee_cents, \
+     coalesce(r.brokerage_fee_cents, 0)::bigint AS brokerage_fee_cents, \
+     coalesce(r.brokerage_cents, 0)::bigint AS brokerage_cents \
+     FROM properties.rental_months m LEFT JOIN (\
+     SELECT rental_id, month, count(*) AS records_count, \
+     count(*) FILTER (WHERE kind = 'receipt') AS receipts_count, \
+     max(happened_on) FILTER (WHERE kind = 'receipt') AS last_received_on, \
+     sum(amount_cents) FILTER (WHERE kind = 'receipt') AS received_cents, \
+     sum(late_charges_cents) AS late_charges_cents, \
+     sum(amount_cents) FILTER (WHERE kind = 'return') AS returned_cents, \
+     sum(amount_cents) FILTER (WHERE kind = 'deduction') AS deducted_cents, \
+     sum(amount_cents) FILTER (WHERE kind = 'transfer') AS transferred_cents, \
+     sum(amount_cents) FILTER (WHERE reason = 'administration') AS administration_fee_cents, \
+     sum(amount_cents) FILTER (WHERE kind = 'fee' AND reason = 'brokerage') AS brokerage_fee_cents, \
+     sum(amount_cents) FILTER (WHERE reason = 'brokerage') AS brokerage_cents \
+     FROM properties.rental_month_records \
+     WHERE workspace_id = $1 AND rental_id = ANY ($2) AND removed_at IS NULL \
+     GROUP BY rental_id, month) r ON r.rental_id = m.rental_id AND r.month = m.month \
+     WHERE m.workspace_id = $1 AND m.rental_id = ANY ($2) ORDER BY m.month";
 
 #[derive(sqlx::FromRow)]
 struct ReceiptRow {
@@ -745,8 +756,16 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
     ) -> Result<Option<MonthRefusal>, UseCaseError> {
         let record = update.rental.record();
         let mut tx = self.pool.begin().await?;
+        // An erasure closes the rental to everything but this: a payment recorded by mistake holds it.
+        let is_removal = matches!(update.change, MonthChange::Removal(_));
         // Whatever changes the contract, its people or another month of it waits here too.
-        lock_property(&mut tx, record.workspace_id, record.property_id).await?;
+        match is_removal {
+            true => {
+                lock_property_of_a_mistake(&mut tx, record.workspace_id, record.property_id)
+                    .await?;
+            }
+            false => lock_property(&mut tx, record.workspace_id, record.property_id).await?,
+        }
         if let Some(action_id) = update.action_id
             && was_done(&mut tx, &update, action_id).await?
         {
@@ -778,7 +797,7 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         {
             return Ok(None);
         }
-        if anonymized_parties > 0 {
+        if anonymized_parties > 0 && !is_removal {
             return Ok(Some(MonthRefusal::PersonErased));
         }
         // Recording does not move the version of the rental, so it is only compared.

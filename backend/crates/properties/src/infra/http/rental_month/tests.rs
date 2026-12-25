@@ -642,6 +642,44 @@ async fn a_rental_with_a_payment_is_not_removed_and_one_without_takes_its_months
 }
 
 #[sqlx::test(migrations = false)]
+async fn after_an_erasure_a_record_only_leaves_and_never_in_a_removed_property(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let receipt = json!({ "kind": "receipt", "amount_cents": 100_000 });
+    for version in [0, 1] {
+        let paid = months.add(month, version, receipt.clone()).await;
+        assert_eq!(paid.0, 200, "{}", paid.1);
+    }
+    months
+        .run(
+            "UPDATE properties.rentals SET anonymized_parties = 1 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let page = format!("months/{month}");
+    assert_eq!(months.get(&page).await["actions"], json!(["remove_record"]));
+    let refused = months.add(month, 2, receipt).await;
+    assert_eq!(why(&refused), (409, Some("refused"), Some("person_erased")));
+    let lines = months.get(&format!("{page}/changes")).await;
+    let removal = |line: usize, version: i64| {
+        let id = lines[line]["id"].as_str().unwrap();
+        format!("{month}/records/{id}?rental_version=2&month_version={version}")
+    };
+    let removed = months.send(("DELETE", &removal(0, 2)), 2, json!({})).await;
+    assert_eq!(removed.0, 200, "{}", removed.1);
+    assert_eq!(removed.1["data"]["received_cents"], 100_000);
+
+    sqlx::query("UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let refused = months.send(("DELETE", &removal(1, 3)), 3, json!({})).await;
+    assert_eq!(refused.0, 404, "{}", refused.1);
+    let left = "SELECT count(*) FROM properties.rental_month_records WHERE removed_at IS NULL";
+    assert_eq!(months.count(left).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
 async fn two_months_at_once_never_pass_the_brokerage(pool: PgPool) {
     let months = Months::new(&pool, json!({ "brokerage_cents": 100_000 })).await;
     assert_eq!(months.set(1, -2, "current").await.0, 200);
