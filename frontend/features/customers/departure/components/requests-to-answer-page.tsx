@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState } from "react";
+import { toast } from "sonner";
 import { useSwitchAccount } from "@/components/shared/account-list";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -85,9 +86,13 @@ function Requests({ activeId }: { activeId?: string }) {
     if (!id) return;
     url.searchParams.delete(openedHere);
     window.history.replaceState(window.history.state, "", url);
-    const request = rows.find((row) => row.id === id && row.contest?.workspace_id === activeId);
+    const request = rows.find((row) => row.id === id);
+    // With more pages, it may only be in another one.
+    if (!request && data && data.meta.total <= requestsToAnswerPerPage) toast.info("Este pedido não está mais aberto.");
     const heading = document.getElementById(requestHeadingId(id));
-    if (request && heading) open({ request, action: "contest", waitForAnswer: () => {} }, heading);
+    if (request?.contest && request.contest.workspace_id === activeId && heading) {
+      open({ request, action: "contest", waitForAnswer: () => {} }, heading);
+    }
   });
   const isRead = data !== undefined;
   useEffect(() => {
@@ -149,7 +154,8 @@ function Requests({ activeId }: { activeId?: string }) {
                       }
                       void switching.open(
                         { id: contest.workspace_id },
-                        requestsToAnswerPath(goBack(), { [openedHere]: id }),
+                        // The page that the person wanted is of the account they leave.
+                        requestsToAnswerPath("/", { [openedHere]: id }),
                       );
                     }}
                   />

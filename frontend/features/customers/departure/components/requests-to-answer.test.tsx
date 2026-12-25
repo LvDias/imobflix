@@ -150,7 +150,7 @@ describe("the requests before the new terms", () => {
     open();
     expect(await screen.findByText("Para contestar, você passa para a conta Imobiliária Exemplo.")).toBeVisible();
     await press(/^Contestar/);
-    expect(switchAccount).toHaveBeenCalledExactlyOnceWith("outra-conta", "/novos-termos/pedidos?voltar=%2Fclientes&contestar=da-equipe");
+    expect(switchAccount).toHaveBeenCalledExactlyOnceWith("outra-conta", "/novos-termos/pedidos?contestar=da-equipe");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -174,6 +174,22 @@ describe("the requests before the new terms", () => {
     await waitFor(() => expect(window.location.search).toBe("?voltar=%2Fclientes"));
     if (opens) expect(await screen.findByRole("dialog", { name: "Contestar o pedido" })).toBeVisible();
     else expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [1, true],
+    [21, false],
+  ])("back from the change, says that the request is no longer open only when no other page may have it: %i", async (total, says) => {
+    rows = [left];
+    server.use(
+      http.get("*/api/me/requests-to-answer", () => HttpResponse.json({ data: rows, meta: { page: 1, per_page: 20, total } })),
+    );
+    window.history.replaceState(null, "", "/novos-termos/pedidos?contestar=da-equipe");
+    open();
+    await waitFor(() => expect(window.location.search).toBe(""));
+    if (says) expect(await screen.findByText("Este pedido não está mais aberto.")).toBeVisible();
+    else expect(screen.queryByText("Este pedido não está mais aberto.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("erases what waits outside the agency with the password, and says the fixed sentence about rentals", async () => {
