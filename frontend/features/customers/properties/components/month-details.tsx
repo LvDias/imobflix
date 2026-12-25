@@ -110,7 +110,10 @@ const sheetLabels: Record<Exclude<SheetAction, "receipt">, string> = {
 const order: Exclude<MonthAction, "useContract" | "removeRecord">[] = ["receipt", "transfer", "fee", "return", "deduction", "amounts", "dismissal", "undoDismissal"];
 
 // The next thing to do, and none when all is done.
-function nextAction({ actions, feeToReceive, missing, toTransfer }: MonthDetail) {
+function nextAction(month: MonthDetail) {
+  const { actions, byContract, feeToReceive, isToCheck, missing, total, toTransfer } = month;
+  // What was paid covers the contract: another receipt or a transfer now would be of an amount that nobody owes.
+  if (isToCheck && byContract && total - missing >= byContract.total && actions.includes("useContract")) return "useContract";
   if (missing > 0 && actions.includes("receipt")) return "receipt";
   if (toTransfer > 0 && actions.includes("transfer")) return "transfer";
   if (feeToReceive > 0 && actions.includes("fee")) return "fee";
@@ -299,6 +302,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         {month.actions.includes("useContract") && (
           <ConfirmedWrite
             label="Usar este valor"
+            isNext={nextAction(month) === "useContract"}
             about={`em ${monthText(month.month)}`}
             pendingLabel="Salvando…"
             title={question}

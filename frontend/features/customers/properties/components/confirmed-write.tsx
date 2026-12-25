@@ -65,10 +65,13 @@ export function ConfirmedWrite({
   notice,
   landing,
   headingRef,
+  isNext = false,
   ...dialog
 }: {
   label: string;
   about?: string;
+  // The next thing to do on the screen: only one button at a time.
+  isNext?: boolean;
   pendingLabel: string;
   title: string;
   description: string;
@@ -103,7 +106,7 @@ export function ConfirmedWrite({
     <ConfirmDialog
       {...dialog}
       trigger={
-        <WriteButton ref={buttonRef} isPending={isPending}>
+        <WriteButton ref={buttonRef} isPending={isPending} variant={isNext ? "default" : "outline"}>
           {isPending ? pendingLabel : label}
           {about && (
             <>

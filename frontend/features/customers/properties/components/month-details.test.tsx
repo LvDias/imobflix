@@ -158,6 +158,18 @@ it("uses the fee of the contract when only the fee changed", async () => {
   await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
 });
 
+it.each<[string, Partial<MonthDetail>, string]>([
+  ["the contract is covered", { missing: 142_857, received: 107_143 }, "Usar este valor"],
+  ["the month is paid whole, with a transfer to do", paid(), "Usar este valor"],
+  ["something is missing also by the contract", { missing: 142_858, received: 107_142 }, "Registrar recebimento"],
+  ["the contract is covered, and the person only records", { missing: 0, toTransfer: 1, actions: ["transfer"] }, "Registrar repasse"],
+])("puts first, in a month to check, what is next: %s", (_, changes, name) => {
+  const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+  open(january({ ...changes, isToCheck: true, byContract }));
+  const main = within(region()).getAllByRole("button").filter(({ dataset }) => dataset.variant === "default");
+  expect(main.map(({ textContent }) => textContent)).toEqual([expect.stringMatching(new RegExp(`^${name}`))]);
+});
+
 it("asks to leave without rent a month that the contract does not have, with no word of a transfer in the second way", async () => {
   const byContract = { rent: 0, condominium: null, propertyTax: null, fee: 0, total: 0 };
   open(paid({ way: "direct", byContract }));
