@@ -361,7 +361,13 @@ async fn a_month_goes_from_open_to_paid_in_excess_and_back(pool: PgPool) {
     assert_eq!(shown["rental_version"], 2);
     assert_eq!(
         shown["actions"],
-        json!(["receipt", "transfer", "change_amounts", "remove_record"])
+        json!([
+            "receipt",
+            "transfer",
+            "deduction",
+            "change_amounts",
+            "remove_record"
+        ])
     );
 
     let amounts = json!({ "rent_cents": 240_000, "condominium_fee_cents": null,
@@ -371,8 +377,15 @@ async fn a_month_goes_from_open_to_paid_in_excess_and_back(pool: PgPool) {
     assert_eq!(why(&asked), (422, Some("confirms_excess"), None));
     let mut confirmed = amounts;
     confirmed["confirms_excess"] = true.into();
-    let changed = months.send(("PUT", &path), 1, confirmed).await;
-    assert_eq!(changed.1["data"]["excess_cents"], 10_000, "{}", changed.1);
+    confirmed["action_id"] = json!(Uuid::now_v7());
+    // The first one, and repeated from the old page and from the new one.
+    for version in [1, 1, 2] {
+        let changed = months
+            .send(("PUT", &path), version, confirmed.clone())
+            .await;
+        assert_eq!(changed.1["data"]["excess_cents"], 10_000, "{}", changed.1);
+        assert_eq!(changed.1["data"]["version"], 2);
+    }
     let back = json!({ "kind": "return", "amount_cents": 10_000 });
     let returned = months.add(month, 2, back).await;
     assert_eq!(returned.1["data"]["excess_cents"], 0, "{}", returned.1);
@@ -446,6 +459,10 @@ async fn the_same_action_is_recorded_once_and_two_receipts_never_pass_the_month(
         assert_eq!(answer.0, 200, "{}", answer.1);
         assert_eq!(answer.1["data"]["received_cents"], 150_000);
     }
+    assert_eq!(months.count(RECORDS).await, 1);
+    // Also when the page read the month again before repeating it.
+    let again = months.send(("POST", &path), 1, action.clone()).await;
+    assert_eq!(again.1["data"]["version"], 1, "{}", again.1);
     assert_eq!(months.count(RECORDS).await, 1);
     // It is of that month and kind only.
     let elsewhere = format!("{}/records", month_in(0));
@@ -622,4 +639,68 @@ async fn a_rental_with_a_payment_is_not_removed_and_one_without_takes_its_months
          + (SELECT count(*) FROM properties.rental_controls) \
          + (SELECT count(*) FROM properties.rentals)";
     assert_eq!(months.count(left).await, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_months_at_once_never_pass_the_brokerage(pool: PgPool) {
+    let months = Months::new(&pool, json!({ "brokerage_cents": 100_000 })).await;
+    assert_eq!(months.set(1, -2, "current").await.0, 200);
+    let of = |kind: &str, amount_cents: i64| json!({ "kind": kind, "amount_cents": amount_cents });
+    for month in [month_in(-2), month_in(-1)] {
+        let paid = months.add(month, 0, of("receipt", 250_000)).await;
+        assert_eq!(paid.0, 200, "{}", paid.1);
+    }
+    let deduct = |month| {
+        let mut record = of("deduction", 60_000);
+        record["reason"] = "brokerage".into();
+        months.add(month, 1, record)
+    };
+    let (one, other) = tokio::join!(deduct(month_in(-2)), deduct(month_in(-1)));
+    let mut answers = [why(&one), why(&other)];
+    answers.sort_unstable();
+    assert_eq!(answers[0].0, 200);
+    assert_eq!(answers[1], (422, Some("amount_cents"), None));
+    let control = months.get("month-control").await;
+    assert_eq!(control["brokerage_missing_cents"], 40_000);
+    let taken = "SELECT count(*) FROM properties.rental_month_records WHERE reason = 'brokerage'";
+    assert_eq!(months.count(taken).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn with_the_rent_paid_to_the_landlord_only_the_fee_is_received(pool: PgPool) {
+    let direct = json!({ "brokerage_cents": 100_000, "management": { "rent_receiver": "landlord",
+        "fee_cents": 25_000, "fee_percentage": null, "fee_base": null, "transfer_day": null } });
+    let months = Months::new(&pool, direct).await;
+    assert_eq!(months.set(1, -2, "current").await.0, 200);
+    let month = month_in(-1);
+    let half = json!({ "kind": "receipt", "amount_cents": 125_000 });
+    let paid = months.add(month, 0, half).await;
+    assert_eq!(paid.1["data"]["fee_to_receive_cents"], 12_500, "{}", paid.1);
+    let fee = |amount_cents: i64, kind: &str| json!({ "kind": "fee", "amount_cents": amount_cents, "fee_kind": kind });
+    let refused = months.add(month, 1, fee(12_501, "administration")).await;
+    assert_eq!(why(&refused), (422, Some("amount_cents"), None));
+    let transfer = json!({ "kind": "transfer", "amount_cents": 1, "confirms_advance": true,
+        "contact_id": months.landlord });
+    let refused = months.add(month, 1, transfer).await;
+    assert_eq!(why(&refused), (422, Some("kind"), None));
+
+    // The brokerage is apart from the fee of the month.
+    let taken = months.add(month, 1, fee(100_000, "brokerage")).await;
+    assert_eq!(
+        taken.1["data"]["fee_to_receive_cents"], 12_500,
+        "{}",
+        taken.1
+    );
+    assert_eq!(taken.1["data"]["brokerage"], Value::Null);
+    let taken = months.add(month, 2, fee(12_500, "administration")).await;
+    let shown = &taken.1["data"];
+    assert_eq!(
+        (&shown["fee_to_receive_cents"], &shown["received_fee_cents"]),
+        (&json!(0), &json!(12_500))
+    );
+    assert_eq!(shown["landlords"], json!([]));
+    let lines = months.get(&format!("months/{month}/changes")).await;
+    assert_eq!(lines[0]["content"]["fee_kind"], "administration");
+    assert_eq!(lines[1]["content"]["fee_kind"], "brokerage");
+    assert_eq!(lines[1]["content"]["reason"], Value::Null);
 }

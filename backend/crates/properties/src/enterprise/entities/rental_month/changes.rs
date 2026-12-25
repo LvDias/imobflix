@@ -4,10 +4,12 @@ use shared_kernel::UseCaseError;
 use time::Date;
 use uuid::Uuid;
 
-use super::{MonthAmounts, MonthControl, MonthRecords, MonthRefusal, MonthSheet, Receipt};
+use super::{
+    MonthAmounts, MonthControl, MonthLedger, MonthRecords, MonthRefusal, MonthSheet, Receipt,
+};
 use crate::enterprise::entities::property::MAX_CENTS;
 use crate::enterprise::entities::rental::{CHARGE, PRICE, Rental};
-use crate::enterprise::value_objects::RentReceiver;
+use crate::enterprise::value_objects::{DeductionReason, MonthFeeKind, RentReceiver};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MonthChange {
@@ -21,6 +23,17 @@ pub enum MonthChange {
         amount_cents: i64,
         contact_id: Uuid,
         confirms_advance: bool,
+    },
+    Deduction {
+        deducted_on: Date,
+        amount_cents: i64,
+        reason: DeductionReason,
+        confirms_advance: bool,
+    },
+    Fee {
+        received_on: Date,
+        amount_cents: i64,
+        kind: MonthFeeKind,
     },
     /// Of any kind, by its id.
     Removal(Uuid),
@@ -41,6 +54,8 @@ impl MonthChange {
             Self::Receipt(_) => "receipt",
             Self::Return { .. } => "return",
             Self::Transfer { .. } => "transfer",
+            Self::Deduction { .. } => "deduction",
+            Self::Fee { .. } => "fee",
             Self::Removal(_) => "removal",
             Self::Amounts { .. } => "amounts_changed",
             Self::ContractAmounts(_) => "contract_amounts_used",
@@ -66,6 +81,8 @@ pub enum MonthAction {
     Receipt,
     Return,
     Transfer,
+    Deduction,
+    Fee,
     ChangeAmounts,
     UseContractAmounts,
     Dismiss,
@@ -121,13 +138,29 @@ fn check_amounts(before: &MonthAmounts, after: &MonthAmounts) -> Result<(), UseC
     }
 }
 
+/// `left` is what is missing in the whole rental, and what of it fits in the month.
+fn check_brokerage(
+    field: &str,
+    amount_cents: i64,
+    left: Option<[i64; 2]>,
+) -> Result<(), UseCaseError> {
+    match left {
+        None => invalid(field, "O contrato não tem corretagem da locação."),
+        Some([_, fits_cents]) if amount_cents > fits_cents => {
+            let message = "Passa do que falta da comissão, ou do que cabe neste mês.";
+            invalid("amount_cents", message)
+        }
+        Some(_) => Ok(()),
+    }
+}
+
 impl MonthSheet {
     /// The amounts and the dismissal after it: a record is not in them, and the caller stores it. The caller
     /// holds the property, and the rental and the month are the ones of the page.
     pub fn change(
         &mut self,
         change: &MonthChange,
-        (rental, control): (&Rental, &MonthControl),
+        (rental, ledger): (&Rental, &MonthLedger),
         today: Date,
     ) -> Result<Option<MonthRefusal>, UseCaseError> {
         if self.account.is_dismissed && !matches!(change, MonthChange::DismissalUndone) {
@@ -135,6 +168,7 @@ impl MonthSheet {
                 "Este mês foi dispensado. Desfaça a dispensa antes.".into(),
             ));
         }
+        let control = &ledger.control;
         match *change {
             MonthChange::Receipt(receipt) => self.check_receipt(&receipt, today)?,
             MonthChange::Return {
@@ -156,11 +190,7 @@ impl MonthSheet {
                 contact_id,
                 confirms_advance,
             } => {
-                if self.account.rent_receiver == RentReceiver::Landlord {
-                    let message =
-                        "Neste mês o inquilino paga direto ao proprietário, e não há repasse.";
-                    return invalid("kind", message);
-                }
+                self.check_way(RentReceiver::Broker)?;
                 check_day(transferred_on, today)?;
                 if !(1..=MAX_CENTS).contains(&amount_cents) {
                     return invalid("amount_cents", PRICE);
@@ -168,9 +198,49 @@ impl MonthSheet {
                 if !rental.record().terms.landlord_ids.contains(&contact_id) {
                     return invalid("contact_id", "Escolha um proprietário desta locação.");
                 }
-                if amount_cents > self.account.balance().to_transfer_cents && !confirms_advance {
-                    let message = "Este valor passa do que há para repassar. O resto vai ficar como adiantado.";
-                    return invalid("confirms_advance", message);
+                self.check_advance(amount_cents, confirms_advance)?;
+            }
+            MonthChange::Deduction {
+                deducted_on,
+                amount_cents,
+                reason,
+                confirms_advance,
+            } => {
+                self.check_way(RentReceiver::Broker)?;
+                check_day(deducted_on, today)?;
+                if !(1..=MAX_CENTS).contains(&amount_cents) {
+                    return invalid("amount_cents", PRICE);
+                }
+                match reason {
+                    DeductionReason::Brokerage => {
+                        // Never above what there is to transfer, not even confirmed.
+                        let left = ledger.brokerage(rental, &self.account);
+                        check_brokerage("reason", amount_cents, left)?;
+                    }
+                    _ => self.check_advance(amount_cents, confirms_advance)?,
+                }
+            }
+            MonthChange::Fee {
+                received_on,
+                amount_cents,
+                kind,
+            } => {
+                self.check_way(RentReceiver::Landlord)?;
+                check_day(received_on, today)?;
+                if !(1..=MAX_CENTS).contains(&amount_cents) {
+                    return invalid("amount_cents", PRICE);
+                }
+                match kind {
+                    MonthFeeKind::Administration => {
+                        if amount_cents > self.account.balance().fee_to_receive_cents {
+                            let message = "Passa da taxa a receber neste mês.";
+                            return invalid("amount_cents", message);
+                        }
+                    }
+                    MonthFeeKind::Brokerage => {
+                        let left = ledger.brokerage(rental, &self.account);
+                        check_brokerage("fee_kind", amount_cents, left)?;
+                    }
                 }
             }
             MonthChange::Removal(id) => {
@@ -208,23 +278,26 @@ impl MonthSheet {
         Ok(None)
     }
 
-    pub fn actions(&self, rental: &Rental, control: &MonthControl) -> Vec<MonthAction> {
+    pub fn actions(&self, rental: &Rental, ledger: &MonthLedger) -> Vec<MonthAction> {
         if self.account.is_dismissed {
             return vec![MonthAction::UndoDismissal];
         }
         let has_records = self.has_records();
+        let is_ours = self.account.rent_receiver == RentReceiver::Broker;
+        let brokerage = ledger.brokerage(rental, &self.account);
+        let has_fee = self.account.balance().fee_to_receive_cents > 0
+            || brokerage.is_some_and(|[missing_cents, _]| missing_cents > 0);
         [
             // Also in one already paid, for the late charges.
             (MonthAction::Receipt, true),
             (MonthAction::Return, self.account.balance().excess_cents > 0),
-            (
-                MonthAction::Transfer,
-                self.account.rent_receiver == RentReceiver::Broker,
-            ),
+            (MonthAction::Transfer, is_ours),
+            (MonthAction::Deduction, is_ours),
+            (MonthAction::Fee, !is_ours && has_fee),
             (MonthAction::ChangeAmounts, true),
             (
                 MonthAction::UseContractAmounts,
-                self.by_contract(rental, control).is_some(),
+                self.by_contract(rental, &ledger.control).is_some(),
             ),
             (MonthAction::Dismiss, !has_records),
             (MonthAction::RemoveRecord, has_records),
@@ -232,6 +305,30 @@ impl MonthSheet {
         .into_iter()
         .filter_map(|(action, is_possible)| is_possible.then_some(action))
         .collect()
+    }
+
+    /// The way of the money of the month, which may not be the one of the contract any more.
+    fn check_way(&self, rent_receiver: RentReceiver) -> Result<(), UseCaseError> {
+        match self.account.rent_receiver {
+            receiver if receiver == rent_receiver => Ok(()),
+            RentReceiver::Broker => invalid(
+                "kind",
+                "Neste mês o aluguel passa por você, e a sua taxa já sai dele.",
+            ),
+            RentReceiver::Landlord => invalid(
+                "kind",
+                "Neste mês o inquilino paga direto ao proprietário, e não há repasse.",
+            ),
+        }
+    }
+
+    fn check_advance(&self, amount_cents: i64, is_confirmed: bool) -> Result<(), UseCaseError> {
+        if amount_cents > self.account.balance().to_transfer_cents && !is_confirmed {
+            let message =
+                "Este valor passa do que há para repassar. O resto vai ficar como adiantado.";
+            return invalid("confirms_advance", message);
+        }
+        Ok(())
     }
 
     fn has_records(&self) -> bool {

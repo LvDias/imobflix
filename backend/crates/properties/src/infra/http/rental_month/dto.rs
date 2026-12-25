@@ -330,6 +330,8 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
             MonthAction::Receipt => Self::Receipt,
             MonthAction::Return => Self::Return,
             MonthAction::Transfer => Self::Transfer,
+            MonthAction::Deduction => Self::Deduction,
+            MonthAction::Fee => Self::Fee,
             MonthAction::ChangeAmounts => Self::ChangeAmounts,
             MonthAction::UseContractAmounts => Self::UseContractAmounts,
             MonthAction::Dismiss => Self::Dismiss,
@@ -605,11 +607,26 @@ impl RecordPropertyRentalMonthBody {
                 contact_id,
                 confirms_advance,
             },
-            // shortcut: 404 until their rules come, with the brokerage
-            PropertyRentalMonthRecordBody::Deduction { .. }
-            | PropertyRentalMonthRecordBody::Fee { .. } => {
-                return Err(UseCaseError::NotFound("property rental month"));
-            }
+            PropertyRentalMonthRecordBody::Deduction {
+                on,
+                amount_cents,
+                reason,
+                confirms_advance,
+            } => MonthChange::Deduction {
+                deducted_on: date("on", &on)?,
+                amount_cents,
+                reason: reason.into(),
+                confirms_advance,
+            },
+            PropertyRentalMonthRecordBody::Fee {
+                on,
+                amount_cents,
+                fee_kind,
+            } => MonthChange::Fee {
+                received_on: date("on", &on)?,
+                amount_cents,
+                kind: fee_kind.into(),
+            },
         };
         let versions = (self.rental_version, self.month_version);
         Ok(request(ids, versions, Some(self.action_id), change))

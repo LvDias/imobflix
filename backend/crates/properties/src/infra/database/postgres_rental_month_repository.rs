@@ -296,15 +296,15 @@ async fn insert_record(
     conn: &mut PgConnection,
     update: &MonthUpdate<'_>,
     receipt: Receipt,
-    contact_id: Option<Uuid>,
+    (contact_id, reason): (Option<Uuid>, Option<&str>),
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let record = update.rental.record();
     let saved = sqlx::query(
         "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, \
          action_id, kind, happened_on, amount_cents, late_charges_cents, contact_id, \
-         recorded_by_member_id, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+         recorded_by_member_id, created_at, reason) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          ON CONFLICT (workspace_id, action_id) DO NOTHING",
     )
     .bind(receipt.id)
@@ -319,6 +319,7 @@ async fn insert_record(
     .bind(contact_id)
     .bind(update.member_id)
     .bind(now)
+    .bind(reason)
     .execute(conn)
     .await?;
     one_saved(saved.rows_affected())
@@ -615,7 +616,7 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
             return Ok(Some(MonthRefusal::MonthChanged));
         }
         let before = sheet.account.amounts;
-        let contract = (update.rental, &ledger.control);
+        let contract = (update.rental, &ledger);
         if let Some(refusal) = sheet.change(&update.change, contract, today)? {
             return Ok(Some(refusal));
         }
@@ -628,14 +629,14 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         };
         match update.change {
             MonthChange::Receipt(receipt) => {
-                insert_record(&mut tx, &update, receipt, None, now).await?;
+                insert_record(&mut tx, &update, receipt, (None, None), now).await?;
             }
             MonthChange::Return {
                 returned_on,
                 amount_cents,
             } => {
                 let record = without_charges(returned_on, amount_cents);
-                insert_record(&mut tx, &update, record, None, now).await?;
+                insert_record(&mut tx, &update, record, (None, None), now).await?;
             }
             MonthChange::Transfer {
                 transferred_on,
@@ -644,7 +645,26 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
                 ..
             } => {
                 let record = without_charges(transferred_on, amount_cents);
-                insert_record(&mut tx, &update, record, Some(contact_id), now).await?;
+                insert_record(&mut tx, &update, record, (Some(contact_id), None), now).await?;
+            }
+            MonthChange::Deduction {
+                deducted_on,
+                amount_cents,
+                reason,
+                ..
+            } => {
+                let record = without_charges(deducted_on, amount_cents);
+                let reason = (None, Some(reason.as_str()));
+                insert_record(&mut tx, &update, record, reason, now).await?;
+            }
+            MonthChange::Fee {
+                received_on,
+                amount_cents,
+                kind,
+            } => {
+                let record = without_charges(received_on, amount_cents);
+                let reason = (None, Some(kind.as_str()));
+                insert_record(&mut tx, &update, record, reason, now).await?;
             }
             MonthChange::Removal(id) => remove_record(&mut tx, &update, id, now).await?,
             MonthChange::Amounts { amounts, .. } | MonthChange::ContractAmounts(amounts) => {

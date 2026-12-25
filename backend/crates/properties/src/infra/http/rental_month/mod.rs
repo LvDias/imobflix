@@ -349,7 +349,7 @@ async fn list_property_rental_month_changes(
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
         (status = 409, description = "month_changed or person_erased. Without a reason and with the message to show: the month was dismissed, or the control is off", body = PropertyRentalMonthErrorBody),
-        (status = 422, description = "field is on: missing or after today. amount_cents: zero, or above what the month takes, and for the brokerage above fits_cents. late_charges_cents: below zero, or zero with amount_cents at zero, which is what a paid month refuses. contact_id: not a landlord of the rental now. kind: a kind that the way of the money of this month does not have. confirms_advance: above what there is to transfer; ask the person and send it again as true", body = ErrorBody),
+        (status = 422, description = "field is on: missing or after today. amount_cents: zero, or above what the month takes, and for the brokerage above fits_cents. late_charges_cents: below zero, or zero with amount_cents at zero, which is what a paid month refuses. contact_id: not a landlord of the rental now. reason or fee_kind: brokerage, and the contract has none. kind: a kind that the way of the money of this month does not have. confirms_advance: above what there is to transfer; ask the person and send it again as true", body = ErrorBody),
     )
 )]
 async fn record_property_rental_month(
