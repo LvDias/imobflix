@@ -1,5 +1,10 @@
+use shared_kernel::Storage;
+
 use super::deal_properties::{buyer, close, deal, read, spawn, wait_for};
-use super::property_owners::{contact, property, takes_the_role};
+use super::property_owners::{
+    Act, ActsMeanwhile, anonymize, contact, property, set_owners, takes_the_role,
+};
+use super::uploads::{JPG, upload};
 use super::*;
 
 const EVERY_LIST_STARTED: &str = "2026-01-01";
@@ -317,5 +322,91 @@ async fn a_link_and_a_change_of_its_development_wait_for_each_other(pool: PgPool
             assert_eq!(seen["version"], 1, "{case}");
         }
     }
+    app.close().await;
+}
+
+fn with_storage(app: &PgPool, storage: Arc<dyn Storage>) -> Router {
+    let (auth, mut customers) = assistant_locks::contexts(app);
+    customers.storage = storage;
+    showing_the_active_account(http::router(
+        app.clone(),
+        auth,
+        customers,
+        assistant_on(),
+        roomy(),
+        UploadLimits::default(),
+        BodyLimits::default(),
+    ))
+}
+
+async fn send_image(router: &Router, session: &str, owner: &str) -> (u16, Value, bool) {
+    let key = Uuid::now_v7();
+    let uri = format!("{owner}/photos?action_id={key}&batch_id={key}&place=1");
+    upload(router, session, ("POST", &uri), JPG.to_vec()).await
+}
+
+#[sqlx::test(migrations = false)]
+async fn anonymizing_the_owner_of_a_property_leaves_the_images_of_the_developments(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::default());
+    let router = with_storage(&app, storage.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let rui = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+    let rui = contact(&router, &session, rui).await;
+    let flat = property(&router, &session, json!({})).await;
+    let set = set_owners(&router, &session, &flat, (1, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let (tower, plan) = launch(&router, &session, "Torre Inventada").await;
+    let tower = format!("/api/developments/{tower}");
+    let plan = format!("{tower}/floor-plans/{plan}");
+    for owner in [&format!("/api/properties/{flat}"), &tower, &plan] {
+        let sent = send_image(&router, &session, owner).await;
+        assert_eq!(sent.0, 201, "{owner} {}", sent.1);
+    }
+
+    assert_eq!(
+        anonymize(&router, &session, &rui, "Rui Inventado").await,
+        204
+    );
+    let left: Vec<(bool, i64)> = sqlx::query_as(
+        "SELECT property_id IS NULL, count(*) FROM properties.photos GROUP BY property_id IS NULL",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, [(true, 2)]);
+    let files = storage.list(ana.workspace_id, "property-photos").await;
+    assert_eq!(files.unwrap().len(), 2);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_image_on_its_way_while_its_floor_plan_is_removed_leaves_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let (tower, plan) = launch(&router, &session, "Torre Inventada").await;
+    let plan = format!("/api/developments/{tower}/floor-plans/{plan}");
+    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::default());
+    let sending = with_storage(
+        &app,
+        Arc::new(ActsMeanwhile {
+            storage: storage.clone(),
+            router: router.clone(),
+            session: session.clone(),
+            act: Act::Delete(format!("{plan}?version=1")),
+        }),
+    );
+    let refused = send_image(&sending, &session, &plan).await;
+    assert_eq!((refused.0, refused.1), (409, json!("refused")));
+    let photos: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(photos, 0);
+    let files = storage.list(ana.workspace_id, "property-photos").await;
+    assert!(files.unwrap().is_empty());
     app.close().await;
 }

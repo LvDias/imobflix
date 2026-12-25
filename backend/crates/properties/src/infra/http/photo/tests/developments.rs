@@ -64,6 +64,20 @@ async fn new_floor_plan(api: &Api, development: &str, name: &str) -> String {
     format!("{plans}/{}", id_of(&added["data"]))
 }
 
+/// By its route, while an image of it is being prepared.
+struct RemovesTheFloorPlan(Arc<Scene>);
+
+impl PhotoPreparer for RemovesTheFloorPlan {
+    fn prepare(
+        &self,
+        original: Vec<u8>,
+        kind: PhotoKind,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+        tokio::runtime::Handle::current().block_on(self.0.remove_floor_plan());
+        WebpPreparer.prepare(original, kind)
+    }
+}
+
 fn refused(answer: &(u16, Value)) -> (u16, &str) {
     let message = answer.1["error"]["message"].as_str();
     (answer.0, message.unwrap_or_default())
@@ -273,12 +287,19 @@ async fn a_removed_floor_plan_loses_its_images_and_only_them(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_floor_plan_removed_while_its_image_is_prepared_leaves_no_file(pool: PgPool) {
     let mut scene = Scene::new(&pool).await;
-    let api = scene.at_floor_plan();
-    api.sent(jpg(10, 10)).await;
-    let removal = "DELETE FROM properties.photos; \
-                   UPDATE properties.floor_plans SET deleted_at = now()";
-    api.prepare_with(Meanwhile(pool.clone(), removal)).await;
-    assert!(api.files().await.is_empty());
+    let kept = scene.at_development().sent(jpg(10, 10)).await;
+    scene.api.prepare_all().await;
+    let files = scene.api.files().await;
+    scene.at_floor_plan().sent(jpg(10, 10)).await;
+    let scene = Arc::new(scene);
+    let prepared = scene.api.prepare_with(RemovesTheFloorPlan(scene.clone()));
+    prepared.await;
+    let left: Vec<String> = sqlx::query_scalar("SELECT id::text FROM properties.photos")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [kept]);
+    assert_eq!(scene.api.files().await, files);
 }
 
 #[sqlx::test(migrations = false)]
