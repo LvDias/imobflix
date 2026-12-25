@@ -140,6 +140,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
+        has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
     };
     if let Some(chat) = &chat {
         let mailer = chat.alert_email.as_ref().map(|to| {

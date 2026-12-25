@@ -20,7 +20,10 @@ pub use client_ip::ClientIp;
 pub use document::{Document, DocumentType};
 pub use encryption::Encryption;
 pub use error::{ErrorBody, ErrorDetail, UseCaseError};
-pub use outbox::{AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, WORKSPACE_CREATED};
+pub use outbox::{
+    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD,
+    WORKSPACE_CREATED,
+};
 pub use pagination::{PageMeta, PageRequest};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
 pub use uploaded_file::{FileType, MAX_FILE_BYTES, UploadedFile, file_name_of_headers};

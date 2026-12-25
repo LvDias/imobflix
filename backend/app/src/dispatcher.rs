@@ -5,10 +5,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use audit::AuditRecordedConsumer;
 use billing::WorkspaceCreatedConsumer;
+use customers::CaptorToldConsumer;
 use finance::DealConsumer;
 use shared_kernel::{
-    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, UseCaseError, WORKSPACE_CREATED,
-    clock, outbox,
+    AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD, UseCaseError,
+    WORKSPACE_CREATED, clock, outbox,
 };
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -46,6 +47,13 @@ impl EventConsumer for DealConsumer {
     }
 }
 
+#[async_trait]
+impl EventConsumer for CaptorToldConsumer {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.handle(event).await
+    }
+}
+
 #[derive(Default)]
 pub struct Consumers {
     by_type: BTreeMap<&'static str, Box<dyn EventConsumer>>,
@@ -57,6 +65,7 @@ impl Consumers {
             .with(AUDIT_RECORDED, AuditRecordedConsumer::new(pool.clone()))
             .with(DEAL_CLOSED, DealConsumer::new(pool.clone()))
             .with(DEAL_REOPENED, DealConsumer::new(pool.clone()))
+            .with(PROPERTY_CAPTOR_TOLD, CaptorToldConsumer::new(pool.clone()))
             .with(
                 WORKSPACE_CREATED,
                 WorkspaceCreatedConsumer::new(pool.clone()),
@@ -117,8 +126,8 @@ pub async fn warn_if_stuck(
     let text = format!(
         "Eventos esperando há mais de 1 hora: {waiting}.\n\
          Eventos que saíram da fila sem ser entregues: {gave_up}.\n\n\
-         Até serem entregues, podem faltar registros na auditoria, comissões de negócios fechados e a \
-         assinatura de contas novas.\n\n\
+         Até serem entregues, podem faltar registros na auditoria, comissões de negócios fechados, avisos de \
+         mudança em imóveis e a assinatura de contas novas.\n\n\
          Procure \"outbox\" no log da API e conserte a causa. Um evento que falha é tentado por cerca \
          de 4 horas e depois sai da fila. O que saiu só volta com o comando de docs/ops/gateways.md, e \
          este aviso se repete todo dia até lá.\n"

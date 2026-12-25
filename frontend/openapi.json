@@ -43316,6 +43316,59 @@
           }
         }
       },
+      "MyFollowedDealDto": {
+        "type": "object",
+        "description": "The other fields are as in FollowedDealDto",
+        "required": [
+          "property_id",
+          "code",
+          "title",
+          "stage"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0017"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FollowedStageDto"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MyFollowedDealListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyFollowedDealDto"
+            }
+          }
+        }
+      },
       "NetWorthDto": {
         "type": "object",
         "description": "In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative",

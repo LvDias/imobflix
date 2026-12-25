@@ -4,6 +4,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::captor_notice::{Told, tell_captor};
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::postgres_side_request_repository::cancel_open;
@@ -535,7 +536,16 @@ impl PropertyRepository for PostgresPropertyRepository {
         let (before, after) = (&change.before, &change.after);
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
+        let sections = before.data().changed_sections(after.data());
+        let mut told: Vec<Told> = sections.into_iter().map(Told::of).collect();
+        if !prices.is_empty() {
+            told.push(Told::Price);
+        }
+        if before.record().status != after.record().status {
+            told.push(Told::Status);
+        }
         record_prices(&mut tx, prices, after.record(), change.member_id).await?;
+        tell_captor(&mut tx, &writer, after.record().id, &told).await?;
         outbox::publish(&mut tx, &change.audit).await?;
         tx.commit().await?;
         Ok(())

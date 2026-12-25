@@ -1,3 +1,4 @@
+mod captor_notice;
 mod deal_copies;
 #[cfg(test)]
 mod departed_reads;
@@ -22,7 +23,7 @@ mod write_door;
 pub use deal_copies::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
-    property_owners,
+    named_properties, property_owners,
 };
 pub use owner_lock::{HeldCustomer, NamedCustomer, OwnerLock};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;

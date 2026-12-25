@@ -16,7 +16,7 @@ mod hold_facts;
 pub mod leads;
 mod membership;
 mod owned_properties;
-mod owner_notices;
+pub mod owner_notices;
 mod ownership_requests;
 pub mod places;
 mod postgres_activity_repository;

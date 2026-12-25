@@ -94,6 +94,14 @@ async fn the_captor_reads_the_stage_the_date_and_the_short_name_and_nothing_else
         let mine = read(&team.router, session, MINE).await;
         assert_eq!(mine["data"], json!([]));
     }
+    // Nor who captures it and is an assistant now.
+    let role_change = "UPDATE auth.members SET role = $1 WHERE id = $2";
+    for (role, status) in [("assistant", 403), ("broker", 200)] {
+        let changed = sqlx::query(role_change).bind(role).bind(team.caio_id);
+        changed.execute(&pool).await.unwrap();
+        let answer = get_as(&team.router, &team.of_caio, &followed.uri()).await;
+        assert_eq!(answer.0, status, "{}", answer.1);
+    }
     // Nor does another account, which asks by the same property.
     let stranger = Actor::new(Uuid::now_v7(), Uuid::now_v7(), vec![], Channel::Web);
     let stranger = stranger.in_agency(Uuid::now_v7());
@@ -163,7 +171,13 @@ async fn only_the_live_deals_of_others_are_followed_and_the_ended_ones_for_30_da
             Value::Null,
         ),
         (
-            "UPDATE customers.contacts SET deleted_at = NULL, transferred_at = now() WHERE id = $1",
+            "UPDATE customers.contacts SET anonymized_at = now() WHERE id = $1",
+            customer,
+            Value::Null,
+        ),
+        (
+            "UPDATE customers.contacts SET anonymized_at = NULL, deleted_at = NULL, \
+             transferred_at = now() WHERE id = $1",
             customer,
             Value::Null,
         ),

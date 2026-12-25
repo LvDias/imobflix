@@ -191,7 +191,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "owner_notices",
-        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id",
     ),
     (
         "ownership_requests",

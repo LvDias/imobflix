@@ -1647,3 +1647,75 @@ async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: Pg
     let saved = own(&captor).await;
     assert_eq!(saved.0, 200, "{}", saved.1);
 }
+
+/// What the captor is told when another person writes by each route in their own property. A new route is
+/// decided here.
+fn told(route: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    let (method, path) = route.split_once(" /properties/{id}").unwrap();
+    let edited = |section| Some(("property_edited", vec![section]));
+    match (method, path) {
+        // Only the captor does these in an own property.
+        ("DELETE", "") | ("POST", "/restoration") | ("PUT", "/captor" | "/owners") => None,
+        // Whoever does not ask answers, and both read the request in the property.
+        ("POST", path) if path.starts_with(SIDE) => None,
+        // It changes no data of the rental.
+        ("POST", "/rentals/{rental_id}/renewal-dismissal") => None,
+        ("PUT", "/status") => Some(("property_status_changed", vec![])),
+        ("PATCH", "") => edited("data"),
+        ("PUT", "/registry-number") => edited("registry_number"),
+        (_, path) if path.starts_with("/photos") => edited("photos"),
+        (_, path) if path.starts_with("/documents") => edited("files"),
+        (_, path) if path.starts_with("/authorizations") => edited("authorization"),
+        (_, path) if path.starts_with("/rentals") => edited("rental"),
+        _ => panic!("say in told what the captor reads of {route}"),
+    }
+}
+
+/// Writes by every route and compares what was told, whole: a value would be one more field.
+async fn tells(pool: PgPool, belongs_to: &str, is_by_another: bool) {
+    let mut hidden = Hidden::new(&pool).await;
+    hidden.open_to_agencies();
+    let twin = hidden.twin().await;
+    let [captor_id, manager_id] = [(); 2].map(|()| Uuid::now_v7());
+    for person in [hidden.scene.rui, hidden.scene.lia] {
+        hidden.scene.api.owners.bring(person, captor_id);
+    }
+    let who = match is_by_another {
+        true => hidden.person(&WHOLE, manager_id),
+        false => hidden.person(&WHOLE, captor_id),
+    };
+    for route in writes() {
+        hidden.belongs(belongs_to, captor_id).await;
+        let (sent, to) = hidden.valid(&route, twin, &who).await;
+        let (status, answer) = hidden.answer(&who, &route, sent, to).await;
+        let expected = told(&route);
+        if expected.is_some() {
+            assert!((200..300).contains(&status), "{route} {status} {answer}");
+        }
+        let expected = expected.filter(|_| is_by_another && belongs_to == "captor");
+        let property = to.map_or_else(|| hidden.id("id").to_string(), |id| id.to_string());
+        let expected = expected.map(|(kind, sections)| {
+            json!({ "property_id": property, "captor_member_id": captor_id,
+                "actor_member_id": manager_id, "kind": kind, "sections": sections })
+        });
+        let events = "DELETE FROM kernel.outbox WHERE event_type = 'property.captor_told' \
+                      RETURNING payload";
+        let events: Vec<Value> = sqlx::query_scalar(events).fetch_all(&pool).await.unwrap();
+        assert_eq!(events, Vec::from_iter(expected), "{route}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_captor_is_told_what_another_person_changes_in_their_own_property(pool: PgPool) {
+    tells(pool, "captor", true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_told_of_what_they_change_themselves(pool: PgPool) {
+    tells(pool, "captor", false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_told_of_a_property_of_the_agency(pool: PgPool) {
+    tells(pool, "agency", true).await;
+}
