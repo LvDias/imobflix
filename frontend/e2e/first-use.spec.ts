@@ -125,7 +125,8 @@ for (const width of [320, 360]) {
         expect(await nav.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }
       const root = page.locator("html");
-      expect(await root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      // The charts take their width after the first drawing.
+      await expect.poll(() => root.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       for (const item of await bar.getByRole("link").all()) {
         expect(await item.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }

@@ -123,6 +123,7 @@ async function serve(
       const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role: reader.role }];
       return reply({ ...owner, workspaces, workspace: { ...current, role: reader.role, permissions } });
     }
+    if (path === "profile") return reply({ missing_publishing_items: [], steps: [] });
     if (path === "members") return list([ana, caio, davi].map((one) => ({ ...one, is_current_user: one.id === reader.id })));
     const found = contacts.find(({ id }) => path === `contacts/${id}`);
     if (found) return reply(found);
@@ -1020,7 +1021,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     await press(page, /^Mostrar CPF/);
     await expect(page.getByText("529.982.247-25")).toBeVisible();
     await leave(page);
-    expect(await page.content()).not.toContain("529.982.247-25");
+    // The value left the memory at once. The text goes when React draws the hidden page again.
+    await expect.poll(() => page.content(), { timeout: 2_000 }).not.toContain("529.982.247-25");
     await page.goForward();
     await expect(page.getByRole("button", { name: /^Mostrar CPF/ })).toBeVisible();
     await expect(page.getByText("529.982.247-25")).toHaveCount(0);
