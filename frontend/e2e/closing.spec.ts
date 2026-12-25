@@ -502,7 +502,12 @@ test.describe("the page left behind", () => {
       await expect(page).toHaveURL((url) => url.pathname === `/negocios/${id}`);
       await page.clock.runFor(1_000);
       for (const [label, value] of Object.entries(typed)) await expect(buyer.getByLabel(label, { exact: true })).toHaveValue(value);
-      await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+      // The page was hidden with the cursor in it, so it is written as an amount only when the person leaves the field.
+      const fee = sheet(page).getByLabel("Honorários em reais");
+      await expect(fee).toHaveValue("9100");
+      await fee.focus();
+      await fee.blur();
+      await expect(fee).toHaveValue("9.100,00");
     });
   }
 
