@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
+import type { components } from "../lib/api/schema";
 import { newProfile } from "../features/profile/components/test-support";
 import { expect, owner, test } from "./test";
 
@@ -39,9 +40,14 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
       if (method === "POST" && request.postDataJSON().token === "outro") {
         session.kept = { id: id("e2"), workspace_name: "Conta Oito" };
       }
-      return route.fulfill({
-        json: { data: { ...session.kept, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
-      });
+      const invitation: components["schemas"]["OpenedInvitationDto"] = {
+        ...session.kept,
+        kind: "member",
+        workspace_kind: "individual",
+        role: "assistant",
+        viewer: "recipient",
+      };
+      return route.fulfill({ json: { data: invitation } });
     }
     if (path === "opened-invitation/accept") {
       if (request.postDataJSON().invitation_id !== session.kept.id) return route.fulfill(refuse(409, "invitation_changed"));

@@ -183,7 +183,7 @@ function DealTable({
             const changed = localDateTime(updated_at);
             return (
               <TableRow key={id} data-deal={id}>
-                <TableCell className="min-w-48 whitespace-normal">
+                <TableCell className="min-w-44 whitespace-normal">
                   <Link href={`/negocios/${id}`} className="line-clamp-2 text-primary underline wrap-anywhere">
                     {customer.name}
                   </Link>
@@ -196,7 +196,7 @@ function DealTable({
                 <TableCell className="text-right">
                   {typeof value_cents === "number" ? <Money cents={value_cents} /> : missing}
                 </TableCell>
-                <TableCell className="min-w-44 whitespace-normal">
+                <TableCell className="min-w-40 whitespace-normal">
                   {!stage || isOpenStage(stage) ? <NextAction action={deal.next_action} /> : <Outcome deal={deal} />}
                 </TableCell>
                 <TableCell className="tabular-nums">

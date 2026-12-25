@@ -79,9 +79,9 @@ async function mockPeople(page: Page) {
   const api = {
     members: [person(0, { name: owner.name, email: owner.email, role: "owner", is_current_user: true }), person(1), person(2)],
     invitations: [
-      { id: "i1", email: "davi@exemplo.com", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
-      { id: "i2", email: person(9).email ?? "", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
-    ] as Schemas["InvitationDto"][],
+      { id: "i1", email: "davi@exemplo.com", kind: "member", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
+      { id: "i2", email: person(9).email ?? "", kind: "member", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+    ] satisfies Schemas["InvitationDto"][] as Schemas["InvitationDto"][],
     total: 0,
   };
   await page.route("**/api/members?**", (route) =>
