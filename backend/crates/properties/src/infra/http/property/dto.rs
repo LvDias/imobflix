@@ -11,16 +11,18 @@ use crate::application::repositories::traits::{
     RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::usecases::photo::PhotoView;
-use crate::application::usecases::property::PropertyDetails;
 use crate::application::usecases::property::changes::PropertyChanges;
+use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
+use crate::application::usecases::property::{ListingDetails, PropertyDetails};
 use crate::enterprise::entities::PriceChange;
 use crate::enterprise::value_objects::{Guarantee, Status};
 use crate::infra::http::options::{
-    PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyCategoryDto, PropertyGuaranteeDto,
-    PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto,
-    PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
+    PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyBelongsToDto, PropertyCategoryDto,
+    PropertyGuaranteeDto, PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto,
+    PropertySectionDto, PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto,
+    PropertyTaxPeriodDto, sent,
 };
 use crate::infra::http::photo::dto::PropertyPhotoDto;
 
@@ -222,13 +224,14 @@ macro_rules! property_body {
 }
 
 property_body!(
-    "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused",
+    "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. belongs_to says who the owner authorized: required in an agency and refused in an individual account. A field that the category or the purpose does not have is refused",
     RegisterPropertyBody {
         action_id: Uuid,
         #[schema(value_type = PropertyPurposeDto, required = true)]
         purpose: Option<PropertyPurposeDto>,
         #[schema(value_type = PropertyCategoryDto, required = true)]
         category: Option<PropertyCategoryDto>,
+        belongs_to: Option<PropertyBelongsToDto>,
         #[serde(default)]
         #[schema(required = true)]
         state: String,
@@ -247,6 +250,7 @@ impl RegisterPropertyBody {
             action_id: self.action_id,
             purpose: required("purpose", self.purpose)?,
             category: required("category", self.category)?,
+            belongs_to: self.belongs_to.map(Into::into),
             place: [&mut self.state, &mut self.city, &mut self.district].map(std::mem::take),
             changes: self.details()?,
         })
@@ -448,6 +452,9 @@ struct PropertyDto {
     monthly_total_cents: Option<i64>,
     missing: Vec<PropertyMissingDto>,
     can_manage: bool,
+    /// Left out in an individual account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listing: Option<PropertyListingDto>,
     has_price_history: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
@@ -476,6 +483,7 @@ impl From<PropertyDetails> for PropertyDto {
             },
             anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
+            listing: details.listing.map(Into::into),
             has_price_history: stored.has_price_history,
             created_at: stored.created_at,
             updated_at: stored.updated_at,
@@ -517,6 +525,126 @@ impl From<PropertyDetails> for PropertyDto {
             reference_points: data.reference_points,
             description: data.description,
             private_notes: details.shows_private_notes.then_some(data.private_notes),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency"
+)]
+struct PropertyListingDto {
+    belongs_to: PropertyBelongsToDto,
+    captor: Option<PropertyAuthorDto>,
+    is_captor: bool,
+    can_edit: bool,
+    can_change_captor: bool,
+}
+
+impl From<ListingDetails> for PropertyListingDto {
+    fn from(listing: ListingDetails) -> Self {
+        Self {
+            belongs_to: listing.belongs_to.into(),
+            captor: listing.captor.map(|name| PropertyAuthorDto { name }),
+            is_captor: listing.is_captor,
+            can_edit: listing.can_edit,
+            can_change_captor: listing.can_change_captor,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "What the whole team of an agency reads of a property. It says nothing of the owner, the exact address, the private notes, the registry number, the files, the history and the rental. Areas as in PropertyDto"
+)]
+struct PropertyOverviewDto {
+    id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    status: PropertyStatusDto,
+    title: String,
+    purpose: PropertyPurposeDto,
+    category: PropertyCategoryDto,
+    sale_price_cents: Option<i64>,
+    accepts_financing: Option<bool>,
+    accepts_exchange: Option<bool>,
+    rent_cents: Option<i64>,
+    guarantees: Vec<PropertyGuaranteeDto>,
+    #[schema(format = Date)]
+    available_from: Option<String>,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    property_tax_period: Option<PropertyTaxPeriodDto>,
+    monthly_total_cents: Option<i64>,
+    private_area: Option<String>,
+    total_area: Option<String>,
+    total_area_unit: PropertyAreaUnitDto,
+    bedrooms: Option<i16>,
+    suites: Option<i16>,
+    bathrooms: Option<i16>,
+    parking_spaces: Option<i16>,
+    rooms: Option<i16>,
+    floors: Option<i16>,
+    floor: Option<i16>,
+    built_in: Option<i16>,
+    furnished: Option<bool>,
+    private_bathroom: Option<bool>,
+    condominium_name: Option<String>,
+    state: String,
+    city: String,
+    district: String,
+    description: Option<String>,
+    listing: PropertyListingDto,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyOverviewResponse {
+    data: PropertyOverviewDto,
+}
+
+impl From<GetPropertyOverviewResponse> for PropertyOverviewResponse {
+    fn from(overview: GetPropertyOverviewResponse) -> Self {
+        let property = overview.stored.property;
+        let record = property.record();
+        let data = record.data.clone();
+        Self {
+            data: PropertyOverviewDto {
+                id: record.id,
+                code: property.code(),
+                status: record.status.into(),
+                title: data.title(),
+                monthly_total_cents: data.monthly_total_cents(),
+                purpose: data.purpose.into(),
+                category: data.category.into(),
+                sale_price_cents: data.sale_price_cents,
+                accepts_financing: data.accepts_financing,
+                accepts_exchange: data.accepts_exchange,
+                rent_cents: data.rent_cents,
+                guarantees: data.guarantees.into_iter().map(Into::into).collect(),
+                available_from: data.available_from.map(|date| date.to_string()),
+                condominium_fee_cents: data.condominium_fee_cents,
+                property_tax_cents: data.property_tax_cents,
+                property_tax_period: data.property_tax_period.map(Into::into),
+                private_area: shown_area(data.private_area),
+                total_area: shown_area(data.total_area),
+                total_area_unit: data.category.total_area_unit().into(),
+                bedrooms: data.bedrooms,
+                suites: data.suites,
+                bathrooms: data.bathrooms,
+                parking_spaces: data.parking_spaces,
+                rooms: data.rooms,
+                floors: data.floors,
+                floor: data.floor,
+                built_in: data.built_in,
+                furnished: data.furnished,
+                private_bathroom: data.private_bathroom,
+                condominium_name: data.condominium_name,
+                state: data.state,
+                city: data.city,
+                district: data.district,
+                description: data.description,
+                listing: overview.listing.into(),
+            },
         }
     }
 }

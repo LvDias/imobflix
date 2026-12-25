@@ -9,11 +9,11 @@ use crate::enterprise::entities::{
     Standing,
 };
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, Category, ChargePayer,
-    ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection, DocumentKind,
-    Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver,
-    RentalEventKind, RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee, RentalKind,
-    RentalRole, Section, Status, TaxPeriod, Works,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
+    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
+    DocumentKind, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, Purpose,
+    RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee,
+    RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
 };
 
 macro_rules! option_dtos {
@@ -57,6 +57,7 @@ option_dtos! {
     impl both PropertyPurposeDto = Purpose { Sale, Rent, SaleAndRent }
     impl both PropertyStatusDto = Status { Available, Reserved, Sold, Rented, OffMarket }
     impl both PropertyCategoryDto = Category { Apartment, Studio, Flat, Loft, Penthouse, House, Townhouse, CondominiumHouse, Office, Store, FloorSlab, CommercialPoint, Lot, Land, Smallholding, CountryPlace, Farm }
+    impl both PropertyBelongsToDto = BelongsTo { Agency, Captor }
     impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
     impl both PropertyPriceKindDto = PriceKind { Sale, Rent }

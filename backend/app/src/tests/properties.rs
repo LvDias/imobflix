@@ -16,14 +16,19 @@ pub(super) fn switched(
     developments_enabled: bool,
     rental_months_enabled: bool,
 ) -> Router {
+    let config = AuthConfig {
+        properties_enabled,
+        developments_enabled,
+        rental_months_enabled,
+        ..auth_config()
+    };
+    configured(pool, config)
+}
+
+fn configured(pool: &PgPool, config: AuthConfig) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
-        AuthConfig {
-            properties_enabled,
-            developments_enabled,
-            rental_months_enabled,
-            ..auth_config()
-        },
+        config,
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
         Arc::new(InMemoryStorage::default()),
@@ -338,7 +343,51 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 105);
+        assert_eq!(answered, 106);
+    }
+}
+
+/// The properties open to an agency with their key only once their reads follow the rule of who sees them. The
+/// developments and the months of the rentals stay closed with it on.
+#[sqlx::test(migrations = false)]
+async fn in_an_agency_every_route_is_closed_with_its_key_on_or_off(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let (agency, [owner, _, _]) = customer_ownership::agency(&pool).await;
+    for agency_properties_enabled in [false, true] {
+        let config = AuthConfig {
+            agency_properties_enabled,
+            ..auth_config()
+        };
+        let router = configured(&pool, config);
+        let session = owner.sign_in(&router).await;
+        let (_, me) = get_as(&router, &session, "/api/me").await;
+        for flag in [
+            "properties_enabled",
+            "developments_enabled",
+            "rental_months_enabled",
+        ] {
+            assert_eq!(me["data"][flag], false, "{flag}");
+        }
+        let answers = answers_of_every_account_route(&router, &session, Some(agency)).await;
+        let mut closed = [0; 3];
+        for (route, status, body) in answers {
+            let (_, path) = route.split_once(' ').unwrap();
+            if !assistant_locks::of_properties(path) {
+                continue;
+            }
+            let answer = (status, &body["error"]["code"]);
+            assert_eq!(answer, (404, &json!("not_found")), "{route}");
+            let group = if path.starts_with("/api/develop") {
+                0
+            } else if path.contains("rental-month") {
+                1
+            } else {
+                2
+            };
+            closed[group] += 1;
+        }
+        assert!(closed.iter().all(|routes| *routes > 0), "{closed:?}");
+        assert_eq!(closed.iter().sum::<i32>(), 106);
     }
 }
 

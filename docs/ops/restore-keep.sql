@@ -43,6 +43,13 @@ DO $$ BEGIN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
         END IF;
     END IF;
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_properties.properties') AND attname = 'belongs_to')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('properties.properties') AND attname = 'belongs_to') THEN
+        IF EXISTS (SELECT 1 FROM was_properties.properties WHERE belongs_to IS NOT NULL) THEN
+            RAISE EXCEPTION 'an agency has properties: restore a version that has properties.properties.belongs_to';
+        END IF;
+    END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
@@ -605,6 +612,11 @@ BEGIN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
             '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
+        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'belongs_to')
+            AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'belongs_to') THEN
+            UPDATE properties.properties t SET belongs_to = w.belongs_to, captor_member_id = w.captor_member_id
+              FROM was_properties.properties w WHERE w.id = t.id;
+        END IF;
         INSERT INTO properties.price_changes
         SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;

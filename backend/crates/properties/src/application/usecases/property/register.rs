@@ -4,13 +4,15 @@ use uuid::Uuid;
 use super::changes::PropertyChanges;
 use super::{PropertyDesk, PropertyDetails, WRITE};
 use crate::application::audit;
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Property, PropertyData};
-use crate::enterprise::value_objects::{Category, Purpose};
+use crate::enterprise::value_objects::{BelongsTo, Category, Purpose};
 
 pub struct RegisterPropertyRequest {
     pub action_id: Uuid,
     pub purpose: Purpose,
     pub category: Category,
+    pub belongs_to: Option<BelongsTo>,
     pub place: [String; 3],
     pub changes: PropertyChanges,
 }
@@ -34,11 +36,13 @@ impl RegisterPropertyUseCase {
         request: RegisterPropertyRequest,
     ) -> Result<RegisterPropertyResponse, UseCaseError> {
         actor.require(WRITE)?;
+        let listing = Scope::from(actor).listing(request.belongs_to)?;
 
         let data = PropertyData::new(request.purpose, request.category, request.place);
         let property = Property::new(
             actor.workspace_id(),
             self.desk.member_id(actor).await?,
+            listing,
             request.changes.apply(data),
             clock::business_date(clock::now()),
         )?;

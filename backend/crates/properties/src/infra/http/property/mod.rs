@@ -15,14 +15,18 @@ use uuid::Uuid;
 
 use self::dto::{
     ListPropertiesQuery, PropertyHistoryListResponse, PropertyListResponse,
-    PropertyMatchListResponse, PropertyMatchesBody, PropertyPageQuery, PropertyPlacesResponse,
-    PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
-    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody, WithCover,
+    PropertyMatchListResponse, PropertyMatchesBody, PropertyOverviewResponse, PropertyPageQuery,
+    PropertyPlacesResponse, PropertyPriceChangeListResponse, PropertyResponse,
+    RegisterPropertyBody, RemovePropertyQuery, RemovedPropertyListResponse, SetPropertyStatusBody,
+    UpdatePropertyBody, WithCover,
 };
 use crate::application::repositories::traits::StoredProperty;
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
+use crate::application::usecases::property::get_overview::{
+    GetPropertyOverviewRequest, GetPropertyOverviewUseCase,
+};
 use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
 use crate::application::usecases::property::list_history::{
     ListPropertyHistoryRequest, ListPropertyHistoryUseCase,
@@ -60,6 +64,7 @@ use crate::infra::database::PostgresPropertyRepository;
     list_property_matches,
     list_removed_properties,
     get_property,
+    get_property_overview,
     update_property,
     remove_property,
     set_property_status,
@@ -78,6 +83,7 @@ struct PropertyState {
     list_matches: Arc<ListPropertyMatchesUseCase>,
     list_removed: Arc<ListRemovedPropertiesUseCase>,
     get: Arc<GetPropertyUseCase>,
+    get_overview: Arc<GetPropertyOverviewUseCase>,
     update: Arc<UpdatePropertyUseCase>,
     remove: Arc<RemovePropertyUseCase>,
     set_status: Arc<SetPropertyStatusUseCase>,
@@ -103,6 +109,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         list_matches: Arc::new(ListPropertyMatchesUseCase::new(desk.clone())),
         list_removed: Arc::new(ListRemovedPropertiesUseCase::new(desk.clone())),
         get: Arc::new(GetPropertyUseCase::new(desk.clone())),
+        get_overview: Arc::new(GetPropertyOverviewUseCase::new(desk.clone())),
         update: Arc::new(UpdatePropertyUseCase::new(desk.clone())),
         remove: Arc::new(RemovePropertyUseCase::new(desk.clone())),
         set_status: Arc::new(SetPropertyStatusUseCase::new(desk.clone())),
@@ -121,6 +128,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
                 .patch(update_property)
                 .delete(remove_property),
         )
+        .route("/properties/{id}/overview", get(get_property_overview))
         .route("/properties/{id}/status", put(set_property_status))
         .route(
             "/properties/{id}/price-changes",
@@ -309,6 +317,30 @@ async fn get_property(
     let request = GetPropertyRequest { id };
     let response = state.get.handle(&actor, request).await?;
     Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/overview",
+    tag = "property",
+    operation_id = "getPropertyOverview",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "For the team of an agency. Who sees only this reads getProperty and every other route of the property as 404", body = PropertyOverviewResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, of another broker, or the account is not an agency", body = ErrorBody),
+    )
+)]
+async fn get_property_overview(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<PropertyOverviewResponse>, UseCaseError> {
+    let id = property_id(id)?;
+    let request = GetPropertyOverviewRequest { id };
+    let response = state.get_overview.handle(&actor, request).await?;
+    Ok(Json(response.into()))
 }
 
 #[utoipa::path(

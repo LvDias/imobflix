@@ -343,19 +343,22 @@ impl PropertyRepository for PostgresPropertyRepository {
         .await?;
         let sql = format!(
             "INSERT INTO properties.properties (workspace_id, id, action_id, code_number, \
-             registered_by_member_id, status, version, created_at, updated_at, {}) \
-             VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now(), {}) \
+             registered_by_member_id, status, belongs_to, captor_member_id, version, created_at, \
+             updated_at, {}) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, now(), now(), {}) \
              ON CONFLICT (workspace_id, action_id) DO NOTHING",
             DATA_COLUMNS.join(", "),
-            placeholders(7)
+            placeholders(9)
         );
+        let listing = record_.listing.as_ref();
         let query = sqlx::query(AssertSqlSafe(sql))
             .bind(record_.workspace_id)
             .bind(record_.id)
             .bind(action_id)
             .bind(code_number)
             .bind(record_.registered_by_member_id)
-            .bind(record_.status.as_str());
+            .bind(record_.status.as_str())
+            .bind(listing.map(|listing| listing.belongs_to.as_str()))
+            .bind(listing.and_then(|listing| listing.captor_member_id));
         let inserted = bind_data!(query, property.data()).execute(&mut *tx).await?;
         if inserted.rows_affected() == 0 {
             tx.rollback().await?;

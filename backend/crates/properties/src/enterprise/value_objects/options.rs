@@ -56,6 +56,7 @@ options!(Category {
     CountryPlace = "country_place",
     Farm = "farm",
 });
+options!(BelongsTo { Agency = "agency", Captor = "captor" });
 options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
 options!(Guarantee {
     Deposit = "deposit",

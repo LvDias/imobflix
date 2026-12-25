@@ -5,8 +5,8 @@ use time::macros::date;
 
 use super::*;
 use crate::application::audit::property_event;
-use crate::enterprise::entities::PropertyData;
-use crate::enterprise::value_objects::{Guarantee, Purpose, TaxPeriod};
+use crate::enterprise::entities::{Listing, PropertyData};
+use crate::enterprise::value_objects::{BelongsTo, Guarantee, Purpose, TaxPeriod};
 use crate::test_support::{actor, flat, migrated};
 
 struct Scene {
@@ -42,7 +42,7 @@ impl Scene {
 
     fn new_property(&self, data: PropertyData) -> Property {
         let today = date!(2026 - 12 - 23);
-        Property::new(self.workspace_id(), self.member_id, data, today).unwrap()
+        Property::new(self.workspace_id(), self.member_id, None, data, today).unwrap()
     }
 
     fn event(&self, property: &Property) -> OutboxEvent {
@@ -222,6 +222,42 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
     assert_eq!(repository.find_removed(theirs, id).await.unwrap(), None);
     let removed = repository.list_removed(theirs, None, page).await;
     assert_eq!(removed.unwrap(), (vec![], 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn whose_it_is_and_the_captor_are_kept_through_a_change(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    assert_eq!(scene.register(flat()).await.record().listing, None);
+    for belongs_to in BelongsTo::ALL {
+        let listing = Some(Listing {
+            belongs_to: *belongs_to,
+            captor_member_id: Some(Uuid::now_v7()),
+        });
+        let property = Property::restore(PropertyRecord {
+            listing: listing.clone(),
+            ..scene.new_property(flat()).record().clone()
+        });
+        let event = scene.event(&property);
+        let id = scene.repository.register(&property, Uuid::now_v7(), event);
+        let found = scene.find(id.await.unwrap()).await.unwrap().property;
+        assert_eq!(found.record().listing, listing);
+        scene.touch(HistoryKind::Removed, &found).await;
+        let removed = scene
+            .repository
+            .find_removed(scene.workspace_id(), found.record().id);
+        assert_eq!(removed.await.unwrap().unwrap().record().listing, listing);
+    }
+    for (belongs_to, captor) in [
+        (None, Some(scene.member_id)),
+        (Some("captor"), None),
+        (Some("nobody"), None),
+    ] {
+        let refused =
+            sqlx::query("UPDATE properties.properties SET belongs_to = $1, captor_member_id = $2")
+                .bind(belongs_to)
+                .bind(captor);
+        assert!(refused.execute(&pool).await.is_err(), "{belongs_to:?}");
+    }
 }
 
 #[sqlx::test(migrations = false)]

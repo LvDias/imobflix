@@ -231,6 +231,7 @@ struct CurrentUserDto {
     properties_enabled: bool,
     developments_enabled: bool,
     rental_months_enabled: bool,
+    can_register_properties: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -248,6 +249,7 @@ impl CurrentUserDto {
         properties_enabled: bool,
         developments_enabled: bool,
         rental_months_enabled: bool,
+        can_register_properties: bool,
     ) -> Self {
         let user = response.data;
         Self {
@@ -260,6 +262,7 @@ impl CurrentUserDto {
             properties_enabled,
             developments_enabled,
             rental_months_enabled,
+            can_register_properties,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -465,7 +468,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -477,6 +480,11 @@ async fn get_current_user(
     let is_individual = actor
         .as_ref()
         .is_some_and(|Extension(actor)| actor.agency_member_id().is_none());
+    let has_properties = state.properties_enabled && is_individual;
+    let can_register_properties = has_properties
+        && actor
+            .as_ref()
+            .is_some_and(|Extension(actor)| actor.require("property:write").is_ok());
     let request = GetCurrentUserRequest {
         active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
     };
@@ -486,9 +494,10 @@ async fn get_current_user(
             response,
             state.agency_creation_enabled,
             state.departures_enabled,
-            state.properties_enabled && is_individual,
+            has_properties,
             state.developments_enabled && is_individual,
             state.rental_months_enabled && is_individual,
+            can_register_properties,
         ),
     }))
 }

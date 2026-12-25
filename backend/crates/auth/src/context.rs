@@ -49,6 +49,7 @@ pub struct AuthConfig {
     pub properties_enabled: bool,
     pub developments_enabled: bool,
     pub rental_months_enabled: bool,
+    pub agency_properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 

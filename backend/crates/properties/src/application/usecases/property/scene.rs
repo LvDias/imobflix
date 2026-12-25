@@ -5,6 +5,9 @@ use uuid::Uuid;
 
 use super::changes::PropertyChanges;
 use super::get::{GetPropertyRequest, GetPropertyUseCase};
+use super::get_overview::{
+    GetPropertyOverviewRequest, GetPropertyOverviewResponse, GetPropertyOverviewUseCase,
+};
 use super::list_history::{ListPropertyHistoryRequest, ListPropertyHistoryUseCase};
 use super::list_price_changes::{ListPriceChangesRequest, ListPriceChangesUseCase};
 use super::list_removed::{ListRemovedPropertiesRequest, ListRemovedPropertiesUseCase};
@@ -19,7 +22,7 @@ use crate::application::ports::{Member, MemberDirectory};
 use crate::application::repositories::fakes::InMemoryPropertyRepository;
 use crate::application::repositories::traits::{HistoryEvent, PricedLine};
 use crate::application::usecases::owner::{OwnerDesk, READ_CUSTOMERS};
-use crate::enterprise::value_objects::{Category, Purpose, Status};
+use crate::enterprise::value_objects::{BelongsTo, Category, Purpose, Status};
 use crate::test_support::actor;
 
 pub struct Scene {
@@ -77,6 +80,12 @@ impl Scene {
         joined(&self.members, self.owner.workspace_id(), name, permissions)
     }
 
+    pub async fn in_agency(&self, name: &str, permissions: &[&str]) -> Actor {
+        let actor = self.member(name, permissions);
+        let member_id = self.desk().member_id(&actor).await.unwrap();
+        actor.in_agency(member_id)
+    }
+
     pub async fn leaves(&self, actor: &Actor) {
         let members = self
             .members
@@ -111,7 +120,7 @@ impl Scene {
         actor: &Actor,
         changes: PropertyChanges,
     ) -> Result<PropertyDetails, UseCaseError> {
-        self.register_as(actor, Uuid::now_v7(), changes).await
+        self.register_as(actor, Uuid::now_v7(), None, changes).await
     }
 
     pub async fn act(
@@ -120,19 +129,42 @@ impl Scene {
         action_id: Uuid,
     ) -> Result<PropertyDetails, UseCaseError> {
         let changes = PropertyChanges::default();
-        self.register_as(actor, action_id, changes).await
+        self.register_as(actor, action_id, None, changes).await
+    }
+
+    pub async fn register_for(
+        &self,
+        actor: &Actor,
+        belongs_to: Option<BelongsTo>,
+    ) -> Result<PropertyDetails, UseCaseError> {
+        let changes = PropertyChanges::default();
+        self.register_as(actor, Uuid::now_v7(), belongs_to, changes)
+            .await
+    }
+
+    pub async fn overview(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+    ) -> Result<GetPropertyOverviewResponse, UseCaseError> {
+        let use_case = GetPropertyOverviewUseCase::new(self.desk());
+        use_case
+            .handle(actor, GetPropertyOverviewRequest { id })
+            .await
     }
 
     async fn register_as(
         &self,
         actor: &Actor,
         action_id: Uuid,
+        belongs_to: Option<BelongsTo>,
         changes: PropertyChanges,
     ) -> Result<PropertyDetails, UseCaseError> {
         let request = RegisterPropertyRequest {
             action_id,
             purpose: Purpose::Sale,
             category: Category::Apartment,
+            belongs_to,
             place: ["GO", "Goiânia", "Setor Bueno"].map(String::from),
             changes,
         };

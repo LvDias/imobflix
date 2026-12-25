@@ -314,7 +314,11 @@ async fn properties_show_only_when_turned_on_and_never_in_an_agency(pool: PgPool
     let nova = insert_user(&pool, "nova@example.com", "62900000003").await;
     let own = insert_workspace(&pool, CPF_A).await;
     let agency = insert_agency(&pool, CNPJ).await;
+    let caio = insert_user(&pool, "caio@example.com", "62900000004").await;
+    let duda = insert_user(&pool, "duda@example.com", "62900000005").await;
     insert_member(&pool, own, ana, Role::Owner).await;
+    insert_member(&pool, own, caio, Role::Assistant).await;
+    insert_member(&pool, own, duda, Role::Finance).await;
     insert_member(&pool, agency, bia, Role::Owner).await;
     for (is_on, part) in [(true, true), (true, false), (false, true), (false, false)] {
         // One without the other: neither turns the other on.
@@ -324,9 +328,17 @@ async fn properties_show_only_when_turned_on_and_never_in_an_agency(pool: PgPool
         context.config.developments_enabled = developments;
         context.config.rental_months_enabled = months;
         let api = Api::with(context).await;
-        for (person, expected) in [(ana, is_on), (bia, false), (nova, false)] {
+        for (person, expected) in [
+            (ana, is_on),
+            (caio, is_on),
+            (duda, is_on),
+            (bia, false),
+            (nova, false),
+        ] {
             let me = api.get("/me", person).await.body;
             assert_eq!(me["data"]["properties_enabled"], expected, "{is_on}");
+            let registers = &me["data"]["can_register_properties"];
+            assert_eq!(registers, expected && person != duda, "{is_on}");
             let shown = &me["data"]["developments_enabled"];
             assert_eq!(shown, expected && developments, "{is_on} {part}");
             let shown = &me["data"]["rental_months_enabled"];

@@ -177,6 +177,12 @@ pub fn registered(actor: &Actor, property: &Property) -> Result<OutboxEvent, Use
         .value("category", data.category.as_str())
         .value("sale_price_cents", data.sale_price_cents)
         .value("rent_price_cents", data.rent_cents);
+    let changes = match &property.record().listing {
+        None => changes,
+        Some(listing) => changes
+            .value("belongs_to", listing.belongs_to.as_str())
+            .value("captor_member_id", json!(listing.captor_member_id)),
+    };
     property_event(actor, AuditAction::Created, property, changes)
 }
 

@@ -28,8 +28,8 @@ pub use price_list::{
     current_and_next, first_day_taken, without_price,
 };
 pub use property::{
-    Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE,
-    property_code,
+    Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
+    RENTAL_IN_FORCE, property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,

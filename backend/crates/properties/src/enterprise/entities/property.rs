@@ -4,7 +4,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::enterprise::value_objects::{
-    AreaUnit, Category, Field, Guarantee, PriceKind, Purpose, Section, Status, TaxPeriod, text,
+    AreaUnit, BelongsTo, Category, Field, Guarantee, PriceKind, Purpose, Section, Status,
+    TaxPeriod, text,
 };
 
 pub(super) const MAX_CENTS: i64 = 99_999_999_999;
@@ -509,12 +510,21 @@ pub fn property_code(number: i32) -> String {
     format!("IM-{number:04}")
 }
 
+/// Only in an agency: whose the property is and who looks after it today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub belongs_to: BelongsTo,
+    /// Nobody, after the captor left.
+    pub captor_member_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PropertyRecord {
     pub id: Uuid,
     pub workspace_id: Uuid,
     pub code_number: i32,
     pub registered_by_member_id: Uuid,
+    pub listing: Option<Listing>,
     pub status: Status,
     pub version: i64,
     pub anonymized_at: Option<OffsetDateTime>,
@@ -528,6 +538,7 @@ impl Property {
     pub fn new(
         workspace_id: Uuid,
         registered_by_member_id: Uuid,
+        listing: Option<Listing>,
         data: PropertyData,
         today: Date,
     ) -> Result<Self, UseCaseError> {
@@ -536,6 +547,7 @@ impl Property {
             workspace_id,
             code_number: 0,
             registered_by_member_id,
+            listing,
             status: Status::Available,
             version: 1,
             anonymized_at: None,
@@ -672,7 +684,7 @@ mod tests {
     const TODAY: Date = date!(2026 - 12 - 23);
 
     fn property(data: PropertyData) -> Result<Property, UseCaseError> {
-        Property::new(Uuid::now_v7(), Uuid::now_v7(), data, TODAY)
+        Property::new(Uuid::now_v7(), Uuid::now_v7(), None, data, TODAY)
     }
 
     fn field(result: Result<Property, UseCaseError>) -> Option<String> {

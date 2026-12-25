@@ -6,8 +6,10 @@ use super::*;
 use crate::test_support::migrated;
 
 /// Of a property that nobody else owns, once the person is anonymized (criterion 20).
-const STAYS: [&str; 15] = [
+const STAYS: [&str; 17] = [
     "action_id",
+    "belongs_to",
+    "captor_member_id",
     "category",
     "city",
     "code_number",
@@ -98,7 +100,7 @@ const FEATURE: &str = "a feature of the building, which criterion 19 does not li
 const TERMS: &str = "a term of the offer, which criterion 19 does not list";
 const INTERNAL: &str = "of the system, and says nothing about the owner";
 const TEAM: &str = "who works in the account, not the owner";
-const NOT_EXPORTED: [(&str, &str); 29] = [
+const NOT_EXPORTED: [(&str, &str); 31] = [
     ("accepts_exchange", TERMS),
     ("accepts_financing", TERMS),
     ("action_id", INTERNAL),
@@ -109,7 +111,12 @@ const NOT_EXPORTED: [(&str, &str); 29] = [
     ("available_from", TERMS),
     ("bathrooms", FEATURE),
     ("bedrooms", FEATURE),
+    (
+        "belongs_to",
+        "an arrangement between the agency and the broker, not the owner",
+    ),
     ("built_in", FEATURE),
+    ("captor_member_id", TEAM),
     ("created_at", INTERNAL),
     ("floor", FEATURE),
     ("floors", FEATURE),
@@ -150,12 +157,12 @@ async fn insert(conn: &mut PgConnection, account: Uuid, code: i32) -> Uuid {
          floor, built_in, furnished, private_bathroom, condominium_name, state, city, district, \
          zip_code, street, street_number, complement, block, unit, reference_points, description, \
          private_notes, registry_number, registry_number_hash, version, created_at, updated_at, \
-         deleted_at, removed_by_member_id) \
+         deleted_at, removed_by_member_id, belongs_to, captor_member_id) \
          VALUES ($1, $2, $1, $3, $1, 'sale_and_rent', 'apartment', 'reserved', 'Reservado', true, \
          100, true, true, 200, '{deposit}', '2026-01-01', 1, 1, 'monthly', 1, 1, 2, 1, 1, 1, 1, 1, \
          1, 2000, true, true, 'Reservado', 'GO', 'Goiânia', 'Reservado', '74000000', 'Reservado', \
          '1', 'Reservado', 'R', '1', '{Reservado}', 'Reservado', 'Reservado', 'x', 'x', 4, now(), \
-         now(), now(), $1)",
+         now(), now(), $1, 'agency', $1)",
     )
     .bind(id)
     .bind(account)

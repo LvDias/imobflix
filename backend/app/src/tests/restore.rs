@@ -361,6 +361,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(version, 5);
+    // Whose it is follows what was agreed after the backup.
+    let listing: Option<String> = sqlx::query_scalar(
+        "SELECT belongs_to FROM properties.properties \
+         WHERE id = id('i', 3) AND captor_member_id = id('m', 3)",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(listing.as_deref(), Some("captor"));
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -397,6 +406,23 @@ async fn a_version_without_developments_says_which_ones_are_lost(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(photos, 2);
+
+    // Without the side of a property, who may not see its owner would see them.
+    run(
+        &restored,
+        "ALTER TABLE properties.properties DROP COLUMN belongs_to CASCADE, DROP COLUMN captor_member_id CASCADE",
+    )
+    .await;
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(
+        KEEP.replace("imobflix_before", &current),
+    ))
+    .execute(&restored)
+    .await
+    .unwrap_err();
+    assert!(
+        refused.to_string().contains("an agency has properties"),
+        "{refused}"
+    );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

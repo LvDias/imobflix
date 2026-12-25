@@ -36,6 +36,7 @@ UPDATE properties.code_counters SET last_number = 5;
 -- Photo 1 was removed and its files erased, and 3 was sent. 4 is of a property registered after the backup, which is lost.
 DELETE FROM properties.photos WHERE id = id('if', 1);
 UPDATE properties.photos SET caption = 'new', position = 1 WHERE id = id('if', 2);
+UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id('m', 3) WHERE id = id('i', 3);
 UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
 INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
     guarantees, state, city, district, reference_points, version, created_at, updated_at)

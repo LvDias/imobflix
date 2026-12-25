@@ -116,6 +116,8 @@ async fn a_property_is_registered_completed_repriced_sold_removed_and_restored(p
     ] {
         assert_eq!(data[field], expected, "{field}");
     }
+    // An answer of an individual account does not change with the agencies.
+    assert!(data.get("listing").is_none());
     let uri = uri_of(&created);
     let complete = json!({
         "version": 1, "purpose": "sale_and_rent", "sale_price_cents": 45_000_000,
@@ -316,6 +318,7 @@ async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permis
         ("POST", "/properties/matches".into(), json!({}), 200, false),
         ("GET", "/properties/removed".into(), Value::Null, 200, true),
         ("GET", uri.clone(), Value::Null, 404, false),
+        ("GET", format!("{uri}/overview"), Value::Null, 404, false),
         ("PATCH", uri.clone(), json!({ "version": 1 }), 404, true),
         ("PUT", format!("{uri}/status"), status, 404, true),
         (
@@ -428,4 +431,68 @@ async fn a_wrong_field_is_refused_on_it(pool: PgPool) {
     let accepted = with(lot, json!({ "accepts_loss": true }));
     let changed = api.ok(&ana, "PATCH", &uri, accepted).await;
     assert_eq!(changed["data"]["bedrooms"], Value::Null);
+}
+
+#[test]
+fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
+    use crate::application::repositories::traits::StoredProperty;
+    use crate::application::usecases::property::ListingDetails;
+    use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
+    use crate::enterprise::entities::Property;
+    use crate::enterprise::value_objects::BelongsTo;
+    use crate::test_support::flat;
+
+    let hidden = |value: &str| Some(format!("hidden {value}"));
+    let mut data = flat();
+    data.zip_code = Some("74000000".into());
+    data.street = hidden("street");
+    data.number = hidden("number");
+    data.complement = hidden("complement");
+    data.block = hidden("block");
+    data.unit = hidden("unit");
+    data.reference_points = hidden("point").into_iter().collect();
+    data.private_notes = hidden("notes");
+    let today = time::macros::date!(2026 - 12 - 25);
+    let property = Property::new(Uuid::now_v7(), Uuid::now_v7(), None, flat(), today).unwrap();
+    let property = Property::restore(crate::enterprise::entities::PropertyRecord {
+        data,
+        ..property.record().clone()
+    });
+    let now = shared_kernel::clock::now();
+    let overview = PropertyOverviewResponse::from(GetPropertyOverviewResponse {
+        stored: StoredProperty {
+            property,
+            has_price_history: true,
+            created_at: now,
+            updated_at: now,
+        },
+        listing: ListingDetails {
+            belongs_to: BelongsTo::Agency,
+            captor: Some("Captadora Inventada".into()),
+            is_captor: false,
+            can_edit: false,
+            can_change_captor: false,
+        },
+    });
+    let answer = serde_json::to_value(overview).unwrap();
+    let text = answer.to_string();
+    assert!(
+        !text.contains("hidden") && !text.contains("74000000"),
+        "{text}"
+    );
+    let mut fields: Vec<_> = answer["data"].as_object().unwrap().keys().collect();
+    fields.sort_unstable();
+    // A new field is decided here before the team reads it.
+    let expected = "accepts_exchange accepts_financing available_from bathrooms bedrooms built_in \
+                    category city code condominium_fee_cents condominium_name description district \
+                    floor floors furnished guarantees id listing monthly_total_cents parking_spaces \
+                    private_area private_bathroom property_tax_cents property_tax_period purpose \
+                    rent_cents rooms sale_price_cents state status suites title total_area \
+                    total_area_unit";
+    assert_eq!(fields, expected.split_whitespace().collect::<Vec<_>>());
+    assert_eq!(
+        answer["data"]["listing"],
+        json!({ "belongs_to": "agency", "captor": { "name": "Captadora Inventada" },
+            "is_captor": false, "can_edit": false, "can_change_captor": false })
+    );
 }

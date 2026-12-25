@@ -7,8 +7,8 @@ pub mod text;
 
 pub use field::Field;
 pub use options::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BuildingUse, Category,
-    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, BuildingUse,
+    Category, ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
     DocumentKind, Guarantee, HistoryKind, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
     Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
     RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
