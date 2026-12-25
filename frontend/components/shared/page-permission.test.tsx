@@ -8,6 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
 import { PagePermission, RentalMonthsOnly } from "./page-permission";
+import { PageHeader } from "./page-header";
 import { createQueryClient } from "./providers";
 
 type User = components["schemas"]["CurrentUserDto"];
@@ -43,7 +44,9 @@ const sheet = (state: { dirty: boolean; pending: boolean }) => (
 afterEach(() => void toast.dismiss());
 
 it("takes the focus to the title also with nothing typed", async () => {
-  const lose = open(sheet({ dirty: false, pending: false }));
+  // The title that opens the app does not take it, only the next ones.
+  const lose = open(<><PageHeader title="Avisos" />{sheet({ dirty: false, pending: false })}</>);
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
   await lose();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Financeiro" })).toHaveFocus());
 });
