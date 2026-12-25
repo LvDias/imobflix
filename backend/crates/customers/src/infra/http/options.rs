@@ -13,7 +13,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
-    PropertyUse, RecordKind, StageKind,
+    PropertyUse, RecordKind, SimpleStage, StageKind,
 };
 
 macro_rules! option_dtos {
@@ -61,7 +61,9 @@ option_dtos! {
         ErasureTermEnding,
         ErasureQuestion,
         ErasureRetained,
-        CustomerRequest
+        CustomerRequest,
+        PropertyEdited,
+        PropertyStatusChanged
     }
     DataBlockDto = DataBlock { Name, Whatsapp, Email, Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }
@@ -70,6 +72,7 @@ option_dtos! {
     LegalBasisDto = LegalBasis { Consent, PreContract, LegitimateInterest }
     LabelColorDto = LabelColor { Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
     StageKindDto = StageKind { New, Open, Documentation, Closed, Lost }
+    SimpleStageDto = SimpleStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
     LeadIntentDto = LeadIntent { Buy, Sell }
     LeadSourceDto = LeadSource { Organic, Ad, Repurchase, Action, AgencyList, Capture, Site, Other }
     PartyRoleDto = PartyRole { Buyer, CoBuyer, Seller }

@@ -2,8 +2,8 @@ use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::{OwnerDesk, READ_CUSTOMERS};
-use crate::application::repositories::traits::StoredProperty;
-use crate::application::usecases::property::READ;
+use crate::application::scope::{Access, Scope};
+use crate::application::usecases::property::{ListedProperty, READ};
 
 pub struct ListPropertiesOfOwnerRequest {
     pub contact_id: Uuid,
@@ -11,7 +11,7 @@ pub struct ListPropertiesOfOwnerRequest {
 }
 
 pub struct ListPropertiesOfOwnerResponse {
-    pub data: Vec<StoredProperty>,
+    pub data: Vec<ListedProperty>,
     pub meta: PageMeta,
 }
 
@@ -40,10 +40,14 @@ impl ListPropertiesOfOwnerUseCase {
         let (data, total) = self
             .desk
             .owner_repository
-            .list_properties(actor.workspace_id(), contact_id, request.page)
+            .list_properties(
+                Scope::from(actor).seen(Access::Everything),
+                contact_id,
+                request.page,
+            )
             .await?;
         Ok(ListPropertiesOfOwnerResponse {
-            data,
+            data: self.desk.property_desk.listed(actor, data).await?,
             meta: request.page.meta(total),
         })
     }

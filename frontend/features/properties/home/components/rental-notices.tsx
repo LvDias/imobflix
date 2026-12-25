@@ -34,8 +34,9 @@ function noticeText({ date, is_past, kind, until }: RentalNotice["notice"], canC
 export function RentalNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const permissions = useCurrentUser().data?.workspace?.permissions;
-  const canChange = Boolean(permissions?.includes("property:write") && permissions.includes("customer:document"));
+  const { data: user } = useCurrentUser();
+  // The API only tells of a rental to who sees all of its property, so the permissions say the rest.
+  const canChange = ["property:write", "customer:document"].every((one) => user?.workspace?.permissions.includes(one));
   const query = useRentalNotices();
   // Here, because the row leaves, and with the last one so does the whole block.
   const afterRedraw = useAfterRedraw();

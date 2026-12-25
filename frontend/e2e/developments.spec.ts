@@ -64,6 +64,7 @@ async function serve(page: Page, enabled = true) {
         data: {
           ...owner,
           properties_enabled: true,
+          can_register_properties: true,
           developments_enabled: enabled,
           workspace: { ...owner.workspace, permissions },
         },

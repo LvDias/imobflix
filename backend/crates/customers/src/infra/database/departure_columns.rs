@@ -89,7 +89,7 @@ const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "deals",
-        goes: "development due_on floor_plan property_title property_type property_use stage_id value_cents",
+        goes: "development due_on floor_plan property_title property_type property_use simple_stage_since stage_id value_cents",
         goes_on_a_condition: "loss_reason",
         stays: "closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
@@ -263,7 +263,7 @@ const DECIDED: &[Decided] = &[
         table: "owner_notices",
         goes: "",
         goes_on_a_condition: "",
-        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+        stays: "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id",
     },
     Decided {
         table: "ownership_requests",
@@ -275,7 +275,7 @@ const DECIDED: &[Decided] = &[
         table: "stages",
         goes: "kind name",
         goes_on_a_condition: "",
-        stays: "created_at deleted_at id name_key position updated_at workspace_id",
+        stays: "created_at deleted_at id name_key position simple_stage updated_at workspace_id",
     },
 ];
 
@@ -312,12 +312,12 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 21] = [
+const ERASED_READS: [(&str, usize, &str); 22] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
         "departure_hold.rs",
-        2,
+        3,
         "who is held was not erased by the term",
     ),
     (
@@ -340,6 +340,11 @@ const ERASED_READS: [(&str, usize, &str); 21] = [
         "erasure.rs",
         4,
         "erases, nobody else is left in the deal, and the agency has no copy to protect",
+    ),
+    (
+        "followed_deals.rs",
+        1,
+        "the captor is not told the name of the buyer",
     ),
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
     (

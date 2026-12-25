@@ -39,7 +39,9 @@ const open = (
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
-        <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        <main>
+          <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        </main>
       </PageLeftBehind>
       <Toaster />
     </NuqsTestingAdapter>,
@@ -312,7 +314,7 @@ describe("the open card", () => {
 });
 
 describe("a deal held because its broker left", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
 
   it.each([
     ["the customer and the deal leave", {}, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
@@ -325,6 +327,7 @@ describe("a deal held because its broker left", () => {
     ["the deal leaves with who is not in it any more", { leaving_contact_ids: [] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também um cliente do corretor que não está neste negócio são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
     ["the deal leaves with everybody", { leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${bia.name} e ${caio.name} são entregues ao corretor. Use os dados do cliente só para este negócio.`],
     ["nothing leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo."],
+    ["only a property leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [], property_leaves: true }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo. Quando o negócio terminar, ou no fim do prazo, um imóvel do corretor também sai da imobiliária."],
   ])("says until when, and what happens when %s", async (_, change, text) => {
     deal = { ...openDeal, hold: { ...hold, ...change } };
     open();
@@ -353,7 +356,7 @@ describe("a deal held because its broker left", () => {
 });
 
 describe("releasing a held deal", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
   let bodies: unknown[];
   let answers: (() => Response)[];
   const button = () => screen.findByRole("button", { name: `Liberar negócio de ${bia.name}` });
@@ -388,6 +391,24 @@ describe("releasing a held deal", () => {
       expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", "Negócio liberado. O cliente foi entregue ao corretor."),
     );
     expect(bodies).toEqual([{ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
+  });
+
+  it("asks first when only a property leaves, and opens the page of the deal again", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false, deal_leaves: false, leaving_contact_ids: [], property_leaves: true } };
+    open();
+    await userEvent.click(await button());
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
+      "Um imóvel do corretor também sai da imobiliária agora. O negócio e o cliente continuam. Não dá para desfazer.",
+    );
+    expect(bodies).toEqual([]);
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
+        `/negocios/${openDeal.id}`,
+        "Negócio liberado. Um imóvel do corretor também saiu da imobiliária.",
+      ),
+    );
+    expect(bodies).toEqual([{ version: 4, confirms_property_leaves: true }]);
   });
 
   it("acts at once when nothing leaves, and stays on the page", async () => {
@@ -1543,6 +1564,65 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByText(unsaved)).toBeInTheDocument();
     expect(client.getQueryData(elsewhere)).toBeUndefined();
     await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it.each([
+    ["Comentário", 500, "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir."],
+    ["Comentário", 422, unsaved],
+    ["Descrição", 500, "O envio de “Descrição” pode ter sido salvo. Confira antes de repetir."],
+    ["Descrição", 422, unsaved],
+  ])("tells what became of what was typed on the page: %s, %s", async (name, status, said) => {
+    server.use(
+      http.post("*/api/activities", () => refuse(status, "internal")),
+      http.patch("*/api/deals/:id", () => refuse(status, "internal")),
+    );
+    const { client } = open();
+    if (name === "Descrição") await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: name === "Descrição" ? name : "Escreva um comentário" });
+    await userEvent.type(field, "Visita");
+    const form = within(field.closest("form") ?? document.body);
+    await userEvent.click(form.getByRole("button", { name: name === "Descrição" ? "Salvar" : "Comentar" }));
+    await waitFor(() => expect(form.getAllByRole("alert").length).toBeGreaterThan(0));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+  });
+
+  it("tells of a comment without an answer and of the description that was only typed", async () => {
+    server.use(http.post("*/api/activities", () => refuse(500, "internal")));
+    const { client } = open();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Escreva um comentário" }), "Visita");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Adicionar descrição");
+    await userEvent.type(screen.getByRole("textbox", { name: "Descrição" }), "Texto");
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(
+      await screen.findByText(
+        "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir. O que você digitou depois não foi salvo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    { then: "nothing else is chosen", chosen: "Outro comprador", more: "" },
+    { then: "another role is chosen", chosen: "Vendedor", more: " O que você digitou depois não foi salvo." },
+  ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
+    const { client } = open();
+    await press(`Alterar papel de ${bia.name}`);
+    const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    await userEvent.click(within(dialog).getByRole("radio", { name: chosen }));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    const said = `O envio de “Papel do participante” pode ter sido salvo. Confira antes de repetir.${more}`;
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
   });
 
   it("says nothing about text when none was typed", async () => {

@@ -39,6 +39,7 @@ const openDeal: Schemas["DealDto"] = {
   assignees: [{ id: "ana", name: "Ana Exemplo" }],
   labels: [vip],
   erasure_request_ids: [],
+  is_link_unavailable: false,
   leads: [
     {
       id: "interesse",

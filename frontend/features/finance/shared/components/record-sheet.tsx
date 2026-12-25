@@ -21,12 +21,15 @@ export function useClosedWhenGone(setOpen: (open: boolean) => void) {
 export function RecordSheet({
   trigger,
   title,
+  noticeName,
   description,
   headingRef,
   children,
 }: {
   trigger: React.ReactElement;
   title: string;
+  // As in FormSheet: what somebody wrote as a name may be of a person.
+  noticeName?: string;
   description?: string;
   headingRef: HeadingRef;
   children: (close: () => void) => React.ReactNode;
@@ -36,6 +39,7 @@ export function RecordSheet({
     <FormSheet
       trigger={trigger}
       title={title}
+      noticeName={noticeName}
       description={description}
       open={open}
       onOpenChange={setOpen}

@@ -15,7 +15,7 @@ use uuid::{NoContext, Timestamp};
 use super::*;
 use crate::PropertiesContext;
 use crate::application::ports::fakes::{
-    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+    InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::ports::{
     Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
@@ -23,6 +23,7 @@ use crate::application::ports::{
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
+use crate::application::scope::{SeenBy, Writer};
 use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
@@ -32,14 +33,15 @@ use crate::enterprise::entities::Photo;
 use crate::infra::database::{PostgresPhotoRepository, PostgresPropertyRepository};
 use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
-use crate::test_support::{CustomersOf, actor, ample_space, migrated, photo_space};
+use crate::test_support::{CustomersOf, SteadyMembers, actor, ample_space, migrated, photo_space};
 
 mod developments;
 
 pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
-    members: Arc<InMemoryMemberDirectory>,
+    pub context: PropertiesContext,
+    pub members: Arc<InMemoryMemberDirectory>,
     pub storage: Arc<InMemoryStorage>,
     pub owners: Arc<InMemoryOwnerDirectory>,
     pub ana: Actor,
@@ -64,17 +66,21 @@ impl Api {
             pool: pool.clone(),
             members: members.clone(),
             owners: owners.clone(),
+            followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(CustomersOf(owners.clone())),
+            member_lock: Arc::new(SteadyMembers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
             storage: storage.clone(),
             photo_space: space.clone(),
+            agency_properties_enabled: false,
         };
         let mut api = Self {
             pool: pool.clone(),
             router: crate::router(&context)
                 .merge(crate::developments_router(&context))
                 .merge(crate::rental_months_router(&context)),
+            context,
             members,
             storage,
             owners,
@@ -310,6 +316,7 @@ async fn repeating_the_key_gives_one_photo_only_to_the_same_person_and_property(
         ana: api.ana.clone(),
         pool: api.pool.clone(),
         router: api.router.clone(),
+        context: api.context.clone(),
         members: api.members.clone(),
         storage: api.storage.clone(),
         owners: api.owners.clone(),
@@ -833,23 +840,33 @@ impl PhotoRepository for LosesTheAnswer {
     async fn album(&self, account: Uuid, owner: PhotoOwner) -> Result<PhotoAlbum, UseCaseError> {
         self.0.album(account, owner).await
     }
-    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
-        self.0.check_room(photo).await
+    async fn check_room(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+    ) -> Result<Registered, UseCaseError> {
+        self.0.check_room(writer, photo).await
     }
     async fn register(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         audit: OutboxEvent,
     ) -> Result<Registered, UseCaseError> {
-        self.0.register(photo, audit).await?;
+        self.0.register(writer, photo, audit).await?;
         Err(UseCaseError::Internal("the connection fell".into()))
     }
-    async fn covers(&self, _: Uuid, _: PhotoKind, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
+    async fn covers(
+        &self,
+        _: SeenBy,
+        _: PhotoKind,
+        _: &[Uuid],
+    ) -> Result<Vec<Photo>, UseCaseError> {
         unimplemented!()
     }
     async fn reorder(
         &self,
-        _: Uuid,
+        _: &Writer<'_>,
         _: PhotoOwner,
         _: PhotoOrder,
         _: OutboxEvent,
@@ -858,16 +875,22 @@ impl PhotoRepository for LosesTheAnswer {
     }
     async fn set_caption(
         &self,
+        _: &Writer<'_>,
         _: &Photo,
         _: Option<String>,
         _: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         unimplemented!()
     }
-    async fn prepare_again(&self, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn prepare_again(
+        &self,
+        _: &Writer<'_>,
+        _: &Photo,
+        _: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         unimplemented!()
     }
-    async fn remove(&self, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(&self, _: &Writer<'_>, _: &Photo, _: OutboxEvent) -> Result<(), UseCaseError> {
         unimplemented!()
     }
     async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError> {

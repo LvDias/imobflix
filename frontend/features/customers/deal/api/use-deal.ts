@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
-import { confirmsLeaving } from "@/features/customers/shared/components/hold";
+import { confirmsLeaving, takesData } from "@/features/customers/shared/components/hold";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -67,7 +67,7 @@ export function useDealWrites(id: string) {
       const { error, response } = await api.POST("/api/deals/{id}/release", { params: { path: { id } }, body });
       if (!response.ok) throw new ApiError(response, error);
       // The whole page is about to be replaced, with everything it read.
-      if (hold?.customer_leaves) return;
+      if (takesData(hold)) return;
       if (hold?.deal_leaves) forget();
       else await saved(Promise.resolve());
     },

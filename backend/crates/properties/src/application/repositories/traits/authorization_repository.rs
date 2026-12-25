@@ -1,8 +1,10 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::people::Entering;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::Authorization;
 use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField, PriceKind};
 
@@ -30,10 +32,10 @@ pub struct AuthorizationNotice {
 }
 
 pub struct AuthorizationUpdate<'a> {
-    pub actor: &'a Actor,
+    pub writer: &'a Writer<'a>,
     pub authorization: &'a Authorization,
-    /// The ones that have to own the property now.
-    pub added_signers: &'a [Uuid],
+    /// The signers that have to own the property now.
+    pub entering: &'a Entering,
     /// Whether its purpose has to be one of the property.
     pub is_new_purpose: bool,
     pub event: AuthorizationEvent,
@@ -73,7 +75,7 @@ pub trait AuthorizationRepository: Send + Sync {
     /// The ones that ended, or end until then, unless by hand. The first to end comes first.
     async fn list_notices(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         today: Date,
         page: PageRequest,
     ) -> Result<(Vec<AuthorizationNotice>, u64), UseCaseError>;

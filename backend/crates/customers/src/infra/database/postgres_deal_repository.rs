@@ -15,6 +15,7 @@ use crate::enterprise::entities::{Deal, HistoryChange};
 use crate::enterprise::value_objects::Placement;
 use crate::infra::database::deals::{self, DealUpdate};
 use crate::infra::database::departure_hold::{self, Held, HoldEnd};
+use crate::infra::database::owned_properties::OwnedProperties;
 use crate::infra::database::postgres_erasure_request_repository::changes_of;
 use crate::infra::database::{closing_owners, contacts, erasure_closings, leads, places};
 
@@ -59,14 +60,21 @@ pub struct PostgresDealRepository {
     pool: PgPool,
     encryption: Encryption,
     property_lock: Arc<dyn PropertyLock>,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDealRepository {
-    pub fn new(pool: PgPool, encryption: Encryption, property_lock: Arc<dyn PropertyLock>) -> Self {
+    pub fn new(
+        pool: PgPool,
+        encryption: Encryption,
+        property_lock: Arc<dyn PropertyLock>,
+        properties: Arc<dyn OwnedProperties>,
+    ) -> Self {
         Self {
             pool,
             encryption,
             property_lock,
+            properties,
         }
     }
 
@@ -250,12 +258,29 @@ impl DealRepository for PostgresDealRepository {
             }
             None => Vec::new(),
         };
+        // Reopening changes their requests to be erased. An individual account has none.
+        let reopened = match (before.closing(), after.closing()) {
+            (Some(ended), None) if scope.agency_member().is_some() => Some(ended.id),
+            _ => None,
+        };
+        let recorded_ids = match reopened {
+            Some(ended) => closing_owners::of(&mut tx, workspace_id, ended).await?,
+            None => Vec::new(),
+        };
         let deal = (workspace_id, before.id());
         let with = Held {
             parties: requests.is_some(),
-            owner_ids: &owner_ids,
+            owner_ids: match reopened {
+                Some(_) => &recorded_ids,
+                None => &owner_ids,
+            },
         };
         departure_hold::hold_customers(&mut tx, deal, with).await?;
+        if let Some(ended) = reopened
+            && closing_owners::of(&mut tx, workspace_id, ended).await? != recorded_ids
+        {
+            return Err(UseCaseError::Conflict("deal".into()));
+        }
         if ends_as == Some(HoldEnd::Closed) {
             departure_hold::refuse_after_the_term(&mut tx, deal, clock::now()).await?;
         }
@@ -270,6 +295,11 @@ impl DealRepository for PostgresDealRepository {
             author_id,
         )
         .await?;
+        let properties = self.properties.as_ref();
+        if ends_as.is_some() {
+            let sold = sold.map(|(_, property_id)| property_id);
+            departure_hold::lock_properties(&mut tx, properties, deal, sold).await?;
+        }
         if let Some((closing, property_id)) = sold {
             let lock = &self.property_lock;
             let current = lock.hold_owners(&mut tx, workspace_id, property_id).await?;
@@ -290,7 +320,8 @@ impl DealRepository for PostgresDealRepository {
         {
             let ids = match (after.closing(), before.closing()) {
                 (Some(closing), _) => {
-                    let closed = (after.id(), closing);
+                    // The same ones as with the property locked: another list was refused above.
+                    let closed = (after.id(), closing, owner_ids.as_slice());
                     erasure_closings::record(
                         &mut tx,
                         scope,
@@ -310,8 +341,9 @@ impl DealRepository for PostgresDealRepository {
             }
         }
         if let Some(how) = ends_as {
+            let by = (actor, properties);
             let takes =
-                departure_hold::end(&mut tx, actor, before.id(), None, how, clock::now()).await?;
+                departure_hold::end(&mut tx, by, before.id(), None, how, clock::now()).await?;
             departure_hold::refuse_unconfirmed(takes, confirmed)?;
         }
         tx.commit().await?;

@@ -111,7 +111,7 @@ export function PartiesSection({
         )}
       </DealSheet>
       {changing && (
-        <DealSheet title={`Papel de ${changing.name}`} deal={deal} control={role}>
+        <DealSheet title={`Papel de ${changing.name}`} noticeName="Papel do participante" deal={deal} control={role}>
           {(props) => <PartyRoleForm {...props} contactId={changing.contact_id} />}
         </DealSheet>
       )}

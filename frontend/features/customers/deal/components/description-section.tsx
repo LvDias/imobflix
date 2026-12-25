@@ -110,7 +110,7 @@ function DescriptionForm({
   const [next, setNext] = useState<() => void>();
   const [failure, setFailure] = useState<Error>();
   const { update } = useDealWrites(deal.id);
-  const saidLate = useLateFailure(undefined, title);
+  const saidLate = useLateFailure(undefined, { name: title, formRef });
   const form = useForm({
     resolver: zodResolver(descriptionSchema),
     defaultValues: { description: deal.description ?? "" },

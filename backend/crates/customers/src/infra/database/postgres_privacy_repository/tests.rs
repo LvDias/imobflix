@@ -79,7 +79,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id",
+        "closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
         "departure_commissions",
@@ -191,7 +191,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "owner_notices",
-        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id",
+        "actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id",
     ),
     (
         "ownership_requests",
@@ -199,7 +199,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "stages",
-        "created_at deleted_at id kind name name_key position updated_at workspace_id",
+        "created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id",
     ),
 ];
 

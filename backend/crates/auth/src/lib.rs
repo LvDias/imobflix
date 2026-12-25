@@ -15,10 +15,10 @@ pub use context::{AuthConfig, AuthContext, MemberSummary};
 pub use enterprise::entities::{EndedMembership, TermsSchedule};
 pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
-pub use infra::database::ManagerGuard;
 pub use infra::database::departure::{
     end_membership, may_end_membership, spend_identity, tell_of_departure,
 };
+pub use infra::database::{ManagerGuard, current_actor};
 pub use infra::gateways::{
     EvolutionWhatsAppGateway, MailpitGateway, ResendEmailGateway, WhatsAppMode,
 };

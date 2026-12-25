@@ -43,6 +43,21 @@ DO $$ BEGIN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
         END IF;
     END IF;
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_properties.properties') AND attname = 'belongs_to')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('properties.properties') AND attname = 'belongs_to') THEN
+        IF EXISTS (SELECT 1 FROM was_properties.properties WHERE belongs_to IS NOT NULL) THEN
+            RAISE EXCEPTION 'an agency has properties: restore a version that has properties.properties.belongs_to';
+        END IF;
+    END IF;
+    -- Without the mark, the agency would read again what the broker took.
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_properties.properties') AND attname = 'leaving_since')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('properties.properties') AND attname = 'leaving_since') THEN
+        IF EXISTS (SELECT 1 FROM was_properties.properties WHERE leaving_since IS NOT NULL) THEN
+            RAISE EXCEPTION 'a property left an agency with its broker: restore a version that has properties.properties.leaving_since';
+        END IF;
+    END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
@@ -395,6 +410,14 @@ DO $$ BEGIN
           LEFT JOIN customers.deals d ON d.id = w.deal_id
          -- A version from before what who left passes on refuses its notice.
          WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
+        -- A version from before the notices about a property has no place for them.
+        IF EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
+            INSERT INTO customers.owner_notices
+                (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at, seen_at, emailed_on)
+            SELECT w.id, w.workspace_id, w.member_id, w.property_id, w.kind, w.actor_member_id, w.fields, w.occurred_at, w.seen_at, w.emailed_on
+              FROM was_customers.owner_notices w JOIN properties.properties p ON p.id = w.property_id;
+        END IF;
         DELETE FROM customers.owner_notice_emails;
         INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
     END IF;
@@ -556,6 +579,7 @@ CREATE TEMP TABLE guessed_owners (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_signers (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE partyless_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_rentals (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE brokerless_properties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
@@ -605,6 +629,24 @@ BEGIN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
         CALL pg_temp.keep_empty('properties.properties',
             '{condominium_name,zip_code,street,street_number,complement,block,unit,description,private_notes,registry_number,registry_number_hash}');
+        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'belongs_to')
+            AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'belongs_to') THEN
+            UPDATE properties.properties t SET belongs_to = w.belongs_to, captor_member_id = w.captor_member_id
+              FROM was_properties.properties w WHERE w.id = t.id;
+            -- Of who entered the team after the backup. One of the broker does not go to the agency by itself.
+            UPDATE properties.properties t SET captor_member_id = NULL
+             WHERE t.belongs_to = 'agency' AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = t.captor_member_id);
+            INSERT INTO brokerless_properties
+            SELECT t.id FROM properties.properties t JOIN was_properties.properties w ON w.id = t.id
+             WHERE t.belongs_to = 'captor' AND t.deleted_at IS NULL AND to_jsonb(w) ->> 'leaving_since' IS NULL
+               AND NOT EXISTS (SELECT 1 FROM auth.members m WHERE m.id = t.captor_member_id);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'leaving_since')
+            AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'leaving_since') THEN
+            UPDATE properties.properties t SET leaving_since = w.leaving_since, transferred_at = w.transferred_at
+              FROM was_properties.properties w WHERE w.id = t.id;
+            CALL pg_temp.replace_rows('properties.departure_properties', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+        END IF;
         INSERT INTO properties.price_changes
         SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
           JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
@@ -623,6 +665,10 @@ BEGIN
         END IF;
         IF to_regclass('properties.documents') IS NOT NULL AND to_regclass('was_properties.documents') IS NOT NULL THEN
             CALL pg_temp.replace_rows('properties.documents', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+        END IF;
+        -- Who asked and who answered since the backup. The sides themselves were set above.
+        IF to_regclass('properties.side_requests') IS NOT NULL AND to_regclass('was_properties.side_requests') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.side_requests', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
         IF to_regclass('properties.owners') IS NOT NULL THEN
             CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;
@@ -864,6 +910,8 @@ UNION ALL
 SELECT 'authorization left without who gave it', id FROM signerless_authorizations
 UNION ALL
 SELECT 'property to check who owns it', id FROM guessed_owners
+UNION ALL
+SELECT 'property of a broker whose membership was lost', id FROM brokerless_properties
 UNION ALL
 SELECT 'authorization to check who gave it', id FROM guessed_signers
 UNION ALL

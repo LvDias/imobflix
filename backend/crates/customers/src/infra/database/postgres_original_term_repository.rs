@@ -167,6 +167,14 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
             .collect())
     }
 
+    async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let (workspace_id, contact_id) = (departed.workspace_id, departed.contact_id);
+        self.properties
+            .is_named(&mut conn, workspace_id, contact_id)
+            .await
+    }
+
     async fn copy_outside(
         &self,
         departed: Departed,
@@ -208,6 +216,13 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let own_ids = deals_of(&mut tx, workspace_id, contact_id).await?;
         let properties = self.properties.as_ref();
         if request::is_kept(&mut tx, properties, departed, &own_ids, now).await? {
+            return Ok(None);
+        }
+        // Again, with the customer and the properties held: they may have entered one since the first reading.
+        if properties
+            .is_named(&mut tx, workspace_id, contact_id)
+            .await?
+        {
             return Ok(None);
         }
         let document: Option<String> = sqlx::query_scalar(

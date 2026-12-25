@@ -66,6 +66,7 @@ const deal = (tail: string, name: string): Schemas["DealDto"] => ({
   contract_url: null,
   description: null,
   erasure_request_ids: [],
+  is_link_unavailable: false,
   leads: [],
   missing: null,
   parties: [{ contact_id: uuid(tail === "d1" ? "b1" : "b2"), name, role: "buyer", is_main: true, whatsapp: "+5562999990000" }],
@@ -1873,8 +1874,9 @@ test.describe("a property left behind", () => {
     await serve(page, { special });
     await page.route("**/api/me", (route) => {
       const workspace = { ...owner.workspace, role: caio.role, permissions };
-      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: caio.role }];
-      return route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } });
+      const workspaces = [{ id: workspace.id, name: "Conta Exemplo", kind: "individual", role: caio.role }];
+      const can_register_properties = permissions.includes("property:write");
+      return route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties, workspaces, workspace } } });
     });
     await page.goto("/imoveis");
     await page.getByRole("link", { name: /Casa Exemplo/ }).filter({ visible: true }).first().click();

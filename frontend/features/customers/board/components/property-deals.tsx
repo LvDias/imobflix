@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { reais } from "@/features/customers/shared/components/history-text";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -77,6 +78,7 @@ export function CreateButton({
 export function PropertyDeals({ property, ...section }: { id: string; title: string; property: DealProperty }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useRecordDeals({ property_id: property.id });
+  const { seesOnlySome } = usePropertyAccess();
   const canCreate = useCanCreateDeals() && !property.anonymized_at && property.purpose !== "rent";
   return (
     <RecordSection {...section} headingRef={headingRef}>
@@ -84,7 +86,7 @@ export function PropertyDeals({ property, ...section }: { id: string; title: str
         query={query}
         headingRef={headingRef}
         what="os negócios deste imóvel"
-        empty="Nenhum negócio com este imóvel."
+        empty={seesOnlySome ? "Nenhum negócio seu com este imóvel." : "Nenhum negócio com este imóvel."}
         create={canCreate && <CreateButton property={property} variant="outline" />}
       />
     </RecordSection>

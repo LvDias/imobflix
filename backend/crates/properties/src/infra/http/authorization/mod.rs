@@ -27,6 +27,7 @@ use self::dto::{
 };
 use super::document::dto::PropertyFileLinkResponse;
 use super::document::unreadable_file;
+use super::owner::owner_repository;
 use super::property::dto::PropertyPageQuery;
 use super::property::{desk, page, property_id};
 use crate::application::usecases::authorization::correct::{
@@ -94,9 +95,10 @@ pub fn router(context: &PropertiesContext) -> Router {
     let desk = AuthorizationDesk {
         property_desk: desk(context),
         authorization_repository: Arc::new(PostgresAuthorizationRepository::new(
-            context.pool.clone(),
+            context.write_door(),
             context.owner_lock.clone(),
         )),
+        owner_repository: owner_repository(context),
         owner_directory: context.owners.clone(),
         storage: context.storage.clone(),
     };
@@ -201,7 +203,7 @@ async fn read_form(
         (status = 200, description = "Every one, the last to start first; not paginated, because a property has at most 100", body = PropertyAuthorizationListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn list_property_authorizations(
@@ -226,10 +228,10 @@ async fn list_property_authorizations(
     responses(
         (status = 201, description = "Saved, with the file when it came. It takes the place of the current one of the same purpose from its start", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full", body = ErrorBody),
-        (status = 422, description = "Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused: the property was removed, lost the data of its owner, or already has 100, or, in an agency, who was sent by a reference cannot enter now. server_full, with the message to show: the disk is almost full", body = ErrorBody),
+        (status = 422, description = "Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
@@ -266,7 +268,7 @@ async fn register_property_authorization(
         (status = 200, description = "All that who only reads properties may know of the authorizations", body = PropertyAuthorizationSituationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn get_property_authorization_situation(
@@ -291,10 +293,10 @@ async fn get_property_authorization_situation(
     responses(
         (status = 200, description = "Corrected. The history keeps the names of the fields", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: another one took its place, or the property is closed", body = ErrorBody),
-        (status = 422, description = "The fields of the registration. Who already gave it may stay after leaving the property", body = ErrorBody),
+        (status = 422, description = "The fields of the registration. Who already gave it may stay after leaving the property, and who the person does not see cannot be taken out", body = ErrorBody),
     )
 )]
 async fn correct_property_authorization(
@@ -330,9 +332,9 @@ async fn correct_property_authorization(
     responses(
         (status = 200, description = "Saved. The one before it was erased", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field replaces_file: there is one already, and nobody confirmed. Field file: wrong type or too large. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -377,7 +379,7 @@ async fn send_property_authorization_file(
         (status = 200, description = "Signed URL valid for 2 minutes; writes an audit record", body = PropertyFileLinkResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace or without a file, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace or without a file, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 429, description = "More than 60 openings in an hour, counted with the ones of customers' files, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
     )
@@ -403,9 +405,9 @@ async fn reveal_property_authorization_file(
     responses(
         (status = 200, description = "Ended after last_day, which is still in force. The file stays", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field last_day: before the start or after the end", body = ErrorBody),
     )
 )]
@@ -437,7 +439,7 @@ async fn end_property_authorization(
         (status = 200, description = "Newest first", body = PropertyAuthorizationChangeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid page", body = ErrorBody),
     )
 )]
@@ -470,7 +472,7 @@ async fn list_property_authorization_changes(
         (status = 200, description = "For Início: what ended, or ends in up to 30 days, of available and reserved properties, the first to end first. Not the ones without an end, replaced or ended by hand", body = PropertyAuthorizationNoticeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid page", body = ErrorBody),
     )
 )]

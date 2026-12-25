@@ -75,6 +75,9 @@ pub async fn take_copy(
     if !is_checked {
         return Ok(None);
     }
+    if waits_for_a_property(conn, properties, workspace_id, contact_id).await? {
+        return Ok(None);
+    }
     let is_there: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM customers.contacts \
          WHERE workspace_id = $1 AND id = $2 AND anonymized_at IS NULL)",
@@ -99,6 +102,30 @@ pub async fn take_copy(
         outbox::publish(conn, &contact_anonymized(&actor, contact_id, &erased)?).await?;
     }
     Ok(Some(erased.storage_keys))
+}
+
+/// A property of the broker names the person, and the one of the agency is its only copy: erasing them now would
+/// destroy what is not of the agency. Unless who left said that they erase the person too. It is safe only because a
+/// property of the broker has nobody but customers they brought: with one of the agency in it, the broker would keep
+/// the agency from erasing its own customer.
+pub async fn waits_for_a_property(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let is_erased_by_both: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM customers.departure_requests WHERE workspace_id = $1 AND contact_id = $2 \
+         AND kind = 'erasure' AND block IS NULL AND document_id IS NULL AND answer = 'done')",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(!is_erased_by_both
+        && properties
+            .is_in_the_only_copy(conn, workspace_id, contact_id)
+            .await?)
 }
 
 /// The term erased the copy, and left what may be of them with the other customers of their deals, and

@@ -25,11 +25,17 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
-let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"> &
+  Partial<Pick<components["schemas"]["AnonymizationPreviewDto"], "properties">>;
 let answer: () => Response;
 let contestUntil: string | null;
 
-const open = (over: Partial<Origin> | null = {}, kind: "agency" | "individual" = "agency") =>
+const open = (
+  over: Partial<Origin> | null = {},
+  kind: "agency" | "individual" = "agency",
+  permissions = owner,
+  propertiesEnabled = false,
+) =>
   renderSignedIn(
     <>
       <PrivacyActions
@@ -39,8 +45,9 @@ const open = (over: Partial<Origin> | null = {}, kind: "agency" | "individual" =
       />
       <Toaster />
     </>,
-    owner,
+    permissions,
     kind,
+    propertiesEnabled,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const fill = async () => {
@@ -88,6 +95,23 @@ it("lists the files that stay, and the button reads what to do about them", asyn
   expect(screen.getByRole("button", { name: "Enviar pedido" })).toHaveAccessibleDescription(
     /Apaga de vez.*só esta pessoa deu é apagada.*troque antes estes arquivos por uma cópia sem os dados desta pessoa\..*É o que vale hoje\. Pode mudar até o dia em que os dados forem apagados\. Nada é apagado agora/,
   );
+});
+
+const house = { id: "i1", code: "IM-0001", title: "Casa", is_removed: false, has_other_owners: false };
+
+it.each<[string, string[], boolean, components["schemas"]["OwnedPropertyDto"][]?]>([
+  ["always, to who does not see every property", owner, true],
+  ["with the same words when there is a property in the list", owner, true, [house]],
+  ["never, to who sees them all", [...owner, "property:read", "property:manage"], false],
+])("says that everything of this person only is erased: %s", async (_, permissions, isSaid, properties = []) => {
+  kept = { ...kept, properties };
+  open({}, "agency", permissions, true);
+  await press("Pedir para apagar");
+  const send = await screen.findByRole("button", { name: "Enviar pedido" });
+  await waitFor(() => expect(send).toHaveAccessibleDescription(/Nada é apagado agora/));
+  const text = /Se for aplicado, tudo o que a conta guarda só desta pessoa também é apagado\./;
+  if (isSaid) expect(send).toHaveAccessibleDescription(text);
+  else expect(screen.queryByText(text)).not.toBeInTheDocument();
 });
 
 it("says that the files of rentals are erased, also as the only thing of a property", async () => {

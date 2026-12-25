@@ -9,6 +9,7 @@ mod property;
 mod rental;
 mod rental_file;
 mod rental_month;
+mod side_request;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -28,8 +29,8 @@ pub use price_list::{
     current_and_next, first_day_taken, without_price,
 };
 pub use property::{
-    Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE,
-    property_code,
+    Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
+    RENTAL_IN_FORCE, property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
@@ -41,3 +42,4 @@ pub use rental_month::{
     MonthPick, MonthRecords, MonthRefusal, MonthSheet, MonthSituation, MonthSums, Receipt,
     RentalMonth, check_control, days_late, due_on, first_month_bounds,
 };
+pub use side_request::{SideChange, SideRequest, TeamMember};

@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, MemberDirectory};
 use crate::application::repositories::traits::{
-    DepartureContact, DepartureDeal, DepartureSnapshot, Leaver,
+    DepartureContact, DepartureDeal, DepartureProperty, DepartureSnapshot, Leaver,
 };
 use crate::application::scope::READ_ALL_PERMISSION;
 use crate::application::usecases::contact_document::delete_file;
@@ -129,6 +129,7 @@ pub struct Plan {
     contacts: Vec<DepartureContact>,
     pub deals: Vec<(DepartureDeal, DealFate)>,
     pub held: HashSet<Uuid>,
+    properties: Vec<DepartureProperty>,
 }
 
 impl Plan {
@@ -148,6 +149,7 @@ impl Plan {
             .collect();
         Self {
             contacts: snapshot.contacts,
+            properties: snapshot.properties,
             deals,
             held,
         }
@@ -157,6 +159,35 @@ impl Plan {
         self.contacts
             .iter()
             .filter(|contact| contact.is_mine && !contact.is_removed)
+    }
+
+    fn waits_for_someone(&self, property: &DepartureProperty) -> bool {
+        let mut people = property.contact_ids.iter();
+        people.any(|id| self.held.contains(id))
+    }
+
+    fn properties_of_the_broker(&self) -> impl Iterator<Item = &DepartureProperty> {
+        self.properties
+            .iter()
+            .filter(|property| !property.is_of_the_agency)
+    }
+
+    pub fn going_properties(&self) -> impl Iterator<Item = &DepartureProperty> {
+        self.properties_of_the_broker()
+            .filter(|property| !property.is_removed && !self.waits_for_someone(property))
+    }
+
+    /// One of its people is held, so it goes with the last of them.
+    pub fn waiting_properties(&self) -> impl Iterator<Item = &DepartureProperty> {
+        self.properties_of_the_broker()
+            .filter(|property| !property.is_removed && self.waits_for_someone(property))
+    }
+
+    /// Of the agency, without a captor from now on.
+    fn staying_properties(&self) -> impl Iterator<Item = &DepartureProperty> {
+        self.properties
+            .iter()
+            .filter(|property| property.is_of_the_agency && !property.is_removed)
     }
 
     fn going(&self) -> impl Iterator<Item = &DepartureContact> {

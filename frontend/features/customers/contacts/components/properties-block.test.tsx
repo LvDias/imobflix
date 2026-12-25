@@ -84,6 +84,26 @@ it("shows nothing for a customer who owns none", async () => {
   expect(screen.queryByRole("option", { name: "Imóveis" })).not.toBeInTheDocument();
 });
 
+it.each([
+  ["with none", []],
+  ["with one", [property(1)]],
+])("says to who does not see them all that others are not here, %s", async (_, properties) => {
+  serve(properties);
+  open(broker, "agency");
+  const text = "Aqui aparecem só os imóveis cujo proprietário você pode ver.";
+  await waitFor(async () => expect(within(await block()).queryAllByRole("listitem")).toHaveLength(properties.length));
+  expect(await block()).toHaveTextContent(text);
+  expect(within(await block()).queryAllByText("Nenhum imóvel para mostrar.")).toHaveLength(properties.length ? 0 : 1);
+  expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Imóveis" })).toBeInTheDocument();
+});
+
+it("says nothing about others to who sees them all", async () => {
+  serve([property(1)]);
+  open([...broker, "property:manage"], "agency");
+  expect(await within(await block()).findByRole("listitem")).toBeInTheDocument();
+  expect(screen.queryByText(/Aqui aparecem só/)).not.toBeInTheDocument();
+});
+
 it("fails alone, and tries again", async () => {
   serve([property(1)]);
   server.use(http.get("*/api/properties/of-owner/:id", () => refuse(500), { once: true }));

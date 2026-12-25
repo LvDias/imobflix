@@ -26,6 +26,7 @@ const openDeal: Schemas["DealDto"] = {
   fee: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   erasure_request_ids: [],
   missing: {
@@ -109,6 +110,8 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
   await page.goto(path);
 }
 
+// After a failure of ours, nobody knows whether it was saved.
+const mayBeSaved = (name: string) => `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`;
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const mover = (page: Page) => button(page, `Mover negócio de ${bia.name}`);
 
@@ -135,7 +138,7 @@ for (const width of [360, 1280]) {
       await open(page, `/negocios/${id}`, width, colorScheme);
       await button(page, "Fechar negócio").click();
       const sheet = page.getByRole("dialog");
-      await expect(sheet.getByText("Há um pedido para apagar os dados deste cliente.")).toBeVisible();
+      await expect(sheet.getByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeVisible();
       await expectAccessible(page, width);
       await expectNothingCut(page);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fechar-${width}-${colorScheme}.png` });
@@ -829,7 +832,7 @@ test.describe("the page left behind", () => {
 
   test.describe("what is read again before sending", () => {
     const person = (contact_id: string, name: string) => ({ contact_id, name, role: "buyer" as const, whatsapp: "+5562999990000", is_main: contact_id === bia.contact_id });
-    const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+    const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
     const both = [person(bia.contact_id, bia.name), person(caio.contact_id, caio.name)];
     const ready = { missing: { deal: [], contacts: [] }, parties: both, hold };
     type Reading = Partial<Schemas["DealDto"]> | number | Promise<Partial<Schemas["DealDto"]> | void>;
@@ -1107,7 +1110,9 @@ test.describe("the page left behind", () => {
           await expect(notice).toHaveCount(0);
           answer.resolve();
           if (what === "somebody ended the deal") {
-            await expect(page.getByText("alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+            const name = ending === "close" ? "Fechar negócio" : "Marcar negócio como perdido";
+            await expect(page.getByText(`alterado por outra pessoa. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
+            await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
             await expect(sheet(page)).toHaveCount(0);
             return;
           }
@@ -1144,7 +1149,7 @@ test.describe("the page left behind", () => {
         await expect(sheet(page)).toHaveCount(0);
         await expect(page.getByText(bia.name)).toHaveCount(0);
         // The sending says by itself what came of it.
-        await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+        await expect(page.getByText(/não foi salvo|pode ter sido salvo/)).toHaveCount(0);
         answer.resolve();
         if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
         else await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
@@ -1197,7 +1202,7 @@ test.describe("the page left behind", () => {
             await expect(sheet(page)).toHaveCount(0);
             await page.waitForTimeout(300);
             if (isSaved) await expect(notice).toHaveCount(0);
-            else await expect(notice).toContainText("O que você digitou não foi salvo.");
+            else await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
             expect(sent).toBe(1);
           });
         }
@@ -1305,7 +1310,7 @@ test.describe("the page left behind", () => {
       const { sent, state } = await openSheet(page, "close", [{ erasure_request_ids: [uuid("e1")] }]);
       await leaveAndComeBack(page, state);
       await expect(page.locator(":focus")).toContainText("Este negócio mudou");
-      await expect(sheet(page).getByText("Há um pedido para apagar os dados deste cliente.")).toBeVisible();
+      await expect(sheet(page).getByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeVisible();
       expect(sent).toHaveLength(0);
     });
 

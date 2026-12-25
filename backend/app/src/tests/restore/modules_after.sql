@@ -36,6 +36,13 @@ UPDATE properties.code_counters SET last_number = 5;
 -- Photo 1 was removed and its files erased, and 3 was sent. 4 is of a property registered after the backup, which is lost.
 DELETE FROM properties.photos WHERE id = id('if', 1);
 UPDATE properties.photos SET caption = 'new', position = 1 WHERE id = id('if', 2);
+UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id('m', 3) WHERE id = id('i', 3);
+-- And then leaves with them.
+UPDATE properties.properties SET leaving_since = '2026-01-02T12:00Z', transferred_at = '2026-01-03T12:00Z' WHERE id = id('i', 3);
+INSERT INTO properties.departure_properties VALUES (id('a', 1), id('dp', 1), id('i', 3), '2026-01-03T12:00Z');
+UPDATE properties.side_requests SET status = 'accepted', answered_at = '2026-01-02T12:00Z', answered_by_member_id = id('m', 1);
+INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, captor_member_id, requested_by_member_id, created_at)
+VALUES (id('is', 2), id('a', 1), id('i', 3), 'agency', id('m', 3), id('m', 1), '2026-01-03T12:00Z');
 UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
 INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
     guarantees, state, city, district, reference_points, version, created_at, updated_at)
@@ -87,3 +94,6 @@ INSERT INTO properties.photos (id, workspace_id, development_id, floor_plan_id, 
     content_type, sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, next_attempt_at, created_at, updated_at)
 SELECT id('if', n), id('a', CASE n WHEN 15 THEN 1 ELSE 99 END), id('dv', n - 13), NULL, id('ig', n), id('ij', n), id('m', 3), id('ik', 2), n - 10, 1, 'preparing',
        'image/jpeg', sha256(n::text::bytea), 10, 0, '{}', '{}', 0, now(), now(), now() FROM generate_series(15, 16) n;
+-- The second is about a property registered after the backup, which is lost.
+INSERT INTO customers.owner_notices (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at)
+SELECT id('n', n), id('a', 1), id('m', 3), id('i', n), 'property_edited', id('m', 1), '{photos}', '2026-01-02T12:00Z' FROM unnest(ARRAY[3, 99]) n;

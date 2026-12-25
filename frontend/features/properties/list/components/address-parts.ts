@@ -21,6 +21,18 @@ export const parseAsSearch = createParser({
 }).withDefault("");
 export const parseAsText = createParser({ parse: (value) => value || null, serialize: String });
 
+export const parseAsId = createParser({
+  parse: (value) => (/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value) ? value : null),
+  serialize: String,
+});
+
+// In place of the id of a captor.
+export const nobody = "ninguem";
+export const parseAsCaptor = createParser({
+  parse: (value) => (value === nobody ? value : parseAsId.parse(value)),
+  serialize: String,
+});
+
 type Place = { cidade: City | null; bairro: string | null };
 
 // A place that the account does not have, or no longer has, filters nothing.

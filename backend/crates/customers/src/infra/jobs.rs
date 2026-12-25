@@ -106,7 +106,10 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
 
 pub fn departure_holds(context: &CustomersContext) -> ExpireHoldsUseCase {
     ExpireHoldsUseCase {
-        holds: Arc::new(PostgresHoldRepository::new(context.pool.clone())),
+        holds: Arc::new(PostgresHoldRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
+        )),
     }
 }
 

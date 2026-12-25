@@ -7,8 +7,9 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { useCurrentUser } from "@/lib/session";
 import { useCustomerParts, type CustomerParts, type DepartingCustomer } from "../api/use-departure";
-import { agencyCopyText, mayBeMore } from "./departure-texts";
+import { agencyCopyText, keptForLonger, mayBeMore } from "./departure-texts";
 
 type Going = CustomerParts["goes"][number];
 type Staying = CustomerParts["stays"][number];
@@ -56,6 +57,7 @@ export function CustomerPartsSheet({ customer, sheet }: { customer: DepartingCus
 
 function Parts({ id }: { id: string }) {
   const query = useCustomerParts(id);
+  const { data: user } = useCurrentUser();
   if (!query.data) {
     if (!query.isError) return <LoadingRows rows={6} />;
     return (
@@ -89,7 +91,12 @@ function Parts({ id }: { id: string }) {
         <h3 id={`fica-${id}`} className="text-base font-semibold">
           Fica na imobiliária
         </h3>
-        {agency_copy_days != null && <p>{agencyCopyText(agency_copy_days)}</p>}
+        {agency_copy_days != null && (
+          <p>
+            {agencyCopyText(agency_copy_days)}
+            {user?.properties_enabled && ` ${keptForLonger}`}
+          </p>
+        )}
         <ul className="list-disc space-y-2 pl-5">
           {stays.toSorted(byFieldsFirst).map((part) => (
             <li key={part.field ?? part.document?.id}>

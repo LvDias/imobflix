@@ -14,17 +14,20 @@ export type DealFormProps = { deal: Deal; onSaved: () => void; onReload: () => P
 
 export function DealSheet({
   title,
+  noticeName,
   deal,
   control,
   children,
 }: {
   title: string;
+  // As in FormSheet.
+  noticeName?: string;
   deal: Deal;
   control: SheetControl;
   children: (props: DealFormProps) => React.ReactNode;
 }) {
   return (
-    <FormSheet title={title} {...control.sheet}>
+    <FormSheet title={title} noticeName={noticeName} {...control.sheet}>
       <Snapshot deal={deal} onSaved={() => control.sheet.onOpenChange(false)}>
         {children}
       </Snapshot>

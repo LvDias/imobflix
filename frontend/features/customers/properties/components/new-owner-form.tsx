@@ -17,14 +17,16 @@ import { findMatches, searchContacts } from "@/features/customers/shared/api/con
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
-import { useCurrentUser } from "@/lib/session";
-import { registerOwner } from "../api/use-property";
+import { toOwnership } from "@/features/customers/shared/schemas/ownership";
+import { registerOwner, type Property } from "../api/use-property";
 import { newOwnerSchema, type Customer } from "../schemas/property";
+import { OriginField, useNewPersonOrigin } from "./new-person-origin";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 const sources = Object.entries(sourceLabels).filter(([source]) => source !== "site");
 
 export function NewOwnerForm({
+  property,
   ownerIds,
   registered,
   onRegistered,
@@ -33,6 +35,7 @@ export function NewOwnerForm({
   onSaved,
   ...props
 }: Omit<PropertyFormProps<unknown>, "start"> & {
+  property: Property;
   ownerIds: string[];
   // Kept outside: a reload after a conflict must not register the same person twice.
   registered: Customer | null;
@@ -40,7 +43,7 @@ export function NewOwnerForm({
   onAdd: (contactId: string) => Promise<void>;
   landingOf: (contactId: string) => HTMLElement | null;
 }) {
-  const canRegister = useCurrentUser().data?.workspace?.permissions.includes("customer:write");
+  const origin = useNewPersonOrigin(property);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
   const linking = useRef<Customer>(null);
@@ -50,7 +53,7 @@ export function NewOwnerForm({
   const schema = newOwnerSchema(ownerIds);
   const form = useForm<z.input<typeof schema>, unknown, z.output<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { contact: start, registering: false, name: "", whatsapp: "", source: "capture" },
+    defaultValues: { contact: start, registering: false, name: "", whatsapp: "", ownership: origin.start, source: "capture" },
   });
   const { control, formState, register, setFocus, setValue } = form;
   const { errors, isSubmitting } = formState;
@@ -65,7 +68,8 @@ export function NewOwnerForm({
     personChanged();
     setValue("contact", next.contact, { shouldDirty: true });
     setValue("registering", next.registering, { shouldDirty: true });
-    form.clearErrors(["contact", "name", "whatsapp"]);
+    setValue("ownership", origin.start);
+    form.clearErrors(["contact", "name", "whatsapp", "ownership"]);
   }
 
   const focusLater = (name: "contact" | "name" | "whatsapp") => afterRedraw(() => setFocus(name));
@@ -83,17 +87,17 @@ export function NewOwnerForm({
       }
       unconfirmed={() =>
         linking.current
-          ? `Não deu para confirmar se ${linking.current.name} entrou neste imóvel. Confira em Proprietários.`
+          ? "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."
           : undefined
       }
-      save={async ({ contact, name, whatsapp, source }, isLeaving) => {
+      save={async ({ contact, name, whatsapp, ownership, source }, isLeaving) => {
         let customer = contact;
         linking.current = null;
         const isOpen = () => Boolean(formRef.current);
         const isNewHere = !contact || contact.id === registered?.id;
         const tellWhereItIs = (name: string) => toast.info(`O cadastro de ${name} ficou em Clientes, mas não entrou neste imóvel.`);
         if (!customer) {
-          const { id } = await registerOwner({ name, whatsapp, source: source || null });
+          const { id } = await registerOwner({ name, whatsapp, ownership: toOwnership(ownership), source: source || null });
           customer = { id, name };
           if (isOpen()) {
             choose({ contact: customer, registering: false });
@@ -156,7 +160,7 @@ export function NewOwnerForm({
                 afterRedraw(() => formRef.current?.querySelector<HTMLElement>("[type=submit]")?.focus());
               }}
               onCreate={
-                canRegister
+                origin.canRegister
                   ? (typed) => {
                       choose({ contact: null, registering: true });
                       if (typed.name) setValue("name", typed.name, { shouldDirty: true });
@@ -188,6 +192,7 @@ export function NewOwnerForm({
               />
             )}
           />
+          <OriginField control={control} origin={origin} />
           <FormField label="Origem (opcional)" error={errors.source?.message}>
             {(field) => (
               <NativeSelect {...field} {...register("source")}>

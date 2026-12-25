@@ -8,10 +8,12 @@ Source: `docs/product/properties.md`, criteria 1 to 35, closed on 2026-12-23. Us
 | **P1b**, after T5 | "Proprietários", "Matrícula", sections 6 and 7 |
 | **P1c**, after T5 | "Negócios", "Criar negócio", the alert of the closed deal, section 5 |
 | **P4a** | "Locação" in section 3, with its notices on Início and what it changes in the header, in "Mudar situação", in "Remover" and in section 7. Criteria 64 to 66 and 83 to 88 |
+| **P3**, reading | "In an agency" in section 3, and in section 6 and 7 |
+| **P3**, writing | "In an agency" in section 2 |
 
 What belongs to a later part is not rendered, not even as "em breve". With `PROPERTIES_ENABLED` off, there is no menu entry and the address gives "not found".
 
-**Only in an individual account.** In an agency, until P3: no "Imóveis" in the menu nor in the phone bar, the address gives the shared "not found", and nothing of sections 5 to 7 is rendered or requested. The same for the role Financeiro, with the shared 403. Everything follows `property:read`, `property:write` and `property:manage`.
+**Only in an individual account.** In an agency, until P3 is turned on: no "Imóveis" in the menu nor in the phone bar, the address gives the shared "not found", and nothing of sections 5 to 7 is rendered or requested. The same for the role Financeiro, with the shared 403. Everything follows `property:read`, `property:write` and `property:manage`.
 
 ## Vocabulary
 
@@ -97,6 +99,18 @@ Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro
 
 - "Salvar" / "Salvando…". Success: the new record, focus on the `h1`, toast "Imóvel cadastrado: IM-0042."
 - Changing the purpose or category hides the fields that no longer apply and does not send them; what was typed comes back if the person goes back.
+
+### In an agency (P3, writing) †
+
+Only with `can_register_properties`. First field, before "Finalidade": radios "Para quem o proprietário deu a autorização?", with nothing selected: "Escolha para quem foi a autorização." An individual account has no such field and sends none.
+
+| Option | Help |
+|---|---|
+| "Imobiliária" | "O imóvel é da imobiliária e continua nela se você sair. A equipe vê, sem o proprietário e o endereço exato." |
+| "Eu, como captador" | "O imóvel é seu e vai com você se você sair. O titular e os administradores veem. A equipe não vê." To the titular: "O imóvel é seu, dentro desta imobiliária. Os administradores veem. A equipe não vê." |
+
+- To titular and admin, help of the group: "Para registrar no nome de um corretor, peça que ele cadastre."
+- The line of what is mandatory starts with "Só a autorização, finalidade, …".
 
 ### Fields by category
 
@@ -254,7 +268,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 | End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
 | Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page |
 
-Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need both. Loading and failing show nothing, as in the other notices.
+Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need it and `property:write`, also in an agency, where only who sees all of the property gets the notice. Loading and failing show nothing, as in the other notices.
 
 ### "Arquivos" (P2b)
 
@@ -267,7 +281,7 @@ After "Matrícula", only with `customer:document`; sending and removing also nee
 
 ### Possible duplicate
 
-On saving "Localização" with the same CEP, number and complement, or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
+On saving "Localização" with the same CEP, number and complement (and, under a CEP that ends in 000, the single one of a town, the same street, unless only one of them has it: elsewhere, changing only the street asks nothing), or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
 
 ### "Proprietários"
 
@@ -280,6 +294,33 @@ On saving "Localização" with the same CEP, number and complement, or "Matrícu
 ### "Negócios"
 
 Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
+
+### In an agency (P3, reading)
+
+Nothing here changes an individual account, which never asks for the overview.
+
+- **Two readings.** The page asks for the overview first, and for the whole record only when it says `sees_everything`. The header comes from the first one that arrives. The whole record fails alone: "Não foi possível carregar o resto da ficha." † + "Tentar novamente", with what the overview has below.
+- **"Captação"**, first of the side column and of "Ir para". "Autorização dada a": "Imobiliária", "{nome}, como captador" or "Você, como captador". "Captador": the name, with "(você)", or "Ninguém". "Quem vê", only for the captor of their own: "Você, o titular e os administradores"; to the titular, "Você e os administradores" †. For who manages the account and is not the captor, in a property of the captor: "{captador} recebe um aviso quando outra pessoa muda este imóvel." † The notices are in `phase-4-owner-notices.md`, section 8.
+- **"Negócios de outras pessoas"** †, after "Negócios" and in "Ir para", only for the captor who does not see every deal of the account (`is_captor` and `following_captor_id`): "Você acompanha a etapa dos negócios que outras pessoas têm com este imóvel." † Each line: "Rui I." ("Cliente" † without a buyer to name), the stage as a badge ("Recebida", "Em contato", "Visita", "Proposta", "Documentação", neutral; "Fechado", success; "Não avançou", muted) and "desde 23/12/2026", "em 20/12/2026" for the two that ended, or no date when the API has none. Never a link nor who looks after the deal. Newest change first, "Carregar mais". Empty: "Nenhum negócio de outra pessoa com este imóvel." † Failure: only here. When the API refuses it, the overview is read again, and the section leaves if somebody else is the captor.
+- **Início:** "Seus imóveis em negociação" †, after the work of the day, because it asks for nothing, and only when there is one: the last 5 that moved, with the title linked to the record, the code and the same line. No count, because there may be more, and nothing while it loads or fails. Not asked for by who manages the account, who sees every deal.
+- **"Trocar captador"** ("Escolher captador" when there is none), under "Captação", for titular and admin in a property of the agency (`can_change_captor`): `FormSheet` with the titular, the admins and the brokers, nobody chosen: "Escolha o novo captador." † Below: "O novo captador passa a ver o proprietário e o endereço. {captador} deixa de ver, se não for titular ou administrador." †, without the second sentence when there is no captor or it is the reader. Toast "Captador alterado."; the same person again: "Esta pessoa já é o captador deste imóvel." † Somebody who cannot any more (422) is refused in the field. In a broker's own property there is no button: "Para trocar o captador, o imóvel precisa passar antes para a imobiliária." † In the history: "Captador alterado". With an open request to change whose it is: "O pedido aberto para mudar de quem é o imóvel é cancelado." †
+- **"Pedir mudança"** (whose the property is), below it, for the captor and for titular and admin, who answer each other: nothing changes until the other side accepts. Nothing is typed, so it is a question and not a sheet: "Pedir para passar o imóvel para a imobiliária?" / "… para {captor}?", with what each one gains and loses, said by who reads, and "Confira se a autorização assinada diz o mesmo. Esta mudança não muda o documento." **[confirmar]**
+  - **To the captor,** before asking and before accepting, always: "Só dá para passar o imóvel a {captor} se {captor} trouxe os proprietários, quem assinou a autorização e as pessoas das locações, também das que já terminaram." † It is there with or without somebody in the way, so its presence tells nothing. To the titular who is the captor: "O imóvel passa a ser seu, dentro desta imobiliária. A equipe deixa de ver." †, and nothing about leaving, because the titular has no departure. The refusal (409) shows the message of the API, which never says why.
+  - **Open request:** a note with where it goes to, who asked and when, and "Aceitar" and "Recusar" (`can_answer`) or "Cancelar pedido" (`can_cancel`); otherwise, whose answer it waits for. Somebody else ends it with a question open: the question closes, "Este pedido não vale mais." in focus. Somebody else asks with the question of asking open: it closes too, "Já existe um pedido aberto para este imóvel.". The titular who is the captor waits for "um administrador". The property changed (409 `conflict`): "O imóvel mudou. Confira e tente de novo." † The answer was lost: everything is read again, "Não deu para confirmar se o pedido foi aceito. Confira em Captação antes de repetir." † (or "enviado", "recusado", "cancelado"). Who left the page reads that, without "A resposta … chegou depois que você saiu da página.", which is for a refusal; both also say "É de um imóvel que você abriu antes. Veja qual em “Abrir ficha”." †, with the buttons "Fechar" and "Abrir ficha". When the whole property is not given any more after reading again, a notice that stays says "Não deu para confirmar se o pedido foi aceito. Seu acesso a este imóvel mudou." †. What went wrong is said only after the question has closed, so that the focus stays on it.
+  - Without a captor, a property of the agency has nobody to go to: no button. Nor has one that waits for a departure (`can_edit` false). A colleague who reads only the overview asks for nothing.
+  - **Início:** the requests that wait for the reader are in "Pedidos para responder", with those of customers: "IM-0042: passar o imóvel para a imobiliária", with a link to the record. Five at most, then "Há mais 3 pedidos sobre imóveis." † In the history: "Mudou de quem é o imóvel" †.
+- **Who sees everything** (titular, admin, captor) has every section. Under "Localização": "O endereço exato só aparece para o captador, o titular e os administradores." †
+- **The others** have "Captação", "Preços", "Características", "Localização" and "Descrição". "Localização" has bairro, cidade, UF and condomínio, and then: "O proprietário e o endereço exato ficam com o captador. Para saber ou marcar uma visita, fale com {nome}." Without a captor: "O proprietário e o endereço exato não aparecem aqui. Para saber ou marcar uma visita, fale com o titular ou um administrador." † The photos, the rental and the authorization come in later parts.
+- **The deals, for who reads only that:** "Criar negócio" in the header, unless it is only for rent, and "Negócios" after "Captação", with the deals the reader sees. Empty, for who has no `property:manage`: "Nenhum negócio seu com este imóvel." †
+- **A new customer registered from the property** (owner, tenant, guarantor): in the agency's, "Quem trouxe este cliente?", as in "Novo cliente". In a broker's own, the captor is not asked: "Este cliente entra como trazido por você." †; titular and admin read "Neste imóvel só entram clientes trazidos por {captador}. Para incluir alguém novo, peça a essa pessoa." †: in "Proprietários", instead of "Adicionar proprietário" and "Tirar deste imóvel", because only the captor changes the owners there, and it is not in "Falta preencher"; for the tenants and guarantors, with "cadastrar" instead of "incluir", under the search, which stays, without "Cadastrar novo cliente"
+- **What may be changed is said of each property:** without its `can_edit` there is no "Editar", "Mudar situação", "Remover", "Falta preencher", photo to send, owner to add, nor any button of "Matrícula", "Arquivos", "Autorização para anunciar" and "Locação". "Cadastrar imóvel" follows the account. "Criar negócio" and "Ligar a um imóvel" are for whoever sees the property and changes deals: the agencies are only turned on after the API takes both.
+- **People whose record the reader does not open** (owner, who authorized, party of a rental) come with name and WhatsApp, without a link and, among the owners, without "Tirar". Once under the owners, for who can edit: "Só o titular ou um administrador pode tirar quem não é seu cliente." † The same in "Corrigir locação", for the tenants and guarantors. The `reference` that comes in place of the id is only sent back; it is never in an address.
+- **"Pode ser repetido"**, only when `may_be_repeated_of` comes (titular and admins): a note above the sections, "**Pode ser repetido.** O endereço inteiro ou a matrícula é igual em:" † and up to five links, "IM-0017: {título}, {bairro}". The answer to saving never speaks of it, so what was read stays until the next reading.
+- **The captor was changed with the page open:** what only the captor reads leaves the screen and the memory, the sheets close, focus on the `h1`, and the overview stays. Who was the captor reads "Você não é mais o captador deste imóvel." †, with "O que você digitou não foi salvo." after it if something was typed; anybody else, only the second one. When the whole record is refused first, nothing is said until the overview answers: the property may have been removed, and then only the second sentence is true. A change refused with 403 or 404 (the data, the situation, removing, owners, registry number, files) reads the overview again, and ends the same way. The lists of properties of a customer that had this one leave the memory too. When the overview is refused too, the page is the one of a property that is gone.
+- **Empty list:** "Nenhum imóvel ainda", "Os imóveis da imobiliária aparecem aqui."
+- **In the list,** each line says "Captador: {nome}" ("Ninguém", or with "(você)"), "De {nome}, como captador", or, with `EyeOff`, "Seu. Só você, o titular e os administradores veem." † (to the titular, "Seu. Só você e os administradores veem."). `StatusBadge` "Pode ser repetido" (`Copy`, warning) where the API says so.
+- **"Filtros" gains** "De quem" (`de_quem`: "Todos", "Da imobiliária", "Dos corretores", "Meus"), "Captador" (`captador`, the names of `GET /properties/captors`; for `property:manage` also "Sem captador" †, `ninguem`, the ones whose captor left) and "Pode ser repetido" (`repetido`: "Todos", "Só os que podem ser repetidos"). "Dos corretores" and "Pode ser repetido" are only for `property:manage`; an assistant has only "Captador". What the reader may not use is ignored in the address, as in an individual account.
+- **In the deal,** the title and the situation of the linked property come from the overview. `lacks_owner_in_deal` null, by who reads: "Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio." † under the linked property and before closing, and the owners are not asked for. Before linking it stands in place of the checkboxes of the owners, when the property found says that the reader does not see all of it. When it is true and every owner is a customer of somebody else, the captor has nobody to include: "O proprietário do imóvel não está neste negócio. Peça ao titular ou a um administrador para incluir." † in "Participantes" and before closing, without "Incluir proprietário". In any account, when every owner was removed from Clientes, the second sentence is "O cadastro do proprietário foi removido de Clientes." †, and nobody is asked for it.
 
 ### Removing
 
@@ -300,12 +341,14 @@ Without a name, the row says "por pessoa que saiu da conta": today it is only mi
 - **Not linked:** first in the section, "Ligar a um imóvel" (`outline`). The typed fields stay as today.
 - **Linked:** "Imóvel cadastrado": title of today as link, code, `StatusBadge`; "Trocar" and "Desligar". Below, the fields of the deal, with: "Estes dados são do negócio. Mudar o imóvel depois não muda aqui."
 - Property removed: no link, "O imóvel ligado foi removido.", "Trocar" and "Desligar".
+- **In an agency** (`is_link_unavailable`), removed or not visible to the reader any more, with one text for both: "O imóvel ligado não está mais disponível para você. Os dados do negócio continuam." The title stays as text, "Trocar" and "Desligar" stay, and no development is offered. Below, always and without a name: "Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio."
+- **Who follows the stage, in an agency** (`captor_follows`): under "Imóvel cadastrado", with `Eye`, "{captador} pode acompanhar a etapa deste negócio." Never "acompanha": the name still comes when the captor reads nothing any more, more than 30 days after the end. Not there when the captor sees the deal.
 - Closed deal: the link stays, both buttons leave.
 
 ### Sheet "Ligar a um imóvel"
 
 1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, código ou condomínio", from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado." An anonymized property is neither listed nor counted. A CPF, a CNPJ or a code without "IM" is refused with the text of the list.
-2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00." On a change, when an owner of the property before is in the deal as a seller: "{nome} continua como vendedor neste negócio. Se não for mais, tire em Participantes." Not of who also owns the chosen one.
+2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00." On a change, when an owner of the property before is in the deal as a seller: "{nome} continua como vendedor neste negócio. Se não for mais, tire em Participantes." Not of who also owns the chosen one. In an agency, when the captor (`following_captor_id`) is not an assignee of the deal: "**{captador} vai acompanhar este negócio:** vê a etapa, a data, o primeiro nome do comprador e a inicial do sobrenome. Não vê contato, valor nem anotações." The same sentence is in "Novo negócio", under the property, unless who creates it is the captor.
 3. **Owners**, when there are: checkboxes, unticked, "Incluir como vendedor no negócio": each name. Already in the deal: "{nome} já participa", without a checkbox.
 4. "Ligar imóvel" / "Ligando…". Toast "Imóvel ligado ao negócio." The property and the owners are saved together: both or none.
 
@@ -326,6 +369,8 @@ The `FormSheet` "Novo negócio" of the board, with the property fixed at the top
 
 After "Negócios", only for who has `property:read` and only when the person owns at least one: rows with title (link), code, situation and price; "Ver todos ({N})" after 5. It fails alone: "Não foi possível carregar os imóveis deste cliente." Nothing when there are none: most customers own none here.
 
+**In an agency (P3),** for who has no `property:manage`, the section is always there, also empty, and starts with "Aqui aparecem só os imóveis cujo proprietário você pode ver." † It is said by who reads, never because there is another one. With no property: "Nenhum imóvel para mostrar." †
+
 ## 7. Privacy
 
 **"Anonimizar",** customer who owns properties, also removed ones. After the deals, `h3` "Imóveis desta pessoa", two lists, each only if it has items:
@@ -339,7 +384,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**Locação (P4a)** †, for landlord, tenant and guarantor, in "Anonimizar", before the name is asked (not in "Pedir para apagar", which is only of an agency, and an agency has no contracts), in the form of "Ainda não é possível anonimizar" and never with the name of the other parties:
+**Locação (P4a)** †, for landlord, tenant and guarantor, in "Anonimizar", before the name is asked ("Pedir para apagar", in an agency, is refused with "Encerre a locação antes." while a rental is in force), in the form of "Ainda não é possível anonimizar" and never with the name of the other parties:
 
 - **In force:** "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes." + "Ver imóvel".
 - **End date passed, without an answer:** "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou." + "Ver imóvel".
@@ -351,7 +396,9 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 From P4a, when any rental of the export has `has_adjustment_index` or `has_ending_reason`, the sheet stays open after the download and says, with the focus, beside the notice of the files of removed deals: "O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de outra pessoa. Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa." † The code of each property comes once, without a link. For a removed one, also: "O imóvel IM-0050 foi removido: restaure antes de conferir." † or "Os imóveis IM-0042 e IM-0050 foram removidos: restaure antes de conferir." †
 
-**"Unir":** what comes together gains "imóveis". **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
+**"Pedir para apagar",** in an agency (P3), to who has no `property:manage`: "Se for aplicado, tudo o que a conta guarda só desta pessoa também é apagado." † always and with the same words, whether or not there is a property they do not see, so that it never tells that there is one; also read with the button that sends.
+
+**"Unir":** what comes together gains "imóveis". Two records that are landlord and tenant of the same rental in force are refused (409) with the message of the API, in every account: "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel {código}. Corrija a locação antes." †; to a broker who does not see the property, "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador." †, as every other refusal that would tell of it. **"Remover cliente"** who owns a property is refused (409): the message of the API, and "Imóveis" of the record right above it, with "Tire a pessoa destes imóveis antes de remover."
 
 ## Keyboard and screen readers
 

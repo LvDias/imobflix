@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::PreparedVersion;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
 
@@ -41,32 +42,51 @@ pub trait PhotoRepository: Send + Sync {
         workspace_id: Uuid,
         owner: PhotoOwner,
     ) -> Result<PhotoAlbum, UseCaseError>;
-    async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError>;
-    async fn register(&self, photo: &Photo, audit: OutboxEvent)
-    -> Result<Registered, UseCaseError>;
+    async fn check_room(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+    ) -> Result<Registered, UseCaseError>;
+    async fn register(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<Registered, UseCaseError>;
     /// The first ready photo of each one that has some.
     async fn covers(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         kind: PhotoKind,
         owner_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError>;
     async fn reorder(
         &self,
-        workspace_id: Uuid,
+        writer: &Writer<'_>,
         owner: PhotoOwner,
         order: PhotoOrder,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
     async fn set_caption(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         caption: Option<String>,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
     /// Only a photo that failed. The others stay as they are.
-    async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
-    async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError>;
+    async fn prepare_again(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        photo: &Photo,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
     /// Any account: only the job that prepares photos calls it. Gives how many times it was taken.
     async fn take_next(&self) -> Result<Option<(Photo, i16)>, UseCaseError>;
     async fn record_versions(

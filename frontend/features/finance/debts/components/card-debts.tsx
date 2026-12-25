@@ -77,6 +77,7 @@ function rowsOf({ book, list, headingRef }: RowsProps): RowProps[] {
       <RecordSheet
         trigger={<RowButton>{debt.name}</RowButton>}
         title={debt.name}
+        noticeName="Dívida de cartão"
         description={`Livro: ${bookLabel(book)}`}
         headingRef={headingRef}
       >

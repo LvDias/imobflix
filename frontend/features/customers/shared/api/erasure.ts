@@ -4,7 +4,7 @@ import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
-import { textLost } from "./use-lost-participants";
+import { textLost } from "@/components/shared/text-loss";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
@@ -64,7 +64,7 @@ export function lostInSheets(sender?: Element | null): LostInSheets {
     (node) => !node.closest("[data-state=closed]") && !done?.contains(node),
   );
   if (typed.length === 0) return "nothing";
-  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
+  return typed.some((node) => node.matches("[data-pending], [data-unconfirmed]")) ? "sending" : "typed";
 }
 
 // For a new document that takes the sheets of every page away.
@@ -99,7 +99,7 @@ export function forgetDelivered(
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;
 // Commissions show the buyer, the history who joined or left a deal, and the record of a departure the customer of each
-// deal: by name but without the id.
+// deal: by name but without the id. The deals that a captor follows have the short name of the buyer.
 // So may the name of a file that stays with a property.
 const someoneWithoutId = "someone";
 
@@ -116,6 +116,8 @@ export function rememberShown(queryClient: QueryClient, shown: Set<string>) {
       const isDeparture = queryKey[1] === "departure-record" && queryKey[3] === "one";
       if (text.includes('"kind":"party_') || text.includes('"kept_property_files":[{') || isDeparture) shown.add(someoneWithoutId);
     }
+    const isFollowed = queryKey[0] === "properties" && queryKey.includes("followed-deals");
+    if (isFollowed && JSON.stringify(state.data).includes('"customer_name":"')) shown.add(someoneWithoutId);
     if (queryKey[0] === "finance" && queryKey[1] === "commissions") shown.add(someoneWithoutId);
   });
 }

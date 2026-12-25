@@ -14,8 +14,10 @@ export function useOwnershipStart() {
 
 export function OwnershipField<Values extends FieldValues, Output>({
   control,
+  onChanged,
 }: {
   control: Control<Values, unknown, Output>;
+  onChanged?: () => void;
 }) {
   const canManage = useCanManagePrivacy();
   const { field, fieldState } = useController({ control, name: "ownership" as FieldPath<Values> });
@@ -39,7 +41,10 @@ export function OwnershipField<Values extends FieldValues, Output>({
         { value: "me", label: "Eu trouxe" },
         { value: "agency", label: canManage ? "A imobiliária" : "A imobiliária entregou" },
       ]}
-      onValueChange={onChange}
+      onValueChange={(choice) => {
+        onChange(choice);
+        onChanged?.();
+      }}
       error={fieldState.error?.message}
       className="gap-0"
     />

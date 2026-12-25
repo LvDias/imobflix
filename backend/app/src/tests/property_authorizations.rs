@@ -22,7 +22,7 @@ pub(super) async fn give(
     given["data"].clone()
 }
 
-async fn try_to_give(
+pub(in crate::tests) async fn try_to_give(
     router: &Router,
     session: &str,
     property_id: &str,

@@ -15,6 +15,7 @@ import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from ".
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
 import {
+  addressKey,
   locationSchema,
   pointFields,
   toAddress,
@@ -31,7 +32,9 @@ export function LocationSection(props: SectionProps) {
   return (
     <EditableSection {...props} Form={LocationForm}>
       <p className="text-sm text-muted-foreground">
-        O endereço exato só aparece para quem tem acesso aos imóveis desta conta.
+        {property.listing
+          ? "O endereço exato só aparece para o captador, o titular e os administradores."
+          : "O endereço exato só aparece para quem tem acesso aos imóveis desta conta."}
       </p>
       <Values>
         <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
@@ -69,18 +72,18 @@ function LocationForm(props: PropertyFormProps) {
   const { control, formState, register } = form;
   const [state, city] = useWatch({ control, name: ["state", "city"] });
   const { suggestions, lists } = usePlaceSuggestions(usePlaces().data, state, city);
-  const [zip_code, number, complement, block, unit] = useWatch({
+  const [zip_code, street, number, complement, block, unit] = useWatch({
     control,
-    name: ["zip_code", "number", "complement", "block", "unit"],
+    name: ["zip_code", "street", "number", "complement", "block", "unit"],
   });
-  const saved = JSON.stringify(toAddress(toLocation(property)));
-  const current = JSON.stringify(toAddress({ zip_code, number, complement, block, unit }));
+  const saved = addressKey(toLocation(property));
+  const current = addressKey({ zip_code, street, number, complement, block, unit });
   // Changing the address takes the question away, and the next save asks again.
   const matches = asked?.address === current ? asked.matches : [];
 
   async function isReady(values: LocationValues) {
     const address = toAddress(values);
-    const key = JSON.stringify(address);
+    const key = addressKey(values);
     if (asked?.address === key || key === saved || !address.zip_code || !address.number) return true;
     const found = await findMatches(address, property.id);
     setAsked({ address: key, matches: found });

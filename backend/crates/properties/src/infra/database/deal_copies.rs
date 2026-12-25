@@ -1,9 +1,11 @@
-use shared_kernel::UseCaseError;
-use sqlx::{PgConnection, PgPool};
+use shared_kernel::{Actor, UseCaseError};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::Date;
 use uuid::Uuid;
 
 use super::property_row::stored;
+use super::seen_by::{bind_seen, seen as seen_by};
+use crate::application::scope::{Access, Scope};
 use crate::enterprise::entities::property_code;
 use crate::enterprise::value_objects::{BuildingUse, Category, Purpose};
 
@@ -16,12 +18,15 @@ pub struct DealCopy {
     pub code: String,
     pub is_removed: bool,
     pub is_anonymized: bool,
+    pub is_leaving: bool,
     pub is_for_sale: bool,
     pub title: String,
     pub building_use: Option<BuildingUse>,
     pub category: &'static str,
     pub sale_price_cents: Option<i64>,
-    pub owner_ids: Vec<Uuid>,
+    /// `None` for who does not see the owners of this property.
+    pub owner_ids: Option<Vec<Uuid>>,
+    pub captor_member_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -30,30 +35,40 @@ struct DealCopyRow {
     code_number: i32,
     is_removed: bool,
     is_anonymized: bool,
+    is_leaving: bool,
     purpose: String,
     category: String,
     title: String,
     sale_price_cents: Option<i64>,
+    shows_owners: bool,
     owner_ids: Vec<Uuid>,
+    captor_member_id: Option<Uuid>,
 }
 
-/// Removed ones too. The caller has checked that the account has properties and that the reader may see them.
+/// Removed ones too, but not one that left with its broker. `None` also for who does not see even the overview. The
+/// caller has checked that the account has properties and that the reader may see them.
 pub async fn deal_copy(
     pool: &PgPool,
-    workspace_id: Uuid,
+    actor: &Actor,
     id: Uuid,
 ) -> Result<Option<DealCopy>, UseCaseError> {
-    let row: Option<DealCopyRow> = sqlx::query_as(
-        "SELECT version, code_number, deleted_at IS NOT NULL AS is_removed, \
-         anonymized_at IS NOT NULL AS is_anonymized, purpose, category, title, \
-         sale_price_cents, ARRAY(SELECT contact_id FROM properties.owners \
+    let scope = Scope::from(actor);
+    let (seen, whole) = (scope.seen(Access::Overview), scope.seen(Access::Everything));
+    let row = format!(
+        "SELECT version, code_number, captor_member_id, deleted_at IS NOT NULL AS is_removed, \
+         anonymized_at IS NOT NULL AS is_anonymized, leaving_since IS NOT NULL AS is_leaving, \
+         purpose, category, title, \
+         sale_price_cents, coalesce({}, FALSE) AS shows_owners, ARRAY(SELECT contact_id FROM properties.owners \
          WHERE workspace_id = $1 AND property_id = $2) AS owner_ids \
-         FROM properties.properties WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(workspace_id)
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
+         FROM properties.properties p WHERE workspace_id = $1 AND id = $2 AND transferred_at IS NULL AND {}",
+        seen_by("p", 5),
+        seen_by("p", 3)
+    );
+    let row = sqlx::query_as(AssertSqlSafe(row))
+        .bind(seen.workspace_id)
+        .bind(id);
+    let row = bind_seen!(bind_seen!(row, seen), whole);
+    let row: Option<DealCopyRow> = row.fetch_optional(pool).await?;
     row.map(|row| {
         let category = stored("properties.category", Category::parse(&row.category))?;
         let purpose = stored("properties.purpose", Purpose::parse(&row.purpose))?;
@@ -63,18 +78,43 @@ pub async fn deal_copy(
             code: property_code(row.code_number),
             is_removed: row.is_removed,
             is_anonymized: row.is_anonymized,
+            is_leaving: row.is_leaving,
             is_for_sale: purpose.has_sale(),
             title: row.title,
             building_use: category.building_use(),
             category: category.label(),
             sale_price_cents: row.sale_price_cents,
-            owner_ids: row.owner_ids,
+            owner_ids: row.shows_owners.then_some(row.owner_ids),
+            captor_member_id: row.captor_member_id,
         })
     })
     .transpose()
 }
 
-/// Until the transaction ends, the property stays as it was in this version. Contacts and deals are locked before.
+/// The code, the title and whether it was removed, of the ones that `actor` sees whole now.
+pub async fn named_properties(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String, String, bool)>, UseCaseError> {
+    let seen = Scope::from(actor).seen(Access::Everything);
+    let sql = format!(
+        "SELECT id, code_number, title, deleted_at IS NOT NULL FROM properties.properties p \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND {}",
+        seen_by("p", 3)
+    );
+    let rows = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(seen.workspace_id)
+        .bind(ids);
+    let rows: Vec<(Uuid, i32, String, bool)> = bind_seen!(rows, seen).fetch_all(pool).await?;
+    let named = rows
+        .into_iter()
+        .map(|(id, number, title, is_removed)| (id, property_code(number), title, is_removed));
+    Ok(named.collect())
+}
+
+/// Until the transaction ends, the property stays as it was in this version, and does not start to leave with its
+/// broker. Contacts and deals are locked before.
 pub async fn hold_property(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -83,7 +123,8 @@ pub async fn hold_property(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL FOR SHARE",
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL \
+         AND leaving_since IS NULL FOR SHARE",
     )
     .bind(workspace_id)
     .bind(id)
@@ -94,14 +135,17 @@ pub async fn hold_property(
     .ok_or_else(|| UseCaseError::Conflict("property".into()))
 }
 
+/// None once the property left with its broker.
 pub async fn property_owners(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
 ) -> Result<Vec<Uuid>, UseCaseError> {
     Ok(sqlx::query_scalar(
-        "SELECT contact_id FROM properties.owners \
-         WHERE workspace_id = $1 AND property_id = $2 ORDER BY contact_id",
+        "SELECT o.contact_id FROM properties.owners o JOIN properties.properties p \
+         ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
+         WHERE o.workspace_id = $1 AND o.property_id = $2 AND p.transferred_at IS NULL \
+         ORDER BY o.contact_id",
     )
     .bind(workspace_id)
     .bind(id)

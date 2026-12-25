@@ -81,6 +81,7 @@ export function BooksSection({
                     </Button>
                   }
                   title={book.name}
+                  noticeName="Livro"
                   description={bookKinds[book.kind]}
                   headingRef={headingRef}
                 >

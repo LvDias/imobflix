@@ -29,6 +29,8 @@ impl ListDocumentsUseCase {
     ) -> Result<ListDocumentsResponse, UseCaseError> {
         require_documents(actor)?;
 
+        let property_desk = &self.desk.property_desk;
+        property_desk.allow(actor, request.property_id).await?;
         let repository = &self.desk.document_repository;
         let data = repository
             .list(actor.workspace_id(), request.property_id)

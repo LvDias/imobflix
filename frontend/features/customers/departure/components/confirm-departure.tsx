@@ -11,7 +11,7 @@ import { CodeField } from "@/components/shared/code-field";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, isUnconfirmed } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, useSheetRefused } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
@@ -172,6 +172,7 @@ function ConfirmForm({
     };
   }, []);
 
+  const refused = useSheetRefused();
   // The answer was lost: what this tab kept of the customers goes with the sheet, which still says what happened.
   const mayBeDone = useRef(false);
   const forgetWithTheSheet = useEffectEvent(() => {
@@ -204,6 +205,7 @@ function ConfirmForm({
       toast.error(isUnconfirmed(error) ? texts.unsure : `${texts.notDone} ${reason}`, lastingNotice);
       return;
     }
+    refused();
     if (isConflict) {
       form.reset();
       return onChanged();

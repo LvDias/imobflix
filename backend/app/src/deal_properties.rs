@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use customers::{
-    DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyUse,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+    DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyName,
+    PropertyUse, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
 };
 use properties::BuildingUse;
 use shared_kernel::{Actor, UseCaseError, clock};
@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub struct PropertiesOfDeals {
     pub pool: PgPool,
     pub is_enabled: bool,
+    pub is_open_to_agencies: bool,
     pub has_developments: bool,
 }
 
@@ -23,27 +24,47 @@ fn property_use(building_use: BuildingUse) -> PropertyUse {
 
 #[async_trait]
 impl PropertyDirectory for PropertiesOfDeals {
+    async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError> {
+        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
+        if !self.is_enabled || !is_open {
+            return Ok(Vec::new());
+        }
+        let named = properties::named_properties(&self.pool, actor, ids).await?;
+        let named = named
+            .into_iter()
+            .map(|(id, code, title, is_removed)| PropertyName {
+                id,
+                code,
+                title,
+                is_removed,
+            });
+        Ok(named.collect())
+    }
+
     async fn find(
         &self,
         actor: &Actor,
         id: Uuid,
     ) -> Result<Option<RegisteredProperty>, UseCaseError> {
-        if !self.is_enabled {
+        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
+        if !self.is_enabled || !is_open {
             return Ok(None);
         }
-        let found = properties::deal_copy(&self.pool, actor.workspace_id(), id).await?;
+        let found = properties::deal_copy(&self.pool, actor, id).await?;
         Ok(found.map(|property| RegisteredProperty {
             id: property.id,
             version: property.version,
             code: property.code,
             is_removed: property.is_removed,
             is_anonymized: property.is_anonymized,
+            is_leaving: property.is_leaving,
             is_for_sale: property.is_for_sale,
             title: property.title,
             property_use: property.building_use.map(property_use),
             property_type: property.category.into(),
             sale_price_cents: property.sale_price_cents,
             owner_ids: property.owner_ids,
+            captor_member_id: property.captor_member_id,
         }))
     }
 

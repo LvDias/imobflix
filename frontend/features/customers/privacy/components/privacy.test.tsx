@@ -341,8 +341,11 @@ describe("merging", () => {
     expect(screen.getByRole("heading", { name: "Quem é a mesma pessoa?" })).toHaveFocus();
   });
 
-  it("says why the API refused, and keeps the choice", async () => {
-    const message = "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.";
+  it.each([
+    "Unir apagaria um dado preenchido por quem trouxe o cliente. Só essa pessoa pode unir estes cadastros.",
+    "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0042. Corrija a locação antes.",
+    "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador.",
+  ])("says why the API refused, and keeps the choice: %s", async (message) => {
     server.use(http.post("*/api/contacts/:id/merge", () => refuse(409, { code: "refused", message })));
     open(beatriz);
     await userEvent.click(await screen.findByRole("radio", { name: /Beatriz/ }));
@@ -1498,6 +1501,27 @@ describe("other tabs", () => {
     client.setQueryData(["finance", "commissions", "all", 1], { buyer_name: bia.name });
     otherTab.postMessage({ id: bia.id, reason: "anonymized" });
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+  });
+
+  describe.each([
+    ["on Início", ["properties", "followed-deals"], (rows: unknown[]) => rows],
+    ["in the record", ["properties", "record", "imovel", "followed-deals"], (rows: unknown[]) => ({ pages: [{ data: rows }], pageParams: [1] })],
+  ])("after a captor saw the deals of others %s", (_, key, dataOf) => {
+    it("reloads when one of them had a name, which comes without the id", async () => {
+      const { client } = open();
+      client.setQueryData(key, dataOf([{ customer_name: "Bia S." }]));
+      otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+    });
+
+    it("does not reload when none had", async () => {
+      const { client } = open();
+      client.setQueryData(key, dataOf([{ customer_name: null }]));
+      otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+      // The answer to the notice, in the tab that stays.
+      await waitFor(() => expect(client.getQueryData(key)).toBeUndefined());
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
   });
 
   it("reloads when an earlier page showed the record of a departure, which has the name of the customer but not the id", async () => {

@@ -4,16 +4,17 @@ use utoipa::ToSchema;
 use crate::application::repositories::traits::{
     AuthorizationFilter, DevelopmentSort, PropertySort,
 };
+use crate::application::usecases::property::list::SideFilter;
 use crate::enterprise::entities::{
     DevelopmentMissing, Missing, MonthSituation, PriceListState, RentalNoticeKind, RentalState,
     Standing,
 };
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, Category, ChargePayer,
-    ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection, DocumentKind,
-    Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver,
-    RentalEventKind, RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee, RentalKind,
-    RentalRole, Section, Status, TaxPeriod, Works,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
+    ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
+    DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
+    Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
+    RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod, Works,
 };
 
 macro_rules! option_dtos {
@@ -57,13 +58,16 @@ option_dtos! {
     impl both PropertyPurposeDto = Purpose { Sale, Rent, SaleAndRent }
     impl both PropertyStatusDto = Status { Available, Reserved, Sold, Rented, OffMarket }
     impl both PropertyCategoryDto = Category { Apartment, Studio, Flat, Loft, Penthouse, House, Townhouse, CondominiumHouse, Office, Store, FloorSlab, CommercialPoint, Lot, Land, Smallholding, CountryPlace, Farm }
+    impl both PropertyBelongsToDto = BelongsTo { Agency, Captor }
     impl both PropertyTaxPeriodDto = TaxPeriod { Monthly, Yearly }
     impl both PropertyGuaranteeDto = Guarantee { Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }
     impl both PropertyPriceKindDto = PriceKind { Sale, Rent }
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber }
+    RegistryNumber, Captor, Side }
+    impl shown FollowedStageDto = FollowedStage { Received, InContact, Visit, Proposal, Documentation, Closed, NotAdvanced }
+    impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }
@@ -91,6 +95,7 @@ option_dtos! {
     impl both PropertyRentalMonthFeeKindDto = MonthFeeKind { Administration, Brokerage }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
+    impl chosen PropertySideFilterDto = SideFilter { Agency, Captors, Mine }
     /// `planned`: Na planta. `under_construction`: Em obras. `ready`: Pronto.
     impl both DevelopmentWorksDto = Works { Planned, UnderConstruction, Ready }
     impl both FloorPlanAvailabilityDto = Availability { Available, FewUnits, Unavailable }

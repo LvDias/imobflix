@@ -19,6 +19,7 @@ event_types! {
     WORKSPACE_CREATED = "workspace.created",
     DEAL_CLOSED = "deal.closed",
     DEAL_REOPENED = "deal.reopened",
+    PROPERTY_CAPTOR_TOLD = "property.captor_told",
 }
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]

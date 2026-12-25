@@ -59,6 +59,7 @@ const ready: Schemas["DealDto"] = {
   fee: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   erasure_request_ids: [],
   missing: { deal: ["fee"], contacts: [] },
@@ -204,7 +205,7 @@ describe("closing", () => {
     deal = { ...ready, erasure_request_ids: ["pedido"] };
     open("close");
     const button = await screen.findByRole("button", { name: "Fechar negócio" });
-    expect(await screen.findByText("Há um pedido para apagar os dados deste cliente.")).toBeInTheDocument();
+    expect(await screen.findByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription(/Fechar este negócio guarda os dados por 5 anos/);
     await fill("Honorários em %", "2,6");
     // Arrives after the page was read.
@@ -598,6 +599,21 @@ describe("closing", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
   });
 
+  it("does not leave the name of the customer in the notice when the access ends after a lost answer", async () => {
+    answers.end = () => refuse(500);
+    const { client } = open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await screen.findByRole("alert");
+    answers.read = () => refuse(404, "not_found");
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", card.id] }));
+    const said =
+      "Este negócio não está mais disponível. O envio de “Fechar negócio” pode ter sido salvo. Confira antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    for (const notice of document.querySelectorAll("[data-sonner-toast]")) expect(notice).not.toHaveTextContent(bia.name);
+  });
+
   it("says that the deal was not closed when someone changed it before a request left behind", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -686,7 +702,7 @@ it("sends nothing more once it has finished", async () => {
 });
 
 describe("a held deal", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: ["bia"] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: ["bia"] };
   const changed = "O que sai da imobiliária mudou. Confira e confirme de novo.";
   const openHeld = (ending: Ending) => open(ending, ending === "lose" ? "perdido" : "fechado", everything, { shown: { ...card, held_until: hold.until } });
   const lose = async () => userEvent.click(await screen.findByRole("button", { name: "Marcar como perdido" }));
@@ -728,6 +744,20 @@ describe("a held deal", () => {
       { confirms_customer_leaves: true, confirms_deal_leaves: true },
       "Negócio marcado como perdido. Um cliente do corretor que não está neste negócio foi entregue ao corretor.",
     ],
+    [
+      "the customer, the deal and a property",
+      { property_leaves: true },
+      "Ao marcar como perdido, o cliente e o negócio saem da imobiliária na hora e são entregues a Davi Teste. Um imóvel do corretor também sai da imobiliária. Não dá para desfazer.",
+      { confirms_customer_leaves: true, confirms_deal_leaves: true, confirms_property_leaves: true },
+      "Negócio marcado como perdido. O cliente foi entregue ao corretor. Um imóvel do corretor também saiu da imobiliária.",
+    ],
+    [
+      "only a property",
+      { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [], property_leaves: true },
+      "Ao marcar como perdido, um imóvel do corretor também sai da imobiliária na hora. O negócio e o cliente continuam. Não dá para desfazer.",
+      { confirms_property_leaves: true },
+      "Negócio marcado como perdido. Um imóvel do corretor também saiu da imobiliária.",
+    ],
   ])("says that %s leave before losing, and confirms only that", async (_, change, warning, confirms, done) => {
     deal = { ...ready, hold: { ...hold, ...change } };
     openHeld("lose");
@@ -737,11 +767,12 @@ describe("a held deal", () => {
     expect(Boolean(screen.queryByText(/Você pode voltar com ele/))).toBe(!deal.hold!.deal_leaves);
     await userEvent.click(screen.getByRole("radio", { name: "Preço" }));
     await userEvent.click(button);
-    // A page that read a customer who left is replaced whole, so that nothing of them stays in memory.
-    if (deal.hold!.customer_leaves) await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", done));
+    // A page that read a customer or a property that left is replaced whole, so that nothing of them stays in memory.
+    const takesData = deal.hold!.customer_leaves || deal.hold!.property_leaves;
+    if (takesData) await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", done));
     else expect(await screen.findByText(done)).toBeInTheDocument();
     expect(sent).toEqual([{ path: "lose", body: { ...lost, ...confirms } }]);
-    if (!deal.hold!.customer_leaves) await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
+    if (!takesData) await waitFor(() => expect(onClose).toHaveBeenCalledWith(true));
   });
 
   it("does not let it be lost before reading what leaves", async () => {
@@ -936,6 +967,47 @@ describe("a held deal", () => {
     expect(sent[0]!.body).not.toHaveProperty("confirms_deal_leaves");
   });
 
+  it("says that a property leaves when it closes, also when nobody does", async () => {
+    deal = { ...ready, hold: { ...hold, customer_leaves: false, leaving_contact_ids: [], property_leaves: true } };
+    openHeld("close");
+    expect(await screen.findByRole("note")).toHaveTextContent(
+      /^O negócio fechado fica na imobiliária\. Um imóvel do corretor também sai da imobiliária\.$/,
+    );
+    expect(screen.getByRole("button", { name: "Fechar negócio" })).toHaveAccessibleDescription(/Um imóvel do corretor/);
+    expect(screen.getByText(/informando o motivo\. O imóvel não volta\.$/)).toBeInTheDocument();
+    await fill("Honorários em %", "2,6");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
+        "/",
+        "Negócio fechado. Um imóvel do corretor também saiu da imobiliária.",
+      ),
+    );
+    expect(sent[0]!.body).toMatchObject({ confirms_property_leaves: true });
+    expect(sent[0]!.body).not.toHaveProperty("confirms_customer_leaves");
+    expect(sent[0]!.body).not.toHaveProperty("confirms_deal_leaves");
+  });
+
+  it("asks again when a property starts to leave while it closes, and keeps what was typed", async () => {
+    deal = { ...ready, hold };
+    openHeld("close");
+    await screen.findByRole("note");
+    await fill("Honorários em %", "2,6");
+    answers.end = () => {
+      deal = { ...ready, hold: { ...hold, property_leaves: true } };
+      answers = {};
+      return refuse(422, "validation", "confirms_property_leaves", "Um imóvel do corretor também sai da imobiliária. Confirme para continuar.");
+    };
+    await confirm();
+    await waitFor(() => expect(screen.getByText(changed).closest("[tabindex='-1']")).toHaveFocus());
+    expect(screen.getByRole("note")).toHaveTextContent(/Um imóvel do corretor também sai da imobiliária\./);
+    expect(screen.getByLabelText("Honorários em %")).toHaveValue("2,6");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).not.toHaveProperty("confirms_property_leaves");
+    await confirm();
+    await waitFor(() => expect(sent[1]?.body).toMatchObject({ confirms_property_leaves: true }));
+  });
+
   it("asks again when a customer starts to leave while it closes, and keeps what was typed", async () => {
     deal = { ...ready, hold: { ...hold, customer_leaves: false, leaving_contact_ids: [] } };
     openHeld("close");
@@ -1121,7 +1193,7 @@ describe("the owner of the linked property", () => {
   const warning = "O proprietário do imóvel não está neste negócio.";
   const buyerOnly = [{ contact_id: "bia", role: "buyer" }];
   const named = "Rui Inventado, proprietário do imóvel, não está neste negócio.";
-  const show = (owners: (typeof rui)[], lacks = true, permissions = everything) => {
+  const show = (owners: (Omit<typeof rui, "contact_id"> & { contact_id: string | null })[], lacks: boolean | null = true, permissions = everything) => {
     deal = {
       ...ready,
       fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
@@ -1172,6 +1244,27 @@ describe("the owner of the linked property", () => {
     );
   });
 
+  it("is asked to who manages the account when every owner is a customer of somebody else", async () => {
+    show([{ ...rui, contact_id: null }]);
+    expect(await screen.findByText(/Peça ao titular ou a um administrador para incluir\./)).toBeInTheDocument();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(screen.queryByText(/inclua antes de fechar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("is said to be removed from the customers when no other is left", async () => {
+    show([{ ...rui, is_removed: true }]);
+    expect(await screen.findByText(/O cadastro do proprietário foi removido de Clientes\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Peça ao titular|inclua antes de fechar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("is asked to who manages the account when one is a customer of somebody else and the other was removed", async () => {
+    show([{ ...rui, is_removed: true }, { ...rita, contact_id: null }]);
+    expect(await screen.findByText(/Peça ao titular ou a um administrador para incluir\./)).toBeInTheDocument();
+    expect(screen.queryByText(/foi removido de Clientes/)).not.toBeInTheDocument();
+  });
+
   it("does not stop the closing, which leads to the property", async () => {
     show([rui]);
     await screen.findByText(named);
@@ -1187,6 +1280,17 @@ describe("the owner of the linked property", () => {
     await confirm();
     expect(await screen.findByRole("button", { name: "Ver comissões" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver imóvel" })).toBeInTheDocument();
+  });
+
+  it("is asked to the captor by who does not see the owners, which are not read", async () => {
+    const read = vi.fn();
+    show([rui], null);
+    server.use(http.get("*/api/properties/imovel/owners", () => void read()));
+    const text = "Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("is missing in the property", async () => {

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { focusNext } from "@/components/shared/focus-next";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
-import { textLossWasSaid } from "@/components/shared/text-loss";
+import { lossInSheets, textLossWasSaid, textLost } from "@/components/shared/text-loss";
 import type { OnTyped } from "@/components/shared/use-lost-reading";
 import { currentUserKey, type useCurrentUser } from "@/lib/session";
 import { useCanSeeDocuments } from "./identity-fields";
@@ -30,8 +30,10 @@ function useCloseWithoutDocuments(sheet: OpenSheet, isTyped: boolean) {
     // A sheet that is closing may still say that it holds something.
     if (!sheet.open) return;
     const lost = "Você não tem mais acesso aos documentos.";
-    toast.warning(isTyped ? `${lost} O que você digitou não foi salvo.` : lost, lastingNotice);
-    if (isTyped) textLossWasSaid();
+    // The sheet knows of a failure before its form is drawn with it.
+    const loss = lossInSheets(undefined, { onlyShown: true }) ?? (isTyped ? textLost : undefined);
+    toast.warning(loss ? `${lost} ${loss}` : lost, lastingNotice);
+    if (loss) textLossWasSaid();
     sheet.onOpenChange(false);
   });
   useEffect(() => {

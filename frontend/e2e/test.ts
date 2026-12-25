@@ -9,6 +9,7 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   agency_creation_enabled: false,
   departures_enabled: false,
   properties_enabled: false,
+  can_register_properties: false,
   developments_enabled: false,
   rental_months_enabled: false,
   workspaces: [

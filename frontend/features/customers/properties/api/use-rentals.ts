@@ -1,5 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { rereadPropertyAfter } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -10,7 +11,7 @@ type Schemas = components["schemas"];
 
 export type RentalProperty = Pick<
   Schemas["PropertyDto"],
-  "id" | "code" | "version" | "purpose" | "status" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
+  "id" | "code" | "version" | "listing" | "purpose" | "status" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
 >;
 export type Rental = Schemas["PropertyRentalDto"];
 export type RentalTerms = Schemas["PropertyRentalTerms"];
@@ -98,15 +99,7 @@ export function usePenalty(
 export function useRentalWrites(id: string) {
   const queryClient = useQueryClient();
 
-  // Also after a refusal: it often means that something changed meanwhile.
-  async function done(request: Promise<unknown>) {
-    try {
-      await request;
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: ["properties"] });
-      await queryClient.invalidateQueries({ queryKey: rentalsKey });
-    }
-  }
+  const done = (request: Promise<unknown>) => rereadPropertyAfter(queryClient, rentalsKey, request);
 
   return {
     register: (action_id: string, property_version: number, terms: RentalTerms) =>

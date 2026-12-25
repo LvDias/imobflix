@@ -12,6 +12,7 @@ mod departure_route;
 mod departures;
 mod dispatcher;
 mod finance_members;
+mod followed_deals;
 mod gateways;
 mod healthcheck;
 mod http;
@@ -139,6 +140,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
+        has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
     };
     if let Some(chat) = &chat {
         let mailer = chat.alert_email.as_ref().map(|to| {
@@ -163,6 +165,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
     });
     let customers = CustomersContext {

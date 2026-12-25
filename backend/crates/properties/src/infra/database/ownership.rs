@@ -2,11 +2,16 @@
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
 mod authorizations;
+mod departure;
 mod rentals;
 
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,
+};
+pub use departure::{
+    CaptorLeaving, CapturedProperty, captor_leaves, is_in_the_only_copy, list_captured,
+    list_departed, lock_waiting, waiting_leave, would_waiting_leave,
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
@@ -23,6 +28,7 @@ use uuid::Uuid;
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
+use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::{Photo, property_code};
@@ -98,7 +104,7 @@ struct OwnedRow {
     data: OwnedPropertyData,
 }
 
-/// Without the removed ones.
+/// Without the removed ones and the ones that left with their broker, which nobody could take the person out of.
 pub async fn owns_any(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -107,7 +113,8 @@ pub async fn owns_any(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
-         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL)",
+         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL \
+         AND p.transferred_at IS NULL)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -201,34 +208,110 @@ pub async fn export_owned(
         .collect()
 }
 
-/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own. All in one
-/// statement, by id: a second one could wait for who waits for the first. Nobody can become an owner,
-/// give an authorization or enter a rental meanwhile, because the caller holds the contact.
+/// Everybody whom the property names, by id.
+pub(super) async fn list_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT o.contact_id AS id FROM properties.owners o WHERE o.workspace_id = $1 AND o.property_id = $2 \
+         UNION SELECT s.contact_id FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = $1 AND a.property_id = $2 \
+         UNION SELECT t.contact_id FROM properties.rentals r JOIN properties.rental_parties t \
+         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 \
+         UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND m.contact_id IS NOT NULL ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own.
+/// Nobody can become an owner, give an authorization or enter a rental meanwhile, because the caller holds the
+/// contact.
 pub async fn lock_owned(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
-         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
-         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
-         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
-         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = $2)) \
-         ORDER BY p.id FOR UPDATE",
+    lock_linked(conn, workspace_id, &[contact_id], None).await
+}
+
+/// All that a departure may change: the ones of the customers it holds, the ones that `leaver` captures, of both
+/// sides and also removed, and the ones of others that they asked to change side.
+pub async fn lock_for_departure(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    leaver: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    lock_linked(conn, workspace_id, contact_ids, Some(leaver)).await
+}
+
+/// Whether one of the people `contact_ids` owns the property `p`, authorized it, is in a rental of it or was paid
+/// by one, in the account $1. From the people to the property: asked of each property, the estimate of a large account
+/// was high enough for Postgres to compile the query, and that took 0.1 to 0.2 s for a single person.
+fn linked_to(contact_ids: &str) -> String {
+    format!(
+        "p.id IN (SELECT o.property_id FROM properties.owners o \
+         WHERE o.workspace_id = $1 AND o.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT a.property_id FROM properties.authorization_signers s \
+         JOIN properties.authorizations a ON a.workspace_id = s.workspace_id AND a.id = s.authorization_id \
+         WHERE s.workspace_id = $1 AND s.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT r.property_id FROM properties.rental_parties t \
+         JOIN properties.rentals r ON r.workspace_id = t.workspace_id AND r.id = t.rental_id \
+         WHERE t.workspace_id = $1 AND t.contact_id = ANY ({contact_ids}) \
+         UNION ALL SELECT r.property_id FROM properties.rental_month_records m \
+         JOIN properties.rentals r ON r.workspace_id = m.workspace_id AND r.id = m.rental_id \
+         WHERE m.workspace_id = $1 AND m.contact_id = ANY ({contact_ids}))"
     )
-    .bind(workspace_id)
-    .bind(contact_id)
-    .execute(conn)
-    .await?;
+}
+
+/// All in one statement, by id: a second one could wait for who waits for the first.
+async fn lock_linked(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    captor: Option<Uuid>,
+) -> Result<(), UseCaseError> {
+    let lock = format!(
+        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
+         AND (p.captor_member_id = $3 OR p.id IN (SELECT s.property_id FROM properties.side_requests s \
+         WHERE s.workspace_id = $1 AND s.requested_by_member_id = $3 AND s.status = 'open') OR {}) \
+         ORDER BY p.id FOR UPDATE",
+        linked_to("$2")
+    );
+    sqlx::query(AssertSqlSafe(lock))
+        .bind(workspace_id)
+        .bind(contact_ids)
+        .bind(captor)
+        .execute(conn)
+        .await?;
     Ok(())
+}
+
+/// The captors of the brokers' own properties, also of removed ones and of the ones that wait to leave, that name any
+/// of these people. The caller holds them, so nobody enters another one meanwhile.
+pub async fn captors_naming(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.belongs_to = 'captor' AND p.transferred_at IS NULL AND ({})",
+        linked_to("$2")
+    )))
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_all(conn)
+    .await?)
 }
 
 async fn advance(
@@ -361,6 +444,7 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
+    cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =

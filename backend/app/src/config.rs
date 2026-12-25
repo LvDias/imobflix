@@ -102,6 +102,10 @@ impl Config {
                 properties_enabled: is_on(env::var("PROPERTIES_ENABLED").ok().as_deref()),
                 developments_enabled: is_on(env::var("DEVELOPMENTS_ENABLED").ok().as_deref()),
                 rental_months_enabled: is_on(env::var("RENTAL_MONTHS_ENABLED").ok().as_deref()),
+                agency_properties_enabled: agency_properties_enabled(
+                    development,
+                    env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
+                )?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
@@ -275,6 +279,19 @@ fn agency_creation_enabled(value: Option<&str>) -> Result<bool, String> {
         None | Some("" | "false") => Ok(false),
         Some("true") => Ok(true),
         Some(_) => Err("AGENCY_CREATION_ENABLED must be true or false".to_string()),
+    }
+}
+
+/// Refused in production until a departure, a merge and an erasure know the properties of an agency.
+fn agency_properties_enabled(development: bool, value: Option<&str>) -> Result<bool, String> {
+    match value {
+        None | Some("" | "false") => Ok(false),
+        Some("true") if development => Ok(true),
+        Some("true") => Err(
+            "AGENCY_PROPERTIES_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        ),
+        Some(_) => Err("AGENCY_PROPERTIES_ENABLED must be true or false".to_string()),
     }
 }
 
@@ -612,6 +629,21 @@ mod tests {
         for value in ["1", "TRUE", "on", " true"] {
             assert!(agency_creation_enabled(Some(value)).is_err(), "{value}");
         }
+    }
+
+    #[test]
+    fn the_properties_of_an_agency_are_off_and_only_turned_on_in_development() {
+        for development in [true, false] {
+            for off in [None, Some(""), Some("false")] {
+                assert_eq!(agency_properties_enabled(development, off), Ok(false));
+            }
+            for wrong in ["1", "TRUE", " true"] {
+                assert!(agency_properties_enabled(development, Some(wrong)).is_err());
+            }
+        }
+        assert_eq!(agency_properties_enabled(true, Some("true")), Ok(true));
+        let refused = agency_properties_enabled(false, Some("true")).unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
     }
 
     #[test]

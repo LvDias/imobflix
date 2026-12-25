@@ -8,6 +8,7 @@ import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Input } from "@/components/ui/input";
 import { CategorySelect } from "../../shared/components/category-select";
@@ -16,6 +17,8 @@ import { sameNameOf, useDevelopmentPlaces, useDevelopmentWrites, type Developmen
 import { emptyDevelopment, newDevelopmentSchema, toNewDevelopment, type NewDevelopmentValues } from "../schemas/development";
 import { DeveloperField } from "./developer-field";
 import { useSameName } from "./use-same-name";
+
+const checkFirst = "Confira em Empreendimentos antes de salvar de novo.";
 
 export function NewDevelopmentForm({
   onCreated,
@@ -26,7 +29,7 @@ export function NewDevelopmentForm({
 }) {
   const actionIdOf = useActionId();
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(mayBeSaved("Cadastrar empreendimento", checkFirst));
   const afterSuccess = useAfterSuccess();
   const sameName = useSameName();
   const { register: registerDevelopment } = useDevelopmentWrites();
@@ -66,7 +69,7 @@ export function NewDevelopmentForm({
       >
         {failure && (
           <SaveFailure error={failure}>
-            {isUnconfirmed(failure) && <p>Confira em Empreendimentos antes de salvar de novo.</p>}
+            {isUnconfirmed(failure) && <p>{checkFirst}</p>}
           </SaveFailure>
         )}
         <FormField label="Nome do empreendimento" error={errors.name?.message}>

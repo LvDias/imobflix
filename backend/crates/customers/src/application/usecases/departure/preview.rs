@@ -6,13 +6,16 @@ use uuid::Uuid;
 
 use super::{Plan, version_of, who_leaves};
 use crate::application::ports::MemberDirectory;
-use crate::application::repositories::traits::{DepartureDeal, DepartureRepository};
+use crate::application::repositories::traits::{
+    DepartureDeal, DepartureProperty, DepartureRepository,
+};
 use crate::enterprise::entities::{ContestReason, DealFate, HoldFact, HoldReason, still_counts};
 use crate::enterprise::value_objects::StageKind;
 
 /// The page never grows with the account: the totals say the rest.
 const SHOWN_DEALS: usize = 100;
 const SHOWN_OTHER_DEALS: usize = 20;
+const SHOWN_PROPERTIES: usize = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Amount {
@@ -67,6 +70,38 @@ pub struct ContestableDeal {
     pub happened_on: Date,
 }
 
+/// The first ones, with the rented ones before: the page warns about each of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertiesShown {
+    pub first: Vec<DepartureProperty>,
+    pub total: usize,
+}
+
+impl<'a> FromIterator<&'a DepartureProperty> for PropertiesShown {
+    fn from_iter<I: IntoIterator<Item = &'a DepartureProperty>>(properties: I) -> Self {
+        let mut properties: Vec<_> = properties.into_iter().collect();
+        properties.sort_by_key(|property| !property.has_rental_in_force);
+        Self {
+            total: properties.len(),
+            first: properties
+                .into_iter()
+                .take(SHOWN_PROPERTIES)
+                .cloned()
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertiesAtDeparture {
+    pub goes: PropertiesShown,
+    pub held: PropertiesShown,
+    pub stays: PropertiesShown,
+    /// Of the broker, and already removed: they do not go, and nobody restores them later.
+    pub removed: usize,
+    pub leaves_private_notes: bool,
+}
+
 /// Only for who looks at the departure of someone else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AboutTheMember {
@@ -92,6 +127,7 @@ pub struct PreviewDepartureResponse {
     pub contestable_deals: Vec<ContestableDeal>,
     pub contestable_total: usize,
     pub agency_copy_days: Option<i64>,
+    pub properties: PropertiesAtDeparture,
 }
 
 pub struct PreviewDepartureUseCase {
@@ -213,6 +249,18 @@ impl PreviewDepartureUseCase {
             contestable_deals,
             contestable_total,
             agency_copy_days: self.agency_copy_days,
+            properties: PropertiesAtDeparture {
+                goes: plan.going_properties().collect(),
+                held: plan.waiting_properties().collect(),
+                stays: plan.staying_properties().collect(),
+                removed: plan
+                    .properties_of_the_broker()
+                    .filter(|property| property.is_removed)
+                    .count(),
+                leaves_private_notes: plan
+                    .properties_of_the_broker()
+                    .any(|property| !property.is_removed && property.has_private_notes),
+            },
         })
     }
 }

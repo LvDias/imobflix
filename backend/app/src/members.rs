@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use auth::{ManagerGuard, Role, WorkspaceKind};
 use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -157,6 +157,20 @@ impl AccountManagers for ManagersOfAccount {
 
 #[async_trait]
 impl ManagerGuard for ManagersOfAccount {
+    async fn hold_member(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        changing: Uuid,
+        author: Uuid,
+    ) -> Result<(), UseCaseError> {
+        customers::hold_member_alone(conn, workspace_id, changing, author).await
+    }
+
+    async fn check_role(&self, conn: &mut PgConnection, after: &Actor) -> Result<(), UseCaseError> {
+        properties::refuse_own_properties(conn, after).await
+    }
+
     async fn check(
         &self,
         conn: &mut PgConnection,

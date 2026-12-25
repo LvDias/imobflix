@@ -22,7 +22,7 @@ export function OwnerFirst() {
 
 // In the header of a property only for rent, while no rental can be registered there: what is missing, or the section.
 export function RentalStep({ property }: { property: RentalProperty }) {
-  return useCanChangeRentals() ? <OwnerOrSection property={property} /> : <ToSection />;
+  return useCanChangeRentals(property) ? <OwnerOrSection property={property} /> : <ToSection />;
 }
 
 function OwnerOrSection({ property }: { property: RentalProperty }) {

@@ -11,11 +11,12 @@ mod departure_package;
 mod departure_requests;
 mod erasure;
 mod erasure_closings;
+mod followed_deals;
 mod hold_facts;
 pub mod leads;
 mod membership;
 mod owned_properties;
-mod owner_notices;
+pub mod owner_notices;
 mod ownership_requests;
 pub mod places;
 mod postgres_activity_repository;
@@ -53,10 +54,15 @@ mod scope;
 pub mod stages;
 mod targets;
 
-pub use contact_names::{NamedContact, contact_names, hold_contacts, hold_for_rental};
+pub use contact_names::{
+    HeldContact, NamedContact, NamedInRecord, contact_names, contact_names_in_record,
+    hold_contacts, hold_for_rental, read_named_in_record,
+};
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
-pub use owned_properties::OwnedProperties;
+pub use followed_deals::{FollowedDeal, followed_deals};
+pub use membership::{hold_for_departure as hold_member_alone, hold_for_write};
+pub use owned_properties::{OwnedProperties, PropertiesLeaving};
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;
 pub use postgres_arrival_repository::PostgresArrivalRepository;

@@ -10,6 +10,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::contacts::{self, STILL_STORED};
+use super::departure_package::request::waits_for_a_property;
 use super::departure_requests::{
     OpenRequest, ask_who_left, end_with_the_request, last_day, reply_to,
 };
@@ -1184,6 +1185,12 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let (terms, target) = (row.terms(), row.target()?);
         let step = if row.has_departed {
             if !is_packaged(&mut tx, workspace_id, contact_id, row.broker_member_id).await? {
+                return Ok(None);
+            }
+            let properties = self.properties.as_ref();
+            if target == ErasureTarget::Contact
+                && waits_for_a_property(&mut tx, properties, workspace_id, contact_id).await?
+            {
                 return Ok(None);
             }
             ErasureStep::Apply

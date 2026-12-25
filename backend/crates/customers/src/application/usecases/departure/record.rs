@@ -6,8 +6,8 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, MemberDirectory};
 use crate::application::repositories::traits::{
-    CommissionAnswer, ContestAnswer, DepartureRecordRepository, DepartureSide, DepartureSummary,
-    SettledDeal, SettlementKey,
+    CommissionAnswer, ContestAnswer, DepartedProperty, DepartureRecordRepository, DepartureSide,
+    DepartureSummary, SettledDeal, SettlementKey,
 };
 use crate::application::scope::READ_ALL_PERMISSION;
 use crate::enterprise::value_objects::{Fee, text};
@@ -29,6 +29,7 @@ pub struct ListDeparturesResponse {
 pub struct GetDepartureResponse {
     pub departure: DepartureView,
     pub deals: Vec<SettledDeal>,
+    pub properties: Vec<DepartedProperty>,
 }
 
 fn authorize(actor: &Actor, permission: &str) -> Result<DepartureSide, UseCaseError> {
@@ -163,11 +164,12 @@ impl DepartureRecordUseCase {
         id: Uuid,
     ) -> Result<GetDepartureResponse, UseCaseError> {
         let not_found = UseCaseError::NotFound("departure");
-        let (summary, deals) = self.records.find(side, id).await?.ok_or(not_found)?;
+        let (summary, deals, properties) = self.records.find(side, id).await?.ok_or(not_found)?;
         let departure = self.named(side, vec![summary]).await?.pop();
         Ok(GetDepartureResponse {
             departure: departure.ok_or(UseCaseError::NotFound("departure"))?,
             deals,
+            properties,
         })
     }
 

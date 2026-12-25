@@ -1,4 +1,8 @@
+mod captor_notice;
 mod deal_copies;
+#[cfg(test)]
+mod departed_reads;
+mod owner_lock;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;
@@ -11,22 +15,28 @@ mod postgres_registry_number_repository;
 mod postgres_rental_file_repository;
 mod postgres_rental_month_repository;
 mod postgres_rental_repository;
+mod postgres_side_request_repository;
 mod property_row;
+mod seen_by;
+mod write_door;
 
 pub use deal_copies::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
     development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
-    property_owners,
+    named_properties, property_owners,
 };
+pub use owner_lock::{HeldCustomer, NamedCustomer, OwnerLock};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
 pub use postgres_development_repository::{
     PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
 };
 pub use postgres_document_repository::PostgresDocumentRepository;
-pub use postgres_owner_repository::{OwnerLock, PostgresOwnerRepository};
+pub use postgres_owner_repository::PostgresOwnerRepository;
 pub use postgres_photo_repository::PostgresPhotoRepository;
 pub use postgres_property_repository::PostgresPropertyRepository;
 pub use postgres_registry_number_repository::PostgresRegistryNumberRepository;
 pub use postgres_rental_file_repository::PostgresRentalFileRepository;
 pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
+pub use postgres_side_request_repository::PostgresSideRequestRepository;
+pub use write_door::{MemberLock, WriteDoor, refuse_own_properties};

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use shared_kernel::clock;
 use sqlx::PgPool;
 use time::Duration;
@@ -11,7 +9,7 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, DealData, Property};
 use crate::enterprise::value_objects::LeadSource;
 use crate::infra::database::{PostgresDealRepository, PostgresStageRepository};
-use crate::test_support::{actor, broker, encryption, insert_contact, insert_deal};
+use crate::test_support::{actor, broker, encryption, insert_contact, insert_deal, no_properties};
 
 async fn run(pool: &PgPool, sql: &str, workspace_id: Uuid, id: Uuid) {
     sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
@@ -36,6 +34,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
         pool.clone(),
         encryption(),
         Arc::new(InMemoryPropertyDirectory::default()),
+        no_properties(),
     )
     .update(
         Scope::everything_in(deal.workspace_id()),
@@ -54,15 +53,19 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
 }
 
 async fn list(pool: &PgPool, workspace_id: Uuid, filter: DealFilter, sort: DealSort) -> Vec<Uuid> {
-    let (cards, total) = PostgresDealQuery::new(pool.clone())
-        .list(
-            Scope::everything_in(workspace_id),
-            &filter,
-            sort,
-            PageRequest::default(),
-        )
-        .await
-        .unwrap();
+    let (cards, total) = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    )
+    .list(
+        Scope::everything_in(workspace_id),
+        &filter,
+        sort,
+        PageRequest::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(total, cards.len() as u64);
     cards.iter().map(|card| card.id).collect()
 }
@@ -256,10 +259,14 @@ async fn each_filter_finds_its_deals_and_nothing_of_another_workspace(pool: PgPo
     for (index, (filter, expected)) in cases.into_iter().enumerate() {
         let foreign = list(&pool, other, filter.clone(), DealSort::Board).await;
         assert!(foreign.is_empty(), "case {index}");
-        let board = PostgresDealQuery::new(pool.clone())
-            .board(Scope::everything_in(scene.workspace_id), &filter, 30)
-            .await
-            .unwrap();
+        let board = PostgresDealQuery::new(
+            pool.clone(),
+            no_properties(),
+            Arc::new(InMemoryPropertyDirectory::default()),
+        )
+        .board(Scope::everything_in(scene.workspace_id), &filter, 30)
+        .await
+        .unwrap();
         let on_board: Vec<Uuid> = board
             .iter()
             .flat_map(|page| page.cards.iter().map(|card| card.id))
@@ -397,7 +404,11 @@ async fn a_card_joins_labels_next_action_checklist_and_the_main_customer(pool: P
         run(&pool, sql, scene.workspace_id, deal.id()).await;
     }
 
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let detail = query
         .detail(Scope::everything_in(scene.workspace_id), deal.id())
         .await
@@ -440,7 +451,11 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
     for _ in 0..32 {
         deals.push(insert_deal(&pool, &[&ana]).await.id());
     }
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let filter = DealFilter::default();
 
     let board = query
@@ -513,7 +528,11 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
             .await
             .unwrap();
     }
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let customer = DealFilter {
         customer: Some("inventada 19".into()),
         ..DealFilter::default()

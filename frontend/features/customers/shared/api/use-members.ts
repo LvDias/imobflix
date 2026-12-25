@@ -3,7 +3,7 @@ import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 
-type Member = components["schemas"]["MemberDto"];
+export type Member = components["schemas"]["MemberDto"];
 
 const perPage = 100;
 

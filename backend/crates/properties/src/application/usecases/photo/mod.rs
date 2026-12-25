@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use super::property::PropertyDesk;
 use crate::application::repositories::traits::{PhotoAlbum, PhotoRepository};
+use crate::application::scope::Writer;
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoOwner, PhotoStatus, PhotoVersion};
 
@@ -42,8 +43,39 @@ pub struct PhotoDesk {
 }
 
 impl PhotoDesk {
+    /// The developments are only of an individual account, where everybody sees them.
+    async fn allow(&self, actor: &Actor, owner: PhotoOwner) -> Result<(), UseCaseError> {
+        match owner {
+            PhotoOwner::Property(id) => self.property_desk.allow(actor, id).await,
+            PhotoOwner::Development(_) | PhotoOwner::FloorPlan { .. } => Ok(()),
+        }
+    }
+
+    async fn writer<'a>(
+        &self,
+        actor: &'a Actor,
+        owner: PhotoOwner,
+    ) -> Result<Writer<'a>, UseCaseError> {
+        match owner {
+            PhotoOwner::Property(id) => self.property_desk.writer(actor, id).await,
+            PhotoOwner::Development(_) | PhotoOwner::FloorPlan { .. } => Ok(Writer {
+                actor,
+                listing: None,
+            }),
+        }
+    }
+
     async fn album(&self, actor: &Actor, owner: PhotoOwner) -> Result<AlbumView, UseCaseError> {
-        let album = self.photo_repository.album(actor.workspace_id(), owner);
+        self.allow(actor, owner).await?;
+        self.album_of(actor.workspace_id(), owner).await
+    }
+
+    async fn album_of(
+        &self,
+        workspace_id: Uuid,
+        owner: PhotoOwner,
+    ) -> Result<AlbumView, UseCaseError> {
+        let album = self.photo_repository.album(workspace_id, owner);
         let PhotoAlbum { version, photos } = album.await?;
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;
         let cover = photos.iter().find(|photo| is_ready(photo));
@@ -68,12 +100,26 @@ impl PhotoDesk {
         owner: PhotoOwner,
         id: Uuid,
     ) -> Result<PhotoView, UseCaseError> {
-        let album = self.album(actor, owner).await?;
-        let mut photos = album.photos.into_iter();
-        photos
-            .find(|shown| shown.photo.record().id == id)
-            .ok_or(UseCaseError::NotFound("photo"))
+        find(self.album(actor, owner).await?, id)
     }
+
+    async fn photo_to_write<'a>(
+        &self,
+        actor: &'a Actor,
+        owner: PhotoOwner,
+        id: Uuid,
+    ) -> Result<(Writer<'a>, Photo), UseCaseError> {
+        let writer = self.writer(actor, owner).await?;
+        let album = self.album_of(actor.workspace_id(), owner).await?;
+        Ok((writer, find(album, id)?.photo))
+    }
+}
+
+fn find(album: AlbumView, id: Uuid) -> Result<PhotoView, UseCaseError> {
+    let mut photos = album.photos.into_iter();
+    photos
+        .find(|shown| shown.photo.record().id == id)
+        .ok_or(UseCaseError::NotFound("photo"))
 }
 
 async fn addresses(

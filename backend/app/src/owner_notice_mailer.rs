@@ -10,6 +10,8 @@ pub struct EmailOwnerNoticeMailer {
     pub pool: PgPool,
     pub email_gateway: Arc<dyn EmailGateway>,
     pub web_url: String,
+    /// Whether the agencies have properties, which the notices are then about too.
+    pub has_properties: bool,
 }
 
 impl EmailOwnerNoticeMailer {
@@ -44,19 +46,24 @@ impl EmailOwnerNoticeMailer {
 #[async_trait]
 impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
     async fn send(&self, email: &OwnerNoticeEmail) -> Result<(), UseCaseError> {
-        self.deliver(
-            email,
-            "Avisos sobre clientes",
-            "/clientes/avisos",
-            |account, link| {
-                format!(
-                    "Na conta {account}, há avisos novos sobre clientes que você trouxe ou sobre \
-                 pedidos para mudar quem trouxe um cliente ou apagar dados dele.\n\n\
+        let (subject, about) = match self.has_properties {
+            true => (
+                "Avisos sobre clientes e imóveis",
+                "clientes que você trouxe, imóveis seus ou pedidos sobre eles",
+            ),
+            false => (
+                "Avisos sobre clientes",
+                "clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou \
+                 apagar dados dele",
+            ),
+        };
+        self.deliver(email, subject, "/clientes/avisos", |account, link| {
+            format!(
+                "Na conta {account}, há avisos novos sobre {about}.\n\n\
                  Veja em:\n{link}\n\n\
                  Você recebe no máximo um e-mail destes por dia em cada conta.\n"
-                )
-            },
-        )
+            )
+        })
         .await
     }
 

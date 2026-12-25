@@ -1,4 +1,5 @@
 use super::by_the_broker::{SENT, arrived, arrived_from, erasure, yes};
+use super::on_leaving::{Before, Left};
 use super::*;
 use crate::tests::property_authorizations::give;
 use crate::tests::property_owners::{contact, property, set_owners};
@@ -103,6 +104,40 @@ impl Asked {
         text(&self.pool, kept).await
     }
 
+    /// The term, for who is in no property at that moment. The term keeps who is in one until the properties have a
+    /// rule of their own, and what comes after an erased copy still has to hold: it erases for good.
+    async fn originals_out_of_the_property(&self, days: i64) {
+        let links = [
+            "properties.owners",
+            "properties.authorization_signers",
+            "customers.broker_requests",
+        ];
+        let mut tx = self.pool.begin().await.unwrap();
+        for table in links {
+            let kept = table.replace('.', "_");
+            let only = if table.starts_with("customers") {
+                "kind = 'erasure'"
+            } else {
+                "true"
+            };
+            for sql in [
+                format!("CREATE TABLE public.{kept} AS SELECT * FROM {table} WHERE {only}"),
+                format!("DELETE FROM {table} WHERE {only}"),
+            ] {
+                let sql = sqlx::query(sqlx::AssertSqlSafe(sql));
+                sql.execute(&mut *tx).await.unwrap();
+            }
+        }
+        tx.commit().await.unwrap();
+        self.originals(days).await;
+        for table in links {
+            let kept = table.replace('.', "_");
+            let back = format!("INSERT INTO {table} SELECT * FROM public.{kept}");
+            let back = sqlx::query(sqlx::AssertSqlSafe(back));
+            back.execute(&self.pool).await.unwrap();
+        }
+    }
+
     async fn passes_the_request_on(&self) {
         let contact = self.who_left().await.to_string();
         self.is_agreed(&contact).await;
@@ -123,7 +158,7 @@ impl Asks {
         if let Self::Broker = self {
             asked.is_asked_by_the_broker().await;
         }
-        asked.originals(31).await;
+        asked.originals_out_of_the_property(31).await;
         assert_eq!(asked.copies().await, "agency false, waits 1");
         assert_eq!(asked.property().await, WHOLE);
         asked.run("DELETE FROM kernel.outbox").await;
@@ -159,13 +194,62 @@ async fn audited(asked: &Asked) -> String {
 const WHOLE: &str = "emptied false, authorizations 1, files 1";
 const EMPTIED: &str = "emptied true, authorizations 0, files 0";
 
+/// An owner, who gave an authorization, and also of a removed property. Out of all of them, the term takes them.
 #[sqlx::test(migrations = false)]
-async fn the_term_leaves_the_property_and_the_authorization_with_the_agency(pool: PgPool) {
+async fn the_term_keeps_who_is_in_a_property_and_only_them(pool: PgPool) {
     let asked = Asked::with_a_property(pool).await;
     asked.copy().await;
+    for out in [
+        "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = registered_by_member_id",
+        "DELETE FROM properties.owners",
+        "DELETE FROM properties.authorization_signers",
+    ] {
+        asked.originals(31).await;
+        assert_eq!(asked.copies().await, "agency true, waits 1", "{out}");
+        asked.run(out).await;
+    }
     asked.originals(31).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
-    assert_eq!(asked.property().await, WHOLE);
+}
+
+/// The routine read that they were in none, and somebody adds them while it waits.
+#[sqlx::test(migrations = false)]
+async fn the_term_keeps_who_enters_a_property_at_that_moment(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    let owner = asked.who_left().await;
+    let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
+    let agency = text(&asked.pool, agency).await.parse().unwrap();
+    let property = erasure_requests::property_of(&asked.pool, agency, &[]).await;
+    let mut adds = asked.pool.begin().await.unwrap();
+    for (sql, id) in [
+        (
+            "SELECT 1 FROM customers.contacts WHERE id = $1 FOR SHARE",
+            owner,
+        ),
+        (
+            "SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE",
+            property,
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut *adds).await.unwrap();
+    }
+    let add = async {
+        wait_for_locks(&asked.pool, 1).await;
+        sqlx::query("INSERT INTO properties.owners VALUES ($1, $2, $3, $2, now())")
+            .bind(agency)
+            .bind(property)
+            .bind(owner)
+            .execute(&mut *adds)
+            .await
+            .unwrap();
+        adds.commit().await.unwrap();
+    };
+    tokio::join!(asked.originals(31), add);
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked.run("DELETE FROM properties.owners").await;
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
 }
 
 /// Once with the package already checked, when the answer itself erases, and once by the routine.
@@ -375,7 +459,7 @@ async fn what_was_passed_on_stays_open_while_the_person_is_in_a_property(pool: P
     assert_eq!(asked.passes_on(bia, &contact, correction).await, SENT);
     asked.is_asked_by_the_broker().await;
     assert_eq!(asked.passed_on().await[0]["is_copy_erased"], false);
-    asked.originals(31).await;
+    asked.originals_out_of_the_property(31).await;
 
     let open = asked.passed_on().await;
     assert_eq!(open.len(), 1, "a correction ends with the copy: {open:?}");
@@ -413,7 +497,7 @@ async fn stays_open_with_only(pool: PgPool, changes: &[&'static str]) {
     for sql in changes {
         asked.run(sql).await;
     }
-    asked.originals(31).await;
+    asked.originals_out_of_the_property(31).await;
     asked.broker_requests(0).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
     assert_eq!(asked.kept_of_the_request().await, "open name");
@@ -505,4 +589,137 @@ async fn a_request_by_the_document_ends_what_was_passed_on(pool: PgPool) {
     asked.settle(0).await;
     assert_eq!(asked.property().await, EMPTIED);
     assert_eq!(audited(&asked).await, "1 1 ana@example.com");
+}
+
+/// The property left with Bia and has no copy outside yet, so the one of the agency is the only one.
+async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
+    let asked = Asked::with_a_property(pool).await;
+    leaves_with_bia(&asked, is_waiting).await;
+    asked.copy().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    asked
+}
+
+async fn leaves_with_bia(asked: &Asked, is_waiting: bool) {
+    let left = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = e.member_id, \
+                leaving_since = now(), transferred_at = CASE WHEN NOT $1 THEN now() END FROM customers.departures e";
+    let listed = "INSERT INTO properties.departure_properties \
+                  SELECT p.workspace_id, e.id, p.id, p.transferred_at \
+                  FROM properties.properties p, customers.departures e";
+    let left = sqlx::query(left).bind(is_waiting).execute(&asked.pool);
+    assert_eq!(left.await.unwrap().rows_affected(), 1);
+    asked.run(listed).await;
+}
+
+/// Every column of the property, of its owners and of its authorization.
+const STORED: &str = "SELECT concat_ws(' ', p::text, \
+    (SELECT string_agg(o::text, ' ') FROM properties.owners o), \
+    (SELECT string_agg(a::text, ' ') FROM properties.authorizations a), \
+    (SELECT string_agg(s::text, ' ') FROM properties.authorization_signers s)) FROM properties.properties p";
+
+async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
+    let asked = with_the_only_copy(pool, is_waiting).await;
+    let before = text(&asked.pool, STORED).await;
+    asked.settle(0).await;
+    asked.settle(11).await;
+    asked.settle(12).await;
+    assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+    assert_eq!(asked.property().await, WHOLE);
+    assert_eq!(text(&asked.pool, STORED).await, before);
+
+    // With nothing of a broker in it, the same request goes on by itself.
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    asked.settle(12).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_erased_from_the_only_copy_of_a_property_that_left(pool: PgPool) {
+    waits_for_a_copy_of_the_property(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn nobody_is_erased_from_the_only_copy_of_a_property_that_waits(pool: PgPool) {
+    waits_for_a_copy_of_the_property(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_and_erases_too_lets_go_of_the_only_copy(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = asked.answer(&asked.people[1], done).await;
+    assert_eq!(status, 204, "{answer}");
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 0");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+/// Once with the package already checked, when the answer itself would erase, and once by the routine.
+async fn a_yes_waits_for_a_copy_of_the_property(pool: PgPool, is_copied: bool) {
+    let asked = Asked::with_a_property(pool).await;
+    leaves_with_bia(&asked, false).await;
+    let before = text(&asked.pool, STORED).await;
+    if is_copied {
+        asked.copy().await;
+    }
+    asked.passes_the_request_on().await;
+    if !is_copied {
+        asked.copy().await;
+    }
+    for _ in 0..2 {
+        assert_eq!(asked.copies().await, "agency true, waits 1");
+        assert_eq!(asked.property().await, WHOLE);
+        assert_eq!(text(&asked.pool, STORED).await, before);
+        asked.broker_requests(0).await;
+    }
+    assert_eq!(text(&asked.pool, STORED).await, before);
+
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_that_would_erase_at_once_waits_for_a_copy_of_the_property(pool: PgPool) {
+    a_yes_waits_for_a_copy_of_the_property(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_that_waited_for_the_package_waits_for_a_copy_of_the_property(pool: PgPool) {
+    a_yes_waits_for_a_copy_of_the_property(pool, false).await;
+}
+
+/// The routine of the agency applies this one, and not the one of the requests after leaving.
+#[sqlx::test(migrations = false)]
+async fn a_request_from_before_leaving_waits_for_a_copy_of_the_property(pool: PgPool) {
+    let left = Left::begin(pool, Before::default()).await;
+    let asked = &left.asked;
+    let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
+    let agency = text(&asked.pool, agency).await.parse().unwrap();
+    erasure_requests::property_of(&asked.pool, agency, &[left.contact]).await;
+    leaves_with_bia(asked, false).await;
+    asked.copy().await;
+    let before = text(&asked.pool, STORED).await;
+    for days in [1, 11, 12] {
+        left.agency_settles(days).await;
+        assert_eq!(asked.copies().await, "agency true, waits 1", "{days}");
+        assert_eq!(text(&asked.pool, STORED).await, before, "{days}");
+        assert_eq!(left.status().await, "open", "{days}");
+    }
+
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    left.agency_settles(12).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(left.status().await, "applied");
+    let emptied = "SELECT bool_and(anonymized_at IS NOT NULL)::text FROM properties.properties";
+    assert_eq!(text(&asked.pool, emptied).await, "true");
 }

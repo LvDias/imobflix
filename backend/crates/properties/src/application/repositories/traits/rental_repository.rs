@@ -1,8 +1,10 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, AuditChanges, OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{AuditChanges, OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::people::Entering;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{Adjustment, Property, Rental};
 use crate::enterprise::value_objects::{RentalEventKind, RentalField};
 
@@ -37,10 +39,10 @@ pub struct RentalChange {
 }
 
 pub struct RentalUpdate<'a> {
-    pub actor: &'a Actor,
+    pub writer: &'a Writer<'a>,
     pub rental: &'a Rental,
     /// The ones who have to be customers now: who enters it, or everybody when an ending is undone.
-    pub added_parties: &'a [Uuid],
+    pub entering: &'a Entering,
     /// The ones who have to own the property now: who enters it, or every landlord when an ending is undone.
     pub added_landlords: &'a [Uuid],
     pub property: PropertyMove,
@@ -98,7 +100,7 @@ pub trait RentalRepository: Send + Sync {
     /// when it is not in that version any more. The audit gains the ids of the files.
     async fn remove(
         &self,
-        actor: &Actor,
+        writer: &Writer<'_>,
         rental: &Rental,
         property: PropertyMove,
         member_id: Uuid,
@@ -114,13 +116,13 @@ pub trait RentalRepository: Send + Sync {
     /// The ones in force that have a date until `Rental::noticed_until`.
     async fn list_with_dates_until(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         until: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError>;
     /// The last to start first, whatever happened to the property.
     async fn list_of_contact(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<(RentedProperty, Rental)>, u64), UseCaseError>;

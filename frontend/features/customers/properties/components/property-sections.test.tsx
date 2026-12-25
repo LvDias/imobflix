@@ -6,10 +6,13 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { PropertyMatch, PropertyOwner } from "../api/use-property";
 import { OwnersSection } from "./owners-section";
 import { RegistryNumberSection } from "./registry-number-section";
+
+type PropertyListing = components["schemas"]["PropertyListingDto"];
 
 const broker = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
 const without = (...gone: string[]) => broker.filter((permission) => !gone.includes(permission));
@@ -124,6 +127,46 @@ beforeEach(() => {
   );
 });
 
+it("shows who the reader does not see without a link, and without a way to take them out", async () => {
+  const unseen = { ...owner("", "Rui Inventado"), contact_id: null, reference: "linha" };
+  owners = [bia, unseen];
+  open();
+  const people = within(await section("Proprietários"));
+  expect(await people.findByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
+  expect(people.getByText("Rui Inventado")).toBeInTheDocument();
+  expect(people.queryByRole("link", { name: /Rui/ })).not.toBeInTheDocument();
+  expect(people.getAllByRole("button", { name: /Tirar/ })).toHaveLength(1);
+  expect(people.getByText("Só o titular ou um administrador pode tirar quem não é seu cliente.")).toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("/clientes/linha");
+});
+
+it("changes nothing when the API says so of this property", async () => {
+  const listing = { belongs_to: "agency" as const, is_captor: true, sees_everything: true, can_edit: false, can_change_captor: false };
+  const property = { id: "imovel", version: 3, listing };
+  renderSignedIn(
+    <>
+      <OwnersSection id="proprietarios" title="Proprietários" property={property} />
+      <RegistryNumberSection id="matricula" title="Matrícula" property={property} />
+    </>,
+    broker,
+    "agency",
+    true,
+  );
+  expect(await screen.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Mostrar/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Tirar|Adicionar|Editar|Alterar/ })).not.toBeInTheDocument();
+});
+
+it("reads the overview again when a change of the owners is refused", async () => {
+  const { client } = open();
+  const overview = ["properties", "record", "imovel", "overview"];
+  client.setQueryData(overview, "read before");
+  server.use(http.put("*/api/properties/imovel/owners", () => refuse(403, "Sem permissão", null, "forbidden")));
+  await press(/Tirar deste imóvel/);
+  await press("Tirar");
+  await waitFor(() => expect(client.getQueryState(overview)?.isInvalidated).toBe(true));
+});
+
 describe("owners", () => {
   const sheet = () => screen.findByRole("dialog", { name: "Adicionar proprietário" });
   const search = async (text: string) => userEvent.type(await screen.findByLabelText("Buscar cliente"), text);
@@ -169,6 +212,69 @@ describe("owners", () => {
     expect(bodyOf("POST /api/contacts")).toEqual([{ name: "Nova Pessoa", whatsapp: "+5562988887777", source: "capture" }]);
     expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "nova"] }]);
     expect(sent.some(({ path }) => path.includes("/deals"))).toBe(false);
+  });
+
+  const agency = { belongs_to: "agency" as const, is_captor: true, sees_everything: true, can_edit: true, can_change_captor: false };
+  const openIn = (listing: PropertyListing) =>
+    renderSignedIn(
+      <>
+        <OwnersSection id="proprietarios" title="Proprietários" property={{ id: "imovel", version: 3, listing }} />
+        <Toaster />
+      </>,
+      broker,
+      "agency",
+      true,
+    );
+  const question = "Quem trouxe este cliente?";
+
+  it("asks who brought a new customer to a property of the agency, and sends it", async () => {
+    openIn(agency);
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    expect(await screen.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toEqual([]);
+    await userEvent.click(within(screen.getByRole("radiogroup", { name: question })).getByRole("radio", { name: "Eu trouxe" }));
+    await press("Salvar");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toEqual([
+      { name: "Nova Pessoa", whatsapp: "+5562988887777", ownership: "me", source: "capture" },
+    ]);
+  });
+
+  it("registers as brought by the captor, without asking, in a property of their own", async () => {
+    openIn({ ...agency, belongs_to: "captor" });
+    await press("Adicionar proprietário");
+    await fillNew();
+    expect(screen.getByText("Este cliente entra como trazido por você.")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: question })).not.toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
+    expect(bodyOf("POST /api/contacts")).toEqual([
+      { name: "Nova Pessoa", whatsapp: "+5562988887777", ownership: "me", source: "capture" },
+    ]);
+  });
+
+  it("are changed only by the captor in a broker's own property, and the others read whom to ask", async () => {
+    openIn({ ...agency, belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" } });
+    const people = within(await section("Proprietários"));
+    expect(await people.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(people.getByText("Neste imóvel só entram clientes trazidos por Caio Exemplo. Para incluir alguém novo, peça a essa pessoa.")).toBeInTheDocument();
+    expect(people.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("are not said to be missing to who cannot add one", async () => {
+    owners = [];
+    const onMissing = vi.fn();
+    const property = { id: "imovel", version: 3, listing: { ...agency, belongs_to: "captor" as const, is_captor: false } };
+    renderSignedIn(
+      <OwnersSection id="proprietarios" title="Proprietários" property={property} onMissing={onMissing} />,
+      broker,
+      "agency",
+      true,
+    );
+    expect(await screen.findByText("Nenhum proprietário informado.")).toBeInTheDocument();
+    expect(onMissing).not.toHaveBeenCalled();
   });
 
   it("asks whether the new one is a customer who is already there", async () => {
@@ -265,7 +371,7 @@ describe("owners", () => {
     await discard();
     await link.release();
     expect(
-      await screen.findByText("Não deu para confirmar se Nova Pessoa entrou neste imóvel. Confira em Proprietários."),
+      await screen.findByText("Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/não entrou neste imóvel|falhou depois/)).not.toBeInTheDocument();
   });

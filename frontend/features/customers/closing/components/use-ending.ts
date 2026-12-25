@@ -4,6 +4,7 @@ import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
 import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
+import { takesData } from "@/features/customers/shared/components/hold";
 import type { components } from "@/lib/api/schema";
 import { useClosingWrites, type Deal } from "../api/use-closing";
 
@@ -83,7 +84,7 @@ export function useEnding({
       try {
         return await request();
       } catch (error) {
-        if (shownHold?.customer_leaves && error instanceof ApiError && error.status === 404) {
+        if (shownHold && takesData(shownHold) && error instanceof ApiError && error.status === 404) {
           deliver(shownHold, dealGone, true);
           return;
         }
@@ -95,7 +96,7 @@ export function useEnding({
           return;
         }
         const place = placeOf();
-        if (place === "shown") refused();
+        if (place === "shown" || place === "hidden") refused(error);
         if (place === "closed") await leave();
         if (place !== "shown" && error instanceof Error) {
           toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
@@ -105,7 +106,7 @@ export function useEnding({
       }
     },
     async finish(text: string, { hasLeft = false, hold, link, ...options }: Finish = {}) {
-      if (hold?.customer_leaves) {
+      if (hold && takesData(hold)) {
         deliver(hold, link ? { text, link } : text, hasLeft);
         return;
       }

@@ -53,7 +53,7 @@ GRANT SELECT, INSERT ON customers.lead_form_consents TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (ended_at, ended_by_member_id) ON customers.hold_facts TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, answered_at, answered_by_member_id)
     ON customers.ownership_requests TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, seen_at, emailed_on)
+GRANT SELECT, INSERT, UPDATE (contact_id, previous_value, fields, occurred_at, seen_at, emailed_on)
     ON customers.owner_notices TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contested_at, contested_by_member_id, contest_reason,
     attach_until, term_told_at, attachment_key, attachment_sha256, attached_at, attached_by_member_id,
@@ -140,7 +140,8 @@ GRANT SELECT, INSERT, UPDATE (charged_micros, input_tokens, cache_write_tokens, 
     output_tokens, settled_at, user_id) ON assistant.model_calls TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON
     properties.code_counters,
-    properties.properties
+    properties.properties,
+    properties.side_requests
     TO imobflix_app;
 GRANT SELECT, INSERT ON
     properties.price_changes,
@@ -162,6 +163,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     properties.price_lists,
     properties.price_list_prices
     TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (left_at) ON properties.departure_properties TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.developments, properties.floor_plans TO imobflix_app;
 GRANT SELECT, INSERT ON properties.price_list_changes, properties.development_history TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.rental_controls TO imobflix_app;

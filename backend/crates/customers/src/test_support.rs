@@ -8,8 +8,9 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
-    ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
+    PropertiesPreview,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -20,7 +21,9 @@ use crate::enterprise::value_objects::{
     ContactProfile, ContactType, Email, LeadIntent, LeadSource, LegalBasis, MaritalStatus,
     PartyRole, PropertyUse, Rg, SiteAddress, WhatsApp,
 };
-use crate::infra::database::{OwnedProperties, activities, contacts, deals, stages};
+use crate::infra::database::{
+    OwnedProperties, PropertiesLeaving, activities, contacts, deals, stages,
+};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     Actor::new(
@@ -144,7 +147,9 @@ pub fn registered_property() -> RegisteredProperty {
         code: "IM-0001".into(),
         is_removed: false,
         is_anonymized: false,
-        owner_ids: Vec::new(),
+        is_leaving: false,
+        owner_ids: Some(Vec::new()),
+        captor_member_id: None,
         is_for_sale: true,
         title: "Apartamento de 3 quartos, Setor Bueno".into(),
         property_use: Some(PropertyUse::Residential),
@@ -235,6 +240,83 @@ impl OwnedProperties for NoProperties {
         Ok(())
     }
 
+    async fn lock_for_departure(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn list_captured(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<DepartureProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn leave(
+        &self,
+        _: &mut PgConnection,
+        _: &Actor,
+        _: PropertiesLeaving<'_>,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn lock_waiting(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: Option<Uuid>,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn would_waiting_leave(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn waiting_leave(
+        &self,
+        _: &mut PgConnection,
+        _: &Actor,
+        _: Uuid,
+        _: &[Uuid],
+        _: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn list_departed(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Vec<DepartedProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn is_in_the_only_copy(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn developer_names(
         &self,
         _: &mut PgConnection,
@@ -277,6 +359,15 @@ impl OwnedProperties for NoProperties {
 
     async fn is_named(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
+    }
+
+    async fn captors(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(Vec::new())
     }
 
     async fn list(

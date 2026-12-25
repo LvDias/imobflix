@@ -25,6 +25,7 @@ export function Assets({ book }: { book: Book }) {
     <RecordSheet
       trigger={trigger}
       title={asset?.name ?? "Novo bem"}
+      noticeName={asset ? "Bem" : "Novo bem"}
       description={`Livro: ${bookLabel(book)}`}
       headingRef={headingRef}
     >

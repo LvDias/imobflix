@@ -143,6 +143,55 @@ describe("Início", () => {
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/pedidos");
   });
 
+  it("shows the requests about properties with the ones of customers, and also alone", async () => {
+    let ofCustomers = 1;
+    const row = (id: string, belongs_to: string) => ({
+      id,
+      property: { id: `imovel-${id}`, code: `IM-${id}`, title: "Casa inventada" },
+      belongs_to,
+      captor: { name: "Caio Teste" },
+      requested_by: { name: "Caio Teste" },
+      answered_by: null,
+      status: "open",
+      created_at: "2026-12-23T15:00:00Z",
+      answered_at: null,
+      can_answer: true,
+      can_cancel: false,
+    });
+    server.use(
+      http.get("*/api/ownership-requests", () =>
+        HttpResponse.json({
+          data: ofCustomers
+            ? [{ id: "p", contact_id: "bia", contact_name: "Bia Inventada", to: "agency", broker_id: ana, created_at: "2026-12-23T15:00:00Z" }]
+            : [],
+          meta: { page: 1, per_page: 5, total: ofCustomers },
+        }),
+      ),
+      http.get("*/api/properties/side-requests", ({ request }) => {
+        expect(new URL(request.url).search).toBe("?answerable=true&per_page=5");
+        return HttpResponse.json({
+          data: [row("0042", "agency"), row("0043", "captor")],
+          meta: { page: 1, per_page: 5, total: 3 },
+        });
+      }),
+    );
+    const home = () => renderSignedIn(<RequestsBlock />, [permission, "property:read"], "agency", true);
+    const both = home();
+    const block = within(await screen.findByRole("region", { name: "Pedidos para responder (4)" }));
+    expect(block.getByRole("link", { name: "IM-0042: passar o imóvel para a imobiliária" })).toHaveAttribute(
+      "href",
+      "/imoveis/imovel-0042#captacao",
+    );
+    expect(block.getByRole("link", { name: "IM-0043: passar o imóvel para Caio Teste" })).toBeInTheDocument();
+    expect(block.getByText("Há mais 1 pedido sobre um imóvel.")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Ver pedidos" })).toBeInTheDocument();
+    both.unmount();
+    ofCustomers = 0;
+    home();
+    await screen.findByRole("region", { name: "Pedidos para responder (3)" });
+    expect(screen.queryByRole("link", { name: "Ver pedidos" })).not.toBeInTheDocument();
+  });
+
   it("shows the new notices only in an agency, without the replaced values", async () => {
     const asked: string[] = [];
     let total = 0;
@@ -166,7 +215,9 @@ describe("Início", () => {
       http.get("*/api/ownership-requests", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
       http.get("*/api/owner-notices", ({ request }) => {
         asked.push(new URL(request.url).search);
-        const data = total ? [notice, { ...notice, id: "outro", about: null }] : [];
+        const property = { property_id: "imovel", code: "IM-0042", title: "Casa Inventada", is_property_removed: false, sections: ["price"] };
+        const ofProperty = { ...notice, id: "imovel", kind: "property_edited", about: null, property };
+        const data = total ? [notice, { ...notice, id: "outro", about: null }, ofProperty] : [];
         return HttpResponse.json({ data, meta: { page: 1, per_page: 5, total } });
       }),
     );
@@ -181,12 +232,14 @@ describe("Início", () => {
     await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=5"]));
     expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
     none.unmount();
-    total = 2;
+    total = 3;
     home("agency");
-    const block = within(await screen.findByRole("region", { name: "Avisos novos (2)" }));
+    const block = within(await screen.findByRole("region", { name: "Avisos novos (3)" }));
     expect(block.getByText("Cadastro alterado: nome")).toBeInTheDocument();
     expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(2);
+    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(3);
+    expect(block.getByText("Imóvel alterado: preço")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "IM-0042 · Casa Inventada" })).toHaveAttribute("href", "/imoveis/imovel");
     expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
     expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");

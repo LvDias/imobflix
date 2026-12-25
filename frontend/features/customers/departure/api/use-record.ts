@@ -4,6 +4,7 @@ import type { components } from "@/lib/api/schema";
 
 type Schemas = components["schemas"];
 
+export type DepartedProperty = Schemas["DepartedPropertyDto"];
 export type SettledDeal = Schemas["SettledDealDto"];
 export type MyDeparture = Schemas["MyDepartureDto"];
 export type MemberDeparture = Schemas["MemberDepartureDto"];

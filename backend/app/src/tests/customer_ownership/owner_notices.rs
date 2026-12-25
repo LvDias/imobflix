@@ -387,6 +387,7 @@ async fn at_most_one_email_a_day_and_never_with_the_name_of_a_customer(pool: PgP
             pool: app.clone(),
             email_gateway: emails.clone(),
             web_url: "https://imobflix.example".into(),
+            has_properties: false,
         };
         customers::owner_notice_emails(&context, Arc::new(mailer))
     };

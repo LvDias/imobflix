@@ -2,6 +2,12 @@
 
 import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
+import {
+  canEnterDeal,
+  ownerIsOut,
+  useLinkedOwners,
+  whyNobodyEnters,
+} from "@/features/customers/shared/api/use-linked-owners";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
@@ -33,20 +39,33 @@ export function IncludeOwners({
     linked_property?.lacks_owner_in_deal &&
     !linked_property.is_removed &&
     !parties.some(({ role }) => role === "seller");
-  if (!linked_property || (!offers && !control.sheet.open)) return null;
+  const owners = useLinkedOwners(offers ? linked_property.id : undefined);
+  const hasNobody = owners.data?.some(canEnterDeal) === false;
+  const nobody = (
+    <p className="text-sm">
+      {ownerIsOut} {whyNobodyEnters(owners.data ?? [])}
+    </p>
+  );
+  if (!linked_property || ((!offers || owners.isPending) && !control.sheet.open)) return null;
+  if (hasNobody && !control.sheet.open) return nobody;
   return (
     <>
       <Button variant="outline" className="h-11 w-fit md:h-9" onClick={(event) => control.show(event.currentTarget)}>
         Incluir proprietário
       </Button>
       <DealSheet title="Incluir proprietário" deal={deal} control={control}>
-        {(props) => (
-          <OwnersForm
-            {...props}
-            propertyId={linked_property.id}
-            onIncluded={(id) => control.landOn(() => onIncluded(id))}
-          />
-        )}
+        {(props) =>
+          // Known only here when the first reading failed.
+          hasNobody ? (
+            nobody
+          ) : (
+            <OwnersForm
+              {...props}
+              propertyId={linked_property.id}
+              onIncluded={(id) => control.landOn(() => onIncluded(id))}
+            />
+          )
+        }
       </DealSheet>
     </>
   );

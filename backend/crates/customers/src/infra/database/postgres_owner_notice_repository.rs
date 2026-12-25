@@ -26,7 +26,8 @@ impl PostgresOwnerNoticeRepository {
 #[derive(sqlx::FromRow)]
 struct NoticeRow {
     id: Uuid,
-    contact_id: Uuid,
+    contact_id: Option<Uuid>,
+    property_id: Option<Uuid>,
     deal_id: Option<Uuid>,
     kind: String,
     actor_member_id: Option<Uuid>,
@@ -44,9 +45,10 @@ struct NoticeRow {
 impl NoticeRow {
     fn into_notice(self, encryption: &Encryption) -> Result<OwnerNotice, UseCaseError> {
         let is_deal_hidden = self.deal_id.is_some() && self.sees_deal != Some(true);
-        let about = match self.contact_name {
-            Some(contact_name) => Some(NoticeAbout {
-                contact_id: self.contact_id,
+        let property = self.property_id.map(|id| (id, self.fields.clone()));
+        let about = match self.contact_id.zip(self.contact_name) {
+            Some((contact_id, contact_name)) => Some(NoticeAbout {
+                contact_id,
                 contact_name,
                 is_contact_removed: self.is_contact_removed == Some(true),
                 deal: self
@@ -73,6 +75,7 @@ impl NoticeRow {
             occurred_at: self.occurred_at,
             is_seen: self.is_seen,
             about,
+            property,
         })
     }
 }
@@ -98,7 +101,7 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
         .await?;
         let (contact, deal) = (sees_contact("c", 4), sees_deal("d", 5));
         let rows: Vec<NoticeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT n.id, n.contact_id, n.deal_id, n.kind, n.actor_member_id, n.fields, \
+            "SELECT n.id, n.contact_id, n.property_id, n.deal_id, n.kind, n.actor_member_id, n.fields, \
              coalesce($6 = ANY (n.removed_user_ids), false) AS left_deal, n.previous_value, \
              n.occurred_at, n.seen_at IS NOT NULL AS is_seen, c.name AS contact_name, \
              c.deleted_at IS NOT NULL AS is_contact_removed, \

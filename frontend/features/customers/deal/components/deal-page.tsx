@@ -12,6 +12,7 @@ import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownElement, shownTitle } from "@/components/shared/shown-element";
+import { lossOf } from "@/components/shared/text-loss";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
@@ -83,11 +84,11 @@ export function DealPage({
         focusNext(null, shownTitle());
       });
     }
-    const isDescriptionLost = Boolean(description?.matches("[data-typed]"));
-    if (!sheet) return sayParticipantChanged(id, isDescriptionLost);
-    afterSending(id, (isTextLost) => {
+    const lostDescription = description?.matches("[data-typed]") ? description : undefined;
+    if (!sheet) return sayParticipantChanged(id, lossOf([lostDescription]));
+    afterSending(id, (_, typed) => {
       setClosedSheets((count) => count + 1);
-      sayParticipantChanged(id, isTextLost || isDescriptionLost);
+      sayParticipantChanged(id, lossOf([typed, lostDescription]));
     });
   });
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;

@@ -111,7 +111,7 @@ impl From<&Management> for PropertyRentalManagementTerms {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee"
+    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord"
 )]
 pub struct PropertyRentalTerms {
     kind: PropertyRentalKindDto,
@@ -301,11 +301,15 @@ impl EndPropertyRentalBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "is_removed: the customer was taken out of the list of customers, and their page does not open"
+    description = "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too"
 )]
 struct PropertyRentalPartyDto {
-    contact_id: Uuid,
+    contact_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<Uuid>,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whatsapp: Option<String>,
     is_removed: bool,
 }
 
@@ -443,8 +447,10 @@ impl From<RentalView> for PropertyRentalDto {
                 .iter()
                 .filter(|contact| ids.contains(&contact.id));
             let dto = |contact: &OwnerContact| PropertyRentalPartyDto {
-                contact_id: contact.id,
+                contact_id: contact.seen_id(),
+                reference: contact.reference,
                 name: contact.name.clone(),
+                whatsapp: contact.unseen_whatsapp(),
                 is_removed: contact.is_removed,
             };
             ours.map(dto).collect()

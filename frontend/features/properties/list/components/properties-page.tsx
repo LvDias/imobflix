@@ -17,6 +17,7 @@ import { SearchField } from "@/components/shared/search-field";
 import { Button } from "@/components/ui/button";
 import {
   propertiesPerPage,
+  useInAgency,
   useProperties,
   usePropertyPermissions,
   type Property,
@@ -35,6 +36,7 @@ export function PropertiesPage() {
   const address = usePropertyAddress();
   const { chosen, filters, page, refused, search } = address;
   const { canManage, canWrite } = usePropertyPermissions();
+  const inAgency = useInAgency();
   // Who cannot manage every property may still restore the ones they registered.
   const canRestore = (useRemovedProperties(1, 1).data?.meta.total ?? 0) > 0 || canManage;
   const [filtering, setFiltering] = useState(false);
@@ -131,7 +133,11 @@ export function PropertiesPage() {
             <EmptyState
               icon={Building2}
               title="Nenhum imóvel ainda"
-              description="Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio."
+              description={
+                inAgency
+                  ? "Os imóveis da imobiliária aparecem aqui."
+                  : "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio."
+              }
               action={canWrite && <NewButton variant="outline" onClick={openNew} />}
             />
           )}

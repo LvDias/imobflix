@@ -73,7 +73,7 @@ const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "
 const failure = (status: number, code: string) => ({ status, json: { error: { code, field: null, message: "x" } } });
 
 function answerOf(path: string) {
-  if (path === "me") return { data: { ...owner, properties_enabled: true, workspace: { ...owner.workspace, permissions } } };
+  if (path === "me") return { data: { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } } };
   if (path === "finance/books") return { data: financeBooks };
   if (/^finance\/books\/\w+\/catalog$/.test(path)) return { data: catalog };
   if (/^finance\/books\/\w+\/entries$/.test(path)) return { data: [entry], meta: { page: 1, per_page: 20, total: 1 }, totals: none };

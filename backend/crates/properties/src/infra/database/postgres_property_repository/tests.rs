@@ -5,8 +5,10 @@ use time::macros::date;
 
 use super::*;
 use crate::application::audit::property_event;
-use crate::enterprise::entities::PropertyData;
-use crate::enterprise::value_objects::{Guarantee, Purpose, TaxPeriod};
+use crate::application::scope::{Access, Scope};
+use crate::application::usecases::property::{MANAGE, READ, READ_DOCUMENTS, WRITE};
+use crate::enterprise::entities::{Listing, PropertyData};
+use crate::enterprise::value_objects::{BelongsTo, Guarantee, Purpose, TaxPeriod};
 use crate::test_support::{actor, flat, migrated};
 
 struct Scene {
@@ -40,9 +42,13 @@ impl Scene {
         self.ana.workspace_id()
     }
 
+    fn seen(&self) -> SeenBy {
+        Scope::from(&self.ana).seen(Access::Everything)
+    }
+
     fn new_property(&self, data: PropertyData) -> Property {
         let today = date!(2026 - 12 - 23);
-        Property::new(self.workspace_id(), self.member_id, data, today).unwrap()
+        Property::new(self.workspace_id(), self.member_id, None, data, today).unwrap()
     }
 
     fn event(&self, property: &Property) -> OutboxEvent {
@@ -53,7 +59,9 @@ impl Scene {
     async fn register(&self, data: PropertyData) -> Property {
         let property = self.new_property(data);
         let event = self.event(&property);
-        let id = self.repository.register(&property, Uuid::now_v7(), event);
+        let id = self
+            .repository
+            .register(&self.ana, &property, Uuid::now_v7(), event);
         self.find(id.await.unwrap()).await.unwrap().property
     }
 
@@ -74,7 +82,10 @@ impl Scene {
             member_id: self.member_id,
             audit: self.event(before),
         };
-        self.repository.save(change).await.map(|()| after)
+        self.repository
+            .save(&self.ana, change)
+            .await
+            .map(|()| after)
     }
 
     async fn update(&self, before: &Property, data: PropertyData) -> Property {
@@ -92,7 +103,7 @@ impl Scene {
 
     async fn codes(&self, filter: PropertyFilter) -> Vec<i32> {
         let page = PageRequest::default();
-        let listed = self.repository.list(self.workspace_id(), &filter, page);
+        let listed = self.repository.list(self.seen(), &filter, page);
         let (found, total) = listed.await.unwrap();
         assert_eq!(found.len() as u64, total);
         let codes = found
@@ -117,6 +128,10 @@ fn everything() -> PropertyFilter {
         bedrooms_from: None,
         without_anonymized: false,
         authorization: None,
+        belongs_to: None,
+        captor_member_ids: vec![],
+        may_be_repeated: false,
+        without_captor: false,
         sort: PropertySort::Updated,
     }
 }
@@ -197,7 +212,7 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
     let (theirs, repository) = (bia.workspace_id(), &scene.repository);
     assert_eq!(bia.find(id).await, None);
     assert!(bia.codes(everything()).await.is_empty());
-    assert!(repository.list_places(theirs).await.unwrap().is_empty());
+    assert!(repository.list_places(bia.seen()).await.unwrap().is_empty());
     let prices = repository.list_price_changes(theirs, id, page).await;
     assert_eq!(prices.unwrap(), (vec![], 0));
     let history = repository.list_history(theirs, id, page).await;
@@ -206,10 +221,11 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
         zip_code: "74000000".into(),
         number: "10".into(),
         complement: text("fundos"),
+        street: None,
         block: text("b"),
         unit: text("1201"),
     };
-    let same = repository.list_matches(theirs, &address, None).await;
+    let same = repository.list_matches(bia.seen(), &address, None).await;
     assert!(same.unwrap().is_empty());
     let foreign = Property::restore(crate::enterprise::entities::PropertyRecord {
         workspace_id: theirs,
@@ -220,8 +236,214 @@ async fn every_field_is_stored_changed_and_never_read_by_another_account(pool: P
 
     scene.touch(HistoryKind::Removed, &changed).await;
     assert_eq!(repository.find_removed(theirs, id).await.unwrap(), None);
-    let removed = repository.list_removed(theirs, None, page).await;
+    let removed = repository.list_removed(bia.seen(), page).await;
     assert_eq!(removed.unwrap(), (vec![], 0));
+}
+
+/// The rule is written twice, for one property and for the database: they never tell apart.
+#[sqlx::test(migrations = false)]
+async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (me, colleague) = (scene.member_id, Uuid::now_v7());
+    let sides = [
+        (BelongsTo::Agency, Some(me)),
+        (BelongsTo::Agency, Some(colleague)),
+        (BelongsTo::Agency, None),
+        (BelongsTo::Captor, Some(me)),
+        (BelongsTo::Captor, Some(colleague)),
+    ];
+    let mut listings = vec![None];
+    listings.extend(sides.map(|(belongs_to, captor_member_id)| {
+        Some(Listing {
+            belongs_to,
+            captor_member_id,
+        })
+    }));
+    let mut stored = Vec::new();
+    for (listing, by, is_emptied, is_leaving) in listings
+        .into_iter()
+        .flat_map(|listing| [(listing.clone(), me), (listing, colleague)])
+        .flat_map(|(listing, by)| [(listing.clone(), by, false), (listing, by, true)])
+        .flat_map(|(listing, by, is_emptied)| {
+            let is_of_captor =
+                matches!(&listing, Some(listing) if listing.belongs_to == BelongsTo::Captor);
+            let leaving = is_of_captor.then(|| (listing.clone(), by, is_emptied, true));
+            [Some((listing, by, is_emptied, false)), leaving]
+        })
+        .flatten()
+    {
+        let data = PropertyData {
+            district: format!("Bairro {:02}", stored.len()),
+            ..full()
+        };
+        let property = Property::restore(PropertyRecord {
+            listing,
+            registered_by_member_id: by,
+            ..scene.new_property(data).record().clone()
+        });
+        let event = scene.event(&property);
+        let id = scene
+            .repository
+            .register(&scene.ana, &property, Uuid::now_v7(), event);
+        let id = id.await.unwrap();
+        if is_emptied {
+            let emptied = "UPDATE properties.properties SET anonymized_at = now(), \
+                 status = 'off_market', title_is_manual = false WHERE id = $1";
+            sqlx::query(emptied).bind(id).execute(&pool).await.unwrap();
+        }
+        if is_leaving {
+            let leaving = "UPDATE properties.properties SET leaving_since = now() WHERE id = $1";
+            sqlx::query(leaving).bind(id).execute(&pool).await.unwrap();
+        }
+        stored.push(scene.find(id).await.unwrap().property);
+    }
+
+    let page = PageRequest::new(None, Some(100)).unwrap();
+    let mut people = Vec::new();
+    for permissions in [
+        &[READ, WRITE, MANAGE, READ_DOCUMENTS][..],
+        &[READ, MANAGE, READ_DOCUMENTS],
+        &[READ, WRITE, MANAGE],
+        &[READ, WRITE, READ_DOCUMENTS],
+        &[READ, WRITE],
+        &[READ],
+        &[READ_DOCUMENTS],
+        &[],
+    ] {
+        let person = actor(scene.workspace_id(), permissions);
+        people.push((permissions, false, Scope::from(&person)));
+        people.push((permissions, true, Scope::from(&person.in_agency(me))));
+    }
+    let allowed = |may: &dyn Fn(&PropertyRecord) -> bool| -> Vec<Uuid> {
+        let records = stored.iter().map(Property::record);
+        let mut ids: Vec<_> = records.filter(|it| may(it)).map(|it| it.id).collect();
+        ids.sort_unstable();
+        ids
+    };
+    for (permissions, in_agency, scope) in &people {
+        for level in [Access::Overview, Access::Everything] {
+            let filter = everything();
+            let listed = scene.repository.list(scope.seen(level), &filter, page);
+            let (rows, total) = listed.await.unwrap();
+            let mut ids: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+            ids.sort_unstable();
+            let expected = allowed(&|it| match scope.access(it) {
+                Some(Access::Everything) => true,
+                Some(Access::Overview) => level == Access::Overview,
+                None => false,
+            });
+            let who = format!("{permissions:?} {in_agency} {level:?}");
+            assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
+            let places = scene.repository.list_places(scope.seen(level)).await;
+            let places = places.unwrap().into_iter();
+            let districts: Vec<_> = places.flat_map(|place| place.districts).collect();
+            let shown = stored
+                .iter()
+                .filter(|it| expected.contains(&it.record().id));
+            let shown: Vec<_> = shown.map(|it| it.data().district.clone()).collect();
+            assert_eq!(districts, shown, "{who}");
+
+            let captors = scene.repository.list_captors(scope.seen(level)).await;
+            let mut captors = captors.unwrap();
+            captors.sort_unstable();
+            let captor_of = |it: &Property| {
+                let listing = it.record().listing.as_ref()?;
+                listing.captor_member_id
+            };
+            let seen = || {
+                stored
+                    .iter()
+                    .filter(|it| expected.contains(&it.record().id))
+            };
+            let mut of_them: Vec<_> = seen().filter_map(captor_of).collect();
+            of_them.sort_unstable();
+            of_them.dedup();
+            assert_eq!(captors, of_them, "{who}");
+
+            for side in BelongsTo::ALL {
+                for captor in [vec![], vec![colleague], vec![me, colleague]] {
+                    let filter = PropertyFilter {
+                        belongs_to: Some(*side),
+                        captor_member_ids: captor.clone(),
+                        ..everything()
+                    };
+                    let listed = scene.repository.list(scope.seen(level), &filter, page);
+                    let is_kept = |it: &&Property| {
+                        let listing = it.record().listing.as_ref();
+                        listing.is_some_and(|listing| listing.belongs_to == *side)
+                            && captor.iter().all(|id| captor_of(it) == Some(*id))
+                    };
+                    let kept = seen().filter(is_kept).count() as u64;
+                    assert_eq!(listed.await.unwrap().1, kept, "{who} {side:?} {captor:?}");
+                }
+            }
+        }
+    }
+
+    sqlx::query("UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (permissions, in_agency, scope) in &people {
+        let listed = scene.repository.list_removed(scope.removable(me), page);
+        let (rows, total) = listed.await.unwrap();
+        let mut ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+        ids.sort_unstable();
+        // An emptied one is not restored by anybody.
+        let expected = allowed(&|it| scope.can_remove(me, it) && it.anonymized_at.is_none());
+        let who = format!("{permissions:?} {in_agency}");
+        assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn whose_it_is_and_the_captor_are_kept_through_a_change(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    assert_eq!(scene.register(flat()).await.record().listing, None);
+    for belongs_to in BelongsTo::ALL {
+        let listing = Some(Listing {
+            belongs_to: *belongs_to,
+            captor_member_id: Some(Uuid::now_v7()),
+        });
+        let property = Property::restore(PropertyRecord {
+            listing: listing.clone(),
+            ..scene.new_property(flat()).record().clone()
+        });
+        let event = scene.event(&property);
+        let id = scene
+            .repository
+            .register(&scene.ana, &property, Uuid::now_v7(), event);
+        let found = scene.find(id.await.unwrap()).await.unwrap().property;
+        assert_eq!(found.record().listing, listing);
+        scene.touch(HistoryKind::Removed, &found).await;
+        let removed = scene
+            .repository
+            .find_removed(scene.workspace_id(), found.record().id);
+        assert_eq!(removed.await.unwrap().unwrap().record().listing, listing);
+    }
+    for (belongs_to, leaves, has_left) in [
+        ("agency", true, false),
+        ("agency", true, true),
+        ("captor", false, true),
+    ] {
+        let refused = sqlx::query(
+            "UPDATE properties.properties SET belongs_to = $1, captor_member_id = id, \
+             leaving_since = CASE WHEN $2 THEN now() END, transferred_at = CASE WHEN $3 THEN now() END",
+        );
+        let refused = refused.bind(belongs_to).bind(leaves).bind(has_left);
+        assert!(refused.execute(&pool).await.is_err(), "{belongs_to}");
+    }
+    for (belongs_to, captor) in [
+        (None, Some(scene.member_id)),
+        (Some("captor"), None),
+        (Some("nobody"), None),
+    ] {
+        let refused =
+            sqlx::query("UPDATE properties.properties SET belongs_to = $1, captor_member_id = $2")
+                .bind(belongs_to)
+                .bind(captor);
+        assert!(refused.execute(&pool).await.is_err(), "{belongs_to:?}");
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -244,7 +466,9 @@ async fn a_repeated_action_at_the_same_time_saves_once(pool: PgPool) {
     let register = async || {
         let property = scene.new_property(flat());
         let event = scene.event(&property);
-        let saved = scene.repository.register(&property, action_id, event);
+        let saved = scene
+            .repository
+            .register(&scene.ana, &property, action_id, event);
         saved.await.unwrap()
     };
     let (first, second) = tokio::join!(register(), register());
@@ -283,14 +507,13 @@ async fn an_old_version_or_a_repeated_removal_saves_nothing(pool: PgPool) {
     assert_eq!(scene.find(id).await, None);
 
     let (workspace_id, page) = (scene.workspace_id(), PageRequest::default());
-    for (registered_by, expected) in [
-        (None, 1),
-        (Some(scene.member_id), 1),
-        (Some(Uuid::now_v7()), 0),
+    let who = Scope::from(&actor(workspace_id, &[WRITE]));
+    for (seen, expected) in [
+        (scene.seen(), 1),
+        (who.removable(scene.member_id), 1),
+        (who.removable(Uuid::now_v7()), 0),
     ] {
-        let listed = scene
-            .repository
-            .list_removed(workspace_id, registered_by, page);
+        let listed = scene.repository.list_removed(seen, page);
         let (rows, total) = listed.await.unwrap();
         assert_eq!((rows.len(), total), (expected, expected as u64));
         assert!(
@@ -415,7 +638,7 @@ async fn pages_neither_repeat_nor_skip_lines_of_the_same_instant(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let removed = by_two(|page| repository.list_removed(workspace_id, None, page)).await;
+    let removed = by_two(|page| repository.list_removed(scene.seen(), page)).await;
     let codes: Vec<_> = removed.iter().map(|row| row.code.as_str()).collect();
     assert_eq!(codes, ["IM-0005", "IM-0004", "IM-0003", "IM-0002"]);
 }
@@ -525,7 +748,7 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
     ] {
         assert_eq!(scene.codes(filter.clone()).await, expected, "{filter:?}");
     }
-    let places = scene.repository.list_places(scene.workspace_id());
+    let places = scene.repository.list_places(scene.seen());
     let places = places.await.unwrap();
     let shown: Vec<_> = places
         .iter()
@@ -534,7 +757,7 @@ async fn the_list_filters_and_sorts_with_empty_values_last(pool: PgPool) {
     assert_eq!(shown, [("Anápolis", 1), ("Goiânia", 1)]);
     let second = PageRequest::new(Some(2), Some(3)).unwrap();
     let filter = everything();
-    let listed = scene.repository.list(scene.workspace_id(), &filter, second);
+    let listed = scene.repository.list(scene.seen(), &filter, second);
     let (rows, total) = listed.await.unwrap();
     assert_eq!((rows.len(), total), (1, 4));
 }
@@ -547,16 +770,16 @@ async fn the_same_address_ignores_case_accents_and_removed_ones(pool: PgPool) {
         zip_code: "74000000".into(),
         number: "10".into(),
         complement: text(" FUNDOS"),
+        street: None,
         block: text("b"),
         unit: unit.map(String::from),
     };
     let id = created.record().id;
-    let workspace_id = scene.workspace_id();
     let matches = async |unit, except_id| {
         let address = address(unit);
         let found = scene
             .repository
-            .list_matches(workspace_id, &address, except_id);
+            .list_matches(scene.seen(), &address, except_id);
         found.await.unwrap().len()
     };
     assert_eq!(matches(Some("1201"), None).await, 1);
@@ -581,7 +804,7 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
         member_id: scene.member_id,
         audit: event,
     };
-    scene.repository.save(change).await.unwrap();
+    scene.repository.save(&scene.ana, change).await.unwrap();
     let recorded: serde_json::Value =
         sqlx::query_scalar("SELECT payload->'changes' FROM kernel.outbox ORDER BY id DESC LIMIT 1")
             .fetch_one(&pool)
@@ -596,4 +819,186 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
             "location": changed, "description": changed, "private_notes": changed,
         })
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_one_with_the_same_whole_address_or_registry_number_may_be_the_same(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let at = |number: &str, complement: &str, block: &str, unit: &str| PropertyData {
+        zip_code: text("74000000"),
+        number: text(number),
+        complement: text(complement).filter(|value| !value.is_empty()),
+        block: text(block).filter(|value| !value.is_empty()),
+        unit: text(unit).filter(|value| !value.is_empty()),
+        ..flat()
+    };
+    let mut ids = Vec::new();
+    for data in [
+        at("10", "Fundos", "B", "1201"),
+        at("10", " fúndos ", "", "1201"),
+        at("10", "Fundos", "B", "1202"),
+        at("10", "", "B", "1201"),
+        at("11", "Fundos", "B", "1201"),
+        // Without a number no address is whole.
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        flat(),
+        flat(),
+    ] {
+        ids.push(scene.register(data).await.record().id);
+    }
+    let numbered = "UPDATE properties.properties SET registry_number = '\\x01', \
+                    registry_number_hash = '\\x02' WHERE id = ANY ($1)";
+    let numbered = sqlx::query(numbered).bind(vec![ids[4], ids[7]]);
+    numbered.execute(&pool).await.unwrap();
+    let bia = scene.of_another_account();
+    let theirs = bia.register(at("10", "Fundos", "B", "1201")).await;
+
+    let pairs = async |scene: &Scene, ids: &[Uuid]| {
+        let found = scene.repository.list_repeated(scene.seen(), ids).await;
+        let pairs = found.unwrap().into_iter().map(|(of, other)| (of, other.id));
+        let mut pairs: Vec<_> = pairs.collect();
+        pairs.sort_unstable();
+        pairs
+    };
+    let both = |one: usize, other: usize| [(ids[one], ids[other]), (ids[other], ids[one])];
+    let mut expected = [both(0, 1), both(4, 7)].concat();
+    expected.sort_unstable();
+    assert_eq!(pairs(&scene, &ids).await, expected);
+    assert_eq!(pairs(&scene, &ids[..1]).await, [(ids[0], ids[1])]);
+    assert!(pairs(&bia, &[theirs.record().id]).await.is_empty());
+    assert!(pairs(&bia, &ids).await.is_empty());
+
+    let marked = async || {
+        let only = PropertyFilter {
+            may_be_repeated: true,
+            ..everything()
+        };
+        let page = PageRequest::default();
+        let (rows, total) = scene
+            .repository
+            .list(scene.seen(), &only, page)
+            .await
+            .unwrap();
+        let mut found: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+        assert_eq!(found.len() as u64, total);
+        found.sort_unstable();
+        found
+    };
+    let mut every = [0, 1, 4, 7].map(|index: usize| ids[index]);
+    every.sort_unstable();
+    assert_eq!(marked().await, every);
+
+    // A removed one is not another one.
+    let removed = scene.find(ids[1]).await.unwrap().property;
+    scene.touch(HistoryKind::Removed, &removed).await;
+    let mut left = [ids[4], ids[7]];
+    left.sort_unstable();
+    assert_eq!(marked().await, left);
+    assert!(pairs(&scene, &ids[..1]).await.is_empty());
+}
+
+/// A town may have one postal code for all its streets.
+#[sqlx::test(migrations = false)]
+async fn the_street_tells_two_apart_only_in_a_town_with_one_postal_code(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let at = |street: Option<&str>| PropertyData {
+        zip_code: text("74000000"),
+        number: text("10"),
+        street: street.map(String::from),
+        ..flat()
+    };
+    let mut ids = Vec::new();
+    for street in [
+        Some("Rua São João"),
+        Some("RUA SAO JOAO"),
+        Some("Rua do Sol"),
+    ] {
+        ids.push(scene.register(at(street)).await.record().id);
+    }
+    let marked = async || {
+        let only = PropertyFilter {
+            may_be_repeated: true,
+            ..everything()
+        };
+        let page = PageRequest::default();
+        let listed = scene.repository.list(scene.seen(), &only, page).await;
+        let (rows, total) = listed.unwrap();
+        let found: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+        assert_eq!(found.len() as u64, total);
+        let pairs = scene.repository.list_repeated(scene.seen(), &ids).await;
+        let mut of: Vec<_> = pairs.unwrap().into_iter().map(|(of, _)| of).collect();
+        of.dedup();
+        assert!(of.iter().all(|id| found.contains(id)));
+        found.len()
+    };
+    assert_eq!(marked().await, 2);
+    let warned = async |street: Option<&str>| {
+        let address = PropertyAddress {
+            zip_code: "74000000".into(),
+            number: "10".into(),
+            street: street.map(String::from),
+            complement: None,
+            block: None,
+            unit: None,
+        };
+        let found = scene.repository.list_matches(scene.seen(), &address, None);
+        found.await.unwrap().len()
+    };
+    for (street, expected) in [
+        (Some("rua sao joao"), 2),
+        (Some("Rua do Sol"), 1),
+        (Some("Rua da Lua"), 0),
+        (None, 3),
+    ] {
+        assert_eq!(warned(street).await, expected, "{street:?}");
+    }
+    // One without a street may be any of them.
+    scene.register(at(None)).await;
+    assert_eq!(marked().await, 4);
+
+    // This postal code is of one street, whatever each person called it.
+    for street in ["R. das Flores", "Rua das Flores"] {
+        let data = PropertyData {
+            zip_code: text("74000010"),
+            ..at(Some(street))
+        };
+        scene.register(data).await;
+    }
+    assert_eq!(marked().await, 6);
+    let address = PropertyAddress {
+        zip_code: "74000010".into(),
+        number: "10".into(),
+        street: text("Rua Flores"),
+        complement: None,
+        block: None,
+        unit: None,
+    };
+    let found = scene.repository.list_matches(scene.seen(), &address, None);
+    assert_eq!(found.await.unwrap().len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_one_tells_of_at_most_five_others(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let mut ids = Vec::new();
+    for _ in 0..7 {
+        let data = PropertyData {
+            zip_code: text("74000000"),
+            number: text("10"),
+            ..flat()
+        };
+        ids.push(scene.register(data).await.record().id);
+    }
+    let found = scene.repository.list_repeated(scene.seen(), &ids).await;
+    let found = found.unwrap();
+    for id in ids {
+        assert_eq!(found.iter().filter(|(of, _)| *of == id).count(), 5);
+    }
 }

@@ -37,9 +37,9 @@ pub use broker_request_repository::{
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};
 pub use contact_repository::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_OWNS_PROPERTIES, ContactFilter,
-    ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary, ContactTerm,
-    LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RepeatedContact,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_IS_KEPT, CONTACT_OWNS_PROPERTIES,
+    ContactFilter, ContactMatch, ContactOrigin, ContactRecord, ContactRepository, ContactSummary,
+    ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
 pub use deal_repository::{
     DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
@@ -50,12 +50,13 @@ pub use departure_package_repository::{
     Departed, DepartedFile, DeparturePackageRepository, FileCopy, StoredCopy,
 };
 pub use departure_record_repository::{
-    CommissionAnswer, Contest, ContestAnswer, DepartureRecordRepository, DepartureSide,
-    DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold, SettlementKey,
+    CommissionAnswer, Contest, ContestAnswer, DepartedProperty, DepartureRecordRepository,
+    DepartureSide, DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold,
+    SettlementKey,
 };
 pub use departure_repository::{
-    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureRepository,
-    DepartureSnapshot, Leaver,
+    DepartureContact, DepartureContactDetail, DepartureDeal, DepartureFile, DepartureProperty,
+    DepartureRepository, DepartureSnapshot, Leaver,
 };
 pub use departure_request_repository::{
     CustomerRequest, CustomerRequestAnswer, CustomerRequestKey, CustomerRequestKind,

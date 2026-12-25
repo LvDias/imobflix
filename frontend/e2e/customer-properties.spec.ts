@@ -99,7 +99,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
   const addresses: string[] = [];
   page.on("request", (request) => addresses.push(request.url()));
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
-  const user = { ...owner, properties_enabled: true, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/api/", "");
@@ -552,7 +552,7 @@ for (const how of ["with the page in sight", "on the way back"]) {
       await page.route("**/api/me", async (route) => {
         if (isAllowed) return route.fallback();
         const workspace = { ...owner.workspace, permissions: ["customer:read", "customer:write", "property:read", "property:write"] };
-        return route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspace } } });
+        return route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties: true, workspace } } });
       });
       await open(page, record, 320);
       await expect(region(page, "Imóveis").getByRole("link").first()).toBeVisible();

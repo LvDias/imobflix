@@ -9,10 +9,10 @@ use tower::ServiceExt;
 use super::*;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{
-    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+    InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::usecases::property::MANAGE;
-use crate::test_support::{NoCustomers, actor, ample_space, migrated};
+use crate::test_support::{NoCustomers, SteadyMembers, actor, ample_space, migrated};
 
 struct Api {
     router: Router,
@@ -28,8 +28,11 @@ impl Api {
             members: members.clone(),
             storage: Arc::new(InMemoryStorage::default()),
             photo_space: ample_space(),
+            agency_properties_enabled: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
+            followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(NoCustomers),
+            member_lock: Arc::new(SteadyMembers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
         });

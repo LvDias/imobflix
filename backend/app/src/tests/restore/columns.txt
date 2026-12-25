@@ -42,7 +42,7 @@ customers.deal_assignees: deal_id position user_id workspace_id
 customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
 customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
-customers.deals: closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id
+customers.deals: closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
 customers.departure_contacts: contact_id departure_id document_hash left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
@@ -70,9 +70,9 @@ customers.lead_forms: consent_version created_at id intent is_active name public
 customers.lead_submissions: accepted_at consent_version form_id lead_id page_url submission_id workspace_id
 customers.leads: campaign contact_id created_at deal_id deleted_at desired_installment_cents down_payment_cents external_reference id intent message property_of_interest received_at source updated_at utm_campaign utm_content utm_medium utm_source utm_term version workspace_id
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
-customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value removed_user_ids seen_at workspace_id
+customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
-customers.stages: created_at deleted_at id kind name name_key position updated_at workspace_id
+customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
 finance.actions: created_at id operation record_ids user_id workspace_id
 finance.assets: book_id created_at deleted_at external_reference id kind name note updated_at value_cents valued_on version workspace_id
@@ -104,6 +104,7 @@ properties.authorization_events: authorization_id fields id kind member_id occur
 properties.authorization_signers: authorization_id contact_id workspace_id
 properties.authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id
 properties.code_counters: last_number workspace_id
+properties.departure_properties: departure_id left_at property_id workspace_id
 properties.developers: created_at id name name_key version workspace_id
 properties.development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id
 properties.developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code
@@ -116,7 +117,7 @@ properties.price_changes: changed_at changed_by_member_id from_cents id kind pro
 properties.price_list_changes: changed_at changed_by_member_id development_id floor_plan_id from_down_payment_cents from_ends_on from_installment_cents from_price_cents from_starts_on id price_list_id to_down_payment_cents to_ends_on to_installment_cents to_price_cents to_starts_on workspace_id
 properties.price_list_prices: development_id down_payment_cents floor_plan_id installment_cents price_cents price_list_id workspace_id
 properties.price_lists: action_id created_at development_id ends_on id saved_by_member_id starts_on workspace_id
-properties.properties: accepts_exchange accepts_financing action_id anonymized_at available_from bathrooms bedrooms block built_in category city code_number complement condominium_fee_cents condominium_name created_at deleted_at description district floor floors furnished guarantees id parking_spaces photos_version private_area private_bathroom private_notes property_tax_cents property_tax_period purpose reference_points registered_by_member_id registry_number registry_number_hash removed_by_member_id rent_cents rooms sale_price_cents search_text state status street street_number suites title title_is_manual total_area unit updated_at version workspace_id zip_code
+properties.properties: accepts_exchange accepts_financing action_id anonymized_at available_from bathrooms bedrooms belongs_to block built_in captor_member_id category city code_number complement condominium_fee_cents condominium_name created_at deleted_at description district floor floors furnished guarantees id leaving_since parking_spaces photos_version private_area private_bathroom private_notes property_tax_cents property_tax_period purpose reference_points registered_by_member_id registry_number registry_number_hash removed_by_member_id rent_cents rooms sale_price_cents search_text state status street street_number suites title title_is_manual total_area transferred_at unit updated_at version workspace_id zip_code
 properties.rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id
 properties.rental_controls: charged_month condominium_fee created_at first_month property_tax rental_id turned_on_by_member_id updated_at workspace_id
 properties.rental_events: adjustment_id ended_on ends_on fields id kind member_id occurred_at penalty_cents rental_id workspace_id
@@ -126,3 +127,4 @@ properties.rental_month_records: action_id amount_cents contact_id created_at ha
 properties.rental_months: condominium_fee_cents contract_condominium_fee_cents contract_fee_cents contract_property_tax_cents contract_rent_cents created_at due_on fee_cents is_dismissed month property_tax_cents rent_cents rent_receiver rental_id transfer_day version workspace_id
 properties.rental_parties: contact_id rental_id role workspace_id
 properties.rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id
+properties.side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id

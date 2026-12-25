@@ -15,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, useRereadDeparture, type DeparturePreview } from "../api/use-departure";
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
+import { DepartingProperties, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
 import { amountsText, dealsText, firstOnesText, removeEffect } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
@@ -86,12 +87,20 @@ export function RemovePage({ memberId }: { memberId: string }) {
 
 function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
   const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
-  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total } = preview;
+  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, properties } = preview;
   return (
     <>
       <DepartureSummary
         rows={[
-          { label: "Saem da imobiliária", value: amountsText(goes) },
+          {
+            label: "Saem da imobiliária",
+            value: (
+              <>
+                <p>{amountsText(goes)}</p>
+                <PropertiesTotal total={properties.goes.total} />
+              </>
+            ),
+          },
           {
             label: "Ficam retidos",
             value:
@@ -100,6 +109,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
               ) : (
                 <>
                   <p>{dealsText(held.deals)}</p>
+                  <PropertiesTotal total={properties.held.total} />
                   {held_until && (
                     <p className="font-normal wrap-anywhere">
                       Até o fim do dia {formatDay(held_until)}
@@ -109,7 +119,15 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
                 </>
               ),
           },
-          { label: "Ficam na imobiliária", value: amountsText(stays) },
+          {
+            label: "Ficam na imobiliária",
+            value: (
+              <>
+                <p>{amountsText(stays)}</p>
+                <PropertiesTotal total={properties.stays.total} suffix=" sem captador" />
+              </>
+            ),
+          },
         ]}
       />
       <GoToEnd />
@@ -169,6 +187,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} who={name} />}
         </Section>
       )}
+      <DepartingProperties properties={properties} who={name} />
     </>
   );
 }

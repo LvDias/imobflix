@@ -11,7 +11,7 @@ import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -48,7 +48,7 @@ function RegistryNumberBlock({
 }: Section & { headingRef: React.RefObject<HTMLHeadingElement | null>; editing: DocumentSheet }) {
   const query = useRegistryNumber(property);
   useLostReading(editing, Boolean(query.data), headingRef);
-  const canEdit = usePropertyAccess().canWrite;
+  const canEdit = useCanChangeProperty(property);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       <RecordBlock query={query} headingRef={headingRef} what="a matrícula">

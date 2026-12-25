@@ -1,7 +1,8 @@
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
-use super::{MANAGE, PropertyDesk, WRITE};
+use super::{PropertyDesk, WRITE};
 use crate::application::repositories::traits::RemovedProperty;
+use crate::application::scope::Scope;
 
 pub struct ListRemovedPropertiesRequest {
     pub page: PageRequest,
@@ -29,14 +30,12 @@ impl ListRemovedPropertiesUseCase {
         actor.require(WRITE)?;
 
         let workspace_id = actor.workspace_id();
-        let only_registered_by = match actor.require(MANAGE) {
-            Ok(()) => None,
-            Err(_) => Some(self.desk.member_id(actor).await?),
-        };
+        let member_id = self.desk.member_id(actor).await?;
+        let removable = Scope::from(actor).removable(member_id);
         let (removed, total) = self
             .desk
             .property_repository
-            .list_removed(workspace_id, only_registered_by, request.page)
+            .list_removed(removable, request.page)
             .await?;
         let names = self.desk.names(workspace_id).await?;
         let named = |property: RemovedProperty| {

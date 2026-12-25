@@ -20,8 +20,8 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useRefusal } from "@/components/shared/use-refused-record";
-import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
-import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
+import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, takesData, useLeavingChanges } from "@/features/customers/shared/components/hold";
+import { capitalized, deliveredText, propertyLeavesText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { developmentPath, unitInDescription } from "@/features/customers/shared/components/development-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
@@ -65,9 +65,9 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
   return { saved, shown };
 }
 
-// Closing never takes the deal, only the customers.
+// Closing never takes the deal, only the customers and a property.
 const withoutTheDeal = ({ hold, ...deal }: Deal) =>
-  hold?.customer_leaves ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
+  hold && takesData(hold) ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
 
 export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const formId = useId();
@@ -80,8 +80,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isRefused = Boolean(useRefusal(deal.id, query));
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    afterSending(page, (isTextLost) => {
-      sayParticipantChanged(deal.id, isTextLost);
+    afterSending(page, (loss) => {
+      sayParticipantChanged(deal.id, loss);
       onFinished();
     });
   });
@@ -94,7 +94,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [typingPeople, setTypingPeople] = useState(false);
   const [unread, setUnread] = useState(false);
   const held = loaded && withoutTheDeal(loaded);
-  const leaving = held && whoLeaves(held);
+  const leaving = held?.hold.customer_leaves ? whoLeaves(held) : undefined;
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const placeOf = useSheetPlace();
@@ -341,8 +341,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
             <TriangleAlert className="text-warning!" aria-hidden />
             <AlertDescription className="text-foreground">
               <p>
-                <strong className="font-semibold">Há um pedido para apagar os dados deste cliente.</strong> Fechar este
-                negócio guarda os dados por 5 anos.
+                {/* Always both: closing keeps the data of the owner also for who does not read Imóveis. */}
+                <strong className="font-semibold">
+                  Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.
+                </strong>{" "}
+                Fechar este negócio guarda os dados por 5 anos.
               </p>
               <a
                 href="/clientes/apagamentos"
@@ -370,13 +373,15 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         </LoadFailure>
       )}
       <LeavingWarning id={`${formId}-leaving`} shown={leavingChanges}>
-        {leaving && (
+        {held && (
           <>
             O negócio fechado fica na imobiliária.{" "}
             <strong className="font-semibold">
-              {capitalized(leaving.names)} {leaving.many ? "saem e são entregues" : "sai e é entregue"} {leaving.to}.
+              {leaving &&
+                `${capitalized(leaving.names)} ${leaving.many ? "saem e são entregues" : "sai e é entregue"} ${leaving.to}. `}
+              {held.hold.property_leaves && propertyLeavesText}
             </strong>{" "}
-            Os dados que o fechamento exige continuam no negócio.
+            {leaving && "Os dados que o fechamento exige continuam no negócio."}
           </>
         )}
       </LeavingWarning>
@@ -392,10 +397,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
         {leaving && (leaving.many ? " Os clientes não voltam." : " O cliente não volta.")}
+        {held?.hold.property_leaves && " O imóvel não volta."}
       </p>
       <FormSheetFooter
         form={formId}
-        describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
+        describedBy={held ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
         dirty={isDirty || typingPeople}
         pending={isSending || checking}
         isChecking={checking && !isSending}

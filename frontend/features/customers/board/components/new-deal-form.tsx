@@ -16,8 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
-import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import { seesOwners, useLinkedOwners, type SeenProperty } from "@/features/customers/shared/api/use-linked-owners";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
+import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
@@ -30,7 +31,7 @@ import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 
 type Customer = { id: string; name: string };
-export type FixedProperty = { id: string; code: string; title: string; sale_price_cents?: number | null };
+export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
 // The price of an expired list is only shown: who types the value confirms it with the developer.
 export type FixedDevelopment = FoundDevelopment & Pick<ChosenPlan, "is_unavailable" | "plan" | "price">;
 
@@ -81,7 +82,7 @@ export function NewDealForm({
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
   const intent = useWatch({ control, name: "intent" });
-  const { data: owners } = useLinkedOwners(property?.id);
+  const { data: owners } = useLinkedOwners(property && seesOwners(property) ? property.id : undefined);
   const buysOwn = intent === "buy" && owners?.some(({ contact_id }) => contact_id === contact?.id);
 
   const { getValues, resetField } = form;
@@ -140,6 +141,7 @@ export function NewDealForm({
           <span className="text-muted-foreground tabular-nums">{property.code}</span>
         </p>
       )}
+      {property && <CaptorWillFollow property={property} />}
       {development && (
         <div className="space-y-2 text-sm">
           <p>

@@ -41,6 +41,7 @@ const deal: Schemas["DealDto"] = {
   fee: null,
   assignees: [],
   labels: [],
+  is_link_unavailable: false,
   leads: [],
   missing: { deal: ["fee"], contacts: [] },
   parties: [{ contact_id: "bia", name: "Bia Inventada", role: "buyer", whatsapp: "+5562999990000", is_main: true }],

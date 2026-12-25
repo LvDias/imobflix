@@ -15,6 +15,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, useRereadDeparture, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingCustomers } from "./departing-customers";
+import { DepartingProperties, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
 import {
   customersText,
@@ -91,14 +92,22 @@ export function LeavePage() {
 }
 
 function Preview({ preview }: { preview: DeparturePreview }) {
-  const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers } = preview;
+  const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
   const { held_customers, held_customers_total, contestable_total } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
   return (
     <>
       <DepartureSummary
         rows={[
-          { label: "Vão com você", value: `${customersText(goes.customers)} e ${lowerFirst(seenDealsText(goes.deals))}` },
+          {
+            label: "Vão com você",
+            value: (
+              <>
+                <p>{`${customersText(goes.customers)} e ${lowerFirst(seenDealsText(goes.deals))}`}</p>
+                <PropertiesTotal total={properties.goes.total} />
+              </>
+            ),
+          },
           {
             label: "Ficam retidos",
             value:
@@ -110,6 +119,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
                     {dealsText(held.deals)}
                     {held.customers > 0 && `, com ${customersText(held.customers)} ${held.customers === 1 ? "seu" : "seus"}`}
                   </p>
+                  <PropertiesTotal total={properties.held.total} />
                   {held_until && (
                     <p className="font-normal">Prazo da retenção: até o fim do dia {formatDay(held_until)}</p>
                   )}
@@ -118,7 +128,12 @@ function Preview({ preview }: { preview: DeparturePreview }) {
           },
           {
             label: "Ficam na imobiliária",
-            value: `${customersText(stays.customers)} que você atende e ${lowerFirst(seenDealsText(stays.deals))}`,
+            value: (
+              <>
+                <p>{`${customersText(stays.customers)} que você atende e ${lowerFirst(seenDealsText(stays.deals))}`}</p>
+                <PropertiesTotal total={properties.stays.total} suffix=" em que você é captador" />
+              </>
+            ),
           },
         ]}
       />
@@ -149,6 +164,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
       {(stays.customers > 0 || stays.deals > 0) && (
         <DepartingCustomers group="stays" title="Ficam na imobiliária" />
       )}
+      <DepartingProperties properties={properties} />
       {contestable_deals.length > 0 && (
         <Section title="Negócios que você pode contestar">
           <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>

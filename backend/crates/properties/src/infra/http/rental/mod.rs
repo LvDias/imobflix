@@ -21,6 +21,7 @@ use self::dto::{
     PropertyRentalVersionQuery, RegisterPropertyRentalBody, RegisterPropertyRentalQuery,
 };
 use super::authorization::dto::date;
+use super::owner::owner_repository;
 use super::property::dto::PropertyPageQuery;
 use super::property::{desk, page, property_id};
 use crate::application::usecases::property::{MANAGE, READ, WRITE, require_documents};
@@ -106,9 +107,10 @@ pub fn rental_desk(context: &PropertiesContext) -> RentalDesk {
     RentalDesk {
         property_desk: desk(context),
         rental_repository: Arc::new(PostgresRentalRepository::new(
-            context.pool.clone(),
+            context.write_door(),
             context.owner_lock.clone(),
         )),
+        owner_repository: owner_repository(context),
         owner_directory: context.owners.clone(),
     }
 }
@@ -209,7 +211,7 @@ pub fn may_change(actor: &Actor) -> Result<(), UseCaseError> {
         (status = 200, description = "The one in force first, and then the last to start", body = PropertyRentalListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -237,10 +239,10 @@ async fn list_property_rentals(
     responses(
         (status = 201, description = "Registered, and the property is rented, unless it was sold. Its asked rent does not change", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read", body = ErrorBody),
-        (status = 422, description = "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile", body = ErrorBody),
+        (status = 422, description = "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show", body = ErrorBody),
     )
 )]
 async fn register_property_rental(
@@ -274,7 +276,7 @@ async fn register_property_rental(
         (status = 200, description = "All that who only reads properties may know of the rentals", body = PropertyRentalSituationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn get_property_rental_situation(
@@ -300,10 +302,10 @@ async fn get_property_rental_situation(
     responses(
         (status = 200, description = "Corrected. The history keeps the names of the fields", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering", body = ErrorBody),
-        (status = 422, description = "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner", body = ErrorBody),
+        (status = 422, description = "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out", body = ErrorBody),
     )
 )]
 async fn correct_property_rental(
@@ -341,7 +343,7 @@ async fn correct_property_rental(
         (status = 204, description = "For a rental registered by mistake: it, its history and its files are gone, with nothing to undo it, and it no longer holds its parties. The property is off the market if this one was in force, unless it was sold"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:manage or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show: its months have payments not removed", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
@@ -375,7 +377,7 @@ async fn remove_property_rental(
         (status = 200, description = "The newest first", body = PropertyRentalChangeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -407,8 +409,8 @@ async fn list_property_rental_changes(
     responses(
         (status = 200, description = "Adjusted. The rent asked in the property does not change", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read, or from_rent_cents is not the rent any more. refused: the rental ended, or is a vacation", body = ErrorBody),
         (status = 422, description = "Field percentage, agreed_rent_cents, starts_on, next_adjustment_on, confirms_lower_rent or confirms_early_adjustment, the one that is missing", body = ErrorBody),
     )
@@ -441,8 +443,8 @@ async fn adjust_property_rental(
     responses(
         (status = 200, description = "The rent and the date of the next adjustment are the ones before it. The history keeps both", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused: it is not the last one, or the rental ended", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
@@ -477,8 +479,8 @@ async fn undo_property_rental_adjustment(
     responses(
         (status = 200, description = "Renewed, or going on without an end", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused: the rental ended, or its end is more than 60 days away", body = ErrorBody),
         (status = 422, description = "Field ends_on", body = ErrorBody),
     )
@@ -512,8 +514,8 @@ async fn change_property_rental_end(
     responses(
         (status = 200, description = "The penalty in proportion to the time left, with nothing saved, not even in the audit", body = PropertyRentalPenaltyResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "refused: the rental ended", body = ErrorBody),
         (status = 422, description = "Field ended_on or agreed_penalty_cents", body = ErrorBody),
     )
@@ -547,8 +549,8 @@ async fn preview_property_rental_penalty(
     responses(
         (status = 200, description = "Ended, and the property is off the market, unless it was sold. Nothing goes to the finances", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused: it had already ended", body = ErrorBody),
         (status = 422, description = "Field ended_on, reason or agreed_penalty_cents", body = ErrorBody),
     )
@@ -581,8 +583,8 @@ async fn end_property_rental(
     responses(
         (status = 200, description = "In force again, and the property is rented, unless it was sold", body = PropertyRentalResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, somebody of the rental was, or a landlord does not own the property any more", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
@@ -614,8 +616,8 @@ async fn undo_property_rental_ending(
     responses(
         (status = 204, description = "The notice of the renewal leaves for the whole account, until the end of the rental changes"),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
@@ -648,7 +650,7 @@ async fn dismiss_property_rental_renewal(
         (status = 200, description = "What comes up or has gone by, by date: adjustment and end of the guarantee from 30 days before, end of the rental from 60, and the renewal of a commercial one while it can be asked for. None of a rental that ended. Without customer:document only the ones of the end come", body = PropertyRentalNoticeListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, no workspace yet, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
@@ -674,7 +676,7 @@ async fn list_property_rental_notices(
         (status = 200, description = "Where this customer is a landlord, a tenant or a guarantor, the last to start first", body = ContactRentalListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:read or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]

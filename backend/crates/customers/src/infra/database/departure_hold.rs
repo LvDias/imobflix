@@ -4,6 +4,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_requests;
+use super::owned_properties::OwnedProperties;
 use crate::application::audit::{ContactAtDeparture, contact_departed, hold_ended};
 use crate::application::queries::DealHold;
 use crate::application::repositories::traits::HoldTakes;
@@ -35,7 +36,7 @@ type Listed = (Uuid, Vec<String>, Vec<Uuid>, Vec<Uuid>);
 pub struct Held<'a> {
     /// The ones in the deal, held or not: a closing or a reopening reads their requests to be erased.
     pub parties: bool,
-    /// The owners of its property, who may not be in the deal.
+    /// The owners of its property, who may not be in the deal. On reopening, the ones its closing recorded.
     pub owner_ids: &'a [Uuid],
 }
 
@@ -99,6 +100,57 @@ const NOTHING_ELSE_HOLDS: &str = "l.left_at IS NULL \
      WHERE h.departure_id = l.departure_id AND h.status = 'held' AND h.deal_id <> $2 \
      AND p.contact_id = l.contact_id)";
 
+/// Whom this departure still holds, but for the deal $2: no property with one of them leaves.
+async fn held_by_another(
+    conn: &mut PgConnection,
+    (workspace_id, deal_id): (Uuid, Uuid),
+    departure_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT l.contact_id FROM customers.departure_contacts l JOIN customers.contacts c \
+         ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+         WHERE l.workspace_id = $1 AND l.departure_id = $3 AND l.left_at IS NULL AND c.anonymized_at IS NULL \
+         AND NOT ({NOTHING_ELSE_HOLDS})"
+    )))
+    .bind(workspace_id)
+    .bind(deal_id)
+    .bind(departure_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The departures that hold the deal.
+async fn departures_of(
+    conn: &mut PgConnection,
+    (workspace_id, deal_id): (Uuid, Uuid),
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT departure_id FROM customers.departure_deals \
+         WHERE workspace_id = $1 AND deal_id = $2 AND status = 'held' ORDER BY departure_id",
+    )
+    .bind(workspace_id)
+    .bind(deal_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Before anything else locks the property the deal sells, when a hold ends with it. Without a hold it takes no lock.
+/// The caller holds the deal.
+pub async fn lock_properties(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    deal: (Uuid, Uuid),
+    sold: Option<Uuid>,
+) -> Result<(), UseCaseError> {
+    let departure_ids = departures_of(conn, deal).await?;
+    if departure_ids.is_empty() {
+        return Ok(());
+    }
+    properties
+        .lock_waiting(conn, deal.0, &departure_ids, sold)
+        .await
+}
+
 /// Of a held deal `d` and its row `h`: it goes with the customer of the broker, unless it closes.
 /// Who was erased during the hold does not go, and a removed deal has nothing to go.
 const DEAL_LEAVES: &str = "(h.follows_the_broker AND d.deleted_at IS NULL AND EXISTS ( \
@@ -109,6 +161,7 @@ const DEAL_LEAVES: &str = "(h.follows_the_broker AND d.deleted_at IS NULL AND EX
 
 pub async fn of_deal(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     workspace_id: Uuid,
     deal_id: Uuid,
 ) -> Result<Option<DealHold>, UseCaseError> {
@@ -135,12 +188,21 @@ pub async fn of_deal(
     )))
     .bind(workspace_id)
     .bind(deal_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
+    let deal = (workspace_id, deal_id);
+    let mut property_leaves = false;
+    for departure_id in departures_of(conn, deal).await? {
+        let held = held_by_another(conn, deal, departure_id).await?;
+        property_leaves |= properties
+            .would_waiting_leave(conn, workspace_id, departure_id, &held)
+            .await?;
+    }
     Ok(Some(DealHold {
         until,
         user_id,
         deal_leaves,
+        property_leaves,
         customer_leaves: !leaving.is_empty(),
         leaves_outside_deal: leaving.iter().any(|(_, is_in_the_deal)| !is_in_the_deal),
         leaving_contact_ids: leaving
@@ -205,14 +267,22 @@ pub fn refuse_unconfirmed(takes: HoldTakes, confirmed: HoldTakes) -> Result<(), 
             "O negócio sai da imobiliária. Confirme para continuar.",
         ));
     }
+    // Who ends it may be a colleague who does not see the property.
+    if takes.property && !confirmed.property {
+        return Err(UseCaseError::validation(
+            "confirms_property_leaves",
+            "Um imóvel do corretor também sai da imobiliária. Confirme para continuar.",
+        ));
+    }
     Ok(())
 }
 
+pub async fn is_held(conn: &mut PgConnection, deal: (Uuid, Uuid)) -> Result<bool, UseCaseError> {
+    Ok(!departures_of(conn, deal).await?.is_empty())
+}
+
 pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), UseCaseError> {
-    if of_deal(conn, deal.workspace_id(), deal.id())
-        .await?
-        .is_some()
-    {
+    if is_held(conn, (deal.workspace_id(), deal.id())).await? {
         return Err(UseCaseError::Refused(
             "Este negócio está retido e não pode ser removido. Para encerrar a retenção, marque como perdido ou libere."
                 .into(),
@@ -225,7 +295,7 @@ pub async fn refuse_removal(conn: &mut PgConnection, deal: &Deal) -> Result<(), 
 /// unless the deal leaves, which ends every other. Nothing happens to a deal that is not held.
 pub async fn end(
     conn: &mut PgConnection,
-    actor: &Actor,
+    (actor, properties): (&Actor, &dyn OwnedProperties),
     deal_id: Uuid,
     departure_id: Option<Uuid>,
     how: HoldEnd,
@@ -256,6 +326,10 @@ pub async fn end(
     if ending.is_empty() {
         return Ok(HoldTakes::default());
     }
+    // A closing already holds them, with the one it sells.
+    properties
+        .lock_waiting(conn, workspace_id, &ending, None)
+        .await?;
     sqlx::query(
         "UPDATE customers.departure_deals SET ended_as = $4, ended_at = $5, status = CASE \
          WHEN $4 = 'closed' THEN 'closed' WHEN departure_id = $6 THEN 'left' ELSE 'stayed' END \
@@ -283,9 +357,18 @@ pub async fn end(
     let ended = hold_ended(actor, deal_id, &ending, how.as_str())?;
     outbox::publish(&mut *conn, &ended).await?;
     let events = let_customers_go(conn, actor, deal_id, &ending, now).await?;
-    outbox::publish_all(conn, &events).await?;
+    outbox::publish_all(&mut *conn, &events).await?;
+    // Also when no customer leaves now: the last one held in a property may have been erased meanwhile.
+    let mut property = false;
+    for departure_id in ending {
+        let held = held_by_another(conn, (workspace_id, deal_id), departure_id).await?;
+        property |= properties
+            .waiting_leave(conn, actor, departure_id, &held, now)
+            .await?;
+    }
     Ok(HoldTakes {
         deal: leaves_with.is_some(),
+        property,
         customer: !events.is_empty(),
     })
 }

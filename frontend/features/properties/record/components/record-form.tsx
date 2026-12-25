@@ -5,7 +5,7 @@ import { FormProvider, type FieldValues, type Path, type UseFormReturn } from "r
 import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
 import { recordGone } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
@@ -147,7 +147,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
     setIsGone(false);
     let saved: Saved;
     try {
-      if (isReady && !(await isReady(values))) return;
+      if (isReady && !(await beforeSending(isReady(values)))) return;
       // Discarded, or being asked whether to discard, while `isReady` waited: nothing was sent yet, and nothing is.
       if (leaving.current) return;
       saved = await save(values);

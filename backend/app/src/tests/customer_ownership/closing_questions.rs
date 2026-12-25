@@ -19,7 +19,7 @@ pub(super) async fn sale_of(router: &Router, session: &str, contact: Uuid) -> Uu
     create(router, session, "/api/deals", sale).await
 }
 
-async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
+pub(super) async fn shown_in(router: &Router, session: &str, sale: Uuid) -> Value {
     let (_, deal) = get_as(router, session, &format!("/api/deals/{sale}")).await;
     deal["data"]["erasure_request_ids"].clone()
 }
@@ -39,7 +39,7 @@ async fn close_showing(router: &Router, session: &str, sale: Uuid, shown: Value)
     on_deal(router, session, sale, "close", body).await;
 }
 
-async fn reopen(router: &Router, session: &str, sale: Uuid) {
+pub(super) async fn reopen(router: &Router, session: &str, sale: Uuid) {
     let [stage, _] = stages_of(router, session).await;
     let body = json!({ "stage_id": stage, "reason": "Voltou atrás" });
     on_deal(router, session, sale, "reopen", body).await;
@@ -77,7 +77,7 @@ pub(super) async fn answer(
     call(router, session, "POST", &uri, body).await
 }
 
-async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
+pub(super) async fn is_erased(pool: &PgPool, contact: Uuid) -> bool {
     sqlx::query_scalar("SELECT anonymized_at IS NOT NULL FROM customers.contacts WHERE id = $1")
         .bind(contact)
         .fetch_one(pool)
@@ -137,6 +137,9 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     let seen = read(&router, &of_ana).await;
     assert!(seen["retained_until"].is_string());
     assert_eq!(seen["kept_by"], "deal");
+    let of_broker = read(&router, &of_bia).await;
+    assert_eq!(of_broker["retained_until"], seen["retained_until"]);
+    assert_eq!(of_broker["kept_by"], Value::Null);
 
     reopen(&router, &of_bia, sale).await;
     let seen = read(&router, &of_ana).await;
@@ -561,12 +564,12 @@ async fn a_question_says_that_it_is_a_rental_that_keeps_the_data_anyway(pool: Pg
     assert_eq!(seen["kept_by"], "ended_rental");
     assert_eq!(read(&router, &of_bia).await["kept_by"], Value::Null);
 
-    // In force there is no date, and who sees the customer reads why nothing is erased.
+    // In force there is no date, and only who manages the agency reads why nothing is erased.
     rental_ended(&pool, None).await;
-    for session in [&of_ana, &of_bia] {
+    for (session, kept_by) in [(&of_ana, json!("rental_in_force")), (&of_bia, Value::Null)] {
         let seen = read(&router, session).await;
         assert_eq!(seen["kept_anyway_until"], Value::Null);
-        assert_eq!(seen["kept_by"], "rental_in_force");
+        assert_eq!(seen["kept_by"], kept_by);
     }
     app.close().await;
 }

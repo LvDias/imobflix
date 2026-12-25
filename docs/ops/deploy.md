@@ -49,6 +49,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. Any value other than `true` is off. `true` turns on Imóveis **and Locação**, the rental contract inside each property, in individual accounts: there is no variable for only one of them, and agencies have neither. Set it to `true` only with Luan's GO, after "Before turning on the photos of properties", below. Empreendimentos has a variable of its own, on the next line. To turn them off: section 7 |
 | `DEVELOPMENTS_ENABLED` | leave out: Empreendimentos stays off, and its routes answer 404. Any value other than `true` is off, and it only counts with `PROPERTIES_ENABLED` on. Set it to `true` only with Luan's GO. Turned off again, what was registered stays, a deal keeps its link without showing it, and the export of a customer still names the developer. Going back to a version without it: section 7 |
 | `RENTAL_MONTHS_ENABLED` | leave out: the months of the rentals stay off, and their routes answer 404. Any value other than `true` is off, and it only counts with `PROPERTIES_ENABLED`. Set it to `true` only with Luan's GO. Turned off after being used, nothing is erased and every customer in it is still held, but nobody records nor removes a payment: a property with money to transfer or to return is not removed, and a rental with payments is not taken out as a mistake, until it is on again |
+| `AGENCY_PROPERTIES_ENABLED` | leave out: an agency has no Imóveis, and its routes answer 404. This version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
 | `ANTHROPIC_API_KEY`, `ASSISTANT_MONTHLY_BUDGET_USD`, `ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD`, `ASSISTANT_MODEL`, `ASSISTANT_WORKSPACES` | leave out: the chat with Claude does not exist and its routes answer 404. With the key, the other four are required; one missing or wrong keeps the chat off, the rest starts, and the log names the variable. Budgets in whole dollars for each calendar month: everybody together, and each account (also the most of one person across accounts). Before the key, set a monthly spend limit in the workspace of the Anthropic Console, never above the first one, and leave that workspace in the global geography: another one costs more than the server counts. `ASSISTANT_MODEL` is `claude-opus-5-6`; `ASSISTANT_WORKSPACES` lists the account ids. `*` (every account) only after the legal reading |
 | `ASSISTANT_ALERT_EMAIL` | who receives one e-mail a month when the chat reaches 80% of `ASSISTANT_MONTHLY_BUDGET_USD`. Leave it out and the alert goes only to the log, and the month is already marked as warned: an address set after that gets its first e-mail only in a later month. Set it only in production: the id of the e-mail depends on nothing but the month, so of two environments with the same Resend account the second one to reach 80% may have its e-mail dropped as a repeat. A wrong address keeps the chat off, as the variables above |
@@ -200,7 +201,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-These migrations are applied by the deploy, also with Imóveis, Empreendimentos and the departure of a broker off:
+These migrations are applied by the deploy, also with Imóveis, Empreendimentos, agencies and the departure of a broker off:
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -208,13 +209,16 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos 
 | Locação | `20261228100000` | `properties/migrations/20261228100000_properties_rentals.sql` |
 | Empreendimentos | `20261228110000`, `20261228110100`, `20261228110200` | `properties/migrations/20261228110000_properties_developments.sql`, `properties/migrations/20261228110100_properties_development_photos.sql`, `customers/migrations/20261228110200_customers_deal_development.sql` |
 | Months of the rentals | `20261228120000` | `properties/migrations/20261228120000_properties_rental_months.sql` |
+| Properties of an agency | `20261228130000`, `20261228135000`, `20261228140000`, `20261228150000` | `properties/migrations/20261228130000_properties_listing.sql`, `properties/migrations/20261228135000_properties_captor_history.sql`, `properties/migrations/20261228140000_properties_side_requests.sql`, `properties/migrations/20261228150000_properties_departure.sql` |
+| The stage of a deal that the captor of a property reads | `20261228145000` | `customers/migrations/20261228145000_customers_simple_stage.sql` |
+| The notices to the captor of a property | `20261228146000` | `customers/migrations/20261228146000_customers_property_notices.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
-| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them |
 | a commit before `343ee25b` | never | |
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
@@ -266,9 +270,9 @@ The API also has a limit of processor cores, `API_CPUS`, and leaving it out give
 
 Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this order:
 
-1. **The memory of the API is measured again,** with the version about to be deployed and on a machine that is not the server: photos, files, copies of the own data and other requests at the same time. `3g` must be at least 25% above the peak. It is a development task: ask for it. With only test data, the sum of step 2 is enough. The new measure is required before the first real customer.
+1. **The memory of the API was measured with everything at the same time,** on 2026-12-25, outside the server, with this Compose, `3g` and 2 cores: the photo that takes the most, the drawings of floor plans, files, statements, copies of the own data, passwords and reading. The peak was 1,207 MB, and it did not grow in the last 13 of the 14 rounds. The small requests that the limits allow add 131 MB: 1,338 MB. `3g` must be at least 25% above the peak, so up to 2,457 MB fits. **Ask for a new measure** if a later version changes how files or photos are received, prepared or copied, before raising `API_CPUS`, and before turning on the chat or `DEPARTURE_PACKAGES_ENABLED`, which were not in it.
 2. Do "Memory of the server", above. With `3g` for the API, the sum is 7,680 MB. If it does not fit, do not turn it on: ask for help.
-3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. Preparing one photo takes up to 551 MB in the worst case found, and one is prepared at a time.
+3. In EasyPanel, set `API_MEMORY_LIMIT=3g` in the same change as `PROPERTIES_ENABLED=true`, and press **Deploy**. One photo is prepared at a time.
 4. See that the limit is in use. It must answer `3221225472 3221225472`:
 
    ```
@@ -276,6 +280,16 @@ Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this ord
    ```
 
 If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
+
+## Before turning on the properties of agencies
+
+This version refuses `AGENCY_PROPERTIES_ENABLED=true` outside development. When one accepts it, before setting it, and again after any restore, count the properties on the wrong kind of account: one of an agency that does not say whose it is, or one of an individual account that does. Removed ones count too:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM properties.properties p JOIN auth.workspaces w ON w.id = p.workspace_id WHERE (w.kind = 'agency') <> (p.belongs_to IS NOT NULL)"
+```
+
+It must answer `0`. Any other number: do not turn it on, and ask for help. Nobody sees those properties, not even the owner of the account, and choosing whose they are is up to the agency, never a guess.
 
 ## The database roles
 

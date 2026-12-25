@@ -19,9 +19,11 @@ import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-re
 import type { PropertyOwners } from "../api/use-property";
 import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
 import { ConfirmTick } from "./confirm-tick";
+import { useNewPersonOrigin, type NewPersonOrigin } from "./new-person-origin";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 import { guaranteeTexts, kindTexts, receiverTexts, rentText } from "./rental-texts";
+import { personId } from "./person-name";
 
 const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map(([value, label]) => ({ value, label }));
 
@@ -36,14 +38,15 @@ export function RentalForm({
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
   const hasMonths = useHasRentalMonths();
+  const origin = useNewPersonOrigin(property);
   const saved = rental?.landlords ?? [];
   // Who is already in the rental may stay after leaving the property.
   const landlords = [
     ...saved,
-    ...owners.filter((owner) => !owner.is_removed && !saved.some(({ contact_id }) => contact_id === owner.contact_id)),
+    ...owners.filter((owner) => !owner.is_removed && !saved.some((landlord) => personId(landlord) === personId(owner))),
   ];
   const [start] = useState(() =>
-    rental ? savedRental(rental) : newRental(property, landlords.map(({ contact_id }) => contact_id)),
+    rental ? savedRental(rental) : newRental(property, landlords.map(personId)),
   );
   const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema(rental)), defaultValues: start });
   const { control, formState, register } = form;
@@ -121,9 +124,9 @@ export function RentalForm({
               >
                 <legend className="text-sm font-medium">Locador</legend>
                 <CheckboxList
-                  options={landlords.map(({ contact_id, is_removed, name }) => ({
-                    id: contact_id,
-                    label: is_removed ? `${name} (cliente removido)` : name,
+                  options={landlords.map((landlord) => ({
+                    id: personId(landlord),
+                    label: landlord.is_removed ? `${landlord.name} (cliente removido)` : landlord.name,
                   }))}
                   value={field.value}
                   onChange={field.onChange}
@@ -135,6 +138,7 @@ export function RentalForm({
           <People
             name="tenant_ids"
             draft="new_tenant"
+            origin={origin}
             takenIds={landlord_ids}
             texts={{
               legend: "Inquilinos",
@@ -187,6 +191,7 @@ export function RentalForm({
             <People
               name="guarantor_ids"
               draft="new_guarantor"
+              origin={origin}
               texts={{
                 legend: "Fiadores",
                 help: "O fiador entra em Clientes. Isso não cria um negócio.",
@@ -423,7 +428,7 @@ function PeopleWhoLeave({ rental }: { rental: Rental }) {
   const [landlord_ids, tenants, guarantors] = useWatch({ control, name: ["landlord_ids", "tenant_ids", "guarantor_ids"] });
   const stays = new Set([...landlord_ids, ...[...tenants, ...guarantors].map(({ id }) => id)]);
   const leaving = [...rental.landlords, ...rental.tenants, ...rental.guarantors].filter(
-    ({ contact_id }) => !stays.has(contact_id),
+    (person) => !stays.has(personId(person)),
   );
   const names = [...new Set(leaving.map(({ name }) => name))].join(", ");
   return (
@@ -462,11 +467,13 @@ function DayOfMonth({ name, label }: { name: "due_day" | "transfer_day"; label: 
 function People({
   name,
   draft,
+  origin,
   takenIds,
   texts,
 }: {
   name: "tenant_ids" | "guarantor_ids";
   draft: "new_tenant" | "new_guarantor";
+  origin: NewPersonOrigin;
   takenIds?: string[];
   texts: React.ComponentProps<typeof PeopleField>["texts"];
 }) {
@@ -483,6 +490,7 @@ function People({
           people={field.value}
           onChange={(update) => field.onChange(update(getValues(name)))}
           draft={person}
+          origin={origin}
           onDraft={(next) => {
             setValue(draft, next, { shouldDirty: true });
             if (next.isOpen !== person.isOpen) clearErrors(name);

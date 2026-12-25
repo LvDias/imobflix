@@ -169,6 +169,8 @@ pub struct DealHold {
     pub leaves_outside_deal: bool,
     /// Ending the hold, but for closing the deal, takes the deal out of the agency.
     pub deal_leaves: bool,
+    /// Ending the hold takes a property of the broker out of the agency. Which one is not said: the reader may not see it.
+    pub property_leaves: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]

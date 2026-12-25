@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { textLost } from "@/features/customers/shared/api/use-lost-participants";
+import { textLost } from "@/components/shared/text-loss";
 
 // In place of what the API does not give any more. Asking again would bring the same, so there is nothing to press.
 // `takeTyped` answers whether the data that went away had something typed, and forgets it: the loss is said once.

@@ -2,7 +2,8 @@ use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::{RentalDesk, RentalView};
-use crate::application::usecases::property::{WRITE, require_documents};
+use crate::application::scope::Scope;
+use crate::application::usecases::property::require_documents;
 
 pub struct ListRentalsRequest {
     pub property_id: Uuid,
@@ -37,8 +38,9 @@ impl ListRentalsUseCase {
         let (rentals, total) = repository.list(workspace_id, id, request.page).await?;
         let is_open =
             property.record().anonymized_at.is_none() && property.data().purpose.has_rent();
-        let can_register =
-            is_open && actor.require(WRITE).is_ok() && repository.is_free(workspace_id, id).await?;
+        let can_register = is_open
+            && Scope::from(actor).can_edit(property.record())
+            && repository.is_free(workspace_id, id).await?;
         Ok(ListRentalsResponse {
             data: self.desk.views(actor, &property, rentals).await?,
             meta: request.page.meta(total),

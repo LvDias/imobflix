@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     BirthdayContact, CONTACT_IN_USE, ContactFilter, ContactMatch, ContactRecord, ContactRepository,
-    ContactSummary, ContactTerm, MATCH_LIMIT,
+    ContactSummary, ContactTerm, MATCH_LIMIT, RefusalDetail,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -154,7 +154,7 @@ impl ContactRepository for InMemoryContactRepository {
         &self,
         scope: Scope,
         id: Uuid,
-        _: bool,
+        _: RefusalDetail,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();

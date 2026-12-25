@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
+import type { SimpleStage } from "@/components/shared/simple-stage";
 import { stagesKey, type Stage } from "@/features/customers/shared/api/use-stages";
 import { api } from "@/lib/api/client";
 import { isFixed } from "../schemas/stage";
@@ -53,6 +54,7 @@ export function useStageWrites() {
     mutationFn: async (name: string) => {
       const stage = await answer(api.POST("/api/stages", { body: { name } }));
       await write((stages) => stages.toSpliced(-2, 0, stage));
+      return stage;
     },
   });
 
@@ -60,6 +62,16 @@ export function useStageWrites() {
     ...shared,
     mutationFn: async ({ id, name }: { id: string; name: string }) => {
       const saved = await answer(api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { name } }));
+      await write((stages) => stages.map((stage) => (stage.id === id ? saved : stage)));
+    },
+  });
+
+  const setSimple = useMutation({
+    ...shared,
+    mutationFn: async ({ id, simple_stage }: { id: string; simple_stage: SimpleStage }) => {
+      const saved = await answer(
+        api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { simple_stage } }),
+      );
       await write((stages) => stages.map((stage) => (stage.id === id ? saved : stage)));
     },
   });
@@ -76,6 +88,7 @@ export function useStageWrites() {
     move: (id: string, by: 1 | -1) => move.mutateAsync({ id, by, refusalsSeen: refusals.current }),
     add: add.mutateAsync,
     rename: rename.mutateAsync,
+    setSimple: setSimple.mutateAsync,
     remove: remove.mutateAsync,
   };
 }

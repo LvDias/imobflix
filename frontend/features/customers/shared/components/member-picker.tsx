@@ -5,19 +5,19 @@ import { CheckboxList } from "@/components/shared/checkbox-list";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { RadioField } from "@/components/shared/radio-field";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
-import { useAllMembers } from "../api/use-members";
+import { useAllMembers, type Member } from "../api/use-members";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 
-type MemberPickerProps = { legend: string; help?: string; error?: string; ref?: React.RefCallback<HTMLElement> } & (
+type MemberPickerProps = { legend: string; help?: string; error?: string; canBe?: (member: Member) => boolean; ref?: React.RefCallback<HTMLElement> } & (
   | { several: true; value: string[]; onChange: (memberIds: string[]) => void }
   | { several?: false; nobody?: string; value: string; onChange: (memberId: string) => void }
 );
 
-export function MemberPicker({ legend, help, error, ref, ...choice }: MemberPickerProps) {
+export function MemberPicker({ legend, help, error, canBe = () => true, ref, ...choice }: MemberPickerProps) {
   const groupRef = useRef<HTMLFieldSetElement>(null);
   const { data: members, isFetching, isLoadingError, refetch } = useAllMembers();
-  const options = members?.map(({ id, name, is_current_user }) => ({
+  const options = members?.filter(canBe).map(({ id, name, is_current_user }) => ({
     id,
     label: is_current_user ? `${name} (você)` : name,
   }));

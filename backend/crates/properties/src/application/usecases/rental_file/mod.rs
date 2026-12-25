@@ -27,23 +27,37 @@ impl RentalFileDesk {
         property_id: Uuid,
         id: Uuid,
     ) -> Result<Rental, UseCaseError> {
-        let found = self
-            .rental_repository
-            .find(actor.workspace_id(), property_id, id);
+        self.property_desk.allow(actor, property_id).await?;
+        self.find_rental(actor.workspace_id(), property_id, id)
+            .await
+    }
+
+    async fn find_rental(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        id: Uuid,
+    ) -> Result<Rental, UseCaseError> {
+        let found = self.rental_repository.find(workspace_id, property_id, id);
         found
             .await?
             .ok_or(UseCaseError::NotFound("property rental"))
     }
 
-    async fn file(
+    async fn file(&self, actor: &Actor, ids: [Uuid; 3]) -> Result<RentalFile, UseCaseError> {
+        self.property_desk.allow(actor, ids[0]).await?;
+        self.find(actor.workspace_id(), ids).await
+    }
+
+    /// For who already may see it.
+    async fn find(
         &self,
-        actor: &Actor,
+        workspace_id: Uuid,
         [property_id, rental_id, id]: [Uuid; 3],
     ) -> Result<RentalFile, UseCaseError> {
-        self.rental(actor, property_id, rental_id).await?;
-        let files = self
-            .rental_file_repository
-            .list(actor.workspace_id(), rental_id);
+        self.find_rental(workspace_id, property_id, rental_id)
+            .await?;
+        let files = self.rental_file_repository.list(workspace_id, rental_id);
         let mut files = files.await?.into_iter();
         files
             .find(|file| file.record().id == id)

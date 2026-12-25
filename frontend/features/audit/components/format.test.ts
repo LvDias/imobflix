@@ -31,6 +31,8 @@ describe("audit format", () => {
     ]);
   });
 
+  it("labels the departure of a person", () => expect(entityLabel("departure")).toBe("Saída da imobiliária"));
+
   it("labels the records of developments", () => {
     expect(["development", "developer", "floor_plan", "price_list", "development_photo"].map(entityLabel)).toEqual([
       "Empreendimento",

@@ -23,6 +23,18 @@ macro_rules! options {
     };
 }
 
+/// The stage of a deal, as much as the captor of its property is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FollowedStage {
+    Received,
+    InContact,
+    Visit,
+    Proposal,
+    Documentation,
+    Closed,
+    NotAdvanced,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AreaUnit {
     SquareMeter,
@@ -56,6 +68,13 @@ options!(Category {
     CountryPlace = "country_place",
     Farm = "farm",
 });
+options!(BelongsTo { Agency = "agency", Captor = "captor" });
+options!(SideRequestStatus {
+    Open = "open",
+    Accepted = "accepted",
+    Refused = "refused",
+    Cancelled = "cancelled",
+});
 options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
 options!(Guarantee {
     Deposit = "deposit",
@@ -81,6 +100,8 @@ options!(Section {
     PrivateNotes = "private_notes",
     Owners = "owners",
     RegistryNumber = "registry_number",
+    Captor = "captor",
+    Side = "side",
 });
 
 options!(DocumentKind {

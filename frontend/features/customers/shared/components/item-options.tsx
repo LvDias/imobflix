@@ -45,6 +45,7 @@ export function ItemAction({
   label,
   item,
   disabled = false,
+  className,
   onClick,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "children"> & { icon: LucideIcon; label: string; item: string }) {
@@ -55,7 +56,7 @@ export function ItemAction({
       title={label}
       aria-label={`${label} ${item}`}
       aria-disabled={disabled}
-      className="h-11 aria-disabled:opacity-50 md:size-9 md:p-0"
+      className={cn("h-11 aria-disabled:opacity-50 md:size-9 md:p-0", className)}
       onClick={disabled ? undefined : onClick}
     >
       <Icon aria-hidden />

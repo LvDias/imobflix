@@ -6,14 +6,17 @@ use super::*;
 use crate::test_support::migrated;
 
 /// Of a property that nobody else owns, once the person is anonymized (criterion 20).
-const STAYS: [&str; 15] = [
+const STAYS: [&str; 19] = [
     "action_id",
+    "belongs_to",
+    "captor_member_id",
     "category",
     "city",
     "code_number",
     "created_at",
     "deleted_at",
     "id",
+    "leaving_since",
     "photos_version",
     "purpose",
     "registered_by_member_id",
@@ -21,6 +24,7 @@ const STAYS: [&str; 15] = [
     "rent_cents",
     "sale_price_cents",
     "state",
+    "transferred_at",
     "workspace_id",
 ];
 const CHANGES: [&str; 7] = [
@@ -96,9 +100,10 @@ const EXPORTED: [&str; 25] = [
 ];
 const FEATURE: &str = "a feature of the building, which criterion 19 does not list";
 const TERMS: &str = "a term of the offer, which criterion 19 does not list";
+const DEPARTURE: &str = "when the broker left with it, not the owner";
 const INTERNAL: &str = "of the system, and says nothing about the owner";
 const TEAM: &str = "who works in the account, not the owner";
-const NOT_EXPORTED: [(&str, &str); 29] = [
+const NOT_EXPORTED: [(&str, &str); 33] = [
     ("accepts_exchange", TERMS),
     ("accepts_financing", TERMS),
     ("action_id", INTERNAL),
@@ -109,13 +114,19 @@ const NOT_EXPORTED: [(&str, &str); 29] = [
     ("available_from", TERMS),
     ("bathrooms", FEATURE),
     ("bedrooms", FEATURE),
+    (
+        "belongs_to",
+        "an arrangement between the agency and the broker, not the owner",
+    ),
     ("built_in", FEATURE),
+    ("captor_member_id", TEAM),
     ("created_at", INTERNAL),
     ("floor", FEATURE),
     ("floors", FEATURE),
     ("furnished", FEATURE),
     ("guarantees", TERMS),
     ("id", INTERNAL),
+    ("leaving_since", DEPARTURE),
     ("parking_spaces", FEATURE),
     (
         "photos_version",
@@ -134,6 +145,7 @@ const NOT_EXPORTED: [(&str, &str); 29] = [
     ("suites", FEATURE),
     ("title_is_manual", INTERNAL),
     ("total_area", FEATURE),
+    ("transferred_at", DEPARTURE),
     ("updated_at", INTERNAL),
     ("version", INTERNAL),
     ("workspace_id", INTERNAL),
@@ -150,12 +162,13 @@ async fn insert(conn: &mut PgConnection, account: Uuid, code: i32) -> Uuid {
          floor, built_in, furnished, private_bathroom, condominium_name, state, city, district, \
          zip_code, street, street_number, complement, block, unit, reference_points, description, \
          private_notes, registry_number, registry_number_hash, version, created_at, updated_at, \
-         deleted_at, removed_by_member_id) \
+         deleted_at, removed_by_member_id, belongs_to, captor_member_id, leaving_since, \
+         transferred_at) \
          VALUES ($1, $2, $1, $3, $1, 'sale_and_rent', 'apartment', 'reserved', 'Reservado', true, \
          100, true, true, 200, '{deposit}', '2026-01-01', 1, 1, 'monthly', 1, 1, 2, 1, 1, 1, 1, 1, \
          1, 2000, true, true, 'Reservado', 'GO', 'Goiânia', 'Reservado', '74000000', 'Reservado', \
          '1', 'Reservado', 'R', '1', '{Reservado}', 'Reservado', 'Reservado', 'x', 'x', 4, now(), \
-         now(), now(), $1)",
+         now(), now(), $1, 'captor', $1, now(), now())",
     )
     .bind(id)
     .bind(account)
@@ -312,7 +325,8 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// the last person who gave it.
 ///
 /// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
-/// landlord of a transfer, who leaves it when they are anonymized.
+/// landlord of a transfer, who leaves it when they are anonymized. An open request to change side is cancelled with
+/// the property, and names only members.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -332,6 +346,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "authorization_signers: authorization_id contact_id workspace_id",
             "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "code_counters: last_number workspace_id",
+            "departure_properties: departure_id left_at property_id workspace_id",
             "developers: created_at id name name_key version workspace_id",
             "development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
             "developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code",
@@ -353,6 +368,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "rental_months: condominium_fee_cents contract_condominium_fee_cents contract_fee_cents contract_property_tax_cents contract_rent_cents created_at due_on fee_cents is_dismissed month property_tax_cents rent_cents rent_receiver rental_id transfer_day version workspace_id",
             "rental_parties: contact_id rental_id role workspace_id",
             "rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id",
+            "side_requests: answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
         ],
         "decide what the anonymization does with it"
     );

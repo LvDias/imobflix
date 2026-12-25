@@ -5,6 +5,7 @@ use uuid::Uuid;
 use super::{PhotoDesk, PhotoView, erase_files};
 use crate::application::audit::photo_event;
 use crate::application::repositories::traits::Registered;
+use crate::application::scope::Writer;
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::{Photo, PhotoRecord};
 use crate::enterprise::value_objects::{PhotoFile, PhotoOwner, PhotoStatus};
@@ -37,6 +38,7 @@ impl SendPhotoUseCase {
     ) -> Result<SendPhotoResponse, UseCaseError> {
         actor.require(WRITE)?;
 
+        let writer = self.desk.writer(actor, request.owner).await?;
         let kind = request.owner.kind();
         let file = PhotoFile::parse(request.bytes, kind)?;
         let mut sha256 = [0; 32];
@@ -61,9 +63,14 @@ impl SendPhotoUseCase {
         })?;
         let audit = photo_event(actor, AuditAction::Created, &photo, AuditChanges::new())?;
 
-        let id = match self.desk.photo_repository.check_room(&photo).await? {
+        let id = match self
+            .desk
+            .photo_repository
+            .check_room(&writer, &photo)
+            .await?
+        {
             Registered::Repeated(id) => id,
-            Registered::New => self.store(&photo, file, audit).await?,
+            Registered::New => self.store(&writer, &photo, file, audit).await?,
         };
         let data = self.desk.photo(actor, request.owner, id).await?;
         Ok(SendPhotoResponse { data })
@@ -71,6 +78,7 @@ impl SendPhotoUseCase {
 
     async fn store(
         &self,
+        writer: &Writer<'_>,
         photo: &Photo,
         file: PhotoFile,
         audit: OutboxEvent,
@@ -82,7 +90,12 @@ impl SendPhotoUseCase {
         storage
             .put(workspace_id, &key, file.into_bytes(), content_type)
             .await?;
-        match self.desk.photo_repository.register(photo, audit).await {
+        match self
+            .desk
+            .photo_repository
+            .register(writer, photo, audit)
+            .await
+        {
             Ok(Registered::New) => Ok(photo.record().id),
             Ok(Registered::Repeated(id)) => {
                 erase_files(storage, photo).await;
@@ -103,6 +116,8 @@ pub fn is_refusal(error: &UseCaseError) -> bool {
     matches!(
         error,
         UseCaseError::NotFound(_)
+            | UseCaseError::Forbidden
+            | UseCaseError::Conflict(_)
             | UseCaseError::Refused(_)
             | UseCaseError::Validation { .. }
             | UseCaseError::LimitReached { .. }

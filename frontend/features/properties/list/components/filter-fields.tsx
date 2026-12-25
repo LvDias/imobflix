@@ -6,9 +6,9 @@ import { LoadFailure } from "@/components/shared/load-failure";
 import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { usePlaces } from "../../shared/api/use-properties";
+import type { useCaptors, usePlaces } from "../../shared/api/use-properties";
 import { keysOf } from "../../shared/options";
-import { cityValue, type City } from "./address-parts";
+import { cityValue, nobody, type City } from "./address-parts";
 
 export const optionsOf = <Option extends string>(labels: Record<Option, string>) =>
   keysOf(labels).map((option) => [option, labels[option]] as const);
@@ -67,6 +67,48 @@ export function PlaceChoices({
         help={cidade ? undefined : "Escolha a cidade antes."}
         onChange={(chosen) => onChange({ bairro: chosen })}
       />
+    </>
+  );
+}
+
+export function CaptorChoice({
+  captors: { data, isError, isFetching, isLoadingError, refetch },
+  canBeNobody,
+  value,
+  onChange,
+}: {
+  captors: ReturnType<typeof useCaptors>;
+  canBeNobody: boolean;
+  value: string | null;
+  onChange: (captor: string | null) => void;
+}) {
+  const ref = useRef<HTMLSelectElement>(null);
+  return (
+    <>
+      <Choice
+        ref={ref}
+        label="Captador"
+        all="Todos"
+        value={value}
+        failed={isError}
+        options={[
+          ...(canBeNobody ? [[nobody, "Sem captador"] as const] : []),
+          ...(data?.map(({ member_id, name }) => [member_id, name] as const) ?? []),
+        ]}
+        onChange={onChange}
+      />
+      {isLoadingError && (
+        <LoadFailure
+          retrying={isFetching}
+          onRetry={() =>
+            void refetch().then(({ isSuccess }) => {
+              if (isSuccess) ref.current?.focus();
+            })
+          }
+        >
+          Não foi possível carregar os captadores.
+        </LoadFailure>
+      )}
     </>
   );
 }

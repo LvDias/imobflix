@@ -61,11 +61,16 @@ const reminder: Schemas["OwnerNoticeDto"] = {
   id: "lembrete", kind: "customer_request", actor_id: null, about: null, is_seen: true, left_deal: false, occurred_at: "2026-12-26T12:00:00Z",
 };
 
+const properties: Schemas["DepartedPropertyDto"][] = [
+  { code: "IM-0002", has_left: true },
+  { code: "IM-0003", has_left: false },
+];
+
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
-  await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost] } }));
+  await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost], properties } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
   await page.route("**/api/departures/*/customers/search", (route) =>
     route.fulfill({ json: { data: [{ contact_id: "bia", name: `${"Sobrenome".repeat(8)} T.` }] } }),
@@ -89,6 +94,7 @@ async function serve(page: Page) {
       json: {
         data: theirs,
         deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" } } }],
+        properties,
       },
     }),
   );
@@ -217,7 +223,7 @@ async function typeCommission(page: Page, value: string) {
 test("an answer that is late leaves the sheet of another deal open, with what was typed", async ({ page }) => {
   await serve(page);
   const deals = [{ ...held, commission: null }, { ...held, deal_id: "outro", customer_name: "Davi T.", commission: null }];
-  await page.route(`**/api/member-departures/${id}`, (route) => route.fulfill({ json: { data: theirs, deals } }));
+  await page.route(`**/api/member-departures/${id}`, (route) => route.fulfill({ json: { data: theirs, deals, properties } }));
   let release = () => {};
   const waiting = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/deals/retido/commission", async (route) => {
@@ -248,7 +254,7 @@ test("a commission that another person recorded is shown first, and only the sec
   let commission: Schemas["SettledDealDto"]["commission"] = null;
   const sent: Schemas["RecordCommissionBody"][] = [];
   await page.route(`**/api/member-departures/${id}`, (route) =>
-    route.fulfill({ json: { data: theirs, deals: [{ ...held, commission }] } }),
+    route.fulfill({ json: { data: theirs, deals: [{ ...held, commission }], properties } }),
   );
   await page.route("**/deals/retido/commission", (route) => {
     const body: Schemas["RecordCommissionBody"] = route.request().postDataJSON();

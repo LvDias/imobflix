@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use rust_decimal::Decimal;
 use shared_kernel::{Actor, Channel, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
@@ -6,12 +8,14 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_requests::last_day;
+use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::erased_on_request;
 use super::{membership, stored};
 use crate::application::audit::deal_settled;
 use crate::application::repositories::traits::{
-    CommissionAnswer, Contest, ContestAnswer, DepartureRecordRepository, DepartureSide,
-    DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold, SettlementKey,
+    CommissionAnswer, Contest, ContestAnswer, DepartedProperty, DepartureRecordRepository,
+    DepartureSide, DepartureSummary, HoldState, RecordedCommission, SettledDeal, SettledHold,
+    SettlementKey,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{ContestReason, HoldReason};
@@ -27,11 +31,12 @@ const NEWEST_COMMISSION: &str = "LEFT JOIN LATERAL (SELECT * FROM customers.depa
 
 pub struct PostgresDepartureRecordRepository {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDepartureRecordRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
     }
 }
 
@@ -414,7 +419,8 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         &self,
         side: DepartureSide,
         departure_id: Uuid,
-    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>)>, UseCaseError> {
+    ) -> Result<Option<(DepartureSummary, Vec<SettledDeal>, Vec<DepartedProperty>)>, UseCaseError>
+    {
         let (is_theirs, id) = is_of(side);
         let row: Option<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{} AND e.id = $2",
@@ -471,7 +477,12 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
             .into_iter()
             .map(|deal| deal.into_deal(side))
             .collect::<Result<_, _>>()?;
-        Ok(Some((row.into(), deals)))
+        let mut conn = self.pool.acquire().await?;
+        let properties = self
+            .properties
+            .list_departed(&mut conn, row.workspace_id, departure_id)
+            .await?;
+        Ok(Some((row.into(), deals, properties)))
     }
 
     async fn record_commission(

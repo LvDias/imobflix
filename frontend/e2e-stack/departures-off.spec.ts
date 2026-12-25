@@ -3,7 +3,7 @@ import { button, call, expect, get, heading, joinAccount, region, signUpAgency, 
 
 type Failure = Schemas["ErrorBody"];
 
-// The site has the departures off. `make e2e-stack-run E2E_DEPARTURES=false` runs only this file.
+// The site has the departures off. `make e2e-stack-run E2E_DEPARTURES=false` runs only the files that end in `-off`.
 test("with the departures off nobody leaves nor is removed, by the API or by the page", async ({ context, newContext }) => {
   const owner = await signUpAgency(context, "Ana");
   const broker = await newContext();

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
 import { agencyApiUrl, databaseDump, serviceLogs, webUrl } from "./stack";
-import { call, expect, get, joinAccount, send, shownAccount, signUpAgency, signUpOwner, test, type Schemas } from "./test";
+import { call, expect, get, joinAccount, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -497,7 +497,7 @@ test("each role does what it may, and another account finds nothing", async ({ c
   expect((await register(other)).code).toBe(ofAna.code);
 });
 
-test("with the key off, or in an agency, properties do not exist", async ({ context, newContext }) => {
+test("with the key off, properties do not exist", async ({ context, newContext }) => {
   const enabled = async (by: BrowserContext) =>
     (await get<Schemas["CurrentUserDto"] & { properties_enabled?: boolean }>(by, "/me")).properties_enabled;
   await signUpOwner(context, "Ana");
@@ -519,12 +519,5 @@ test("with the key off, or in an agency, properties do not exist", async ({ cont
       }
     }
     expect(await search(context)).toEqual([id]);
-  });
-
-  await test.step("an agency has none, not even with the key on", async () => {
-    const carla = await newContext();
-    await signUpAgency(carla, "Carla");
-    expect(await enabled(carla)).toBe(false);
-    await expectAll(carla, routes(id), 404, "not_found");
   });
 });

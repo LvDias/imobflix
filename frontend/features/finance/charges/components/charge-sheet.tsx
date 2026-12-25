@@ -33,6 +33,8 @@ const titleOf = ({ mode, charge }: Shown) => {
   return mode === "pay" ? `Registrar pagamento de ${charge.name}` : charge.name;
 };
 
+const noticeNames = { new: "Nova cobrança", edit: "Cobrança", pay: "Registrar pagamento" };
+
 export function ChargeSheet({
   sheet: { shown, open, setOpen, show, triggerRef },
   book,
@@ -50,6 +52,7 @@ export function ChargeSheet({
   return (
     <FormSheet
       title={titleOf(shown)}
+      noticeName={noticeNames[mode]}
       description={`Livro: ${book.label}`}
       open={open}
       onOpenChange={setOpen}

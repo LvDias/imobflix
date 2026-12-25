@@ -11,7 +11,7 @@ import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text"
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, isUnconfirmed, lateText, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -29,9 +29,11 @@ import {
   type ErasureRequest,
   type ErasureTarget,
 } from "../api/use-erasures";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { text } from "../schemas/text";
 import { formatDay } from "./dates";
+import { customerOpenedBefore } from "./opened-before";
 import { erasureHeadingId } from "./erasure-status";
 import { FileField } from "./file-field";
 import { LoadFailure } from "./load-failure";
@@ -65,27 +67,11 @@ const schema = z.object({
 
 const unconfirmed = (isRemoved?: boolean) =>
   `Não deu para confirmar se o pedido foi enviado. Confira ${isRemoved ? "em Pedidos para apagar dados" : "na ficha"} antes de tentar de novo.`;
-// Still true if the person goes back to that customer with the notice open.
-const openedBefore = "É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
 const removedOpenedBefore = "É de um cliente removido que você abriu antes.";
 
-// The answer arrived on another page, where it would seem to be about the customer on screen. It never says the name.
 function noticeElsewhere(description: string, openRecord?: () => void): ExternalToast {
-  const { classNames, action: close } = lastingNotice;
-  if (!openRecord) return { ...lastingNotice, description: `${description} ${removedOpenedBefore}`.trim() };
-  return {
-    description: `${description} ${openedBefore}`.trim(),
-    duration: Infinity,
-    action: { label: "Abrir ficha", onClick: openRecord },
-    cancel: close,
-    // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
-    classNames: {
-      actionButton: `${classNames.actionButton} ml-0!`,
-      cancelButton: classNames.actionButton,
-      toast: "flex-wrap!",
-      content: "grow basis-[calc(100%-2rem)]!",
-    },
-  };
+  if (openRecord) return openRecordNotice(`${description} ${customerOpenedBefore}`.trim(), openRecord);
+  return { ...lastingNotice, description: `${description} ${removedOpenedBefore}`.trim() };
 }
 
 const withoutNetwork = "Sem conexão. Dá para enviar quando a internet voltar.";
@@ -277,6 +263,7 @@ function AskForm({
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const erasesRentalFiles = preview.erased_rental_files.length > 0;
   const hasProperties = hasAuthorizations || erasesRentalFiles || keepsFiles || preview.properties.length > 0;
+  const { seesOnlySome } = usePropertyAccess();
   const described = item
     ? [`${id}-effect`]
     : [
@@ -284,6 +271,7 @@ function AskForm({
         ...(hasAuthorizations ? [`${id}-erased-properties-authorizations`] : []),
         ...(erasesRentalFiles ? [`${id}-erased-properties-rentals`] : []),
         ...(keepsFiles ? [`${id}-erased-properties-files`] : []),
+        ...(seesOnlySome ? [`${id}-others`] : []),
         ...(hasProperties ? [`${id}-today`] : []),
         `${id}-effect`,
       ];
@@ -375,6 +363,10 @@ function AskForm({
         ) : (
           <>
             {children?.(`${id}-erased`, preview)}
+            {seesOnlySome && (
+              // The same words with and without a property that this person does not see: they never tell that there is one.
+              <p id={`${id}-others`}>Se for aplicado, tudo o que a conta guarda só desta pessoa também é apagado.</p>
+            )}
             {hasProperties && (
               <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
             )}

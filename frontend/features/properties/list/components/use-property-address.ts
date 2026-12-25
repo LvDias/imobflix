@@ -2,9 +2,10 @@ import { parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
-import { usePlaces, type PropertyFilters } from "../../shared/api/use-properties";
+import { useCurrentUser } from "@/lib/session";
+import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
-import { knownPlace, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
+import { knownPlace, nobody, parseAsCaptor, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
 
 type StatusFilter = PropertyStatus | "all";
 
@@ -22,6 +23,8 @@ export const authorizationLabels = {
   expiring: "Vencendo ou vencida",
   missing: "Sem autorização",
 };
+// Whose each property of an agency is.
+export const sideLabels = { agency: "Da imobiliária", captors: "Dos corretores", mine: "Meus" };
 type Sort = keyof typeof sortLabels;
 export const isPriceSort = (sort: Sort) => sort === "price_asc" || sort === "price_desc";
 
@@ -30,6 +33,9 @@ const parsers = {
   finalidade: parseAsOption(priceKindLabels),
   situacao: parseAsOption(statusLabels),
   autorizacao: parseAsOption(authorizationLabels),
+  de_quem: parseAsOption(sideLabels),
+  captador: parseAsCaptor,
+  repetido: parseAsStringLiteral(["sim"]),
   categoria: parseAsOption(categoryLabels),
   cidade: parseAsCity,
   bairro: parseAsText,
@@ -45,6 +51,9 @@ const noChoices = {
   finalidade: null,
   situacao: null,
   autorizacao: null,
+  de_quem: null,
+  captador: null,
+  repetido: null,
   categoria: null,
   cidade: null,
   bairro: null,
@@ -61,9 +70,23 @@ export function usePropertyAddress() {
   // The page stays hidden after leaving: a link that brings its own filters must not find the refused search.
   useEffect(() => () => setHiddenSearch(""), []);
   const places = usePlaces();
+  const inAgency = useInAgency();
+  const { canManage } = usePropertyPermissions();
+  const captors = useCaptors(inAgency);
 
   const search = hiddenSearch || address.busca;
   const { finalidade, situacao, autorizacao, categoria } = address;
+  // An assistant sees only the ones of the agency, and is the captor of none.
+  const isAssistant = useCurrentUser().data?.workspace?.role === "assistant";
+  // A broker sees none of the other brokers' own.
+  const canAskWhose = inAgency && !isAssistant && (canManage || address.de_quem !== "captors");
+  const de_quem = canAskWhose ? address.de_quem : null;
+  const isKnown =
+    address.captador === nobody
+      ? canManage
+      : !captors.data || captors.data.some(({ member_id }) => member_id === address.captador);
+  const captador = inAgency && isKnown ? address.captador : null;
+  const repetido = inAgency && canManage ? address.repetido : null;
   const { cidade, bairro } = knownPlace(places.data, address);
   const { de, ate } = finalidade ? validRange(address) : { de: null, ate: null };
   const quartos = validBedrooms(address.quartos);
@@ -74,6 +97,10 @@ export function usePropertyAddress() {
     purpose: finalidade ?? undefined,
     status: situacao ?? undefined,
     authorization: autorizacao ?? undefined,
+    belongs_to: de_quem ?? undefined,
+    captor: captador === nobody ? undefined : (captador ?? undefined),
+    without_captor: captador === nobody ? true : undefined,
+    may_be_repeated: repetido ? true : undefined,
     category: categoria ?? undefined,
     state: cidade?.state,
     city: cidade?.city,
@@ -83,15 +110,27 @@ export function usePropertyAddress() {
     bedrooms_from: quartos ?? undefined,
     sort: ordem === "updated" ? undefined : ordem,
   };
-  const chosen = [finalidade, situacao, autorizacao, categoria, cidade, bairro, de ?? ate, quartos].filter(
-    (choice) => choice !== null,
-  ).length;
+  const chosen = [
+    finalidade,
+    situacao,
+    autorizacao,
+    de_quem,
+    captador,
+    repetido,
+    categoria,
+    cidade,
+    bairro,
+    de ?? ate,
+    quartos,
+  ].filter((choice) => choice !== null).length;
 
   return {
-    values: { finalidade, situacao, autorizacao, categoria, cidade, bairro, de, ate, quartos, ordem },
+    values: { finalidade, situacao, autorizacao, de_quem, captador, repetido, categoria, cidade, bairro, de, ate, quartos, ordem },
     page: Math.max(1, address.pagina),
     isAdding: address.novo !== null,
     places,
+    captors,
+    isAssistant,
     search,
     refused: staysOutOfAddress(search),
     filters,

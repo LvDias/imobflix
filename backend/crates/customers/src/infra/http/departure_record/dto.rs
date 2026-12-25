@@ -5,7 +5,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    Contest, RecordedCommission, SettledDeal, SettledHold,
+    Contest, DepartedProperty, RecordedCommission, SettledDeal, SettledHold,
 };
 use crate::application::usecases::departure::record::{
     DepartureView, GetDepartureResponse, ListDeparturesResponse,
@@ -34,6 +34,24 @@ pub struct MyDepartureResponse {
     data: MyDepartureDto,
     /// The held ones first. At most 500.
     deals: Vec<SettledDealDto>,
+    /// Of the broker, by code. Nothing else is said of them.
+    properties: Vec<DepartedPropertyDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct DepartedPropertyDto {
+    code: String,
+    /// False while it waits for a held customer.
+    has_left: bool,
+}
+
+impl From<DepartedProperty> for DepartedPropertyDto {
+    fn from(property: DepartedProperty) -> Self {
+        Self {
+            code: property.code,
+            has_left: property.has_left,
+        }
+    }
 }
 
 /// For the person who left.
@@ -69,6 +87,8 @@ pub struct MemberDepartureResponse {
     data: MemberDepartureDto,
     /// The held ones first. At most 500.
     deals: Vec<SettledDealDto>,
+    /// Of the broker, by code. Nothing else is said of them.
+    properties: Vec<DepartedPropertyDto>,
 }
 
 /// For owner and admin of the agency.
@@ -308,6 +328,7 @@ impl From<GetDepartureResponse> for MyDepartureResponse {
         Self {
             data: response.departure.into(),
             deals: shown(response.deals, false),
+            properties: response.properties.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -317,6 +338,7 @@ impl From<GetDepartureResponse> for MemberDepartureResponse {
         Self {
             data: response.departure.into(),
             deals: shown(response.deals, true),
+            properties: response.properties.into_iter().map(Into::into).collect(),
         }
     }
 }

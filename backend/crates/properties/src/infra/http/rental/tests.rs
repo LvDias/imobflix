@@ -19,8 +19,8 @@ pub fn in_days(days: i64) -> String {
 pub struct Scene {
     pub api: Api,
     pub owner: Actor,
-    rui: Uuid,
-    lia: Uuid,
+    pub rui: Uuid,
+    pub lia: Uuid,
     /// For rent, and owned by Rui.
     pub flat: String,
 }
@@ -71,7 +71,7 @@ impl Scene {
         body
     }
 
-    async fn version(&self, uri: &str) -> i64 {
+    pub async fn version(&self, uri: &str) -> i64 {
         let property = self.read(&self.owner, uri).await;
         property["data"]["version"].as_i64().unwrap()
     }
@@ -88,7 +88,7 @@ impl Scene {
         self.call("PUT", &format!("{uri}/status"), body).await
     }
 
-    fn terms(&self, changes: Value) -> Value {
+    pub fn terms(&self, changes: Value) -> Value {
         let mut terms = json!({ "kind": "residential", "landlord_ids": [self.rui],
             "tenant_ids": [self.lia], "starts_on": in_days(-10), "ends_on": in_days(900),
             "rent_cents": 250_000, "due_day": 5 });

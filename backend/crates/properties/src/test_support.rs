@@ -4,11 +4,12 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::application::people::Entering;
 use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
 use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
 use crate::enterprise::value_objects::{Availability, Category, Purpose};
-use crate::infra::database::OwnerLock;
+use crate::infra::database::{HeldCustomer, MemberLock, NamedCustomer, OwnerLock};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     let permissions = permissions.iter().map(|name| name.to_string()).collect();
@@ -78,6 +79,23 @@ pub fn ample_space() -> PhotoSpace {
     photo_space(10_000_000_000, 20_000_000_000, 50)
 }
 
+/// Nobody leaves nor changes of role. Only an agency asks it.
+pub struct SteadyMembers;
+
+#[async_trait::async_trait]
+impl MemberLock for SteadyMembers {
+    /// Whoever receives may do the same as who writes.
+    async fn hold(
+        &self,
+        _: &mut sqlx::PgConnection,
+        actor: &Actor,
+        receiver: Option<Uuid>,
+    ) -> Result<Option<Actor>, UseCaseError> {
+        assert!(actor.agency_member_id().is_some());
+        Ok(receiver.map(|id| actor.clone().in_agency(id)))
+    }
+}
+
 pub struct NoCustomers;
 
 #[async_trait::async_trait]
@@ -86,22 +104,32 @@ impl OwnerLock for NoCustomers {
         &self,
         _: &mut sqlx::PgConnection,
         _: &Actor,
-        _: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        Err(UseCaseError::NotFound("contact"))
+        _: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        Ok(Vec::new())
     }
 
     async fn hold_for_rental(
         &self,
         conn: &mut sqlx::PgConnection,
         actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        self.hold(conn, actor, ids).await
+        entering: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        self.hold(conn, actor, entering).await
+    }
+
+    async fn read_named(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError> {
+        Ok(Vec::new())
     }
 }
 
-/// Holds nothing, and refuses who is not in the directory.
+/// Holds nothing, and leaves out who is not in the directory.
 pub struct CustomersOf(pub Arc<InMemoryOwnerDirectory>);
 
 #[async_trait::async_trait]
@@ -110,20 +138,43 @@ impl OwnerLock for CustomersOf {
         &self,
         _: &mut sqlx::PgConnection,
         actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        match self.0.list(actor, ids).await?.len() == ids.len() {
-            true => Ok(()),
-            false => Err(UseCaseError::NotFound("contact")),
-        }
+        entering: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        let mut found = self.0.list(actor, &entering.seen).await?;
+        let referred = self
+            .0
+            .list_of_property(actor, Uuid::nil(), &entering.referred);
+        found.extend(referred.await?);
+        let held = found.into_iter().map(|contact| HeldCustomer {
+            id: contact.id,
+            brought_by: self.0.brought_by(contact.id),
+            is_asked_to_be_erased: false,
+            is_retained: false,
+        });
+        Ok(held.collect())
     }
 
     async fn hold_for_rental(
         &self,
         conn: &mut sqlx::PgConnection,
         actor: &Actor,
+        entering: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        self.hold(conn, actor, entering).await
+    }
+
+    async fn read_named(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
         ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        self.hold(conn, actor, ids).await
+        _: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError> {
+        let named = ids.iter().map(|id| NamedCustomer {
+            id: *id,
+            brought_by: self.0.brought_by(*id),
+            is_held: false,
+        });
+        Ok(named.collect())
     }
 }

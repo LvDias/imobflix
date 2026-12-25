@@ -30,6 +30,22 @@ pub async fn list(
     )
 }
 
+/// Who that closing recorded, or the customer they were merged into.
+pub async fn of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    closing_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT contact_id FROM customers.closing_owners \
+         WHERE workspace_id = $1 AND closing_id = $2 ORDER BY contact_id",
+    )
+    .bind(workspace_id)
+    .bind(closing_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// The caller holds the contacts, the deal and the property.
 pub async fn record(
     conn: &mut PgConnection,

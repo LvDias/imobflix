@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::{RegistryNumberDesk, require_documents};
 use crate::application::repositories::traits::AddressMatch;
+use crate::application::scope::{Access, Scope};
 use crate::enterprise::value_objects::RegistryNumber;
 
 pub struct ListRegistryNumberMatchesRequest {
@@ -34,7 +35,11 @@ impl ListRegistryNumberMatchesUseCase {
             return Ok(ListRegistryNumberMatchesResponse { data: Vec::new() });
         };
         let repository = &self.desk.registry_number_repository;
-        let matches = repository.list_matches(actor.workspace_id(), &number, request.except_id);
+        let matches = repository.list_matches(
+            Scope::from(actor).seen(Access::Everything),
+            &number,
+            request.except_id,
+        );
         Ok(ListRegistryNumberMatchesResponse {
             data: matches.await?,
         })

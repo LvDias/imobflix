@@ -23,7 +23,7 @@ pub use postgres_agency_rule_repository::PostgresAgencyRuleRepository;
 pub use postgres_cleanup_repository::PostgresCleanupRepository;
 pub use postgres_contact_change_repository::PostgresContactChangeRepository;
 pub use postgres_invitation_repository::PostgresInvitationRepository;
-pub use postgres_member_repository::{ManagerGuard, PostgresMemberRepository};
+pub use postgres_member_repository::{ManagerGuard, PostgresMemberRepository, current_actor};
 pub use postgres_membership_repository::PostgresMembershipRepository;
 pub use postgres_notice_repository::PostgresNoticeRepository;
 pub use postgres_own_data_repository::PostgresOwnDataRepository;

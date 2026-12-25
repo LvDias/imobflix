@@ -2,6 +2,7 @@
 mod tests;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Encryption, UseCaseError};
@@ -9,6 +10,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::owned_properties::OwnedProperties;
 use super::postgres_ownership_repository::TO_REVIEW;
 use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::{contacts, stored};
@@ -87,11 +89,16 @@ pub fn has_someone_left_out(deal_id: &str, member_id: &str) -> String {
 pub struct PostgresDepartureRepository {
     pool: PgPool,
     encryption: Encryption,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDepartureRepository {
-    pub fn new(pool: PgPool, encryption: Encryption) -> Self {
-        Self { pool, encryption }
+    pub fn new(pool: PgPool, encryption: Encryption, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self {
+            pool,
+            encryption,
+            properties,
+        }
     }
 }
 
@@ -156,6 +163,7 @@ async fn facts_of(
 /// Everything has to be read at one instant: in one snapshot, or with the rows locked.
 pub async fn read_snapshot(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     reader: Scope,
     leaver: Leaver,
     text: Option<&str>,
@@ -200,6 +208,9 @@ pub async fn read_snapshot(
         .bind(reader.only_user())
         .bind(reader.only_member())
         .fetch_all(&mut *conn)
+        .await?;
+    let properties = properties
+        .list_captured(&mut *conn, workspace_id, leaver.member_id)
         .await?;
     let mut facts = facts_of(conn, workspace_id, leaver.member_id).await?;
 
@@ -270,6 +281,7 @@ pub async fn read_snapshot(
     Ok(DepartureSnapshot {
         contacts,
         deals,
+        properties,
         reviews,
         mark,
     })
@@ -345,7 +357,8 @@ impl DepartureRepository for PostgresDepartureRepository {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?;
-        let snapshot = read_snapshot(&mut tx, reader, leaver, text).await?;
+        let snapshot =
+            read_snapshot(&mut tx, self.properties.as_ref(), reader, leaver, text).await?;
         tx.commit().await?;
         Ok(snapshot)
     }

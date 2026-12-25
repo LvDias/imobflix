@@ -334,20 +334,26 @@ struct LinkedPropertyDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
-    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning.
-    lacks_owner_in_deal: bool,
+    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any.
+    lacks_owner_in_deal: Option<bool>,
+    /// Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    captor_follows: Option<Option<String>>,
 }
 
 impl LinkedPropertyDto {
-    fn new(property: RegisteredProperty, parties: &[DealParty]) -> Self {
+    fn new(
+        property: RegisteredProperty,
+        parties: &[DealParty],
+        captor_follows: Option<Option<String>>,
+    ) -> Self {
+        let parties: Vec<_> = parties.iter().map(|party| party.contact_id).collect();
         Self {
-            lacks_owner_in_deal: !property.owner_ids.is_empty()
-                && !parties
-                    .iter()
-                    .any(|party| property.owner_ids.contains(&party.contact_id)),
+            lacks_owner_in_deal: property.lacks_owner_in(&parties),
             id: property.id,
             code: property.code,
             is_removed: property.is_removed,
+            captor_follows,
         }
     }
 }
@@ -425,6 +431,8 @@ pub struct DealDto {
     version: i64,
     stage_id: Uuid,
     linked_property: Option<LinkedPropertyDto>,
+    /// Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away.
+    is_link_unavailable: bool,
     linked_development: Option<LinkedDevelopmentDto>,
     property_title: Option<String>,
     development: Option<String>,
@@ -459,7 +467,7 @@ pub struct DealDto {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
-    /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
+    /// The open requests to erase a customer of this deal, or an owner of its property, that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
     /// Only while the deal stays because of a broker who left the agency.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -482,6 +490,9 @@ pub struct DealHoldDto {
     /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
     /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
     deal_leaves: bool,
+    /// Closing it, marking it lost or releasing it also takes a property of the broker out of the agency: warn, and
+    /// send confirms_property_leaves. Which one is not said.
+    property_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -491,6 +502,8 @@ impl From<DealView> for DealDto {
             card,
             missing,
             linked_property,
+            is_link_unavailable,
+            followed_by,
             linked_development,
             shows_fee,
             shows_contract,
@@ -514,8 +527,11 @@ impl From<DealView> for DealDto {
             id: detail.deal.id(),
             version: detail.deal.version(),
             stage_id: data.stage_id,
-            linked_property: linked_property
-                .map(|property| LinkedPropertyDto::new(property, &data.parties)),
+            linked_property: linked_property.map(|property| {
+                let captor_follows = is_in_agency.then_some(followed_by);
+                LinkedPropertyDto::new(property, &data.parties, captor_follows)
+            }),
+            is_link_unavailable,
             linked_development: linked_development
                 .map(|development| LinkedDevelopmentDto::new(development, data.ending.is_none())),
             property_title: data.property.title,
@@ -550,6 +566,7 @@ impl From<DealView> for DealDto {
                 leaving_contact_ids: hold.leaving_contact_ids,
                 leaves_outside_deal: hold.leaves_outside_deal,
                 deal_leaves: hold.deal_leaves,
+                property_leaves: hold.property_leaves,
             }),
         }
     }

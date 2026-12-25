@@ -2567,6 +2567,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/followed-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFollowedDeals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -3351,6 +3367,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/captors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyCaptors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/matches": {
         parameters: {
             query?: never;
@@ -3511,6 +3543,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/side-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertySideRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}": {
         parameters: {
             query?: never;
@@ -3639,6 +3687,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/captor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changePropertyCaptor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/documents": {
         parameters: {
             query?: never;
@@ -3687,6 +3751,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/followed-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyFollowedDeals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/history": {
         parameters: {
             query?: never;
@@ -3695,6 +3775,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPropertyHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyOverview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4193,6 +4289,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["restoreProperty"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/side-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["openPropertySideRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/side-requests/{request_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acceptPropertySideRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/side-requests/{request_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelPropertySideRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/side-requests/{request_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refusePropertySideRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5241,6 +5401,12 @@ export interface components {
         ChangePhoneBody: {
             phone?: string;
         };
+        ChangePropertyCaptorBody: {
+            /** Format: uuid */
+            member_id: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @description One of ends_on, which renews the rental from 60 days before its end, and has_no_end, only after the end passed. ends_on is after the current end; a vacation still has at most 90 days from the start. The rent does not change */
         ChangePropertyRentalEndBody: {
             /** Format: date */
@@ -5446,6 +5612,8 @@ export interface components {
             confirms_customer_leaves?: boolean | null;
             /** @description hold.deal_leaves of the page. Closing never takes the deal, so it asks for nothing here. */
             confirms_deal_leaves?: boolean | null;
+            /** @description hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes. */
+            confirms_property_leaves?: boolean | null;
             /** @description The erasure_request_ids of the deal that the page warned about. A request left out is asked about instead of held. */
             erasure_request_ids?: string[] | null;
             fee?: components["schemas"]["FeeBody"] | null;
@@ -6012,6 +6180,7 @@ export interface components {
         };
         CurrentUserDto: {
             agency_creation_enabled: boolean;
+            can_register_properties: boolean;
             departures_enabled: boolean;
             developments_enabled: boolean;
             email: string;
@@ -6155,7 +6324,7 @@ export interface components {
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
-            /** @description The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
+            /** @description The open requests to erase a customer of this deal, or an owner of its property, that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
             erasure_request_ids: string[];
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;
@@ -6164,6 +6333,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_late: boolean;
+            /** @description Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away. */
+            is_link_unavailable: boolean;
             labels: components["schemas"]["CardLabelDto"][];
             leads: components["schemas"]["LeadDto"][];
             linked_development?: components["schemas"]["LinkedDevelopmentDto"] | null;
@@ -6200,6 +6371,11 @@ export interface components {
             leaves_outside_deal: boolean;
             /** @description The customers of this deal who leave the agency when its hold ends. */
             leaving_contact_ids: string[];
+            /**
+             * @description Closing it, marking it lost or releasing it also takes a property of the broker out of the agency: warn, and
+             *     send confirms_property_leaves. Which one is not said.
+             */
+            property_leaves: boolean;
             /**
              * Format: date
              * @description The last day the deal can close. The day after, it is not held any more.
@@ -6247,6 +6423,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             payoff?: components["schemas"]["PayoffDto"] | null;
+        };
+        DepartedPropertyDto: {
+            code: string;
+            /** @description False while it waits for a held customer. */
+            has_left: boolean;
         };
         DepartureAmountDto: {
             customers: number;
@@ -6317,12 +6498,34 @@ export interface components {
             hold_days?: number | null;
             member?: components["schemas"]["DepartureMemberDto"] | null;
             ownership_reviews?: components["schemas"]["DepartureReviewsDto"] | null;
+            properties: components["schemas"]["DeparturePropertiesDto"];
             removed_customers: number;
             stays: components["schemas"]["DepartureAmountDto"];
             version: string;
         };
         DeparturePreviewResponse: {
             data: components["schemas"]["DeparturePreviewDto"];
+        };
+        /** @description Only the ones this person looks after. goes: of the broker, and nobody of the agency reads them any more. held: of the broker too, and they wait for a held customer. stays: of the agency, without anyone who looks after them. removed: of the broker, already removed: they do not go, and nobody can restore them after the departure. leaves_private_notes: one that goes or is held has internal notes, which stay in the agency */
+        DeparturePropertiesDto: {
+            goes: components["schemas"]["DeparturePropertyListDto"];
+            held: components["schemas"]["DeparturePropertyListDto"];
+            leaves_private_notes: boolean;
+            removed: number;
+            stays: components["schemas"]["DeparturePropertyListDto"];
+        };
+        DeparturePropertyDto: {
+            city: string;
+            code: string;
+            has_rental_in_force: boolean;
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
+        /** @description The first 100, the rented ones before: total counts all */
+        DeparturePropertyListDto: {
+            data: components["schemas"]["DeparturePropertyDto"][];
+            total: number;
         };
         DepartureReviewsDto: {
             /** Format: int64 */
@@ -6688,7 +6891,7 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -7280,6 +7483,20 @@ export interface components {
         FollowUpResponse: {
             data: components["schemas"]["FollowUpDto"];
         };
+        /** @description A deal of somebody else, as the captor of its property follows it. since is null when the deal entered the stage before the date was kept. customer_name is the first name and the last initial of the buyer, null without one that the account still shows */
+        FollowedDealDto: {
+            /** @example Rui I. */
+            customer_name?: string | null;
+            /** Format: date-time */
+            since?: string | null;
+            stage: components["schemas"]["FollowedStageDto"];
+        };
+        FollowedDealListResponse: {
+            data: components["schemas"]["FollowedDealDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @enum {string} */
+        FollowedStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description The name of the customer is not said, nor whether they arrived. */
         FoundCustomerDto: {
             broker_name?: string | null;
@@ -7613,13 +7830,15 @@ export interface components {
             name: string;
         };
         LinkedPropertyDto: {
+            /** @description Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does. */
+            captor_follows?: string | null;
             /** @example IM-0042 */
             code: string;
             /** Format: uuid */
             id: string;
             is_removed: boolean;
-            /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. */
-            lacks_owner_in_deal: boolean;
+            /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
+            lacks_owner_in_deal?: boolean | null;
         };
         /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
         ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
@@ -7698,6 +7917,8 @@ export interface components {
             confirms_customer_leaves?: boolean | null;
             /** @description hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes. */
             confirms_deal_leaves?: boolean | null;
+            /** @description hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes. */
+            confirms_property_leaves?: boolean | null;
             reason: components["schemas"]["LossReasonDto"];
             text?: string | null;
             /** Format: int64 */
@@ -7773,6 +7994,8 @@ export interface components {
             data: components["schemas"]["MemberDepartureDto"];
             /** @description The held ones first. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
+            /** @description Of the broker, by code. Nothing else is said of them. */
+            properties: components["schemas"]["DepartedPropertyDto"][];
         };
         MemberDto: {
             email?: string | null;
@@ -7887,6 +8110,23 @@ export interface components {
             data: components["schemas"]["MyDepartureDto"];
             /** @description The held ones first. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
+            /** @description Of the broker, by code. Nothing else is said of them. */
+            properties: components["schemas"]["DepartedPropertyDto"][];
+        };
+        /** @description The other fields are as in FollowedDealDto */
+        MyFollowedDealDto: {
+            /** @example IM-0017 */
+            code: string;
+            customer_name?: string | null;
+            /** Format: uuid */
+            property_id: string;
+            /** Format: date-time */
+            since?: string | null;
+            stage: components["schemas"]["FollowedStageDto"];
+            title: string;
+        };
+        MyFollowedDealListResponse: {
+            data: components["schemas"]["MyFollowedDealDto"][];
         };
         /** @description In cents, without a sign: loans and card_debts are what is owed. net_worth may be negative */
         NetWorthDto: {
@@ -7934,6 +8174,18 @@ export interface components {
             is_contact_removed: boolean;
             previous?: components["schemas"]["PreviousContactDto"] | null;
         };
+        NoticePropertyDto: {
+            code: string;
+            /** @description It is only in the list of the removed ones: show it without a link. */
+            is_property_removed: boolean;
+            /** Format: uuid */
+            property_id: string;
+            /** @description What changed, never the value, in this order. Empty in property_status_changed. */
+            sections: components["schemas"]["NoticeSectionDto"][];
+            title: string;
+        };
+        /** @enum {string} */
+        NoticeSectionDto: "data" | "price" | "registry_number" | "photos" | "files" | "authorization" | "rental";
         OpenInvitationBody: {
             token?: string;
         };
@@ -7948,6 +8200,10 @@ export interface components {
             /** Format: uuid */
             requested_by_id: string;
             to: components["schemas"]["OwnershipDto"];
+        };
+        OpenPropertySideRequestBody: {
+            /** @description The side it would go to. */
+            belongs_to: components["schemas"]["PropertyBelongsToDto"];
         };
         /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
@@ -8008,7 +8264,7 @@ export interface components {
             is_removed: boolean;
             title: string;
         };
-        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal */
+        /** @description about is null when the reader no longer sees the contact. actor_id is the member who did it, and null only for a request that was cancelled because it lost its sense. left_deal: the reader was taken out of the deal. property only comes in property_edited and property_status_changed, whose about is always null. When the reader no longer sees the property it is null and the kind is always property_edited, so that nothing says what happened to it. occurred_at of a notice that joined several changes of the day is the one of the last */
         OwnerNoticeDto: {
             about?: components["schemas"]["NoticeAboutDto"] | null;
             /** Format: uuid */
@@ -8020,9 +8276,10 @@ export interface components {
             left_deal: boolean;
             /** Format: date-time */
             occurred_at: string;
+            property?: components["schemas"]["NoticePropertyDto"] | null;
         };
         /** @enum {string} */
-        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request";
+        OwnerNoticeKindDto: "contact_edited" | "contact_merged" | "contact_assigned" | "contact_exported" | "deal_edited" | "deal_moved" | "deal_closed" | "deal_lost" | "deal_reopened" | "request_opened" | "request_accepted" | "request_refused" | "request_cancelled" | "erasure_requested" | "erasure_contested" | "erasure_attached" | "erasure_cancelled" | "erasure_applied" | "erasure_fallen" | "erasure_term_ending" | "erasure_question" | "erasure_retained" | "customer_request" | "property_edited" | "property_status_changed";
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -8471,12 +8728,15 @@ export interface components {
         PropertyAuthorizationResponse: {
             data: components["schemas"]["PropertyAuthorizationDto"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
         PropertyAuthorizationSignerDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
+            whatsapp?: string | null;
         };
         /** @description One for each purpose of the property. Without a standing there is no authorization. last_day is null when it has no end */
         PropertyAuthorizationSituationDto: {
@@ -8492,7 +8752,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyAuthorizationStandingDto: "scheduled" | "in_force" | "expiring" | "expired" | "ended" | "replaced";
-        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage */
+        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. */
         PropertyAuthorizationTerms: {
             /** Format: date */
             ends_on?: string | null;
@@ -8509,6 +8769,16 @@ export interface components {
             signer_ids: string[];
             /** Format: date */
             starts_on: string;
+        };
+        /** @enum {string} */
+        PropertyBelongsToDto: "agency" | "captor";
+        PropertyCaptorDto: {
+            /** Format: uuid */
+            member_id: string;
+            name: string;
+        };
+        PropertyCaptorListResponse: {
+            data: components["schemas"]["PropertyCaptorDto"][];
         };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
@@ -8569,6 +8839,9 @@ export interface components {
             has_price_history: boolean;
             /** Format: uuid */
             id: string;
+            listing?: components["schemas"]["PropertyListingDto"] | null;
+            /** @description Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them. */
+            may_be_repeated_of?: components["schemas"]["RepeatedPropertyDto"][] | null;
             missing: components["schemas"]["PropertyMissingDto"][];
             /** Format: int64 */
             monthly_total_cents?: number | null;
@@ -8634,6 +8907,20 @@ export interface components {
             data: components["schemas"]["PropertySummaryDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency */
+        PropertyListingDto: {
+            belongs_to: components["schemas"]["PropertyBelongsToDto"];
+            can_change_captor: boolean;
+            can_edit: boolean;
+            captor?: components["schemas"]["PropertyAuthorDto"] | null;
+            /**
+             * Format: uuid
+             * @description The captor as a member, with the id that the assignees of a deal have. They follow the stage of a deal linked to this property, unless they are an assignee of it. Null when they see every deal of the agency.
+             */
+            following_captor_id?: string | null;
+            is_captor: boolean;
+            sees_everything: boolean;
+        };
         PropertyMatchDto: {
             code: string;
             district: string;
@@ -8647,24 +8934,84 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMatchReasonDto: "address";
-        /** @description Without zip_code or number nothing is found. except_id is the property being edited */
+        /** @description Without zip_code or number nothing is found. The street tells two apart only when both have it and the postal code ends in 000, which is the single one of a town: without it here, two streets of a town look the same. except_id is the property being edited */
         PropertyMatchesBody: {
             block?: string | null;
             complement?: string | null;
             /** Format: uuid */
             except_id?: string | null;
             number?: string | null;
+            street?: string | null;
             unit?: string | null;
             zip_code?: string | null;
         };
         /** @enum {string} */
         PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description What the whole team of an agency reads of a property. It says nothing of the owner, the exact address, the private notes, the registry number, the files, the history and the rental. Areas as in PropertyDto */
+        PropertyOverviewDto: {
+            accepts_exchange?: boolean | null;
+            accepts_financing?: boolean | null;
+            /** Format: date */
+            available_from?: string | null;
+            /** Format: int32 */
+            bathrooms?: number | null;
+            /** Format: int32 */
+            bedrooms?: number | null;
+            /** Format: int32 */
+            built_in?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            description?: string | null;
+            district: string;
+            /** Format: int32 */
+            floor?: number | null;
+            /** Format: int32 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            guarantees: components["schemas"]["PropertyGuaranteeDto"][];
+            /** Format: uuid */
+            id: string;
+            listing: components["schemas"]["PropertyListingDto"];
+            /** Format: int64 */
+            monthly_total_cents?: number | null;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: components["schemas"]["PropertyTaxPeriodDto"] | null;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int32 */
+            suites?: number | null;
+            title: string;
+            total_area?: string | null;
+            total_area_unit: components["schemas"]["PropertyAreaUnitDto"];
+        };
+        PropertyOverviewResponse: {
+            data: components["schemas"]["PropertyOverviewDto"];
+        };
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else */
         PropertyOwnerDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
             /** @example +5562900000001 */
             whatsapp: string;
         };
@@ -9186,12 +9533,15 @@ export interface components {
             data: components["schemas"]["PropertyRentalNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
         PropertyRentalPartyDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
+            whatsapp?: string | null;
         };
         /** @description has_penalty: false without an end, or from the end on, and then the rest is null. The months are decimal text with a dot, of the current term, with a part of a month counted in days over 30 */
         PropertyRentalPenaltyDto: {
@@ -9227,7 +9577,7 @@ export interface components {
          * @enum {string}
          */
         PropertyRentalStateDto: "starts_later" | "in_force" | "end_passed" | "ended";
-        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee */
+        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
         PropertyRentalTerms: {
             adjustment_index?: string | null;
             /** Format: int64 */
@@ -9260,7 +9610,33 @@ export interface components {
             data: components["schemas"]["PropertyDto"];
         };
         /** @enum {string} */
-        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number";
+        PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side";
+        /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
+        PropertySideRequestDto: {
+            /** Format: date-time */
+            answered_at?: string | null;
+            answered_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            belongs_to: components["schemas"]["PropertyBelongsToDto"];
+            can_answer: boolean;
+            can_cancel: boolean;
+            captor?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            property: components["schemas"]["SideRequestPropertyDto"];
+            requested_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            status: components["schemas"]["PropertySideRequestStatusDto"];
+        };
+        PropertySideRequestListResponse: {
+            data: components["schemas"]["PropertySideRequestDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        PropertySideRequestResponse: {
+            data: components["schemas"]["PropertySideRequestDto"];
+        };
+        /** @enum {string} */
+        PropertySideRequestStatusDto: "open" | "accepted" | "refused" | "cancelled";
         /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
         PropertySummaryDto: {
@@ -9274,6 +9650,9 @@ export interface components {
             district: string;
             /** Format: uuid */
             id: string;
+            listing?: components["schemas"]["PropertyListingDto"] | null;
+            /** @description Another property has the same whole address or registry number. Only for the owner and the admins of an agency. */
+            may_be_repeated?: boolean | null;
             /** Format: int64 */
             monthly_total_cents?: number | null;
             /** Format: int32 */
@@ -9628,7 +10007,7 @@ export interface components {
             file?: string | null;
             terms: components["schemas"]["PropertyAuthorizationTerms"];
         };
-        /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused */
+        /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. belongs_to says who the owner authorized: required in an agency and refused in an individual account. A field that the category or the purpose does not have is refused */
         RegisterPropertyBody: {
             accepts_exchange?: boolean | null;
             accepts_financing?: boolean | null;
@@ -9640,6 +10019,7 @@ export interface components {
             bathrooms?: number | null;
             /** Format: int64 */
             bedrooms?: number | null;
+            belongs_to?: components["schemas"]["PropertyBelongsToDto"] | null;
             block?: string | null;
             /** Format: int64 */
             built_in?: number | null;
@@ -9733,6 +10113,8 @@ export interface components {
             confirms_customer_leaves?: boolean | null;
             /** @description hold.deal_leaves of the page. Without it, when the deal does leave, 422 and nothing changes. */
             confirms_deal_leaves?: boolean | null;
+            /** @description hold.property_leaves of the page. Without it, when a property does leave, 422 and nothing changes. */
+            confirms_property_leaves?: boolean | null;
             /** Format: int64 */
             version: number;
         };
@@ -9808,6 +10190,14 @@ export interface components {
             name: string;
             /** Format: uuid */
             owner_id?: string | null;
+        };
+        RepeatedPropertyDto: {
+            /** @example IM-0017 */
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
         };
         ReplaceLeadFormKeyBody: {
             /** Format: int64 */
@@ -10061,7 +10451,7 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
-        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property */
+        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. Nobody of those is taken out without being seen: 422 */
         SetPropertyOwnersBody: {
             contact_ids: string[];
             /** Format: int64 */
@@ -10133,6 +10523,13 @@ export interface components {
             is_removed: boolean;
             property_title?: string | null;
         };
+        SideRequestPropertyDto: {
+            /** @example IM-0017 */
+            code: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
+        };
         SignInBody: {
             email?: string;
             password?: string;
@@ -10168,6 +10565,8 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @enum {string} */
+        SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
         SiteLeadBody: {
             campaign?: string | null;
@@ -10208,6 +10607,7 @@ export interface components {
             id: string;
             kind: components["schemas"]["StageKindDto"];
             name: string;
+            simple_stage?: components["schemas"]["SimpleStageDto"] | null;
         };
         /** @enum {string} */
         StageKindDto: "new" | "open" | "documentation" | "closed" | "lost";
@@ -10852,6 +11252,11 @@ export interface components {
         UpdatePropertyPhotoBody: {
             /** @description Null or empty leaves the photo without a caption. */
             caption: string | null;
+        };
+        UpdateStageBody: {
+            /** @description Without it, or null, it stays as it is, and then simple_stage has to come. */
+            name?: string | null;
+            simple_stage?: components["schemas"]["SimpleStageDto"] | null;
         };
         UpdateSubcategoryBody: {
             /** Format: uuid */
@@ -13025,7 +13430,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document */
+            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document. In an agency, without property:manage the text is the same for a rental and for an ownership */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24202,6 +24607,53 @@ export interface operations {
             };
         };
     };
+    listFollowedDeals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last 5 that moved, of all the properties that the person captures now, as in listPropertyFollowedDeals. Empty for who captures none, and in an individual account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyFollowedDealListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -25087,7 +25539,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26043,7 +26495,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Changed by someone else meanwhile */
+            /** @description Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -26245,7 +26697,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What other people did to the contacts the reader brought, newest first. Only their own, also for owner and admin */
+            /** @description What other people did to the contacts the reader brought and to the properties of their own that they capture, newest first. Only their own, also for owner and admin */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27463,6 +27915,14 @@ export interface operations {
                  *     With purpose, only what counts for it.
                  */
                 authorization?: "in_force" | "expiring" | "missing";
+                /** @description Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either. */
+                belongs_to?: "agency" | "captors" | "mine";
+                /** @description Only in an agency: a member_id of /properties/captors. Another one finds nothing. */
+                captor?: string;
+                /** @description Only for the owner and the admins of an agency. Another person finds nothing with true. */
+                may_be_repeated?: boolean;
+                /** @description Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true. */
+                without_captor?: boolean;
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
@@ -27498,7 +27958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27549,7 +28009,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet; in an agency also without customer:document, because who registers becomes the captor */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27558,8 +28018,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, the account is an agency and they are turned off for it, or in an agency the action_id is of another person */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, in an agency: what the person may do changed meanwhile, with the message to show. Nothing was saved */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27617,7 +28086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27628,6 +28097,53 @@ export interface operations {
             };
             /** @description Invalid page */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyCaptors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who captures at least one of the properties that the person sees, by name. Empty in an individual account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyCaptorListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27677,7 +28193,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27737,7 +28253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27798,7 +28314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27854,7 +28370,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -27904,7 +28420,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28145,7 +28661,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Properties are turned off, or the account is an agency */
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28206,7 +28722,70 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency */
+            /** @description The customer is not in this workspace or was removed; or properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertySideRequests: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                property_id?: string;
+                status?: "open" | "accepted" | "refused" | "cancelled";
+                /** @description With true, only the open ones that who reads may accept or refuse. */
+                answerable?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests that a property moves between the agency and its captor. The open ones first, then the last asked. Only of the properties that who reads sees whole, and never of a removed one. Empty in an individual account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySideRequestListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28322,7 +28901,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force, or money of a rental to transfer or to return. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28375,7 +28954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28393,7 +28972,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more */
+            /** @description conflict: someone else saved it first. refused, with the message to show: it has a rental in force and would not be for rent any more. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28451,7 +29030,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28498,7 +29077,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28507,7 +29086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28516,7 +29095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full */
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100, or, in an agency, who was sent by a reference cannot enter now. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28525,7 +29104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved */
+            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28592,7 +29171,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28637,7 +29216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28646,7 +29225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28664,7 +29243,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The fields of the registration. Who already gave it may stay after leaving the property */
+            /** @description The fields of the registration. Who already gave it may stay after leaving the property, and who the person does not see cannot be taken out */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28717,7 +29296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28771,7 +29350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28780,7 +29359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28789,7 +29368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed */
+            /** @description conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28851,7 +29430,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28860,7 +29439,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28869,7 +29448,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full */
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28946,7 +29525,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace or without a file, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28966,6 +29545,77 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changePropertyCaptor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePropertyCaptorBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, or already of this captor. The one before stops reading the owner, the address and the files at once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Only the owner and the admins of an agency, and not in the own property of a broker */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the property or the person who receives it changed after the page was read. refused: the data of the owner was anonymized, or what the person may do changed meanwhile, with the message to show */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description member_id: not an owner, an admin or a broker who is active in this account */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29013,7 +29663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29063,7 +29713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29072,7 +29722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29081,7 +29731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full */
+            /** @description refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29147,7 +29797,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29156,8 +29806,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29206,7 +29865,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29226,6 +29885,67 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyFollowedDeals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deals linked to the property that its captor does not attend, open or ended in the last 30 days, the last that moved first. Empty for a captor who sees every deal of the agency */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FollowedDealListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet, or the person is not the captor of this property now */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, of another broker, or the account is not an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29287,6 +30007,55 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For the team of an agency. Who sees only this reads getProperty and every other route of the property as 404 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOverviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, of another broker, or the account is not an agency */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29378,7 +30147,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29405,7 +30174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed */
+            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29454,7 +30223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29506,7 +30275,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29515,7 +30284,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29524,7 +30293,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the same photo is already in this property, or the property was removed */
+            /** @description refused: the same photo is already in this property, or the property was removed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29595,7 +30364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29604,7 +30373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -29613,7 +30382,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description A photo came in, left or moved meanwhile */
+            /** @description A photo came in, left or moved meanwhile. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -29661,7 +30430,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29670,8 +30439,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29715,7 +30493,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29724,8 +30502,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29774,7 +30561,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29783,8 +30570,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29937,7 +30733,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:read or customer:document, or without property:write */
+            /** @description Without property:read, customer:document or property:write, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29955,7 +30751,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else saved the property first */
+            /** @description Someone else saved the property first. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30074,7 +30870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30130,7 +30926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30139,7 +30935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30148,7 +30944,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read */
+            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30157,7 +30953,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more */
+            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30206,7 +31002,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30251,7 +31047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30260,7 +31056,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30269,7 +31065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering */
+            /** @description conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30278,7 +31074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property */
+            /** @description The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30328,7 +31124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30391,7 +31187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30400,7 +31196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30462,7 +31258,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30471,7 +31267,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30542,7 +31338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30596,7 +31392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30605,7 +31401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30668,7 +31464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30677,7 +31473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30738,7 +31534,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30747,7 +31543,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30815,7 +31611,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30866,7 +31662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30875,7 +31671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30884,7 +31680,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: the property was removed or lost the data of its owner, or a customer of the rental was anonymized */
+            /** @description refused, with the message to show: the property was removed or lost the data of its owner, or a customer of the rental was anonymized. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30951,7 +31747,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30960,8 +31756,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: in an agency, the captor changed meanwhile. refused, with the message to show: what the person may do in the agency changed meanwhile */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31011,7 +31816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31817,7 +32622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31826,7 +32631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31885,7 +32690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31894,7 +32699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31970,7 +32775,255 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Someone else restored it first */
+            /** @description Someone else restored it first. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    openPropertySideRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenPropertySideRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Asked. The captor asks who manages the agency, and any other who manages it asks the captor. The property stays where it is until the other side accepts, and its version does not change */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySideRequestResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet, or an individual account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or who asks does not see the whole property */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the property already is on that side, or somebody changed it meanwhile. refused, with the message to show: there already is an open one, the property has no captor, nobody else could answer, the data of its owner was erased, or it cannot change side now. This last one never says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptPropertySideRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The property changed side, with a new version and a line in its history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySideRequestResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or not who answers this one */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or who asks does not see the whole property */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody changed the property meanwhile. refused, with the message to show: it is no longer open, or the property cannot change side now, which never says why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    cancelPropertySideRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled by who asked. The property stays where it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySideRequestResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or not who asked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or who asks does not see the whole property */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: it is no longer open. conflict: somebody changed the property meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    refusePropertySideRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refused. The property stays where it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySideRequestResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, or not who answers this one */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or who asks does not see the whole property */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: it is no longer open. conflict: somebody changed the property meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32014,7 +33067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32032,7 +33085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold */
+            /** @description conflict: someone else saved it first. refused, with the message to show: with a rental in force it is only rented or sold. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -32801,7 +33854,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new stage, right before the closed one */
+            /** @description The new stage, right before the closed one, with the simple_stage of the one before it */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -32986,11 +34039,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StageBody"];
+                "application/json": components["schemas"]["UpdateStageBody"];
             };
         };
         responses: {
-            /** @description The renamed stage; its kind never changes */
+            /** @description The changed stage; its kind never changes */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -33035,7 +34088,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid or repeated name, or a fixed stage */
+            /** @description Invalid or repeated name, neither name nor simple_stage, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account */
             422: {
                 headers: {
                     [name: string]: unknown;

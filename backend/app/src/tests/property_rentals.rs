@@ -673,21 +673,8 @@ async fn the_landlord_and_the_tenant_are_merged_only_after_the_rental_ends(pool:
     app.close().await;
 }
 
-/// Agencies cannot register a rental yet, so here one is stored by SQL.
-#[sqlx::test(migrations = false)]
-async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
-    let app = app_role_pool(&pool).await;
-    let router = router(app.clone());
-    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
-    let of_ana = ana.sign_in(&router).await;
-    let of_bia = bia.sign_in(&router).await;
-    let mut pair = Vec::new();
-    for name in ["Rui Inventado", "Lia Inventada"] {
-        let body = json!({ "name": name, "whatsapp": "62900000008", "ownership": "me" });
-        let (status, saved) = call(&router, &of_bia, "POST", "/api/contacts", body).await;
-        assert_eq!(status, 201, "{saved}");
-        pair.push(saved["data"]["id"].as_str().unwrap().to_owned());
-    }
+/// Agencies cannot register a rental yet, so here one is stored by SQL, from the first to the second.
+async fn rented_in_an_agency(pool: &PgPool, workspace_id: Uuid, pair: &[String]) {
     sqlx::query(
         "WITH home AS (INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
          registered_by_member_id, purpose, category, status, title, title_is_manual, guarantees, state, city, \
@@ -705,9 +692,51 @@ async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
     .bind(Uuid::now_v7())
     .bind(&pair[0])
     .bind(&pair[1])
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_that_left_with_its_broker_does_not_stop_a_merge(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, ..]) = agency(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let mut pair = Vec::new();
+    for name in ["Rui Inventado", "Lia Inventada"] {
+        let body = json!({ "name": name, "whatsapp": "62900000008", "ownership": "agency" });
+        pair.push(contact(&router, &session, body).await);
+    }
+    rented_in_an_agency(&pool, workspace_id, &pair).await;
+    let uri = format!("/api/contacts/{}/merge", pair[0]);
+    let body = json!({ "version": 1, "other_id": pair[1], "other_version": 1 });
+    for (has_left, expected) in [(false, 409), (true, 200)] {
+        let left = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id, \
+                    leaving_since = now(), transferred_at = CASE WHEN $1 THEN now() END";
+        let left = sqlx::query(left).bind(has_left);
+        left.execute(&pool).await.unwrap();
+        let (status, answer) = call(&router, &session, "POST", &uri, body.clone()).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let mut pair = Vec::new();
+    for name in ["Rui Inventado", "Lia Inventada"] {
+        let body = json!({ "name": name, "whatsapp": "62900000008", "ownership": "me" });
+        let (status, saved) = call(&router, &of_bia, "POST", "/api/contacts", body).await;
+        assert_eq!(status, 201, "{saved}");
+        pair.push(saved["data"]["id"].as_str().unwrap().to_owned());
+    }
+    rented_in_an_agency(&pool, workspace_id, &pair).await;
     let merge = async |session: &str| {
         let body = json!({ "version": 1, "other_id": pair[1], "other_version": 1 });
         let uri = format!("/api/contacts/{}/merge", pair[0]);
@@ -916,7 +945,8 @@ async fn who_asked_to_be_erased_enters_no_rental_and_stays_in_the_one_they_were(
     };
     let is_refused = |(status, answer): (u16, Value)| {
         let message = answer["error"]["message"].as_str().unwrap_or_default();
-        assert_eq!(status, 409, "{answer}");
+        assert_eq!(status, 422, "{answer}");
+        assert_eq!(answer["error"]["field"], "tenant_ids", "{answer}");
         assert!(message.starts_with("Há um pedido aberto"), "{message}");
     };
     ask(&caio).await;

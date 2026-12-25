@@ -92,7 +92,7 @@ const allNotices = [
   notice("request_refused", 13),
 ];
 
-async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] as Notice[], others = [] as unknown[] } = {}) {
+async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] as Notice[], others = [] as unknown[], hasProperties = false } = {}) {
   const sent: unknown[] = [];
   let seen: string[] = [];
   let contact = { ...bia, origin };
@@ -100,7 +100,7 @@ async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] 
   const current = owner.workspace;
   if (!current) throw new Error("the account of the tests is missing");
   const role = reader.role as Schemas["RoleDto"];
-  const permissions = role === "owner" ? current.permissions : ["customer:read", "customer:write", "customer:document"];
+  const permissions = role === "owner" ? current.permissions : ["customer:read", "customer:write", "customer:document", ...(hasProperties ? ["property:read"] : [])];
   await page.route("**/api/**", async (route) => {
     const asked = route.request();
     const url = new URL(asked.url());
@@ -110,7 +110,7 @@ async function serve(page: Page, { reader = caio, origin = ofCaio, notices = [] 
       route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
     if (path === "me") {
       const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role }, ...others];
-      return reply({ ...owner, workspaces, workspace: { ...current, role, permissions } });
+      return reply({ ...owner, properties_enabled: hasProperties, workspaces, workspace: { ...current, role, permissions } });
     }
     if (path === "members") {
       return list([ana, caio, davi].map((person) => ({ ...person, is_current_user: person === reader })));
@@ -304,6 +304,61 @@ test("the notices and the header of Clientes fit in 320 px", async ({ page }) =>
   await page.goto("/clientes/avisos");
   await expect(page.getByText("Outro cadastro unido a este")).toBeVisible();
   await expectAccessible(page, 320);
+});
+
+const house: NonNullable<Notice["property"]> = {
+  property_id: "0193e0a0-0000-7000-8000-0000000000e1",
+  code: "IM-0042",
+  title: `Casa ${"Inventadacomumnomelongo ".repeat(6)}`.slice(0, 120).trim(),
+  is_property_removed: false,
+  sections: ["data", "price", "photos", "rental"],
+};
+const ofProperties = [
+  notice("property_edited", 0, { about: null, property: house }),
+  notice("property_edited", 1, { about: null, property: null }),
+  notice("contact_exported", 2),
+  notice("property_status_changed", 3, { about: null, property: { ...house, sections: [] } }),
+  notice("property_edited", 4, { about: null, property: { ...house, code: "IM-0017", is_property_removed: true, sections: ["price"] } }),
+];
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the captor reads what others changed in their properties, at ${width} px, ${colorScheme}`, async ({ page }) => {
+      const { sent } = await serve(page, { notices: ofProperties, hasProperties: true });
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/");
+      const block = page.getByRole("region", { name: "Avisos novos (2)" });
+      await expect(block.getByText("Imóvel alterado: dados, preço, fotos, locação")).toBeVisible();
+      await expect(block.getByText("Imóvel que não está mais disponível para você")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.goto("/clientes");
+      await page.getByRole("link", { name: "Avisos, 2 novos" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Avisos", exact: true })).toBeVisible();
+      const list = page.getByRole("listitem");
+      await expect(list.filter({ hasText: "Situação do imóvel alterada" }).getByRole("link", { name: /^IM-0042 · Casa/ })).toHaveAttribute("href", `/imoveis/${house.property_id}`);
+      await expect(list.filter({ hasText: "Imóvel que não está mais disponível para você" }).getByRole("link")).toHaveCount(0);
+      await expect(list.filter({ hasText: "IM-0017" }).getByRole("link")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await expect.poll(() => sent).toEqual([["seen", { ids: ofProperties.slice(0, 2).map(({ id }) => id) }]]);
+    });
+  }
+}
+
+test("a refusal that comes while the question is still leaving takes the focus", async ({ page }) => {
+  await serve(page, { origin: { ...ofCaio, open_request: request } });
+  const message = "Este pedido não pode ser recusado agora.";
+  await page.route("**/api/ownership-requests/*/refuse", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message } } }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(record);
+  await attendance(page).getByRole("button", { name: "Recusar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Recusar pedido" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  const alert = attendance(page).getByRole("alert");
+  await expect(alert).toHaveText(message);
+  await expect(alert.locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
 });
 
 test("every button of the two questions can be reached at 320x256", async ({ page }) => {
