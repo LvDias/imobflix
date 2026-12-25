@@ -1,0 +1,6 @@
+# On top of start_from_zero.compose.yml: the domains of the panel. Without this file nobody reaches the site.
+services:
+  imobflix-caddy:
+    ports:
+      - "127.0.0.1:3400:80"
+      - "127.0.0.1:9000:9000"
