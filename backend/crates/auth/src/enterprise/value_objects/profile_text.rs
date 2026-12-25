@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, pasted_line, without_invisible};
 
 const MAX_LIST_ITEMS: usize = 50;
 const MAX_LIST_ITEM_LENGTH: usize = 60;
@@ -16,9 +16,8 @@ const STATES: [&str; 27] = [
 
 type Text = Result<Option<String>, UseCaseError>;
 
-/// Two cells copied from a spreadsheet come with a tab between them, which nobody sees in the field.
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
-    key(field, value.map(|value| value.replace('\t', " ")), max)
+    key(field, value.as_deref().map(pasted_line), max)
 }
 
 /// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
@@ -27,6 +26,7 @@ pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
 }
 
 pub fn paragraph(field: &str, value: Option<String>, max: usize) -> Text {
+    let value = value.as_deref().map(without_invisible);
     text(field, value, max, |c| matches!(c, '\n' | '\r' | '\t'))
 }
 
@@ -209,6 +209,7 @@ mod tests {
         assert_refused(line("name", some("A\0a"), 3), "name");
         assert_refused(line("name", some("A\na"), 3), "name");
         assert_eq!(line("name", some("A\ta"), 3).unwrap(), some("A a"));
+        assert_eq!(line("name", some("A\u{200b}a"), 2).unwrap(), some("Aa"));
         assert_eq!(paragraph("text", some("A\na"), 3).unwrap(), some("A\na"));
         assert_refused(paragraph("text", some("A\0a"), 3), "text");
     }

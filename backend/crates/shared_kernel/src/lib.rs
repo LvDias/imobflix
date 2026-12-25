@@ -9,6 +9,7 @@ pub mod encryption;
 pub mod error;
 pub mod outbox;
 pub mod pagination;
+pub mod pasted_text;
 pub mod storage;
 pub mod uploaded_file;
 
@@ -25,6 +26,7 @@ pub use outbox::{
     WORKSPACE_CREATED,
 };
 pub use pagination::{PageMeta, PageRequest};
+pub use pasted_text::{pasted_line, without_invisible};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
 pub use uploaded_file::{
     FileType, HEIC_REFUSED, MAX_FILE_BYTES, UploadedFile, file_name_of_headers, is_heic,

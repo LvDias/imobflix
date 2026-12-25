@@ -24,6 +24,7 @@
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
 - Foreign keys carry `workspace_id` (`(workspace_id, contact_id)`), so a row can never point to another workspace. Do the same in new tables, and give the parent `UNIQUE (workspace_id, id)`.
 - `customers.search_key(text)` drops case, accents and repeated spaces. `contacts.name_key`, `stages.name_key` and `labels.name_key` are generated with it; compare with `customers.search_key($1)`.
+- **Pasted text:** a free text, saved or searched, loses the characters without width (U+200B, U+2060, U+FEFF), and in one line a tab becomes a space (`shared_kernel::pasted_text`; the same in the profile, Imóveis and Financeiro). A key, such as `external_reference`, stays as it came. **Limit:** a name saved with one of them before 2026-12-25 is not found by typing it until someone saves the record again.
 - Fee, closing, loss reason and contract link are in `customers-closing.md` (C6). `deals.possible_duplicate` is written only by `PostgresSiteLeadRepository` (C7).
 
 ## Writing (`infra/database/*.rs`)
