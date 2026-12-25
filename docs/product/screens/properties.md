@@ -90,13 +90,30 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 Short on purpose: enough to create it during a call. The rest is filled in the record.
 
+In four steps (`FormSteps`), sent once, at the end:
+
+| Step | Fields | "Salvar" |
+|---|---|---|
+| "O imóvel" † | 1 and 2 below, and who the owner authorized, in an agency | no: something mandatory is left |
+| "Onde fica" † | 3 | yes, with "Preço, medidas e cômodos podem vir depois, na ficha do imóvel." † |
+| "Preço (opcional)" † | 4 | yes, with "Medidas e cômodos podem vir depois, na ficha do imóvel." † |
+| "Medidas e cômodos (opcional)" † | 5 | yes, as the main button, beside "Cancelar" |
+
+**Steps, in every form that has them:**
+
+- "Etapa 2 de 4" †, a bar with one line per step (`aria-hidden`), and the title of the step, `h3`, which takes the focus in each change.
+- "Continuar" † (default) checks only the fields of the step. Enter does the same, and saves only in the last one. "Voltar" checks nothing. While something mandatory is left, "Cancelar" is beside "Continuar"; then "Salvar" (`outline`) takes its place, and the "Fechar" of the sheet leaves.
+- Every step stays in the document: going back and forth loses nothing. What is typed is only in memory: never in the browser nor in the address, and neither is the step.
+- A field that is refused, by the form or by the API, opens its step, with the focus on it. A message goes away when its field changes.
+- Only for registering. In the record, each part is changed by itself, without steps.
+
+The fields:
+
 1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
 2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
 3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
-4. "Preço de venda (opcional)" and, or, "Aluguel por mês (opcional)", by the purpose.
-5. "Mais dados" (`aria-expanded`, closed): the areas, bedrooms, suites, bathrooms and parking spaces of that category. Not shown before a category.
-
-Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro são obrigatórios."
+4. "Preço de venda" and, or, "Aluguel por mês", by the purpose.
+5. The areas, bedrooms, suites, bathrooms and parking spaces of that category.
 
 - "Salvar" / "Salvando…". Success: the new record, focus on the `h1`, toast "Imóvel cadastrado: IM-0042."
 - Changing the purpose or category hides the fields that no longer apply and does not send them; what was typed comes back if the person goes back.
@@ -111,7 +128,6 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 | "Eu, como captador" | "O imóvel é seu e vai com você se você sair. O titular e os administradores veem. A equipe não vê." To the titular: "O imóvel é seu, dentro desta imobiliária. Os administradores veem. A equipe não vê." |
 
 - To titular and admin, help of the group: "Para registrar no nome de um corretor, peça que ele cadastre."
-- The line of what is mandatory starts with "Só a autorização, finalidade, …".
 
 ### Fields by category
 
@@ -240,17 +256,20 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 - Once the end passed, to who can answer it, "Renovar", "Segue sem prazo" and "Encerrar" are only in the alert at the top, not here.
 - "Locações anteriores (n)", closed, as the previous authorizations. "Alterações": adjustments with "R$ 2.500,00 → R$ 2.620,50", "4,82%", date and author; corrections with who, when and the names of the fields only.
 
-**"Registrar locação",** `FormSheet`, in groups with `h3`. The optional ones start closed (`aria-expanded`), and open by themselves when they have an error.
+**"Registrar locação",** `FormSheet`, in five steps, as in section 2: "Contrato" (1 below), "Pessoas" (2), "Valores" (3 and 4), "Administração" (5) and "Comissão, garantia e reajuste (opcional)" † (6 to 8). In the fourth, nothing mandatory is left: "Registrar locação" is beside "Continuar", with "Ainda dá para pôr a comissão da locação, a garantia e o reajuste: toque em Continuar, ou ponha depois, em Corrigir." †, the commission first because it is the money of the broker. Temporada: "Ainda dá para pôr a comissão da locação e a garantia: …" † and "Comissão e garantia (opcional)" †.
+
+The groups 4, 7 and 8 start closed (`aria-expanded`), with what they have in one line, as "Condomínio: R$ 480,00 por mês · IPTU: R$ 100,00 por mês" † or "Não informado" †, and open by themselves when they have an error.
 
 1. **"Contrato":** "Tipo de locação" (radios "Residencial", "Comercial", "Temporada", nothing chosen); "Início"; "Prazo" ("Tem data para acabar" + "Fim", or "Sem prazo", nothing chosen). Temporada: "Temporada tem no máximo 90 dias." Under the start: "Mesmo que comece depois, o imóvel fica Alugado desde já."
 2. **"Pessoas":** "Locador", one or more of the owners, already checked when there is only one; "Inquilinos", with `ContactSearch` or a new customer, `PossibleMatches` included, up to 10: "O inquilino entra em Clientes. Isso não cria um negócio." A new one is registered at once, with "Cadastrar e incluir", and stays in Clientes also when the contract is given up. Not finished: "Termine de cadastrar esta pessoa ou volte para a busca."
 3. **"Valores":** "Aluguel por mês", filled with the one advertised; "Dia do vencimento", 1 to 31: "Nos meses mais curtos, vale o último dia."
-4. **"Condomínio e IPTU (opcional)":** filled from the property, a yearly IPTU divided by 12, and then already open: "Ficam guardados nesta locação. Mudar aqui não muda o imóvel."
-5. **"Garantia (opcional)":** one select: "Não informar", "Sem garantia" and the five of "Garantias aceitas". "A lei só aceita uma garantia por contrato." With one: "Garantia até (opcional)". "Fiador" shows "Fiadores", as the tenants.
-6. **"Reajuste (opcional)":** "Índice" (text, "Exemplo: IPCA") and "Próximo reajuste". "O sistema avisa a data. Ele não busca o índice nem muda o aluguel sozinho."
-7. **"Administração e comissão",** always open: "Você administra este aluguel?", radios, nothing chosen and required, only on the screen (the API takes a rental without it as not managed): "Escolha se você administra este aluguel." † With the monthly control on, and not for Temporada: "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir." † In a registration without it, or for Temporada, the first sentence is "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa." † It stays required then too: a rental saved without an answer would count as not managed, and nobody would know why it has no months when the control is turned on. "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Não informar" / "Em porcentagem" / "Em reais"), in both cases, and, for a percentage, "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"); and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro." Apart from it, "Comissão da locação", with the help "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões." †, the same rule that "Começar controle" says. No suggested number.
+4. **"Condomínio e IPTU (opcional)":** filled from the property, a yearly IPTU divided by 12. In the step of the amounts, because the fee may be calculated over them: "Ficam guardados nesta locação. Mudar aqui não muda o imóvel."
+5. **"Administração":** "Você administra este aluguel?", radios, nothing chosen and required, only on the screen (the API takes a rental without it as not managed): "Escolha se você administra este aluguel." † With the monthly control on, and not for Temporada: "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir." † In a registration without it, or for Temporada, the first sentence is "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa." † It stays required then too: a rental saved without an answer would count as not managed, and nobody would know why it has no months when the control is turned on. "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Não informar" / "Em porcentagem" / "Em reais"), in both cases, and, for a percentage, "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"); and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro."
+6. **"Comissão da locação (opcional)",** with the help "Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões." †, the same rule that "Começar controle" says. No suggested number.
+7. **"Garantia (opcional)":** one select: "Não informar", "Sem garantia" and the five of "Garantias aceitas". "A lei só aceita uma garantia por contrato." With one: "Garantia até (opcional)". "Fiador" shows "Fiadores", as the tenants.
+8. **"Reajuste (opcional)":** "Índice" (text, "Exemplo: IPCA") and "Próximo reajuste". "O sistema avisa a data. Ele não busca o índice nem muda o aluguel sozinho."
 
-- Required and empty: "Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.", "Informe o fim.", "Escolha o locador.", "Inclua pelo menos um inquilino.", "Informe o aluguel.", "Informe o dia do vencimento.", and, when managing, "Escolha quem recebe o aluguel." Under the button: "São obrigatórios só tipo, prazo, pessoas, aluguel, vencimento e dizer se você administra. Se administra, também quem recebe o aluguel." †
+- Required and empty: "Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.", "Informe o fim.", "Escolha o locador.", "Inclua pelo menos um inquilino.", "Informe o aluguel.", "Informe o dia do vencimento.", and, when managing, "Escolha quem recebe o aluguel."
 - "Registrar locação" / "Salvando…". Toast "Locação registrada." Focus on the `h2`. With "Sim" in "Você administra este aluguel?", not for Temporada, and with the monthly control on for the account, "Controlar o mês a mês" opens by itself when this sheet has closed, from the section and from the header (`rentals-monthly.md`, 1).
 - Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários", in "Locação" for sale and rent, and in the header, and only there, for rent only. Another contract in force (409): the message of the API, and what was typed stays.
 - Lost answer: "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
@@ -265,7 +284,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 - "Salvar reajuste". Toast "Aluguel reajustado para R$ 2.620,50." The rent changed elsewhere (409): the shared pattern, with the new "De" on the screen, and the ticks cleared.
 - **"Desfazer reajuste",** only on the last one, in "Alterações": `ConfirmDialog` "Desfazer este reajuste?", "O aluguel volta para R$ 2.500,00. O histórico guarda os dois.", "Desfazer". Toast "Reajuste desfeito. O aluguel voltou para R$ 2.500,00.", with the focus on the row.
 
-**"Corrigir":** the sheet of registering, filled. First line: "Use para consertar um erro. Para mudar o valor combinado, use Reajustar." "Salvar correção", toast "Locação corrigida." Who is already the landlord stays in the list after leaving the property. After an adjustment the rent is only text, with both amounts when it starts later: "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2027. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.", or "Ele já foi reajustado e não muda por aqui." when it cannot be undone, as in an ended one. Changing to "O inquilino paga direto ao proprietário" with a day filled: "Ao salvar, o dia do repasse sai." In an ended contract, a new end date asks for a tick: "Os 5 anos de guarda dos dados passam a contar da nova data." **[confirmar]** + "Confirmo a nova data".
+**"Corrigir":** the same groups, without steps: all of them closed, each with what it has in one line, as "Residencial · início em 01/01/2026 · sem prazo" †, so that the person opens only the one to correct and saves. "Comissão (opcional)" † and, in an ended contract, "Encerramento" are groups too. First line: "Use para consertar um erro. Para mudar o valor combinado, use Reajustar." "Salvar correção", toast "Locação corrigida." Who is already the landlord stays in the list after leaving the property. After an adjustment the rent is only text, with both amounts when it starts later: "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2027. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.", or "Ele já foi reajustado e não muda por aqui." when it cannot be undone, as in an ended one. Changing to "O inquilino paga direto ao proprietário" with a day filled: "Ao salvar, o dia do repasse sai." In an ended contract, a new end date asks for a tick: "Os 5 anos de guarda dos dados passam a contar da nova data." **[confirmar]** + "Confirmo a nova data".
 
 **The end date passed.** `Alert` at the top of the record, with both: "**O prazo da locação terminou em 30/11/2026.** Ela continua em vigor até você dizer o que aconteceu." Three buttons: "Renovar" (sheet with "Novo fim"; toast "Locação renovada até 30/11/2028."), "Segue sem prazo" (`ConfirmDialog` "A locação segue sem prazo?", "Ela fica em vigor até você encerrar.") and "Encerrar". "Locação" does not repeat them; before the end, "Renovar" is there from 60 days before it. The alert stays until one of them is saved, then the focus goes to "Locação", or to the notice of the ending. "Novo fim" at the current end or before: "O novo fim precisa ser depois de 30/11/2026." Without both, no alert and no button: "Locação" says only "Alugado. O prazo terminou em 30/11/2026."
 

@@ -45,6 +45,7 @@ dependencies = [
  "axum",
  "billing",
  "customers",
+ "dashboards",
  "finance",
  "futures-util",
  "jsonwebtoken",
@@ -916,6 +917,23 @@ dependencies = [
  "time",
  "tokio",
  "tower",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "dashboards"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "serde",
+ "serde_json",
+ "shared_kernel",
+ "sqlx",
+ "time",
+ "tokio",
  "tracing",
  "utoipa",
  "uuid",

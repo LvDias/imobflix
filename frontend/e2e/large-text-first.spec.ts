@@ -641,6 +641,19 @@ for (const [path, button, last] of sheets) {
   });
 }
 
+test("large text loses nothing in a new entry with its two groups open", async ({ page }) => {
+  await open(page, "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12");
+  await page.getByRole("button", { name: "Novo lançamento", exact: true }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Novo lançamento" });
+  await sheet.getByRole("button", { name: /^Mais detalhes/ }).click();
+  await sheet.getByRole("button", { name: /Mudar$/ }).click();
+  await expect(sheet.getByLabel("Conta ou cartão")).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "Parcelar" }).click();
+  await expect(sheet.getByLabel("Número de parcelas")).toBeVisible();
+  await expectNothingLost(page, sheet.locator("[data-slot=form-sheet-footer] button[type=submit]"));
+  await expectAccessible(page, 320);
+});
+
 for (const [path, name, route, doubt] of [
   ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],
   ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes."],

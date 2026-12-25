@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AddressMatch, ArrivalToReview, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
-    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, RemovedProperty,
-    StatePlaces, StoredProperty,
+    PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup, PropertyRepository,
+    RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Reach, SeenBy};
 use crate::enterprise::entities::{Listing, Property, PropertyRecord};
@@ -355,6 +355,27 @@ impl PropertyRepository for InMemoryPropertyRepository {
             is_kept.then(|| row.stored.clone())
         };
         Ok(paged(self.read_seen(seen, false, kept), page))
+    }
+
+    async fn count_by(
+        &self,
+        seen: SeenBy,
+        filter: &PropertyFilter,
+        group: PropertyGroup,
+    ) -> Result<HashMap<String, u64>, UseCaseError> {
+        let key = |row: &Row| {
+            let property = &row.stored.property;
+            keeps(property, filter).then(|| match group {
+                PropertyGroup::Status => property.record().status.as_str(),
+                PropertyGroup::Purpose => property.data().purpose.as_str(),
+                PropertyGroup::Category => property.data().category.as_str(),
+            })
+        };
+        let mut counts: HashMap<String, u64> = HashMap::new();
+        for key in self.read_seen(seen, false, key) {
+            *counts.entry(key.to_string()).or_default() += 1;
+        }
+        Ok(counts)
     }
 
     async fn list_removed(

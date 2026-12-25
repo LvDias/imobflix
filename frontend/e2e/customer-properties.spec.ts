@@ -498,32 +498,40 @@ test("an erasure takes the place of a page that is sending a photo in another ta
 });
 
 for (const width of [320, 1280]) {
-  test(`registering a rental at ${width} px opens what was refused in a closed group`, async ({ page }) => {
+  test(`registering a rental at ${width} px goes by steps, and opens the closed group of what was refused`, async ({ page }) => {
     await serve(page, { hasRental: false });
     await open(page, "/imoveis/imovel", width);
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    const step = (name: string) => sheet.getByRole("heading", { level: 3, name, exact: true });
+    const next = async (title: string) => {
+      await sheet.getByRole("button", { name: "Continuar" }).click();
+      await expect(step(title)).toBeFocused();
+      await expectAccessible(page, width);
+    };
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
+    await expectAccessible(page, width);
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await next("Pessoas");
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await next("Valores");
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await next("Administração");
+    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
+    await next("Comissão, garantia e reajuste (opcional)");
     await expect(sheet.getByText("Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.")).toBeVisible();
     const group = sheet.getByRole("button", { name: /^Reajuste/ });
     await group.click();
     await sheet.getByLabel("Índice").fill("x".repeat(61));
     await group.click();
-    await sheet.getByRole("button", { name: "Registrar locação" }).click();
-    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
-    await expect(sheet.getByText("Escolha se você administra este aluguel.")).toBeVisible();
-    await expect(sheet.getByText("Use no máximo 60 caracteres.")).toBeAttached();
-    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
-    await expectAccessible(page, width);
-
-    // With only the closed group refused, the focus goes into it.
-    await sheet.getByRole("radio", { name: "Residencial" }).click();
-    await sheet.getByLabel("Início").fill("2027-01-01");
-    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
-    await sheet.getByLabel("Buscar cliente").fill("Caio");
-    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
-    await sheet.getByLabel("Dia do vencimento").fill("5");
-    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
-    await group.click();
+    // From the step before, the first one that can register.
+    await sheet.getByRole("button", { name: "Voltar" }).click();
+    await expect(step("Administração")).toBeFocused();
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
     await expect(sheet.getByLabel("Índice")).toBeFocused();
     await expect(sheet.getByLabel("Índice")).toBeInViewport();
@@ -549,7 +557,11 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
-    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    const groups = correcting.locator("button[aria-expanded]");
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+    for (const group of (await groups.all()).reverse()) await group.click();
+    await expect(correcting.getByLabel("Tipo de garantia")).toBeVisible();
     await expectAccessible(page, width);
   });
 }
@@ -650,7 +662,10 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
-    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "false");
+    await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
+    for (const group of (await correcting.locator("button[aria-expanded]").all()).reverse()) await group.click();
+    await expect(correcting.getByLabel("Tipo de garantia")).toBeVisible();
     await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
   });
 
@@ -660,8 +675,27 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
     const save = sheet.getByRole("button", { name: "Registrar locação" });
-    await save.click();
+    const next = sheet.getByRole("button", { name: "Continuar" });
+    await next.click();
     await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expectNothingLost(page, next);
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await next.click();
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await expectNothingLost(page, next);
+    await next.click();
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await expectNothingLost(page, next);
+    await next.click();
+    await sheet.getByRole("radio", { name: "Sim", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Passa pela minha conta" }).click();
+    await expectNothingLost(page, next);
+    await expectNothingLost(page, save);
+    await next.click();
+    await expect(sheet.getByRole("heading", { name: "Comissão, garantia e reajuste (opcional)" })).toBeFocused();
     await expectNothingLost(page, save);
   });
 

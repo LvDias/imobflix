@@ -438,9 +438,16 @@ async function registerManaged(page: Page) {
   await form.getByRole("radio", { name: "Residencial" }).press("Space");
   await form.getByLabel("Início").fill("2026-01-01");
   await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
+  const next = async (title: string) => {
+    await form.getByRole("button", { name: "Continuar" }).press("Enter");
+    await expect(form.getByRole("heading", { level: 3, name: title, exact: true })).toBeFocused();
+  };
+  await next("Pessoas");
   await form.getByLabel("Buscar cliente").fill("Caio");
   await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
+  await next("Valores");
   await form.getByLabel("Dia do vencimento").fill("10");
+  await next("Administração");
   await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
   await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
   await form.getByRole("button", { name: "Registrar locação" }).press("Enter");

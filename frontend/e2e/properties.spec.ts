@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectColumnsFit, expectInReach, expectNothingLost, largeText, settled } from "./large-text";
@@ -181,6 +181,13 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const main = (page: Page) => page.getByRole("main");
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
+const step = (form: Locator, name: string) => form.getByRole("heading", { level: 3, name, exact: true });
+async function fillPlace(form: Locator) {
+  await form.getByLabel("Estado (UF)").selectOption("GO");
+  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
+  await form.getByLabel("Cidade").fill("Cidade Inventada");
+  await form.getByLabel("Bairro").fill("Vila Inventada");
+}
 
 for (const width of [320, 360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -408,12 +415,31 @@ for (const width of [320, 360, 1280]) {
         const form = sheet(page, "Cadastrar imóvel");
         await expect(form).toBeVisible();
         await expectAccessible(page, width);
-        await form.getByLabel("Categoria").selectOption("Cobertura");
-        await form.getByRole("button", { name: "Mais dados" }).click();
-        await expect(form.getByLabel("Quartos")).toBeVisible();
-        await form.getByRole("button", { name: "Salvar" }).click();
+        await form.getByRole("button", { name: "Continuar" }).click();
         await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+        await expect(form.getByText("Escolha a categoria.")).toBeVisible();
         await expectAccessible(page, width);
+        await form.getByRole("radio", { name: "Venda e locação" }).click();
+        await form.getByLabel("Categoria").selectOption("Cobertura");
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Onde fica")).toBeFocused();
+        await form.getByRole("button", { name: "Salvar" }).click();
+        await expect(form.getByText("Informe o bairro.")).toBeVisible();
+        await expectAccessible(page, width);
+        await fillPlace(form);
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Preço (opcional)")).toBeFocused();
+        await expectAccessible(page, width);
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Medidas e cômodos (opcional)")).toBeFocused();
+        await expect(form.getByLabel("Quartos")).toBeVisible();
+        await expectAccessible(page, width);
+        // Going back loses nothing.
+        for (const title of ["Preço (opcional)", "Onde fica"]) {
+          await form.getByRole("button", { name: "Voltar" }).press("Enter");
+          await expect(step(form, title)).toBeFocused();
+        }
+        await expect(form.getByLabel("Bairro")).toHaveValue("Vila Inventada");
       });
     });
   }
@@ -462,16 +488,15 @@ for (const width of [320, 1280]) {
     );
     await open(page, "/imoveis?novo=1", width);
     const form = sheet(page, "Cadastrar imóvel");
-    await form.getByRole("button", { name: "Salvar" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByText("Escolha para quem foi a autorização.")).toBeVisible();
     await expect(form.getByRole("radio", { name: /^Imobiliária/ })).toBeFocused();
     await expectAccessible(page, width);
     await page.keyboard.press("Space");
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
     await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
-    await form.getByLabel("Cidade").fill("Cidade Inventada");
-    await form.getByLabel("Bairro").fill("Vila Inventada");
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await fillPlace(form);
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect.poll(() => sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ belongs_to: "agency" });
@@ -496,15 +521,18 @@ test("fills the required fields with the keyboard and lands on the refused one",
   await form.getByRole("radio", { name: "Venda", exact: true }).focus();
   await page.keyboard.press("Space");
   await form.getByLabel("Categoria").selectOption("Casa");
-  await form.getByLabel("Estado (UF)").selectOption("GO");
-  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
-  await form.getByLabel("Cidade").fill("Cidade Inventada");
-  await form.getByLabel("Bairro").fill("Vila Inventada");
+  await form.getByRole("button", { name: "Continuar" }).press("Enter");
+  await expect(step(form, "Onde fica")).toBeFocused();
+  await fillPlace(form);
+  // Enter in a field only goes on.
   await page.keyboard.press("Enter");
+  await expect(step(form, "Preço (opcional)")).toBeFocused();
+  expect(sent).toHaveLength(0);
+  await form.getByRole("button", { name: "Salvar" }).press("Enter");
   await expect(form.getByText("Informe o bairro.")).toBeVisible();
   await expect(form.getByLabel("Bairro")).toBeFocused();
   expect(sent).toHaveLength(1);
-  await form.getByRole("button", { name: "Cancelar" }).click();
+  await form.getByRole("button", { name: "Fechar" }).click();
   await page.getByRole("button", { name: "Descartar" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByRole("button", { name: "Cadastrar imóvel" })).toBeFocused();
@@ -570,6 +598,7 @@ test("the only city of the account comes filled, and closes without a question, 
   const form = sheet(page, "Cadastrar imóvel");
   await expect(form.getByLabel("Cidade")).toHaveValue("Goiânia");
   await expect(form.getByLabel("Estado (UF)")).toHaveValue("GO");
+  await expect(form.getByText("Etapa 1 de 4")).toBeVisible();
   await expectAccessible(page, 320);
   await form.getByRole("button", { name: "Cancelar" }).click();
   await expect(form).toBeHidden();
@@ -911,10 +940,21 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page);
     await open(page, "/imoveis?novo=1", 320);
     const form = sheet(page, "Cadastrar imóvel");
-    await form.getByLabel("Categoria").selectOption("Cobertura");
-    await form.getByRole("button", { name: "Mais dados" }).click();
-    await form.getByRole("button", { name: "Salvar" }).click();
+    const next = form.getByRole("button", { name: "Continuar" });
+    await next.click();
     await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+    await expectNothingLost(page, next);
+    await form.getByRole("radio", { name: "Venda e locação" }).click();
+    await form.getByLabel("Categoria").selectOption("Cobertura");
+    await next.click();
+    await fillPlace(form);
+    for (const title of ["Onde fica", "Preço (opcional)"]) {
+      await expect(step(form, title)).toBeVisible();
+      await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
+      await expectNothingLost(page, next);
+      await next.click();
+    }
+    await expect(step(form, "Medidas e cômodos (opcional)")).toBeFocused();
     await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
   });
 
@@ -1100,7 +1140,7 @@ for (const size of middleSizes) {
     await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
     await expectInPlace(page);
     await page.goto("/imoveis?novo=1");
-    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Salvar" }));
+    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Continuar" }));
     await page.goto(`/imoveis/${id(1)}`);
     const photo = main(page).getByRole("listitem", { name: /^Foto 1 de/ });
     await expect(photo).toBeVisible();

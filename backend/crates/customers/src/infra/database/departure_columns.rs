@@ -97,7 +97,7 @@ const DECIDED: &[Decided] = &[
     Decided {
         table: "deals",
         goes: "development due_on floor_plan property_title property_type property_use simple_stage_since stage_id value_cents",
-        goes_on_a_condition: "loss_reason",
+        goes_on_a_condition: "loss_reason lost_on",
         stays: "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development_id external_reference fee_cents fee_percentage floor_plan_id id position possible_duplicate property_id transferred_at updated_at version workspace_id",
     },
     Decided {

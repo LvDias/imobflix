@@ -26,8 +26,8 @@ pub use invitation::{INVITATION_LIFETIME, Invitation, InvitationData};
 pub use member::{Member, MemberData};
 pub use notice::{EndedMembership, Notice, NoticeKind};
 pub use own_data::{
-    DATA_COPY_WAIT, LeftAccount, OwnAccount, OwnContactChange, OwnData, OwnRegistration,
-    OwnRuleAcceptance, OwnSession, PREVIOUS_EMAIL_LIFETIME,
+    DATA_COPY_WAIT, LeftAccount, OwnAccount, OwnContactChange, OwnDashboard, OwnData,
+    OwnRegistration, OwnRuleAcceptance, OwnSession, PREVIOUS_EMAIL_LIFETIME,
 };
 pub use password_recovery::PasswordRecovery;
 pub use person_event::{PersonEvent, PersonEventKind};

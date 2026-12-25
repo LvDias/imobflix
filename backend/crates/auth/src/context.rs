@@ -12,7 +12,7 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
-use crate::application::ports::{PasswordHasher, Secrets};
+use crate::application::ports::{OwnDashboards, PasswordHasher, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
@@ -73,6 +73,7 @@ pub struct AuthContext {
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
+    pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
 }
 
 impl AuthContext {
@@ -98,11 +99,17 @@ impl AuthContext {
             whatsapp_gateway,
             storage,
             manager_guard: None,
+            own_dashboards: None,
         }
     }
 
     pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
         self.manager_guard = Some(guard);
+        self
+    }
+
+    pub fn with_own_dashboards(mut self, dashboards: Arc<dyn OwnDashboards>) -> Self {
+        self.own_dashboards = Some(dashboards);
         self
     }
 

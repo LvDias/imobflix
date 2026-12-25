@@ -6,6 +6,8 @@ use axum::{Extension, Router};
 use serde_json::{Value, json};
 use shared_kernel::{Actor, InMemoryStorage, clock};
 use sqlx::PgPool;
+use time::Date;
+use time::macros::date;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -400,18 +402,38 @@ async fn a_lost_deal_shows_its_reason_until_it_goes_back_to_an_open_stage(pool: 
     let deal = scene.open(who).await;
     assert_eq!(deal["loss_reason"], "other");
     assert_eq!(deal["stage_id"], json!(scene.stages[6]));
+    let lost_on = async || -> Option<Date> {
+        sqlx::query_scalar("SELECT lost_on FROM customers.deals WHERE lost_on IS NOT NULL")
+            .fetch_optional(&scene.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(lost_on().await, Some(clock::business_date(clock::now())));
+    sqlx::query("UPDATE customers.deals SET lost_on = '2026-12-01' WHERE lost_on IS NOT NULL")
+        .execute(&scene.pool)
+        .await
+        .unwrap();
     let (_, board) = send(&scene.app, who, "GET", "/deals/board", json!({})).await;
     assert_eq!(board["data"][6]["deals"][0]["loss_reason"], "other");
 
     assert_eq!(scene.post(&scene.broker, "close", agreed(2)).await.0, 409);
     let within = json!({ "version": 2, "stage_id": scene.stages[6], "place": "last" });
     assert_eq!(scene.post(who, "place", within).await.0, 200);
+    assert_eq!(
+        lost_on().await,
+        Some(date!(2026 - 12 - 01)),
+        "only a loss dates it"
+    );
     assert_eq!(scene.open(who).await["loss_reason"], "other");
     let back = json!({ "version": 3, "stage_id": scene.stages[1], "place": "first" });
     assert_eq!(scene.post(who, "place", back).await.0, 200);
     assert_eq!(scene.open(who).await["loss_reason"], Value::Null);
+    assert_eq!(lost_on().await, None);
+    let again = json!({ "version": 4, "reason": "price" });
+    assert_eq!(scene.post(who, "lose", again).await.0, 200);
+    assert_eq!(lost_on().await, Some(clock::business_date(clock::now())));
     let (reason, text): (Value, String) =
-        sqlx::query_as("SELECT details, body FROM customers.activities WHERE kind = 'deal_lost'")
+        sqlx::query_as("SELECT details, body FROM customers.activities WHERE kind = 'deal_lost' ORDER BY id LIMIT 1")
             .fetch_one(&scene.pool)
             .await
             .unwrap();

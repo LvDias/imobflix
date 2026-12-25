@@ -247,6 +247,9 @@ impl Purpose {
 }
 
 impl Status {
+    /// The ones that the list opens with.
+    pub const ON_OFFER: &[Self] = &[Self::Available, Self::Reserved];
+
     pub fn fits(self, purpose: Purpose) -> bool {
         match self {
             Self::Sold => purpose.has_sale(),

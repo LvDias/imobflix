@@ -54,13 +54,18 @@ Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs 
 | `description` | "Descrição" | |
 | `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |
 
-Under them, one button (`aria-expanded`) that says what is already filled: "Hoje · Banco Exemplo · Efetivado" with "Mudar". It opens the rest in place; when editing and from md, it starts open. An error in a hidden field opens it.
+No steps here: a simple expense keeps its few taps. Under them, two closed groups, each one a button (`aria-expanded`) that says what is already filled and opens in place. An error in a hidden field opens its group, with the focus on it.
+
+- "Hoje · Banco Exemplo · Efetivado" with "Mudar": account, date and status. From md and when editing, these fields are always in sight, without the button.
+- "Mais detalhes" † with, for example, "Marketing digital · Boleto · 3 parcelas · Mensal · com observação": the rest. Only what is not the default shows, besides the method. It starts closed also from md and when editing.
 
 | Field | Label | Behavior |
 |---|---|---|
+| **"Hoje · …"** | | |
 | `source` | "Conta ou cartão" | select with "Contas bancárias", "Cartões" and "Sem conta". Cards only for Gasto. Starts on the last account used in this book in this browser, if it still exists; otherwise "Sem conta" |
 | `date` | "Data" | today. For a card: "O gasto conta no mês da compra, mesmo que a fatura vença depois." |
 | `status` | radio group "Situação" | below |
+| **"Mais detalhes"** | | |
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |

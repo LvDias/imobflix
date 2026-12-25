@@ -398,7 +398,7 @@ impl ListPropertiesQuery {
     pub fn filter(self) -> PropertyFilter {
         let default = || match self.arrival {
             Some(PropertyArrivalFilterDto::Pending) => Status::ALL.to_vec(),
-            None => vec![Status::Available, Status::Reserved],
+            None => Status::ON_OFFER.to_vec(),
         };
         PropertyFilter {
             text: self.text,

@@ -44,7 +44,7 @@ customers.deal_assignees: deal_id position user_id workspace_id
 customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
 customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
-customers.deals: action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
+customers.deals: action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
 customers.departure_contacts: contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
@@ -76,6 +76,7 @@ customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at
 customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
+dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
 finance.actions: created_at id operation record_ids user_id workspace_id
 finance.assets: book_id created_at deleted_at external_reference id kind name note updated_at value_cents valued_on version workspace_id

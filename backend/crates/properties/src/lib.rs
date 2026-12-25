@@ -8,7 +8,13 @@ pub use application::ports::{
     Disk, DiskSpace, FollowedDeal, FollowedDeals, Member, MemberDirectory, OwnerContact,
     OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
+pub use application::usecases::property::numbers::{
+    Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,
+};
+pub use application::usecases::rental_month::numbers::RentalMonthNumbersUseCase;
+pub use application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
 pub use context::PropertiesContext;
+pub use enterprise::entities::{MonthSums, RentalMonth};
 pub use enterprise::value_objects::{BuildingUse, FollowedStage};
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
@@ -39,6 +45,21 @@ pub use infra::database::{
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};
+
+/// How many properties, for the dashboards. `pool` has the time limit and the connections of who asks.
+/// Who asks also checks `PROPERTIES_ENABLED`.
+pub fn property_numbers(pool: sqlx::PgPool, is_open_to_agencies: bool) -> PropertyNumbersUseCase {
+    let properties = infra::database::PostgresPropertyRepository::new(pool);
+    PropertyNumbersUseCase::new(std::sync::Arc::new(properties), is_open_to_agencies)
+}
+
+/// The sums of the months of the rentals, for the dashboards. Who asks also checks `PROPERTIES_ENABLED`
+/// and `RENTAL_MONTHS_ENABLED`.
+pub fn rental_month_numbers(pool: sqlx::PgPool) -> RentalMonthNumbersUseCase {
+    use application::usecases::rental_month::sum_account::SumAccountMonthsUseCase;
+    let months = infra::database::PostgresRentalMonthRepository::new(pool);
+    RentalMonthNumbersUseCase::new(SumAccountMonthsUseCase::new(std::sync::Arc::new(months)))
+}
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

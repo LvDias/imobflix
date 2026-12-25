@@ -93,7 +93,10 @@ struct BirthdayRow {
     birthday: Date,
 }
 
-fn filtered() -> String {
+/// How many values `filtered` takes. The next one of a query is after them.
+pub(super) const FILTER_BINDS: u8 = 11;
+
+pub(super) fn filtered() -> String {
     let sees = sees_contact("c", 10);
     format!(
         "FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \

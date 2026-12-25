@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { FormSteps, type FormStep, type FormStepsControl } from "@/components/shared/form-steps";
 import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { onTextLossSaid } from "@/components/shared/text-loss";
@@ -111,6 +112,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   whatIsLeft,
   submitLabel,
   pendingLabel,
+  steps,
   onSaved,
   onReload,
   onTyped = ignore,
@@ -131,7 +133,9 @@ export function PropertyForm<Input extends FieldValues, Output>({
   whatIsLeft?: (values: Output) => string | undefined;
   submitLabel?: string;
   pendingLabel?: string;
-  children: React.ReactNode;
+  // In place of `children`.
+  steps?: { control: FormStepsControl; items: FormStep[] };
+  children?: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
   const [explained, setExplained] = useState<React.ReactNode>();
@@ -166,7 +170,8 @@ export function PropertyForm<Input extends FieldValues, Output>({
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (saidLate(error, unconfirmed?.(error, true)) || showFieldFailure(form, error, fieldNames) || !(error instanceof Error)) return;
+      if (saidLate(error, unconfirmed?.(error, true)) || !(error instanceof Error)) return;
+      if (showFieldFailure(form, error, fieldNames)) return steps?.control.showProblem();
       // The page may go away during the reading, and say by itself what became of the text.
       let wasSaid = false;
       const stop = onTextLossSaid(() => {
@@ -184,6 +189,15 @@ export function PropertyForm<Input extends FieldValues, Output>({
     onSaved();
   }
 
+  const send = () => form.handleSubmit(submit, () => steps?.control.showProblem())();
+  const close = isErased(failure?.error) && (
+    <SheetClose asChild>
+      <Button variant="outline" type="button" className="h-11 w-full">
+        Fechar
+      </Button>
+    </SheetClose>
+  );
+
   return (
     <form
       ref={formRef}
@@ -191,7 +205,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!isSubmitting) void form.handleSubmit(submit)();
+        if (!isSubmitting) void (steps ? steps.control.submit(send) : send());
       }}
     >
       {failure?.error instanceof Gone ? (
@@ -203,16 +217,23 @@ export function PropertyForm<Input extends FieldValues, Output>({
       )}
       {explained}
       {children}
-      {isErased(failure?.error) ? (
-        <SheetClose asChild>
-          <Button variant="outline" type="button" className="h-11 w-full">
-            Fechar
-          </Button>
-        </SheetClose>
+      {steps ? (
+        <FormSteps
+          control={steps.control}
+          steps={steps.items}
+          dirty={isDirty}
+          pending={isSubmitting}
+          saveLabel={submitLabel}
+          pendingLabel={pendingLabel}
+          onSave={() => void send()}
+          footer={close || undefined}
+        />
       ) : (
-        <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
-          {submitLabel}
-        </FormSheetFooter>
+        close || (
+          <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
+            {submitLabel}
+          </FormSheetFooter>
+        )
       )}
     </form>
   );
