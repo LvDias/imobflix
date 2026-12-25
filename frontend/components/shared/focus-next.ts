@@ -34,7 +34,7 @@ export function useRemovalLanding() {
   const landingRef = useRef<HTMLElement>(null);
   useEffect(
     () => () => {
-      if (document.activeElement === document.body) landingRef.current?.focus();
+      if (isFocusAround(landingRef.current)) landingRef.current?.focus();
     },
     [],
   );

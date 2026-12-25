@@ -102,7 +102,12 @@ function ListRow({
   const pricesId = useId();
   useLandingAfterRow(rowRef, titleRef);
   const { id, saved_at, saved_by, starts_on, state } = list;
-  const ofList = <span className="sr-only"> da tabela de {formatDay(starts_on)}</span>;
+  const ofList = (
+    <>
+      {" "}
+      <span className="sr-only">da tabela de {formatDay(starts_on)}</span>
+    </>
+  );
 
   async function confirmRemoval() {
     setRemoving(true);

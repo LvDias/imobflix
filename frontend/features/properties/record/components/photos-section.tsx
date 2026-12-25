@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { focusNext, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
+import { focusNext, isFocusAround, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { RecordBlock } from "@/components/shared/record-block";
 import { RecordSection } from "@/components/shared/record-section";
@@ -65,7 +65,7 @@ export function AlbumPhotos({
   function land(id: string, label: string) {
     const row = shownElement(`[id="${id}"]`);
     if (!row) {
-      if (document.activeElement === document.body) headingRef.current?.focus();
+      if (isFocusAround(headingRef.current)) headingRef.current?.focus();
       return;
     }
     focusNext(row, row.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`) ?? row);

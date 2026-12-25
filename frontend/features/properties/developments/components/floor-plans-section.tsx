@@ -93,6 +93,9 @@ export function FloorPlansSection({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { can_manage, category, floor_plans: plans, id, price_list: list } = development;
   const record: PlanRecord = { id, plan: editing, category };
+  const [images, setImages] = useState<{ open: boolean; plan: FloorPlan }>();
+  const imagesOpener = useRef<HTMLElement>(null);
+  const planOfImages = plans.find((plan) => plan.id === images?.plan.id) ?? images?.plan;
 
   return (
     <RecordSection
@@ -121,10 +124,27 @@ export function FloorPlansSection({
               onPrice={
                 canWrite && list ? (opener) => listEditor.show(opener, list.id, `prices.${plan.id}.price`) : undefined
               }
+              onImages={(opener) => {
+                imagesOpener.current = opener;
+                setImages({ open: true, plan });
+              }}
               sectionRef={headingRef}
             />
           ))}
         </ul>
+      )}
+      {/* Outside of the rows: a floor plan that somebody else removed must not take the open sheet away while it sends. */}
+      {images && planOfImages && (
+        <FloorPlanImages
+          developmentId={id}
+          plan={planOfImages}
+          open={images.open}
+          onOpenChange={(open) => setImages({ open, plan: planOfImages })}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (imagesOpener.current?.isConnected ? imagesOpener.current : headingRef.current)?.focus();
+          }}
+        />
       )}
       {canWrite && (
         <RecordSheet
@@ -150,6 +170,7 @@ function PlanRow({
   canRemove,
   onEdit,
   onPrice,
+  onImages,
   sectionRef,
 }: {
   developmentId: string;
@@ -157,6 +178,7 @@ function PlanRow({
   canRemove: boolean;
   onEdit: ((opener: HTMLElement) => void) | undefined;
   onPrice: ((opener: HTMLElement) => void) | undefined;
+  onImages: (opener: HTMLElement) => void;
   sectionRef: React.RefObject<HTMLElement | null>;
 }) {
   const { refresh } = useDevelopmentWrites();
@@ -168,7 +190,17 @@ function PlanRow({
   useLandingAfterRow(rowRef, sectionRef);
   const { availability, checked_on, name } = plan;
   const features = mainFeatures(plan);
-  const ofPlan = <span className="sr-only"> {name}</span>;
+  const ofPlan = (
+    <>
+      {" "}
+      <span className="sr-only">{name}</span>
+    </>
+  );
+  const imagesButton = (
+    <Button type="button" variant="outline" className="h-11 md:h-9" onClick={(event) => onImages(event.currentTarget)}>
+      Imagens ({plan.photos_count}){ofPlan}
+    </Button>
+  );
 
   async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string) {
     setPending(kind);
@@ -214,7 +246,7 @@ function PlanRow({
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
         </p>
-        {!onEdit && plan.photos_count > 0 && <FloorPlanImages developmentId={developmentId} plan={plan} />}
+        {!onEdit && plan.photos_count > 0 && imagesButton}
         {onEdit && (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -234,7 +266,7 @@ function PlanRow({
             >
               Editar{ofPlan}
             </Button>
-            <FloorPlanImages developmentId={developmentId} plan={plan} />
+            {imagesButton}
             {canRemove && (
               <ConfirmDialog
                 trigger={

@@ -89,7 +89,9 @@ it("adds a floor plan with the fields of its category only, and goes to it", asy
   );
   open({ floor_plans: [], missing: ["floor_plans"] });
   expect(await screen.findByText("Nenhuma planta ainda.")).toBeInTheDocument();
-  await userEvent.click(within(screen.getByRole("region", { name: "Falta preencher" })).getByRole("button", { name: /Plantas/ }));
+  const missing = screen.getByRole("region", { name: "Falta preencher" });
+  await userEvent.click(within(missing).getByRole("button", { name: "Falta 1 dado" }));
+  await userEvent.click(within(missing).getByRole("button", { name: "Plantas" }));
   const dialog = await screen.findByRole("dialog", { name: "Adicionar planta" });
   await userEvent.type(within(dialog).getByLabelText("Quartos"), "2");
   await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Sala");

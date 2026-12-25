@@ -41,7 +41,7 @@ export function PriceListSummary({
             {list ? "Nova tabela a partir de" : "A primeira tabela vale a partir de"} {formatDay(next.starts_on)}.
           </p>
           <Button id={nextListButtonId} variant="outline" className="h-11 md:h-9" onClick={showAll}>
-            Ver<span className="sr-only"> a tabela de {formatDay(next.starts_on)}</span>
+            Ver <span className="sr-only">a tabela de {formatDay(next.starts_on)}</span>
           </Button>
         </div>
       )}

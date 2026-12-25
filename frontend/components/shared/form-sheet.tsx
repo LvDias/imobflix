@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +21,7 @@ import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
 
-const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
+const AskBeforeClosing = createContext<(asks: boolean) => void>(() => {});
 const SheetState = createContext({ open: true, asking: false, title: "" });
 
 const discardQuestion = {
@@ -30,15 +30,14 @@ const discardQuestion = {
   leaveLabel: "Descartar",
 };
 
-// The sheet around asks before closing.
+// The sheet around asks before closing. A question on the screen leaves when there is nothing to ask any more.
 export function useAskBeforeClosing(asks: boolean) {
-  const dirtyRef = useContext(DirtyRef);
+  const setAsks = useContext(AskBeforeClosing);
   useLayoutEffect(() => {
-    dirtyRef.current = asks;
-    return () => {
-      dirtyRef.current = false;
-    };
-  }, [asks, dirtyRef]);
+    if (!asks) return;
+    setAsks(true);
+    return () => setAsks(false);
+  }, [asks, setAsks]);
 }
 
 // Closed, or asking whether to discard.
@@ -111,6 +110,10 @@ export function FormSheet({
   const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  const setAsks = useCallback((asks: boolean) => {
+    dirty.current = asks;
+    if (!asks) setAsking(false);
+  }, []);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);
   return (
@@ -147,7 +150,7 @@ export function FormSheet({
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[min(272px,50dvh)] in-data-account-changed:pb-[min(272px,50dvh)]"
         >
           <SheetState value={{ open, asking, title }}>
-            <DirtyRef value={dirty}>{children}</DirtyRef>
+            <AskBeforeClosing value={setAsks}>{children}</AskBeforeClosing>
           </SheetState>
         </div>
         <LeaveDialog

@@ -163,3 +163,71 @@ it("offers the images of a floor plan to who only reads when there are some", as
   expect(await within(sheet).findAllByRole("img")).toHaveLength(2);
   expect(within(sheet).queryByRole("button", { name: "Adicionar imagens" })).not.toBeInTheDocument();
 });
+
+it("keeps the focus in the sheet when an image leaves: on the next one, and then on the title", async () => {
+  server.use(
+    http.delete(`${ofPlan}/:photo`, ({ params }) => {
+      planImages = planImages.filter(({ id }) => id !== params.photo);
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  open();
+  const sheet = await openPlan();
+  const removeFirst = async () => {
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Remover imagem 1" }));
+    const question = await screen.findByRole("alertdialog", { name: "Remover esta imagem?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Remover imagem" }));
+  };
+  await removeFirst();
+  await waitFor(() => expect(within(sheet).getByRole("listitem", { name: "Imagem 1 de 1" })).toHaveFocus());
+  await removeFirst();
+  expect(await within(sheet).findByText("Nenhuma imagem.")).toBeInTheDocument();
+  await waitFor(() => expect(within(sheet).getByRole("heading", { level: 2 })).toHaveFocus());
+});
+
+function holdSending() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.post(ofPlan, async () => {
+      await held;
+      planImages = [...planImages, image("r")];
+      return HttpResponse.json({ data: image("r") }, { status: 201 });
+    }),
+  );
+  return () => release();
+}
+
+it("takes the question away when the sending ends behind it", async () => {
+  const release = holdSending();
+  open();
+  const sheet = await openPlan();
+  await within(sheet).findAllByRole("img");
+  await choose(sheet, file("1.png"));
+  await within(sheet).findByText("Enviando. Falta 1 imagem.");
+  await userEvent.keyboard("{Escape}");
+  const question = await screen.findByRole("alertdialog", { name: "Parar o envio das imagens?" });
+  release();
+  await waitFor(() => expect(question).not.toBeInTheDocument());
+  expect(sheet).toBeInTheDocument();
+  await waitFor(() => expect(within(sheet).getAllByRole("img")).toHaveLength(3));
+});
+
+it("keeps the sheet while it sends when somebody else removes the floor plan", async () => {
+  const release = holdSending();
+  const { client } = open();
+  const sheet = await openPlan();
+  await within(sheet).findAllByRole("img");
+  await choose(sheet, file("1.png"));
+  await within(sheet).findByText("Enviando. Falta 1 imagem.");
+  saved = { ...saved, floor_plans: [] };
+  await client.invalidateQueries();
+  expect(await screen.findByText("Nenhuma planta ainda.")).toBeInTheDocument();
+  expect(within(sheet).getByText("Enviando. Falta 1 imagem.")).toBeInTheDocument();
+  release();
+  await waitFor(() => expect(within(sheet).queryByText("Enviando. Falta 1 imagem.")).not.toBeInTheDocument());
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toHaveFocus());
+});

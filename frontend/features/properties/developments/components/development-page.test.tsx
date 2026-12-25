@@ -255,7 +255,8 @@ describe("editing", () => {
   it("goes from what is missing to the options of the works", async () => {
     open({ works: null, missing: ["works"] });
     const missing = await screen.findByRole("region", { name: "Falta preencher" });
-    await userEvent.click(within(missing).getByRole("button", { name: /Obra/ }));
+    await userEvent.click(within(missing).getByRole("button", { name: "Falta 1 dado" }));
+    await userEvent.click(within(missing).getByRole("button", { name: "Obra" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
     await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Não informada" })).toHaveFocus());
   });
