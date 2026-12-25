@@ -232,8 +232,8 @@ describe("invite", () => {
 describe("an invitation without a clear answer", () => {
   const doubt = "Não deu para confirmar se o convite foi enviado.";
   it.each([
-    ["500", () => fail(500), `${doubt} Confira nos convites pendentes antes de repetir.`],
-    ["no answer", () => HttpResponse.error(), `${doubt} Verifique sua conexão e confira nos convites pendentes antes de repetir.`],
+    ["500", () => fail(500), `${doubt} Toque de novo em Enviar convite: se ele já existir, a tela avisa.`],
+    ["no answer", () => HttpResponse.error(), `${doubt} Verifique sua conexão e toque de novo em Enviar convite: se ele já existir, a tela avisa.`],
     ["the e-mail did not go", () => fail(502, null, "x", "external_service_error"), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
     ["refused", () => fail(403), "Você não tem permissão para fazer isso."],
   ])("%s: says it in the sheet, and the list is read again", async (_, answer, said) => {

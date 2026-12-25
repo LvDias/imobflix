@@ -29,7 +29,8 @@ const schema = z.object({
 const formFields = schema.keyof();
 const alreadyInvited = "Já existe um convite pendente para este e-mail.";
 
-const check = "confira nos convites pendentes antes de repetir";
+// Repeating sends nothing twice: the API refuses an invitation that is pending.
+const sendAgain = "toque de novo em Enviar convite: se ele já existir, a tela avisa";
 const maybeInvitedLate = mayBeSaved("Convidar pessoa", "Confira nos convites pendentes antes de repetir.");
 
 type InviteProps = { kind: AccountKind; isOwner: boolean };
@@ -81,7 +82,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
       {error && !field && (
         <ActionFailure
           error={error}
-          unconfirmed={isEmailNotSent(error) ? undefined : maybeDone(error, "o convite foi enviado", check)}
+          unconfirmed={isEmailNotSent(error) ? undefined : maybeDone(error, "o convite foi enviado", sendAgain)}
           onReload={onDone}
         />
       )}

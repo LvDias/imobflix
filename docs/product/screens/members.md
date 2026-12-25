@@ -37,7 +37,7 @@ A bottom `Sheet` at 360 px and a right one from md. Title "Convidar pessoa".
 - Button "Enviar convite" / "Enviando…". Text: "O convite vale por 7 dias."
 - Success: toast "Convite enviado para {e-mail}." **The same whether or not that e-mail has a login.**
 - Already a member of this account: "Esta pessoa já é membro da conta." Already invited: "Já existe um convite pendente para este e-mail." Both are already visible in the lists above, so nothing leaks.
-- **An answer that does not come, or a 5xx:** the invitation may have gone. In the sheet: "Não deu para confirmar se o convite foi enviado. Confira nos convites pendentes antes de repetir." (without an answer, "Verifique sua conexão e confira nos convites pendentes antes de repetir."); with the sheet or the page left behind: "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir." The list is read again. Repeating never sends a second e-mail: it says that the invitation is pending. When the API answers that the e-mail did not go (`external_service_error`), the invitation was undone, and it is a failure like any other.
+- **An answer that does not come, or a 5xx:** the invitation may have gone. In the sheet: "Não deu para confirmar se o convite foi enviado. Toque de novo em Enviar convite: se ele já existir, a tela avisa." (without an answer, "Verifique sua conexão e toque de novo em Enviar convite: se ele já existir, a tela avisa."); with the sheet or the page left behind: "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir." The list is read again. Repeating never sends a second e-mail: it says that the invitation is pending. When the API answers that the e-mail did not go (`external_service_error`), the invitation was undone, and it is a failure like any other.
 
 ### Change role, finance access, remove
 
@@ -48,6 +48,7 @@ Each row has a "Gerenciar" button that opens a `Sheet` titled with the person's 
 - "Remover da conta" (destructive), after a border. `ConfirmDialog`: "Remover {nome}?", "A pessoa perde o acesso imediatamente. O que ela registrou continua na conta.", buttons "Cancelar" and "Remover membro". Toast: "{nome} não faz mais parte da conta."
 - "Cancelar convite": `ConfirmDialog` "Cancelar o convite?", "O link enviado para {e-mail} deixará de funcionar.", buttons "Voltar" and "Cancelar convite". Without a clear answer: "Não deu para confirmar se o convite foi cancelado. Confira se ele ainda está na lista."
 - "Reenviar": toast "Convite reenviado. O link anterior não vale mais." The e-mail did not go (`external_service_error`): "O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite." Without a clear answer: "Não deu para confirmar se o convite foi reenviado. Se ele não chegar, reenvie: só o último link vale."
+- **Limits:** changing a role or removing a person still says that it failed when the answer is lost, and it may have been done; the list is read again. "Reenviar" and "Cancelar convite" say nothing when the page is left before the answer.
 
 ### Layout
 
