@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -6,9 +7,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AddressMatch, CapturedProperty, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
-    PropertyChange, PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces,
-    StoredProperty,
+    AddressMatch, ArrivalToReview, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
+    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, RemovedProperty,
+    StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Reach, SeenBy};
 use crate::enterprise::entities::{Listing, Property, PropertyRecord};
@@ -260,6 +261,22 @@ impl PropertyRepository for InMemoryPropertyRepository {
     }
 
     /// No rental is registered here: the tests of the route have them.
+    async fn new_arrivals(&self, _: Uuid, _: &[Uuid]) -> Result<HashSet<Uuid>, UseCaseError> {
+        Ok(HashSet::new())
+    }
+
+    async fn find_arrival(
+        &self,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<Option<ArrivalToReview>, UseCaseError> {
+        Ok(None)
+    }
+
+    async fn review_arrival(&self, _: &Actor, _: Uuid, _: OutboxEvent) -> Result<(), UseCaseError> {
+        Err(UseCaseError::NotFound("property"))
+    }
+
     async fn has_rental_in_force(&self, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
     }
@@ -290,9 +307,10 @@ impl PropertyRepository for InMemoryPropertyRepository {
             HistoryKind::Registered => events.push(HistoryEvent::Registered),
             HistoryKind::Removed => events.push(HistoryEvent::Removed),
             HistoryKind::Restored => events.push(HistoryEvent::Restored),
+            HistoryKind::Arrived => events.push(HistoryEvent::Arrived),
             HistoryKind::StatusChanged => events.push(HistoryEvent::StatusChanged {
-                from: before.record().status,
-                to: after.record().status,
+                from: Some(before.record().status),
+                to: Some(after.record().status),
             }),
         }
         events.extend(prices.into_iter().map(HistoryEvent::PriceChanged));
@@ -444,7 +462,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let prices = prices.filter_map(|line| match line.event {
             HistoryEvent::PriceChanged(price) => Some(PricedLine {
                 price,
-                changed_by_member_id: line.changed_by_member_id?,
+                changed_by_member_id: line.changed_by_member_id,
                 changed_at: line.changed_at,
             }),
             _ => None,

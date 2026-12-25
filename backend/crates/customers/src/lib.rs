@@ -10,12 +10,14 @@ pub use application::ports::{
     WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesPreview, PropertyAuthorizations, RentalLink,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
+    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
+    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PropertiesOnTheWay,
+    PropertiesPreview, PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyToCopy,
+    RentalLink,
 };
 pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
@@ -29,19 +31,19 @@ pub use enterprise::value_objects::{PropertyUse, SimpleStage};
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
     AccountManagers, FollowedDeal, HeldContact, LastAnonymized, NamedContact, NamedDeal,
-    NamedInRecord, OwnedProperties, PropertiesLeaving, PropertyLock, RecordIds, RecordLock,
-    contact_names, contact_names_in_record, deal_names, followed_deals, hold_contacts,
-    hold_for_rental, hold_for_write, hold_member_alone, lock_records, needs_answer_of,
-    read_named_in_record, records_seen,
+    NamedInRecord, OwnedProperties, PropertiesLeaving, PropertyArrival, PropertyLock,
+    PropertyPackage, RecordIds, RecordLock, contact_names, contact_names_in_record, deal_names,
+    followed_deals, hold_contacts, hold_for_rental, hold_for_write, hold_member_alone,
+    lock_records, needs_answer_of, read_named_in_record, records_seen,
 };
 pub use infra::events::CaptorToldConsumer;
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
     DepartureSwitches, apply_erasures, broker_requests, clean_up, deliver_packages,
     departure_arrivals, departure_copies, departure_holds, departure_leftovers, departure_notices,
-    departure_originals, departure_requests, departure_routines, departure_waits, erasure_emails,
-    erasures, follow_departures, lost_files, owner_notice_emails, package_routines,
-    send_owner_notices,
+    departure_originals, departure_property_arrivals, departure_property_copies,
+    departure_requests, departure_routines, departure_waits, erasure_emails, erasures,
+    follow_departures, lost_files, owner_notice_emails, package_routines, send_owner_notices,
 };
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

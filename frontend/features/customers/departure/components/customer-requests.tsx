@@ -27,7 +27,7 @@ type Act = (action: RequestAction, opener: HTMLElement) => void;
 type Acting = { action: RequestAction; request: CustomerRequest; waitForAnswer: (waits: boolean) => void };
 
 // What the customers who left with this person asked the agency for.
-export function CustomerRequests({ departureId }: { departureId: string }) {
+export function CustomerRequests({ departureId, hasProperties }: { departureId: string; hasProperties: boolean }) {
   const query = useCustomerRequests(departureId);
   const { sheet, show, landOn } = useSheet(titleRef);
   const [acting, setActing] = useState<Acting>();
@@ -70,6 +70,7 @@ export function CustomerRequests({ departureId }: { departureId: string }) {
           key={`${acting.request.id}-${acting.action}`}
           departureId={departureId}
           action={acting.action}
+          hasProperties={hasProperties}
           request={rows.find(({ id }) => id === acting.request.id) ?? acting.request}
           waitForAnswer={acting.waitForAnswer}
           sheet={sheet}

@@ -174,6 +174,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool: pool.clone(),
         properties: Arc::new(PropertiesOfCustomers {
             encryption: encryption.clone(),
+            photo_space: Some(config.photo_space.clone()),
         }),
         encryption,
         members: Arc::new(AuthMemberDirectory::new(pool.clone())),

@@ -5,6 +5,8 @@ mod on_leaving;
 mod originals;
 mod owned_properties;
 mod plain_restore;
+mod property_arrivals;
+mod property_copies;
 mod rental_holds;
 mod rentals;
 mod routines;
@@ -37,7 +39,7 @@ impl Storage for PausingStorage {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<(), UseCaseError> {
-        if key.starts_with("departure-packages/") {
+        if key.starts_with("departure-") {
             self.is_copying.notify_one();
             self.go_on.notified().await;
         }

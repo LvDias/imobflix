@@ -153,6 +153,8 @@ describe("the properties of a departure", () => {
     properties = both;
     renderSignedIn(<MemberDeparturePage id="saida" />, permissions, "agency", isOn);
     expect(await lines("Imóveis")).toEqual(["IM-0002: saiu da imobiliária", "IM-0003: espera o fim de uma retenção"]);
+    // The same words with one that waits and one that left.
+    expect(screen.getByText(/^Quando um imóvel sai da imobiliária, ele some das telas\./)).toBeInTheDocument();
     const found = screen.queryAllByRole("link", { name: "Ver imóveis sem captador" });
     expect(found.map((link) => link.getAttribute("href"))).toEqual(
       Array(links).fill("/imoveis?captador=ninguem&situacao=todas"),

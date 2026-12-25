@@ -21,15 +21,17 @@ pub use development_repository::{
 };
 pub use document_repository::{DocumentRepository, MAX_DOCUMENTS};
 pub use owner_repository::{OwnerRepository, OwnersUpdate};
-pub use photo_repository::{PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered};
+pub use photo_repository::{
+    PhotoAlbum, PhotoOrder, PhotoRepository, PhotosWaiting, Recorded, Registered, WaitingReason,
+};
 pub use price_list_repository::{
     ListedPrice, PriceListChange, PriceListNotice, PriceListRepository, PriceListWrite,
     StoredPriceList,
 };
 pub use property_repository::{
-    AddressMatch, AuthorizationFilter, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
-    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, PropertySort,
-    RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
+    HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository,
+    PropertySort, RemovedProperty, StatePlaces, StoredProperty,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
 pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};

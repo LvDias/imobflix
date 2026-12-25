@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
@@ -6,7 +8,7 @@ use uuid::Uuid;
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
 use crate::enterprise::value_objects::{
-    BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+    ArrivedAuthorization, BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +67,8 @@ pub struct PropertyFilter {
     pub captor_member_ids: Vec<Uuid>,
     pub may_be_repeated: bool,
     pub without_captor: bool,
+    /// The ones that arrived from an agency and nobody marked as seen.
+    pub new_arrivals: bool,
     pub sort: PropertySort,
 }
 
@@ -114,7 +118,8 @@ pub struct AddressMatch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PricedLine {
     pub price: PriceChange,
-    pub changed_by_member_id: Uuid,
+    /// None in what happened before the property arrived.
+    pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 
@@ -123,17 +128,33 @@ pub enum HistoryEvent {
     Registered,
     Updated(Vec<Section>),
     PriceChanged(PriceChange),
-    StatusChanged { from: Status, to: Status },
+    /// Without them when somebody else changed it before the property arrived.
+    StatusChanged {
+        from: Option<Status>,
+        to: Option<Status>,
+    },
     Removed,
     Restored,
+    /// In the individual account of a broker who left an agency.
+    Arrived,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryLine {
     pub event: HistoryEvent,
-    /// None when it came from the erasure of the owner.
+    /// None when it came from the erasure of the owner, and in what happened before the property arrived.
     pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
+}
+
+/// What to check in a property that came with its broker from an agency, which is never named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArrivalToReview {
+    pub arrived_at: OffsetDateTime,
+    pub reviewed_at: Option<OffsetDateTime>,
+    pub authorization: Option<ArrivedAuthorization>,
+    pub missing_files_count: i64,
+    pub has_rental_without_party: bool,
 }
 
 #[async_trait]
@@ -200,6 +221,27 @@ pub trait PropertyRepository: Send + Sync {
 
     /// Each one once, in no order.
     async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError>;
+
+    /// Of these, the ones that arrived and nobody marked as seen.
+    async fn new_arrivals(
+        &self,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, UseCaseError>;
+
+    async fn find_arrival(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ArrivalToReview>, UseCaseError>;
+
+    /// The first time stays, and is the only one recorded. Not found: it did not arrive.
+    async fn review_arrival(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError>;
 

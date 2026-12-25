@@ -207,6 +207,27 @@ async fn only_the_live_deals_of_others_are_followed_and_the_ended_ones_for_30_da
 }
 
 #[sqlx::test(migrations = false)]
+async fn nobody_follows_a_deal_of_a_property_that_waits_to_leave_or_left(pool: PgPool) {
+    let followed = Followed::new(&pool).await;
+    let team = &followed.team;
+    for change in [
+        "UPDATE properties.properties SET belongs_to = 'captor', leaving_since = now() WHERE id = $1",
+        "UPDATE properties.properties SET belongs_to = 'captor', leaving_since = now(), transferred_at = now() \
+         WHERE id = $1",
+    ] {
+        assert_eq!(followed.seen_by_caio().await.as_array().unwrap().len(), 1);
+        followed.set(change, followed.property).await;
+        let answer = get_as(&team.router, &team.of_caio, &followed.uri()).await;
+        refused(&(answer.0.as_u16(), answer.1), 404, "not_found");
+        let mine = read(&team.router, &team.of_caio, MINE).await;
+        assert_eq!(mine["data"], json!([]), "{change}");
+        let back = "UPDATE properties.properties SET belongs_to = 'agency', leaving_since = NULL, \
+                    transferred_at = NULL WHERE id = $1";
+        followed.set(back, followed.property).await;
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn who_attends_the_deal_is_told_that_the_captor_follows_it(pool: PgPool) {
     let followed = Followed::new(&pool).await;
     let team = &followed.team;

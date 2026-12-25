@@ -86,6 +86,8 @@ struct BrokerRequestDto {
     place: CustomerPlaceDto,
     /// Only with place left, and only for an erasure. The term already erased the copy of the agency, and the person is still an owner of a property, or gave an authorization, there: done takes them out of these too, and the record has no page to open.
     is_copy_erased: bool,
+    /// done to an erasure would wait: the agency keeps the only copy of a property that left with the broker and names the person. False again once that copy is made, and nothing says that it was.
+    waits_for_property_copy: bool,
     kind: CustomerRequestKindDto,
     /// What to correct.
     note: Option<String>,
@@ -106,6 +108,7 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
             customer_name: one.request.customer_name,
             place: one.request.place.into(),
             is_copy_erased: one.request.is_copy_erased,
+            waits_for_property_copy: one.request.waits_for_property_copy,
             kind: one.request.kind.into(),
             note: one.request.note,
             recorded_on: clock::business_date(one.request.recorded_at),

@@ -95,7 +95,7 @@ pub(super) struct RequestRow {
     items_told_on: Option<Date>,
     pub(super) is_refused: bool,
     /// The customer left with the broker: only the copy of the agency is erased, and nothing is waited for.
-    has_departed: bool,
+    pub(super) has_departed: bool,
     /// By an owner or admin, to what who left recorded: no term is left.
     is_agreed: bool,
 }
@@ -286,6 +286,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             contact_name: sees.then_some(row.contact_name),
             is_contact_removed: row.is_contact_removed,
             is_only_agency_copy: row.is_only_agency_copy,
+            waits_for_property_copy: false,
             target: target(&shown.target, shown.block.as_deref(), shown.document_id)?,
             status: stored(
                 "erasure_requests.status",
@@ -1210,6 +1211,18 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 Kept::Until(from) => Some(from),
                 Kept::No | Kept::WhileRented => None,
             };
+        }
+        // As `settle` decides.
+        let left = |erasure: &&mut ListedErasure| {
+            erasure.status == ErasureStatus::Open
+                && erasure.is_only_agency_copy
+                && erasure.target == ErasureTarget::Contact
+        };
+        for erasure in listed.iter_mut().filter(left) {
+            let (workspace_id, contact_id) = (scope.workspace_id(), erasure.contact_id);
+            let properties = self.properties.as_ref();
+            erasure.waits_for_property_copy =
+                waits_for_a_property(&mut conn, properties, workspace_id, contact_id).await?;
         }
         let seen = |erasure: &&mut ListedErasure| {
             erasure.status == ErasureStatus::Open && erasure.contact_name.is_some()

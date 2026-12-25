@@ -725,6 +725,23 @@ async fn the_operator_is_told_when_the_photos_reach_80_percent_and_when_the_disk
             "{total} {free_percent}"
         );
     }
+
+    // The copies of the photos of who left take the space of the server until they arrive.
+    api.run(
+        "WITH package AS (INSERT INTO properties.departure_packages (id, workspace_id, departure_id, property_id, \
+         content, checked_at) VALUES (uuidv7(), uuidv7(), uuidv7(), uuidv7(), 'x', now()) RETURNING id), \
+         copied (kind, width, size) AS (VALUES ('photo', NULL, 300000), ('photo_version', 480, 200000), \
+         ('document', NULL, 700000)) \
+         INSERT INTO properties.departure_package_files (id, workspace_id, package_id, kind, of_id, width, details, \
+         storage_key, sha256, size_bytes) SELECT uuidv7(), uuidv7(), package.id, kind, uuidv7(), width, 'x', \
+         uuidv7()::text, decode(repeat('ab', 32), 'hex'), size FROM package, copied",
+    )
+    .await;
+    let photos = PostgresPhotoRepository::new(pool.clone(), ample_space());
+    assert_eq!(photos.used_bytes().await.unwrap(), 8_500_000);
+    api.run("UPDATE properties.departure_package_files SET arrived_at = now()")
+        .await;
+    assert_eq!(photos.used_bytes().await.unwrap(), 8_000_000);
 }
 
 #[sqlx::test(migrations = false)]

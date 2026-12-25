@@ -14,13 +14,15 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    ChangePropertyCaptorBody, ListPropertiesQuery, PropertyCaptorListResponse,
-    PropertyHistoryListResponse, PropertyListResponse, PropertyMatchListResponse,
-    PropertyMatchesBody, PropertyOverviewResponse, PropertyPageQuery, PropertyPlacesResponse,
-    PropertyPriceChangeListResponse, PropertyResponse, RegisterPropertyBody, RemovePropertyQuery,
-    RemovedPropertyListResponse, SetPropertyStatusBody, UpdatePropertyBody, WithCover,
+    ChangePropertyCaptorBody, ListPropertiesQuery, PropertyArrivalResponse,
+    PropertyCaptorListResponse, PropertyHistoryListResponse, PropertyListResponse,
+    PropertyMatchListResponse, PropertyMatchesBody, PropertyOverviewResponse, PropertyPageQuery,
+    PropertyPlacesResponse, PropertyPriceChangeListResponse, PropertyResponse,
+    RegisterPropertyBody, RemovePropertyQuery, RemovedPropertyListResponse, SetPropertyStatusBody,
+    UpdatePropertyBody, WithCover,
 };
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
+use crate::application::usecases::property::arrival::PropertyArrivalUseCase;
 use crate::application::usecases::property::change_captor::{
     ChangeCaptorRequest, ChangeCaptorUseCase,
 };
@@ -69,6 +71,8 @@ use crate::infra::database::PostgresPropertyRepository;
     list_removed_properties,
     get_property,
     get_property_overview,
+    get_property_arrival,
+    review_property_arrival,
     update_property,
     remove_property,
     set_property_status,
@@ -90,6 +94,7 @@ struct PropertyState {
     list_removed: Arc<ListRemovedPropertiesUseCase>,
     get: Arc<GetPropertyUseCase>,
     get_overview: Arc<GetPropertyOverviewUseCase>,
+    arrival: Arc<PropertyArrivalUseCase>,
     update: Arc<UpdatePropertyUseCase>,
     remove: Arc<RemovePropertyUseCase>,
     set_status: Arc<SetPropertyStatusUseCase>,
@@ -118,6 +123,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         list_removed: Arc::new(ListRemovedPropertiesUseCase::new(desk.clone())),
         get: Arc::new(GetPropertyUseCase::new(desk.clone())),
         get_overview: Arc::new(GetPropertyOverviewUseCase::new(desk.clone())),
+        arrival: Arc::new(PropertyArrivalUseCase::new(desk.clone())),
         update: Arc::new(UpdatePropertyUseCase::new(desk.clone())),
         remove: Arc::new(RemovePropertyUseCase::new(desk.clone())),
         set_status: Arc::new(SetPropertyStatusUseCase::new(desk.clone())),
@@ -139,6 +145,11 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
                 .delete(remove_property),
         )
         .route("/properties/{id}/overview", get(get_property_overview))
+        .route("/properties/{id}/arrival", get(get_property_arrival))
+        .route(
+            "/properties/{id}/arrival/reviewed",
+            post(review_property_arrival),
+        )
         .route("/properties/{id}/status", put(set_property_status))
         .route("/properties/{id}/captor", put(change_property_captor))
         .route(
@@ -594,4 +605,48 @@ async fn restore_property(
     let request = RestorePropertyRequest { id };
     let response = state.restore.handle(&actor, request).await?;
     Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/{id}/arrival",
+    tag = "property",
+    operation_id = "getPropertyArrival",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "What to check in a property that came with the broker from an agency. data is null when it did not", body = PropertyArrivalResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not found, properties are turned off, or the account is an agency, where none arrives", body = ErrorBody),
+    )
+)]
+async fn get_property_arrival(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<PropertyArrivalResponse>, UseCaseError> {
+    let arrival = state.arrival.get(&actor, property_id(id)?).await?;
+    Ok(Json(arrival.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/arrival/reviewed",
+    tag = "property",
+    operation_id = "reviewPropertyArrival",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "The broker checked it. The first time stays"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No property:write", body = ErrorBody),
+        (status = 404, description = "Not found, it did not arrive from an agency, properties are turned off, or the account is an agency", body = ErrorBody),
+    )
+)]
+async fn review_property_arrival(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    state.arrival.review(&actor, property_id(id)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

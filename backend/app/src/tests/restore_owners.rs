@@ -5,7 +5,7 @@ use super::deal_properties::{buyer, close, deal};
 use super::property_authorizations::give;
 use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
 use super::rental_money::{record, stored_month};
-use super::restore::{BACKUP, KEEP, erase_authorization, run};
+use super::restore::{BACKUP, GUIDE, KEEP, erase_authorization, run};
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -842,4 +842,106 @@ async fn a_full_restore_shows_the_property_of_a_broker_who_was_lost(pool: PgPool
     run(&restored, sessions).await;
     changed.expect_kept(&restored).await;
     drop_copy(&changed.now.pool, restored).await;
+}
+
+/// The part of the guide for who was invited again. Answers how many properties still wait.
+async fn gives_back(aside: &PgPool, restored: &PgPool) -> i64 {
+    let (_, part) = GUIDE
+        .split_once("### Give the property back to its broker")
+        .unwrap();
+    let queries = part.lines().filter_map(|line| {
+        let query = line.trim().strip_prefix("-c \"")?;
+        query.rsplit_once('"').map(|(query, _)| query)
+    });
+    let mut lines = Vec::new();
+    for query in queries.take(2) {
+        let written: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(query.to_string()))
+            .fetch_all(aside)
+            .await
+            .unwrap();
+        assert!(!written.is_empty(), "{query}");
+        assert!(!written.join("").contains('@'), "no e-mail goes to a file");
+        lines.extend(written);
+    }
+    run(restored, &lines.join("\n")).await[0].get(1)
+}
+
+/// The user is the one with that e-mail, or a new one.
+async fn enters(pool: &PgPool, account: Uuid, email: &str, member_id: Uuid) {
+    let mut tx = pool.begin().await.unwrap();
+    // One of the accounts here does not exist.
+    for sql in [
+        "SET LOCAL session_replication_role = replica",
+        "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, \
+         email_verified_at, phone_verified_at, created_at, updated_at) \
+         SELECT gen_random_uuid(), 'Pessoa Inventada', $1, $1, '+55629' || right(md5($1), 8), 'x', \
+         now(), now(), now(), now() \
+         WHERE NOT EXISTS (SELECT FROM auth.users WHERE email_normalized = $1)",
+    ] {
+        let entered = sqlx::query(sql);
+        let entered = if sql.contains("$1") {
+            entered.bind(email)
+        } else {
+            entered
+        };
+        entered.execute(&mut *tx).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         SELECT $1, $2, id, 'broker', 'agency', now(), now() FROM auth.users WHERE email_normalized = $3",
+    )
+    .bind(member_id)
+    .bind(account)
+    .bind(email)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_goes_back_only_to_the_same_person_invited_again(pool: PgPool) {
+    const LOST: &str = "nina@example.com";
+    let (changed, restored) = sides_changed(pool).await;
+    let (now, agency) = (&changed.now, changed.now.agency);
+    let of_the_lost = changed.of_newcomer[1];
+    let old = sides(&now.pool).await;
+    let old = old.iter().find(|(id, ..)| *id == of_the_lost).unwrap();
+    enters(&now.pool, agency, LOST, old.2.unwrap()).await;
+    run(&restored, &what_the_guide_hides(&now.pool).await).await;
+    // Bia is in the restored database, and left the team: her property is not of whoever comes after.
+    let left = "UPDATE auth.members SET deleted_at = now() WHERE id = $1";
+    let left = sqlx::query(left).bind(now.bia_id);
+    left.execute(&restored).await.unwrap();
+    enters(&restored, agency, "bia@example.com", Uuid::now_v7()).await;
+
+    let before = sides(&restored).await;
+    enters(&restored, agency, "outra@example.com", Uuid::now_v7()).await;
+    enters(&restored, Uuid::now_v7(), LOST, Uuid::now_v7()).await;
+    assert_eq!(gives_back(&now.pool, &restored).await, 1);
+    assert_eq!(sides(&restored).await, before);
+
+    let again = Uuid::now_v7();
+    enters(&restored, agency, LOST, again).await;
+    let is_verified = async |is_verified: bool| {
+        let verified = "UPDATE auth.users SET email_verified_at = CASE WHEN $2 THEN now() END \
+                        WHERE email_normalized = $1";
+        let verified = sqlx::query(verified).bind(LOST).bind(is_verified);
+        verified.execute(&restored).await.unwrap();
+    };
+    is_verified(false).await;
+    assert_eq!(gives_back(&now.pool, &restored).await, 1);
+    assert_eq!(sides(&restored).await, before);
+    is_verified(true).await;
+    let mut wanted = before;
+    for (id, _, captor) in &mut wanted {
+        if *id == of_the_lost {
+            *captor = Some(again);
+        }
+    }
+    for _ in 0..2 {
+        assert_eq!(gives_back(&now.pool, &restored).await, 0);
+        assert_eq!(sides(&restored).await, wanted);
+    }
+    drop_copy(&now.pool, restored).await;
 }

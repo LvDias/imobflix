@@ -38,6 +38,34 @@ pub fn property_departed(
     .into_event(actor.workspace_id())
 }
 
+/// Of the account it arrived in, and never where it came from.
+pub fn property_arrived(
+    actor: &Actor,
+    property_id: Uuid,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    AuditEntry::new(
+        actor,
+        AuditAction::Created,
+        "property",
+        property_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+pub fn arrival_reviewed(actor: &Actor, property_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("arrival", "reviewed");
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "property",
+        property_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
 /// The ones of the agency, which stay without a captor. One record for all.
 pub fn captor_left(
     actor: &Actor,

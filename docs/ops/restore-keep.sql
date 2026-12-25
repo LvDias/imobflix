@@ -58,6 +58,12 @@ DO $$ BEGIN
             RAISE EXCEPTION 'a property left an agency with its broker: restore a version that has properties.properties.leaving_since';
         END IF;
     END IF;
+    -- This script does not bring the copies yet, and each may be the only one.
+    IF to_regclass('was_properties.departure_packages') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_properties.departure_packages) THEN
+            RAISE EXCEPTION 'properties were copied for a broker who left: this script cannot keep them yet';
+        END IF;
+    END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
@@ -118,8 +124,9 @@ BEGIN
     EXECUTE format('UPDATE %s t SET %s FROM was_%s w WHERE w.%I = t.%I', target, names, target, key, key);
 END $$;
 
--- Leaves in the table only the rows of the current database, in the columns that both versions have.
-CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true')
+-- Leaves in the table only the rows of the current database, in the columns that both versions have. With `adds`,
+-- the rows of the backup stay too.
+CREATE PROCEDURE pg_temp.replace_rows(target text, condition text DEFAULT 'true', adds boolean DEFAULT false)
 LANGUAGE plpgsql AS $$
 DECLARE
     names text;
@@ -127,7 +134,9 @@ BEGIN
     IF to_regclass(target) IS NULL THEN
         RETURN;
     END IF;
-    EXECUTE format('DELETE FROM %s', target);
+    IF NOT adds THEN
+        EXECUTE format('DELETE FROM %s', target);
+    END IF;
     IF to_regclass('was_' || target) IS NULL THEN
         RETURN;
     END IF;
@@ -135,7 +144,8 @@ BEGIN
       FROM pg_attribute t JOIN pg_attribute s ON s.attname = t.attname AND s.attrelid = ('was_' || target)::regclass
      WHERE t.attrelid = target::regclass AND t.attnum > 0 AND NOT t.attisdropped AND t.attgenerated = ''
        AND s.attnum > 0 AND NOT s.attisdropped;
-    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s', target, names, condition);
+    EXECUTE format('INSERT INTO %1$s (%2$s) SELECT %2$s FROM was_%1$s w WHERE %3$s %4$s', target, names, condition,
+        CASE WHEN adds THEN 'ON CONFLICT DO NOTHING' ELSE '' END);
 END $$;
 
 -- Answers with the rows of the backup where the current database would answer: what the script copies stays as it was.
@@ -629,6 +639,8 @@ DO $$ BEGIN
 END $$;
 DO $$ DECLARE
     photo_owner text := 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)';
+    of_a_kept_property text := 'EXISTS (SELECT 1 FROM was_properties.properties o JOIN properties.properties p ON p.id = o.id
+        WHERE o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL))';
 BEGIN
     IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL THEN
         CALL pg_temp.copy_rows('properties.properties', '{workspace_id,action_id,code_number}', 'w.deleted_at IS NOT NULL OR w.anonymized_at IS NOT NULL');
@@ -652,12 +664,8 @@ BEGIN
               FROM was_properties.properties w WHERE w.id = t.id;
             CALL pg_temp.replace_rows('properties.departure_properties', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
-        INSERT INTO properties.price_changes
-        SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
-          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
-        INSERT INTO properties.history
-        SELECT w.* FROM was_properties.history w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)
-          JOIN properties.properties p ON p.id = o.id ON CONFLICT DO NOTHING;
+        CALL pg_temp.replace_rows('properties.price_changes', of_a_kept_property, true);
+        CALL pg_temp.replace_rows('properties.history', of_a_kept_property, true);
         IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
             -- Without its row, the API erases the image for good in less than an hour.
             IF to_regclass('properties.developments') IS NOT NULL AND to_regclass('was_properties.developments') IS NOT NULL THEN

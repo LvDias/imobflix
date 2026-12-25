@@ -58,6 +58,8 @@ pub struct BrokerRequest {
     pub place: CustomerPlace,
     /// By its term, before anybody answered. The person is still in a property or an authorization.
     pub is_copy_erased: bool,
+    /// An erasure that would wait: a property of who left names the person, and its copy is not made.
+    pub waits_for_property_copy: bool,
     pub kind: CustomerRequestKind,
     pub customer_name: String,
     pub note: Option<String>,

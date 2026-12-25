@@ -12,6 +12,7 @@ use super::departure_requests::document_hash;
 use super::erasure::{Cause, deals_of, erase, lock_deals_of_person};
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::people_of;
+use super::postgres_departure_request_repository::copied_since;
 use crate::application::audit::original_erased;
 use crate::application::repositories::traits::{
     CopyOutside, Departed, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles,
@@ -232,6 +233,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .bind(contact_id)
         .fetch_one(&mut *tx)
         .await?;
+        let since = found_since(today);
+        let copied = copied_since(&mut tx, properties, Some(workspace_id), since).await?;
         let hash = document.map(|number| document_hash(&self.encryption, workspace_id, &number));
         let cause = Cause::Term;
         let erased = erase(
@@ -246,7 +249,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .await?;
         sqlx::query(
             "UPDATE customers.departure_contacts SET original_erased_at = $4, document_hash = \
-             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 THEN $5::bytea END \
+             CASE WHEN (left_at AT TIME ZONE 'America/Sao_Paulo')::date >= $6 OR $7 THEN $5::bytea END \
              WHERE workspace_id = $1 AND departure_id = $2 AND contact_id = $3",
         )
         .bind(workspace_id)
@@ -254,7 +257,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         .bind(contact_id)
         .bind(now)
         .bind(hash)
-        .bind(found_since(today))
+        .bind(since)
+        .bind(copied.contains(&contact_id))
         .execute(&mut *tx)
         .await?;
         let event = original_erased(workspace_id, contact_id, &erased)?;

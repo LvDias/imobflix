@@ -61,6 +61,7 @@ impl ListErasuresUseCase {
                 // The property may be one that they do not see, and a reason given only sometimes would tell it.
                 if !manages {
                     listed.kept_by = None;
+                    listed.waits_for_property_copy = false;
                 }
                 if !is_manager {
                     listed.closings.clear();

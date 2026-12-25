@@ -593,7 +593,7 @@ impl From<Option<Penalty>> for PropertyRentalPenaltyResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account"
+    description = "fields only with corrected, and never with their values. adjustment with adjusted and adjustment_undone. ends_on with renewed, ended_on with ended, and with corrected when it changed, and penalty_cents with ended. changed_by is null when the person left the account, or when it was before the property arrived"
 )]
 struct PropertyRentalChangeDto {
     kind: PropertyRentalEventKindDto,

@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
@@ -113,6 +114,14 @@ impl MemberDirectory for InMemoryMemberDirectory {
             member.user_id == user_id && member.is_owner && !member.is_in_agency
         });
         Ok(own.map(|(workspace_id, _)| *workspace_id))
+    }
+
+    async fn individual_account_since(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Option<OffsetDateTime>, UseCaseError> {
+        let account = self.individual_account_of(user_id).await?;
+        Ok(account.map(|_| OffsetDateTime::UNIX_EPOCH))
     }
 
     async fn accepted_names(

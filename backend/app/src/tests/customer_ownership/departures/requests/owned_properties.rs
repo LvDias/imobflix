@@ -11,7 +11,7 @@ const CLOSING: &str = "INSERT INTO customers.closing_owners (workspace_id, deal_
 
 impl Asked {
     /// The routes and the routines delete from the same storage.
-    async fn with_a_property(pool: PgPool) -> Self {
+    pub(super) async fn with_a_property(pool: PgPool) -> Self {
         let mut asked = Self::begin(pool, 1).await;
         let auth = auth_context(asked.app.clone(), asked.emails.clone(), Arc::default());
         let router = http::router(
@@ -68,7 +68,7 @@ impl Asked {
         kept.await.unwrap();
     }
 
-    async fn property(&self) -> String {
+    pub(super) async fn property(&self) -> String {
         let rows = "SELECT format('emptied %s, authorizations %s', bool_and(anonymized_at IS NOT NULL)::text, \
                     (SELECT count(*) FROM properties.authorizations)) FROM properties.properties";
         let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
@@ -193,8 +193,8 @@ async fn audited(asked: &Asked) -> String {
     text(&asked.pool, events).await
 }
 
-const WHOLE: &str = "emptied false, authorizations 1, files 1";
-const EMPTIED: &str = "emptied true, authorizations 0, files 0";
+pub(super) const WHOLE: &str = "emptied false, authorizations 1, files 1";
+pub(super) const EMPTIED: &str = "emptied true, authorizations 0, files 0";
 
 /// An owner, who gave an authorization, and also of a removed property. Out of all of them, the term takes them.
 #[sqlx::test(migrations = false)]
@@ -594,7 +594,7 @@ async fn a_request_by_the_document_ends_what_was_passed_on(pool: PgPool) {
 }
 
 /// The property left with Bia and has no copy outside yet, so the one of the agency is the only one.
-async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
+pub(super) async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
     let asked = Asked::with_a_property(pool).await;
     leaves_with_bia(&asked, is_waiting).await;
     asked.copy().await;
@@ -602,7 +602,7 @@ async fn with_the_only_copy(pool: PgPool, is_waiting: bool) -> Asked {
     asked
 }
 
-async fn leaves_with_bia(asked: &Asked, is_waiting: bool) {
+pub(super) async fn leaves_with_bia(asked: &Asked, is_waiting: bool) {
     let left = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = e.member_id, \
                 leaving_since = now(), transferred_at = CASE WHEN NOT $1 THEN now() END FROM customers.departures e";
     let listed = "INSERT INTO properties.departure_properties \
@@ -619,9 +619,33 @@ const STORED: &str = "SELECT concat_ws(' ', p::text, \
     (SELECT string_agg(a::text, ' ') FROM properties.authorizations a), \
     (SELECT string_agg(s::text, ' ') FROM properties.authorization_signers s)) FROM properties.properties p";
 
+/// Of the only open request that the agency reads at `uri`.
+async fn says_it_waits(asked: &Asked, uri: &str) -> Value {
+    let (status, listed) = get_as(&asked.router, &asked.of_ana, uri).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["data"].as_array().unwrap().len(), 1, "{listed}");
+    listed["data"][0]["waits_for_property_copy"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_was_passed_on_says_before_the_yes_that_it_would_wait(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    leaves_with_bia(&asked, false).await;
+    asked.copy().await;
+    asked.is_asked_by_the_broker().await;
+    let waits = async || says_it_waits(&asked, "/api/broker-requests").await;
+    assert_eq!(waits().await, true);
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    assert_eq!(waits().await, false);
+}
+
 async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     let asked = with_the_only_copy(pool, is_waiting).await;
     let before = text(&asked.pool, STORED).await;
+    let waits = async || says_it_waits(&asked, "/api/erasure-requests?status=open").await;
+    assert_eq!(waits().await, true, "also before the term is over");
     asked.settle(0).await;
     asked.settle(11).await;
     asked.settle(12).await;
@@ -634,6 +658,7 @@ async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
+    assert_eq!(waits().await, false);
     asked.settle(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);

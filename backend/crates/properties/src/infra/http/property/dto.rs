@@ -7,8 +7,8 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyFilter, PropertySort,
-    RemovedProperty, StatePlaces,
+    AddressMatch, ArrivalToReview, HistoryEvent, HistoryLine, PricedLine, PropertyFilter,
+    PropertySort, RemovedProperty, StatePlaces,
 };
 use crate::application::usecases::photo::PhotoView;
 use crate::application::usecases::property::changes::PropertyChanges;
@@ -19,12 +19,12 @@ use crate::application::usecases::property::list_matches::ListPropertyMatchesReq
 use crate::application::usecases::property::register::RegisterPropertyRequest;
 use crate::application::usecases::property::{ListedProperty, ListingDetails, PropertyDetails};
 use crate::enterprise::entities::PriceChange;
-use crate::enterprise::value_objects::{Guarantee, Status};
+use crate::enterprise::value_objects::{ArrivedAuthorization, Guarantee, Status};
 use crate::infra::http::options::{
-    PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyBelongsToDto, PropertyCategoryDto,
-    PropertyGuaranteeDto, PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto,
-    PropertySectionDto, PropertySideFilterDto, PropertySortDto, PropertyStatusDto,
-    PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
+    PropertyAreaUnitDto, PropertyArrivalFilterDto, PropertyAuthorizationFilterDto,
+    PropertyBelongsToDto, PropertyCategoryDto, PropertyGuaranteeDto, PropertyMissingDto,
+    PropertyPriceKindDto, PropertyPurposeDto, PropertySectionDto, PropertySideFilterDto,
+    PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
 };
 use crate::infra::http::photo::dto::PropertyPhotoDto;
 
@@ -383,6 +383,9 @@ pub struct ListPropertiesQuery {
     may_be_repeated: Option<bool>,
     /// Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true.
     without_captor: Option<bool>,
+    /// The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status.
+    #[param(inline)]
+    arrival: Option<PropertyArrivalFilterDto>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
@@ -393,7 +396,10 @@ impl ListPropertiesQuery {
     }
 
     pub fn filter(self) -> PropertyFilter {
-        let default = || vec![Status::Available, Status::Reserved];
+        let default = || match self.arrival {
+            Some(PropertyArrivalFilterDto::Pending) => Status::ALL.to_vec(),
+            None => vec![Status::Available, Status::Reserved],
+        };
         PropertyFilter {
             text: self.text,
             code_number: None,
@@ -414,6 +420,7 @@ impl ListPropertiesQuery {
             captor_member_ids: self.captor.into_iter().collect(),
             may_be_repeated: self.may_be_repeated.unwrap_or(false),
             without_captor: self.without_captor.unwrap_or(false),
+            new_arrivals: self.arrival.is_some(),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }
@@ -731,6 +738,57 @@ struct PropertySummaryDto {
     /// Another property has the same whole address or registry number. Only for the owner and the admins of an agency.
     #[serde(skip_serializing_if = "Option::is_none")]
     may_be_repeated: Option<bool>,
+    /// It arrived from an agency, and nobody marked it as seen.
+    is_new_arrival: bool,
+}
+
+/// data is null when the property did not arrive from an agency.
+#[derive(Serialize, ToSchema)]
+pub struct PropertyArrivalResponse {
+    #[schema(required = true)]
+    data: Option<PropertyArrivalDto>,
+}
+
+/// A property that came with the broker from an agency, which is never named.
+#[derive(Serialize, ToSchema)]
+struct PropertyArrivalDto {
+    #[serde(with = "time::serde::rfc3339")]
+    arrived_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    reviewed_at: Option<OffsetDateTime>,
+    /// What happened to the authorization that was in force: it ended with the departure, because it was given to the agency, or it still runs, because it was given to the captor.
+    #[schema(required = true)]
+    authorization: Option<ArrivedAuthorizationDto>,
+    /// The files that did not come, without their names.
+    missing_files_count: i64,
+    /// A rental came without the data of one of its people, whatever the reason.
+    has_rental_without_party: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ArrivedAuthorizationDto {
+    EndedWithDeparture,
+    GivenToCaptor,
+}
+
+impl From<Option<ArrivalToReview>> for PropertyArrivalResponse {
+    fn from(arrival: Option<ArrivalToReview>) -> Self {
+        let data = arrival.map(|arrival| PropertyArrivalDto {
+            arrived_at: arrival.arrived_at,
+            reviewed_at: arrival.reviewed_at,
+            authorization: arrival.authorization.map(|state| match state {
+                ArrivedAuthorization::EndedWithDeparture => {
+                    ArrivedAuthorizationDto::EndedWithDeparture
+                }
+                ArrivedAuthorization::GivenToCaptor => ArrivedAuthorizationDto::GivenToCaptor,
+            }),
+            missing_files_count: arrival.missing_files_count,
+            has_rental_without_party: arrival.has_rental_without_party,
+        });
+        Self { data }
+    }
 }
 
 pub type WithCover = (ListedProperty, Option<PhotoView>);
@@ -744,6 +802,7 @@ impl From<WithCover> for PropertySummaryDto {
             cover: cover.map(Into::into),
             listing: line.listing.map(Into::into),
             may_be_repeated: line.may_be_repeated,
+            is_new_arrival: line.is_new_arrival,
             id: record.id,
             code: stored.property.code(),
             status: record.status.into(),
@@ -838,7 +897,7 @@ impl From<NamedRemoved> for RemovedPropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Without from_cents the price was informed, without to_cents it was taken out"
+    description = "Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived"
 )]
 struct PropertyPriceDto {
     kind: PropertyPriceKindDto,
@@ -857,7 +916,9 @@ impl From<PriceChange> for PropertyPriceDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "changed_by is null when the person left the account")]
+#[schema(
+    description = "changed_by is null when the person left the account, or when it was before the property arrived"
+)]
 pub struct PropertyPriceChangeDto {
     #[serde(flatten)]
     price: PropertyPriceDto,
@@ -885,11 +946,12 @@ enum PropertyHistoryKindDto {
     StatusChanged,
     Removed,
     Restored,
+    Arrived,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized"
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty"
 )]
 pub struct PropertyHistoryDto {
     kind: PropertyHistoryKindDto,
@@ -921,13 +983,14 @@ impl From<NamedHistory> for PropertyHistoryDto {
             HistoryEvent::Registered => PropertyHistoryKindDto::Registered,
             HistoryEvent::Removed => PropertyHistoryKindDto::Removed,
             HistoryEvent::Restored => PropertyHistoryKindDto::Restored,
+            HistoryEvent::Arrived => PropertyHistoryKindDto::Arrived,
             HistoryEvent::PriceChanged(price) => {
                 history.price = Some(price.into());
                 PropertyHistoryKindDto::PriceChanged
             }
             HistoryEvent::StatusChanged { from, to } => {
-                history.from_status = Some(from.into());
-                history.to_status = Some(to.into());
+                history.from_status = from.map(Into::into);
+                history.to_status = to.map(Into::into);
                 PropertyHistoryKindDto::StatusChanged
             }
             HistoryEvent::Updated(sections) => {

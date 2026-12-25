@@ -663,3 +663,28 @@ async fn a_rental_is_refused_in_the_list_of_who_asked_to_be_erased(pool: PgPool)
     let by_the_owner = by_the_owner.await;
     assert_eq!(by_the_owner.0, 201, "{}", by_the_owner.1);
 }
+
+/// Whoever they are, the code of the form of another person answers as one that does not exist.
+#[sqlx::test(migrations = false)]
+async fn repeating_the_action_of_a_colleague_is_404_and_creates_nothing(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let mut new = super::properties::body();
+    new["belongs_to"] = json!("captor");
+    let send = async |session: &str| {
+        let sent = team.call(session, "POST", "/api/properties", new.clone());
+        sent.await
+    };
+    let first = send(&team.of_bia).await;
+    assert_eq!(first.0, 201, "{}", first.1);
+    let id = &first.1["data"]["id"];
+    for colleague in [&team.of_caio, &team.of_ana] {
+        let answer = send(colleague).await;
+        refused(&answer, 404, "not_found");
+        assert!(!answer.1.to_string().contains(id.as_str().unwrap()));
+    }
+    let again = send(&team.of_bia).await;
+    assert_eq!((again.0, &again.1["data"]["id"]), (201, id));
+    let all = "SELECT count(*) FROM properties.properties";
+    let all: i64 = sqlx::query_scalar(all).fetch_one(&pool).await.unwrap();
+    assert_eq!(all, 1);
+}
