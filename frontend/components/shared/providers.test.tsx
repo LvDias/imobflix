@@ -1,7 +1,8 @@
-import { onlineManager } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { onlineManager, useQuery } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmPerson } from "@/lib/api/send";
 import { Providers } from "./providers";
 
@@ -68,4 +69,73 @@ it("knows, when the page is seen again, that the network came back meanwhile", (
   visibility.mockReturnValue("visible");
   see();
   expect(onlineManager.isOnline()).toBe(true);
+});
+
+describe("a page that stayed in sight", () => {
+  const read = vi.fn(() => Promise.resolve("Dado"));
+  function Page() {
+    const [shown, setShown] = useState<"sheet" | "form">();
+    useQuery({ queryKey: ["page"], queryFn: read });
+    return (
+      <main>
+        <button onClick={() => setShown("sheet")}>Folha</button>
+        <button onClick={() => setShown("form")}>Formulário</button>
+        <button onClick={() => setShown(undefined)}>Fechar</button>
+        {shown === "sheet" && <div role="dialog" data-state="open" />}
+        {shown === "form" && (
+          <form>
+            <input aria-label="Texto" />
+          </form>
+        )}
+      </main>
+    );
+  }
+  const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const touch = async (event: "pointerDown" | "pointerMove" | "keyDown" = "pointerDown") => {
+    fireEvent[event](document.body);
+    await wait(0);
+  };
+  beforeEach(async () => {
+    read.mockClear();
+    render(<Providers><Page /></Providers>);
+    await wait(0);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["pointerDown", "pointerMove", "keyDown"] as const)("is read once by the first %s after a minute without any", async (event) => {
+    await wait(30_000);
+    await touch(event);
+    await wait(59_000);
+    await touch(event);
+    expect(read).toHaveBeenCalledTimes(1);
+    await wait(60_000);
+    await touch(event);
+    await touch(event);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("is read when the window has the focus again, and not when a field takes it", async () => {
+    press("Formulário");
+    fireEvent.focus(screen.getByLabelText("Texto"));
+    await wait(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    fireEvent.focus(window);
+    await wait(0);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["Folha", "Formulário"])("waits for what is open: %s", async (name) => {
+    press(name);
+    if (name === "Formulário") fireEvent.input(screen.getByLabelText("Texto"), { target: { value: "Digitado" } });
+    await wait(60_000);
+    await touch();
+    fireEvent.focus(window);
+    await wait(2_000);
+    await touch();
+    expect(read).toHaveBeenCalledTimes(1);
+    press("Fechar");
+    await wait(1_000);
+    await touch();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 });

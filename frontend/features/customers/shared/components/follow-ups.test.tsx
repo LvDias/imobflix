@@ -630,6 +630,27 @@ describe("follow-ups", () => {
   });
 
   it.each([
+    ["Concluir", "Como foi? (opcional)", "Concluir", 409, "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."],
+    ["Editar", "O que fazer?", "Salvar", 404, "Este follow-up já foi concluído ou removido."],
+  ])("keeps what was typed when %s comes after the other device", async (action, field, send, status, message) => {
+    const reload = vi.fn(async () => {});
+    const refuse = () => Promise.reject(refusal(status));
+    renderSignedIn(<Example change={{ reload, complete: refuse, update: refuse }} />);
+    await press(`${action}: ${late.action}`);
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.type(sheet.getByLabelText(field), " Quer varanda");
+    await userEvent.click(sheet.getByRole("button", { name: send }));
+    const alert = await sheet.findByRole("alert");
+    expect(alert).toHaveTextContent(`${message}O que você digitou não foi salvo. Se precisar do texto, copie antes de fechar.`);
+    expect(alert.parentElement).toHaveFocus();
+    expect((sheet.getByLabelText(field) as HTMLInputElement).value).toMatch(/ ?Quer varanda$/);
+    expect(reload).toHaveBeenCalledOnce();
+    // Closing asks first: it is the only copy.
+    await userEvent.click(sheet.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+  });
+
+  it.each([
     ["Concluir", "Concluir follow-up", "Concluir", false],
     ["Editar", "Editar follow-up", "Salvar", true],
     ["Passar", "Passar follow-up", "Salvar", true],

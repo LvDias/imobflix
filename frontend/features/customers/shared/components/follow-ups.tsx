@@ -18,7 +18,7 @@ import type { DueDate } from "./dates";
 import { CompletionForm, type FollowUpResult } from "./completion-form";
 import { HandOverForm } from "./hand-over-form";
 import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
-import { isGone } from "./is-gone";
+import { goneText, isGone } from "./is-gone";
 
 export type FollowUp = DueDate & {
   id: string;
@@ -91,14 +91,11 @@ export function FollowUpProvider({
     setOpen(false);
   }
 
+  const readAgain = () => source.reload().catch(() => {});
+
   async function reportGone(error: unknown) {
-    const changed = error instanceof ApiError && error.status === 409;
-    toast.error(
-      changed
-        ? "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."
-        : "Este follow-up já foi concluído ou removido.",
-    );
-    await source.reload().catch(() => {});
+    toast.error(goneText(error));
+    await readAgain();
   }
 
   // A new follow-up, equal to the one removed: with the same code, trying again never makes two.
@@ -197,6 +194,7 @@ export function FollowUpProvider({
                 else close();
               });
             }}
+            onKept={readAgain}
             onGone={async (error, opensNext) => {
               await reportGone(error);
               const isDone = error instanceof ApiError && error.status === 409;
@@ -223,6 +221,7 @@ export function FollowUpProvider({
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
             onSave={(values) => source.update(step.followUp.id, values)}
+            onKept={readAgain}
             onSaved={(said) => {
               toast.success(said);
               finish(step, close);
