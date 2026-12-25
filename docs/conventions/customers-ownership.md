@@ -185,7 +185,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## The preview of a departure
 
-`GET /departure-preview` and its two customer routes only read. Removing someone from an agency is still refused.
+`GET /departure-preview` and its two customer routes only read.
 
 - What goes, waits or stays is decided in `enterprise/entities/departure.rs`, and `usecases/departure::Plan` puts a whole account together. The departure itself must use the same two, so that it does what was shown.
 - `agency_copy_days`, in the summary and in the sheet of one customer, is how long the agency keeps its copy after a customer leaves. It comes from the same `CustomersContext::departures` that starts the routine, and is null while the routine is off: then no page may promise a term. It is the least, not the day: a closed deal, an open request to erase and a file not checked outside keep the copy for longer. A page says "depois de 30 dias", never "em 30 dias" nor a date.
@@ -197,9 +197,19 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - The lists have limits (100 deals held, 100 to contest, 100 held customers with 20 other deals each, 20 closed deals per customer) and come with the total. The other deals of a held customer come once per customer, never once per held deal.
 - The owner has no departure (403). Owner and admin see the summary of someone else, not the customers one by one.
 
+## Starting a departure
+
+`POST /member-departures/start`, in `app/src/departures.rs` and not in a module, because it crosses two (ADR 0003). Off without `DEPARTURES_ENABLED`; `departures_enabled` in `/me` tells the pages.
+
+- **Order:** the role, then 10 attempts in an hour, the password, the code, the 10 removals in a day of an admin, and only then the transaction. The role is read again under the locks.
+- **`auth::confirm_identity` spends nothing.** `auth::spend_identity`, at the end of the transaction, checks the password and the second step again and spends the code. `finish_identity` counts a wrong attempt only when the code no longer served. Any other write that cannot be undone may use the three.
+- **A wait that ran out** (`55P03`) is 409 `refused`, with a message to try again, wherever `lock_timeout` limits the wait.
+- **E-mails:** `auth::tell_of_departure` writes them in `auth.notices`, in the same transaction, for who left and for the owner and the admins but the one who confirmed. The row has the address of that moment and ids; the names are read when it is sent. Who left reads the name of the agency in the rule they accepted last, never a newer one. Who has no individual account also gets the one of `TellWhoLeftUseCase`, about the customers who wait.
+- **Known limits:** the 5 seconds are for each lock, not for the whole departure: with many customers busy, the ones already locked wait longer. And who closes the page during the wait changes nothing, but the removal of the day and the attempt of the code stay counted. The other cards move during a departure; who moves one that is leaving waits for its end, without the limit of 5 seconds, because the move has no `lock_timeout`, and holds the stage they chose meanwhile. So does who spreads the cards of a stage that has one of them.
+
 ## The end of a hold
 
-`infra/database/departure_hold.rs`. Nobody leaves an agency yet, and the routine only runs with `DEPARTURE_PACKAGES_ENABLED`.
+`infra/database/departure_hold.rs`. The routine only runs with `DEPARTURE_PACKAGES_ENABLED`.
 
 - A hold ends when the deal is closed or lost, when owner or admin release it (`POST /deals/{id}/release`), or the day after `held_until` (`ExpireHoldsUseCase`). Moving the deal, or changing the proposal, ends nothing. After the last day the deal no longer closes, even if the routine has not run.
 - Closed in time, the deal stays, also when it is reopened later. Lost, released or expired, it leaves if it followed the broker at the departure (`follows_the_broker`), and stays if it is of the agency.
@@ -246,7 +256,7 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **An erasure takes at once only the copy of the agency.** While a closed deal keeps it (5 years), or before the package was checked, the routine tries again. The answer and the search are the same in every case: who asked is not found again from that moment.
 - **What waits for the broker** goes when they say so, with the password, or on the day after the last one without an answer. The last day is the 10th, or 3 days after the e-mail when that is later, and never after the 15th, which is also the last while no e-mail goes out [to confirm: LGPD, art. 18, § 6]. One function gives it to the page, the e-mail, the answer and the routine (`last_day`). From the 3rd day without an e-mail the operation is told, once a day. A contest, with a reason, keeps what waits, and the agency is not told.
 - **Who already arrived** is in another account: the request shows there without a term, the broker may contest it, and only they erase, in the record itself. `done` about one item only records it, and needs `saw_arrival`: 409 `conflict` when the customer arrived after the page was read. Anonymizing the record there ends every request about that customer and erases its words.
-- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. That counts from when either copy is erased: the one of the agency or the one that waits. A package already copied keeps its own until what waits is erased.
+- The other customers of the same deals lose the text and the files without a name that may be of who asked, when they are copied later. That counts from when either copy is erased: the one of the agency or the one that waits. A package already copied keeps its own until what waits is erased. **Known limit:** when another customer of the deal arrives after the preview of the anonymization was opened, the preview did not show that deal, and its text and files stay without the notice. Who erased may open the deal and check.
 - **Locks:** the people of the deals, the package, the request; the same order of the copy and of the arrival.
 - The event of the erased copy is in the name of who recorded the request, now or later. The answer of the person leaves no event in the agency, and neither does the id of a correction repeated while open: the agency reads the audit. **Known limit:** the time of the erased copy tells that it was not ready before.
 

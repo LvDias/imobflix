@@ -6,11 +6,13 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
+import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import {
   documentLocked,
   RgField,
@@ -22,8 +24,11 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ApiError } from "@/lib/api/client";
 import { findByDocument, useBuyer, useClosingWrites, type Contact, type Missing } from "../api/use-closing";
+import { useReadOnReturn } from "../api/use-read-on-return";
 import { buyerSchema, type BuyerValues } from "../schemas/closing";
-import { inClosedSheet, lateFailureText } from "./use-ending";
+import { RefusedWhileEnding } from "./refused-while-ending";
+import { UnreadOnReturn } from "./unread-on-return";
+import { lateFailureText } from "./use-ending";
 
 export type BuyerHandle = { focus: () => void; check: () => Promise<void> };
 type Field = Missing["contacts"][number]["fields"][number];
@@ -35,6 +40,7 @@ type BuyerProps = {
   participantIds: string[];
   onSaved: () => void;
   onTyping: (contactId: string, dirty: boolean) => void;
+  onTyped: (contactId: string, dirty: boolean) => void;
   onReplace: (other: Person) => Promise<void>;
 };
 
@@ -44,15 +50,18 @@ const nothingSaved = { saved: null, reveal: () => Promise.resolve("") };
 
 export function BuyerBlock({
   contactId,
+  takeTyped,
   ref,
   ...props
-}: BuyerProps & { contactId: string; ref: React.Ref<BuyerHandle> }) {
+}: BuyerProps & { contactId: string; takeTyped: () => boolean; ref: React.Ref<BuyerHandle> }) {
   const id = useId();
   const { name, fields } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<Pick<BuyerHandle, "check">>(null);
   const canSeeDocuments = useCanSeeDocuments();
   const query = useBuyer(contactId);
+  const isRefused = Boolean(useRefusal(contactId, query));
+  const { isFresh } = useReadOnReturn(query.data, query.dataUpdatedAt);
   const [reloads, setReloads] = useState(0);
   const lock = useDocumentLock(query.data?.origin);
   const asksDocument = fields.includes("document");
@@ -76,8 +85,9 @@ export function BuyerBlock({
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
         {name}
       </h4>
-      {!contact && !query.isError && <LoadingRows />}
-      {!query.data && query.isError && (
+      {isRefused && <RefusedWhileEnding takeTyped={takeTyped} />}
+      {!contact && !query.isError && !isRefused && <LoadingRows />}
+      {!query.data && query.isError && !isRefused && (
         <LoadFailure
           retrying={query.isFetching}
           onRetry={() => {
@@ -107,6 +117,7 @@ export function BuyerBlock({
           key={reloads}
           ref={formRef}
           contact={contact}
+          reading={isFresh ? undefined : query}
           fields={fillable}
           onSaved={() => {
             setReloads((count) => count + 1);
@@ -132,12 +143,20 @@ function BuyerForm({
   fields,
   participantIds,
   contact,
+  reading,
   onSaved,
   onTyping,
+  onTyped,
   onReplace,
   onReload,
   ref,
-}: BuyerProps & { contact: Contact; onReload: () => Promise<unknown>; ref: React.Ref<Pick<BuyerHandle, "check">> }) {
+}: BuyerProps & {
+  contact: Contact;
+  // The page came back and the customer was not read again yet.
+  reading: ReturnType<typeof useBuyer> | undefined;
+  onReload: () => Promise<unknown>;
+  ref: React.Ref<Pick<BuyerHandle, "check">>;
+}) {
   const [start] = useState(contact);
   const formRef = useRef<HTMLFormElement>(null);
   const { refresh, updateContact } = useClosingWrites(dealId);
@@ -177,12 +196,15 @@ function BuyerForm({
   const { isDirty, isSubmitting } = form.formState;
   const document = useWatch({ control: form.control, name: "document" });
   const taken = owner && owner.document === document ? owner : undefined;
-  const busy = isSubmitting || replacing;
+  const checking = reading?.isFetching ?? false;
+  const busy = isSubmitting || replacing || checking;
 
   useLayoutEffect(() => {
     onTyping(start.id, isDirty);
     return () => onTyping(start.id, false);
   }, [isDirty, onTyping, start.id]);
+
+  useLayoutEffect(() => onTyped(start.id, isDirty), [isDirty, onTyped, start.id]);
 
   useImperativeHandle(ref, () => ({
     check: () =>
@@ -192,6 +214,8 @@ function BuyerForm({
       })(),
   }));
 
+  const placeOf = useSheetPlace();
+
   async function findOwner(error: unknown) {
     if (!(error instanceof ApiError) || error.status !== 422 || error.detail?.field !== "document") return;
     const typed = form.getValues("document");
@@ -199,11 +223,21 @@ function BuyerForm({
     if (typed && found && found.id !== start.id) setOwner({ id: found.id, name: found.name, document: typed });
   }
 
+  // The new version goes only when nothing of what is sent takes the place of something it already has.
+  function stillLacks(now: Contact) {
+    const isSame = now.contact_type === start.contact_type && now.rg_issuer === start.rg_issuer;
+    const parts = [...addressParts, "complement" as const];
+    // The parts make one address: a street typed for one city does not go with another.
+    const isSameAddress = !asks("address") || parts.every((part) => (now[part] || null) === (start[part] || null));
+    return isSame && isSameAddress && !(asks("document") && now.document) && !(asks("rg") && now.rg);
+  }
+
   const submit = () => form.handleSubmit(async (values) => {
+    if (reading) return void reading.refetch();
     setFailure(undefined);
     setUnsaved(false);
     try {
-      await updateContact(start, {
+      await updateContact(stillLacks(contact) ? contact : start, {
         ...(asks("document") && { document: { type, value: values.document ?? "" } }),
         ...(asks("rg") && { rg: values.rg, rg_issuer: values.rg_issuer || null }),
         ...Object.fromEntries(shownParts.map((part) => [part, values[part] || null])),
@@ -214,10 +248,9 @@ function BuyerForm({
         toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
         return;
       }
-      if (inClosedSheet(formRef.current)) {
-        if (error instanceof Error) toast.error(lateFailureText(error, staleVersion));
-        return;
-      }
+      const place = placeOf();
+      if (place !== "shown" && error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+      if (place === "closed") return;
       await findOwner(error);
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
@@ -275,6 +308,15 @@ function BuyerForm({
           </>
         )}
         <AddressFields fields={shownParts} />
+        {reading && (
+          <UnreadOnReturn
+            query={reading}
+            onRetry={() => {
+              saveRef.current?.focus();
+              void reading.refetch();
+            }}
+          />
+        )}
         {unsaved && <FieldProblem id={unsavedId}>Salve os dados de {name} para fechar o negócio.</FieldProblem>}
         <Button
           ref={saveRef}
@@ -284,7 +326,7 @@ function BuyerForm({
           aria-disabled={busy}
           aria-describedby={unsaved ? unsavedId : undefined}
         >
-          {isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
+          {checking ? "Verificando…" : isSubmitting ? "Salvando…" : `Salvar dados de ${name}`}
         </Button>
       </form>
     </FormProvider>

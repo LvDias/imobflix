@@ -170,6 +170,14 @@ test("the keyboard walks the invoices, opens the payment and gets its focus back
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });
 
+test("the title of the cards takes the focus that Safari leaves on the page", async ({ page }) => {
+  await visit(page, view, 1280);
+  const back = page.getByRole("link", { name: "Todos os cartões" });
+  await back.evaluate((link) => link.closest<HTMLElement>("[tabindex]")?.focus());
+  await back.dispatchEvent("click");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
 test("undoing the payment by keyboard returns the button to pay", async ({ page }) => {
   await visit(page, view, 360);
   await page.getByRole("button", { name: "Registrar pagamento" }).click();

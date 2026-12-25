@@ -11,7 +11,7 @@ auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_det
 auth.contact_changes: address address_normalized channel created_at session_id user_id
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
 auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
-auth.notices: attempts id kind next_attempt_at occurred_at recipient user_id
+auth.notices: attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id
 auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
 auth.person_events: channel event id occurred_at session_id user_id
 auth.previous_emails: email replaced_at user_id

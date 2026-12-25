@@ -45,11 +45,8 @@ export function PhotosSection({ property, ...section }: { id: string; title: str
 
   function land(id: string, label: string) {
     const row = shownElement(`[id="${id}"]`);
-    if (!row) {
-      if (document.activeElement === document.body) headingRef.current?.focus();
-      return;
-    }
-    focusNext(row, row.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`) ?? row);
+    const button = row?.querySelector<HTMLElement>(`[data-move="${label}"][aria-disabled="false"]`);
+    focusNext(row, button ?? row ?? headingRef.current);
   }
 
   async function move(id: string, label: string, to: number) {

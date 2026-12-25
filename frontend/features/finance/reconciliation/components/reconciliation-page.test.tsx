@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { useQueryState } from "nuqs";
@@ -380,6 +380,15 @@ describe("pairing", () => {
     expect(await screen.findByText("Par desfeito.")).toBeInTheDocument();
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: "transfers/t1/pair?version=v1" });
     await heading("a");
+  });
+
+  it("moves on from the block, where Safari leaves the focus of a click", async () => {
+    open();
+    const pair = await screen.findByRole("button", { name: "Parear com Lançamento p1, 20/12/2026" });
+    pair.closest<HTMLElement>("[tabindex]")!.focus();
+    expect(document.body).not.toHaveFocus();
+    fireEvent.click(pair);
+    await waitFor(async () => expect(await heading("b")).toHaveFocus());
   });
 
   it("goes to the heading of the list after the last entry", async () => {

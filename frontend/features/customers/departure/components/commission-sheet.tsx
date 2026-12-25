@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { isFocusAround } from "@/components/shared/focus-next";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -46,8 +47,8 @@ function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { 
       if (current !== undefined) setShown(current);
       if (current) onGotOne();
       // A new turn draws the warning again, which takes the focus: not from who went on to a field meanwhile.
-      const { activeElement, body } = document;
-      const takesFocus = !activeElement || activeElement === body || activeElement.closest("[role=alert]");
+      const takesFocus =
+        isFocusAround(document.getElementById(id)) || document.activeElement?.closest("[role=alert]");
       setNews(({ turn }) => ({ turn: takesFocus ? turn + 1 : turn, is: isNew ? "changed" : undefined }));
     } catch {
       setNews(({ turn }) => ({ turn, is: "unread" }));

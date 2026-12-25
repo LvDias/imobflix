@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
-import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -262,7 +262,7 @@ function LeadFormCard({
   useLandingAfterRow(rowRef, headingRef);
 
   useEffect(() => {
-    if (turned.current && document.activeElement === document.body) switchRef.current?.focus();
+    if (turned.current) focusNext(null, switchRef.current);
     turned.current = false;
   }, [is_active]);
 

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ArrowRightLeft, GripVertical } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
+import { focusNext } from "@/components/shared/focus-next";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { DealCard as Deal } from "../api/use-deals";
@@ -59,9 +60,7 @@ export function DealCard({
     return () => {
       if (!card?.contains(document.activeElement)) return;
       setTimeout(() => {
-        if (!card.isConnected && document.activeElement === document.body) {
-          document.getElementById(stageHeadingId(stage_id))?.focus();
-        }
+        if (!card.isConnected) focusNext(null, document.getElementById(stageHeadingId(stage_id)));
       });
     };
   }, [stage_id]);

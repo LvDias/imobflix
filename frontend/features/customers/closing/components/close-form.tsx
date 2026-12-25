@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, FormProvider, useForm } from "react-hook-form";
@@ -11,13 +11,15 @@ import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheetFooter, SheetPage, useSheetPlace } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
+import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
@@ -26,11 +28,14 @@ import { ValueAndFee } from "@/features/customers/shared/components/value-and-fe
 import { calculatedFee, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
 import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites, useDealToEnd, type Deal, type Missing, type Parties } from "../api/use-closing";
+import { useReadOnReturn } from "../api/use-read-on-return";
+import { useRefusedDeal } from "../api/use-refused-deal";
 import { closingSchema, requiredToClose, type ClosingValues } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
-import { changedByOthers, inClosedSheet, useEnding } from "./use-ending";
+import { ChangedOnReturn, changedOnReturn, changedUnderTyping, UnreadOnReturn } from "./unread-on-return";
+import { changedByOthers, hasEnded, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
@@ -59,6 +64,10 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
   return { saved, shown };
 }
 
+// Closing never takes the deal, only the customers.
+const withoutTheDeal = ({ hold, ...deal }: Deal) =>
+  hold?.customer_leaves ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
+
 export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const formId = useId();
   const router = useRouter();
@@ -67,21 +76,28 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { canRead } = usePropertyAccess();
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
+  const isRefused = Boolean(useRefusal(deal.id, query));
+  const page = useContext(SheetPage);
+  useLostParticipants(loaded, query.dataUpdatedAt, () => {
+    afterSending(page, (isTextLost) => {
+      sayParticipantChanged(deal.id, isTextLost);
+      onFinished();
+    });
+  });
   const version = useRef<number>(undefined);
   const missingRef = useRef<MissingHandle>(null);
+  useRefusedDeal(deal.id, isRefused, onFinished, () => missingRef.current?.takeTyped() ?? false);
   const afterRedraw = useAfterRedraw();
   const [lacking, setLacking] = useState<{ fields?: number; turn: number }>({ turn: 0 });
   const [changing, setChanging] = useState(false);
   const [typingPeople, setTypingPeople] = useState(false);
   const [unread, setUnread] = useState(false);
-  const hold = loaded?.hold;
-  // Closing never takes the deal, only the customers.
-  const held = loaded && hold?.customer_leaves ? { ...loaded, hold: { ...hold, deal_leaves: false } } : undefined;
+  const held = loaded && withoutTheDeal(loaded);
   const leaving = held && whoLeaves(held);
-  const { changes, say } = useLeavingChanges(loaded && leavingKey(held?.hold));
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { failure, attempt, finish } = useEnding({
+  const placeOf = useSheetPlace();
+  const { failure, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
@@ -98,27 +114,45 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   });
   const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
   const { dirtyFields, errors, isDirty, isSubmitting } = formState;
+  const isSending = isSubmitting || isFinished;
+  const { forget, say, shown: leavingChanges } = useLeavingChanges(loaded && leavingKey(held?.hold), isSending);
 
+  const startFrom = useCallback(
+    (deal: Deal, keepErrors = false) => {
+      version.current = deal.version;
+      const { saved, shown } = withTyped(deal, getValues(), dirtyFields);
+      reset(saved, { keepErrors });
+      for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
+        if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
+      }
+    },
+    [dirtyFields, getValues, reset, setValue],
+  );
   // Before the screen is painted: what is typed right after it, and not known here yet, would go back to the saved value.
   useLayoutEffect(() => {
-    if (!loaded || version.current !== undefined) return;
-    version.current = loaded.version;
-    const { saved, shown } = withTyped(loaded, getValues(), dirtyFields);
-    reset(saved);
-    for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
-      if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
-    }
-  }, [dirtyFields, getValues, loaded, reset, setValue]);
+    if (loaded && version.current === undefined) startFrom(loaded);
+  }, [loaded, startFrom]);
+
+  const { isFresh, change } = useReadOnReturn(loaded, query.dataUpdatedAt, isSending, (now, before, isAfterSending) => {
+    if (version.current === undefined) return;
+    if (hasEnded(now)) return void onReload();
+    const hasNewVersion = now.version !== version.current;
+    if (hasNewVersion) startFrom(now, isAfterSending);
+    // When what leaves changed too, its own warning takes the focus.
+    const takesFocus = leavingKey(withoutTheDeal(now)?.hold) === leavingKey(withoutTheDeal(before)?.hold);
+    if (hasNewVersion) return { text: changedUnderTyping, takesFocus };
+    const isAsked = now.erasure_request_ids.some((request) => !before.erasure_request_ids.includes(request));
+    if (isAsked) return { text: changedOnReturn, takesFocus };
+  });
 
   const lackingCount = lacking.fields === undefined ? 0 : lacking.fields + countPeople(loaded?.missing ?? nothing);
   const sayLacking = (fields?: number) => setLacking(({ turn }) => ({ fields, turn: turn + 1 }));
 
   function showMissing(answer: Missing) {
     keepMissing(answer);
-    if (inClosedSheet(rootRef.current)) {
-      toast.error("O negócio não foi fechado: faltam dados.");
-      return;
-    }
+    const place = placeOf();
+    if (place !== "shown") toast.error("O negócio não foi fechado: faltam dados.");
+    if (place === "closed") return;
     const fields: { name: keyof ClosingValues; message: string }[] = [];
     if (answer.deal.includes("property_title")) {
       fields.push({ name: "property_title", message: requiredToClose.property_title });
@@ -178,6 +212,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const submit = () => form.handleSubmit(
     async (values) => {
       sayLacking();
+      if (loaded && !isFresh) return void query.refetch();
       if (!loaded || version.current === undefined) {
         missingRef.current?.focusFirst();
         return;
@@ -197,17 +232,18 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         erasure_request_ids: loaded.erasure_request_ids,
         ...confirmsLeaving(held?.hold),
       };
-      let isRefused = false;
+      forget();
+      let isLeavingRefused = false;
       const answer = await attempt(
         () => close(body),
         (error) => {
-          isRefused = isLeavingRefusal(error);
+          isLeavingRefused = isLeavingRefusal(error);
           const names = { sale_value_cents: "value", value_cents: "value", fee: `fee_${values.fee_typed}` };
-          return isRefused || showFieldFailure(form, error, names);
+          return isLeavingRefused || showFieldFailure(form, error, names);
         },
         held?.hold,
       );
-      if (isRefused) {
+      if (isLeavingRefused) {
         const { isSuccess } = await query.refetch();
         setUnread(!isSuccess);
         if (isSuccess) say();
@@ -236,10 +272,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
 
   const focusConfirm = () => document.querySelector<HTMLElement>(`button[form="${formId}"]`)?.focus();
   // What the page knows about who is missing is out of date until the changed deal is read again.
-  const checking = changing || (!loaded && !query.isError);
+  const checking = changing || (!loaded && !query.isError) || (!isFresh && query.isFetching);
   return (
     <div ref={rootRef} className="space-y-6">
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
         <FormAlert key={lacking.turn}>
           {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
@@ -276,7 +313,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       <MissingToClose
         ref={missingRef}
         deal={loaded}
-        failed={query.isError}
+        failed={query.isError && !isRefused && (!loaded || isFresh)}
         retrying={query.isFetching}
         onRetry={() => query.refetch()}
         readMissing={missing}
@@ -319,7 +356,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           Não foi possível ver o que sai da imobiliária.
         </LoadFailure>
       )}
-      <LeavingWarning id={`${formId}-leaving`} changes={changes}>
+      <LeavingWarning id={`${formId}-leaving`} shown={leavingChanges}>
         {leaving && (
           <>
             O negócio fechado fica na imobiliária.{" "}
@@ -330,6 +367,15 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           </>
         )}
       </LeavingWarning>
+      {loaded && !isFresh && (
+        <UnreadOnReturn
+          query={query}
+          onRetry={() => {
+            focusConfirm();
+            void query.refetch();
+          }}
+        />
+      )}
       <p className="text-sm text-muted-foreground">
         O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.
         {leaving && (leaving.many ? " Os clientes não voltam." : " O cliente não volta.")}
@@ -338,7 +384,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         form={formId}
         describedBy={leaving ? `${formId}-leaving ${formId}-erasure` : `${formId}-erasure`}
         dirty={isDirty || typingPeople}
-        pending={isSubmitting || checking}
+        pending={isSending || checking}
+        isChecking={checking && !isSending}
         pendingLabel={checking ? "Verificando…" : "Fechando…"}
       >
         Fechar negócio

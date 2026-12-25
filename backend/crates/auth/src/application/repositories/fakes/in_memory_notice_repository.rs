@@ -5,7 +5,7 @@ use shared_kernel::UseCaseError;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{ClaimedNotice, NoticeRepository};
+use crate::application::repositories::traits::{ClaimedNotice, DepartureNames, NoticeRepository};
 use crate::enterprise::entities::Notice;
 
 #[derive(Default)]
@@ -44,6 +44,11 @@ impl NoticeRepository for InMemoryNoticeRepository {
                 notice: notice.clone(),
                 attempts: *attempts,
                 signs_in: true,
+                names: notice.departure.map(|_| DepartureNames {
+                    agency: "Imobiliária Inventada".into(),
+                    who_left: "Bia Inventada".into(),
+                    who_ended_it: "Ana Inventada".into(),
+                }),
             }
         }))
     }

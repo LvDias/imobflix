@@ -1,4 +1,5 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
@@ -8,7 +9,7 @@ type FollowUpQuery = NonNullable<operations["listFollowUps"]["parameters"]["quer
 export type Birthday = components["schemas"]["BirthdayDto"];
 
 const wholePage = 100;
-const nextPage = 20;
+const pageSize = 20;
 export const homeItems = 5;
 
 async function readFollowUps(query: FollowUpQuery, signal: AbortSignal) {
@@ -35,24 +36,71 @@ async function readWhole<Row>(read: (page: number) => Promise<Page<Row>>) {
   }
 }
 
-export function useFollowUpsUntilToday(assignee: string | undefined, enabled: boolean) {
+function useFollowUpPages(when: "late" | "next", assignee: string | undefined, enabled: boolean) {
+  const queryClient = useQueryClient();
+  const queryKey = [...followUpsKey, when, assignee];
+  const query = useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam, signal }) => readFollowUps({ when, assignee, page: pageParam, per_page: pageSize }, signal),
+    ...pages,
+    select: joinPages,
+    enabled,
+  });
+  const [asked, setAsked] = useState<{ assignee: string | undefined; failedAt?: number }>();
+  const listRef = useRef<object>(null);
+
+  useEffect(() => {
+    listRef.current = {};
+    return () => {
+      listRef.current = null;
+    };
+  }, [assignee]);
+
+  const pagesRead = () => queryClient.getQueryData<InfiniteData<Page<unknown>>>(queryKey)?.pages ?? [];
+  const hasMore = () => pagesRead().slice(-1).some((page) => pages.getNextPageParam(page) !== undefined);
+
+  // A page is an offset: what was completed or postponed moves the rest up, so the
+  // pages on screen are read again before the next one, or an item would be skipped.
+  // A reading that starts meanwhile takes the place of this one: the click waits for it.
+  async function fetchNextPage() {
+    const [list, count, click] = [listRef.current, pagesRead().length, { assignee }];
+    let current: Pick<typeof query, "isError" | "isRefetchError" | "isFetching" | "errorUpdatedAt"> = query;
+    setAsked(click);
+    do {
+      const isOutdated = current.isRefetchError || current.isFetching;
+      current = await (isOutdated ? query.refetch({ cancelRefetch: false }) : query.fetchNextPage());
+    } while (listRef.current === list && !current.isError && hasMore() && pagesRead().length <= count);
+    const failed = listRef.current === list && current.isRefetchError;
+    setAsked((last) => (last !== click ? last : failed ? { assignee, failedAt: current.errorUpdatedAt } : undefined));
+    return current;
+  }
+
+  const here = asked?.assignee === assignee ? asked : undefined;
+  const isWaiting = here !== undefined && here.failedAt === undefined;
+  const failedAgain = query.isRefetchError && here?.failedAt === query.errorUpdatedAt;
+  return {
+    ...query,
+    fetchNextPage,
+    isFetchingNextPage: query.isFetchingNextPage || isWaiting,
+    isFetchNextPageError: query.isFetchNextPageError || failedAgain,
+  };
+}
+
+export function useLateFollowUps(assignee: string | undefined, enabled: boolean) {
+  return useFollowUpPages("late", assignee, enabled);
+}
+
+export function useTodayFollowUps(assignee: string | undefined, enabled: boolean) {
   return useQuery({
-    queryKey: [...followUpsKey, "until-today", assignee],
+    queryKey: [...followUpsKey, "today", assignee],
     queryFn: ({ signal }) =>
-      readWhole((page) => readFollowUps({ when: "until_today", assignee, page, per_page: wholePage }, signal)),
+      readWhole((page) => readFollowUps({ when: "today", assignee, page, per_page: wholePage }, signal)),
     enabled,
   });
 }
 
 export function useNextFollowUps(assignee: string | undefined, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: [...followUpsKey, "next", assignee],
-    queryFn: ({ pageParam, signal }) =>
-      readFollowUps({ when: "next", assignee, page: pageParam, per_page: nextPage }, signal),
-    ...pages,
-    select: joinPages,
-    enabled,
-  });
+  return useFollowUpPages("next", assignee, enabled);
 }
 
 export function useFollowUpsForHome() {

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -231,6 +231,42 @@ describe("a linked property", () => {
     expect(await screen.findByText("Imóvel desligado.")).toBeInTheDocument();
     expect(changes).toEqual([{ version: 4, property_id: null }]);
     expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+  });
+
+  it("lands on the title although the question gives the focus back to the button that goes away", async () => {
+    open();
+    await press("Desligar o imóvel");
+    const button = document.querySelector<HTMLElement>("[data-slot=alert-dialog-trigger][aria-expanded=true]")!;
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const readAgain = vi.fn();
+    server.use(
+      http.get("*/api/deals/:id", async () => {
+        readAgain();
+        await held;
+        return HttpResponse.json({ data: deal });
+      }),
+    );
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+    await waitFor(() => expect(readAgain).toHaveBeenCalled());
+    await waitFor(() => expect(button).toHaveFocus());
+    const title = screen.getByRole("heading", { name: "Imóvel e valores" });
+    title.addEventListener("focus", () => button.focus(), { once: true });
+    release();
+    expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it("leaves the focus alone when it goes away after a refusal", async () => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(500)));
+    const { client } = open();
+    await press("Desligar o imóvel");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+    await waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeInTheDocument());
+    await userEvent.click(document.body);
+    deal = { ...deal, version: 9, linked_property: null };
+    await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
+    expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
+    expect(document.body).toHaveFocus();
   });
 
   it("says that it was removed, without a link to it", async () => {

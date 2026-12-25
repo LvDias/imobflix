@@ -162,6 +162,7 @@ mod tests {
             kind: NoticeKind::PasswordChanged,
             recipient: "ana@example.com".into(),
             occurred_at: clock::now(),
+            departure: None,
         }
     }
 

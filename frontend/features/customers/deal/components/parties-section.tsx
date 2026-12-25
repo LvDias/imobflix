@@ -8,7 +8,7 @@ import { formatInternationalPhone } from "@/components/shared/international-phon
 import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { rowAfter } from "@/components/shared/focus-next";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -56,10 +56,10 @@ export function PartiesSection({
   const mainChange = useMainChange(parties);
 
   useEffect(() => {
-    if (!landingRef.current || document.activeElement !== document.body) return;
-    landingRef.current.focus();
+    const landing = landingRef.current;
     landingRef.current = null;
-  }, [parties]);
+    if (landing) focusNext(null, landing.isConnected ? landing : headingRef.current);
+  }, [headingRef, parties]);
 
   return (
     <RecordSection {...section} headingRef={headingRef}>
@@ -133,6 +133,8 @@ function PartyRow({
   onChangeRole: (opener: HTMLElement) => void;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
+  // Of the row: the dialog may still be closing when the list has already used its own.
+  const afterRef = useRef<HTMLElement>(null);
   const { update } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields ?? [];
@@ -141,12 +143,17 @@ function PartyRow({
   async function remove() {
     const row = rowRef.current;
     if (!row) return;
-    landingRef.current = rowAfter(row) ?? headingRef.current;
+    const landing = rowAfter(row) ?? headingRef.current;
+    landingRef.current = landing;
+    afterRef.current = landing;
     try {
       const parties = toPartyBody(deal.parties).filter((party) => party.contact_id !== contact_id);
       await update(deal.version, { parties });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again, the list may no longer have the row, and then the place still serves.
+      const isGone = current && !current.parties.some((party) => party.contact_id === contact_id);
+      if (!isGone && landingRef.current === landing) landingRef.current = null;
       return;
     }
     toast.success("Participante removido do negócio.");
@@ -187,7 +194,7 @@ function PartyRow({
               description="O cadastro do cliente continua."
               confirmLabel="Remover"
               onConfirm={() => void remove()}
-              headingRef={landingRef}
+              headingRef={afterRef}
             />
           )}
         </div>

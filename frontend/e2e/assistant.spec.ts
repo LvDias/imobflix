@@ -417,3 +417,32 @@ test("turning the phone keeps the place after an answer arrived further down", a
   await settled(page);
   await expect(line).toBeInViewport();
 });
+
+test("the conversations keep the focus of who uses the keyboard when they fail to bring more", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await serve(page, { status: "off", can_manage: false, has_conversations: true });
+  const all = Array.from({ length: 21 }, (_, index) => {
+    const at = `2026-12-${String(23 - index).padStart(2, "0")}T17:05:00Z`;
+    return { id: `conversa-${index}`, status: "open", read_only_reason: null, created_at: at, last_message_at: at };
+  });
+  let fails = true;
+  await page.route("**/api/assistant/conversations?*", (route) => {
+    const current = Number(new URL(route.request().url()).searchParams.get("page"));
+    if (current === 2 && fails) return route.fulfill({ status: 404, json: {} });
+    const data = all.slice((current - 1) * 20, current * 20);
+    return route.fulfill({ json: { data, meta: { page: current, per_page: 20, total: all.length } } });
+  });
+  await page.goto("/");
+  await button(page, "Ajuda com IA").click();
+  await expect(page.getByRole("heading", { name: "Suas conversas" })).toBeFocused();
+  await button(page, "Carregar mais").focus();
+  await page.keyboard.press("Enter");
+  const again = page.getByRole("alert").filter({ hasText: "Não foi possível carregar mais." }).getByRole("button");
+  await expect(again).toBeFocused();
+  await expectAccessible(page, 360);
+  fails = false;
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listitem").filter({ hasText: "Conversa de 03/12/2026" })).toBeFocused();
+  await expect(again).toBeHidden();
+});

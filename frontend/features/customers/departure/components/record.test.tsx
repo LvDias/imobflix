@@ -157,6 +157,46 @@ describe("the departures of the person", () => {
     expect(sent).toEqual([]);
   });
 
+  it("leaves the focus where the person types when the page is read again after that", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    await screen.findByRole("alertdialog");
+    const another = { ...commission, id: "outra", value: { amount_cents: 100_000, percentage: null } };
+    deals = [{ ...held, commission: another }];
+    await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+    const alert = await screen.findByText("A comissão mudou. Confira e responda de novo.");
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    const search = screen.getByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+    await userEvent.type(search, "529");
+    deals = [{ ...held, customer_name: "Bia Inventada", commission: another }];
+    await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+    expect(await screen.findByText("Bia Inventada")).toBeInTheDocument();
+    expect(alert).toBeInTheDocument();
+    expect(search).toHaveFocus();
+  });
+
+  it("takes the focus again when the commission changes a second time with the question open", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    const change = async (id: string, amount_cents: number) => {
+      await press("Aceitar: comissão de Bia I.");
+      const question = await screen.findByRole("alertdialog");
+      await waitFor(() => expect(question).toContainElement(document.activeElement as HTMLElement));
+      deals = [{ ...held, commission: { ...commission, id, value: { amount_cents, percentage: null } } }];
+      await act(() => client.refetchQueries({ queryKey: ["customers", "departure-record"] }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      return screen.getByText("A comissão mudou. Confira e responda de novo.");
+    };
+    const first = await change("segunda", 100_000);
+    expect(first.closest("[tabindex='-1']")).toHaveFocus();
+    const second = await change("terceira", 200_000);
+    expect(second).not.toBe(first);
+    expect(second.closest("[tabindex='-1']")).toHaveFocus();
+    expect(sent).toEqual([]);
+  });
+
   it("keeps the contest of another deal open when an answer is late", async () => {
     deals = [held, lost];
     const release = holdPost("contest");

@@ -60,6 +60,8 @@ for (const width of [360, 1280]) {
       await page.goto("/entrar?aviso=sessao-encerrada");
       await expect(page).toHaveTitle(`Entrar · ${brandName}`);
       await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
+      // The form is disabled, and paler, until the page can answer.
+      await expect(page.getByRole("button", { name: "Entrar" })).toBeEnabled();
       await expectAccessible(page, width);
 
       await page.getByRole("button", { name: "Entrar" }).click();

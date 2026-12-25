@@ -13,10 +13,14 @@ pub enum NoticeKind {
     TwoFactorDisabled,
     SecondStepBlocked,
     DataDownloaded,
+    LeftAgency,
+    RemovedFromAgency,
+    /// For the owner and the admins.
+    MemberLeft,
 }
 
 impl NoticeKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::PasswordChanged,
         Self::EmailChanged,
         Self::PhoneChanged,
@@ -24,6 +28,9 @@ impl NoticeKind {
         Self::TwoFactorDisabled,
         Self::SecondStepBlocked,
         Self::DataDownloaded,
+        Self::LeftAgency,
+        Self::RemovedFromAgency,
+        Self::MemberLeft,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -35,6 +42,9 @@ impl NoticeKind {
             Self::TwoFactorDisabled => "two_factor_disabled",
             Self::SecondStepBlocked => "second_step_blocked",
             Self::DataDownloaded => "data_downloaded",
+            Self::LeftAgency => "left_agency",
+            Self::RemovedFromAgency => "removed_from_agency",
+            Self::MemberLeft => "member_left",
         }
     }
 
@@ -46,6 +56,13 @@ impl NoticeKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndedMembership {
+    pub departure_id: Uuid,
+    pub member_id: Uuid,
+    pub ended_by_member_id: Uuid,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Notice {
     pub id: Uuid,
@@ -53,6 +70,8 @@ pub struct Notice {
     pub kind: NoticeKind,
     pub recipient: String,
     pub occurred_at: OffsetDateTime,
+    /// Of the three kinds about a departure, and only of them.
+    pub departure: Option<EndedMembership>,
 }
 
 impl Notice {
@@ -66,6 +85,7 @@ impl Notice {
             kind,
             recipient: user.email().address().to_string(),
             occurred_at: now,
+            departure: None,
         }
     }
 
