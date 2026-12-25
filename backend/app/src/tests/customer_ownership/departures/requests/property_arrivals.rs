@@ -226,8 +226,12 @@ async fn restored_after_rui_was_erased(asked: &Asked) -> Asked {
     let erased = sqlx::query(erased).execute(&asked.pool).await.unwrap();
     assert_eq!(erased.rows_affected(), 1);
     keep_from(&asked.pool, &restored.pool).await;
+    // Long ago: a rental that ended less than 5 years ago would keep the copy.
     restored
-        .run("UPDATE properties.rentals SET ended_on = '2025-01-01', ending_reason = 'Fim'")
+        .run(
+            "UPDATE properties.rentals SET starts_on = '2010-01-01', term_started_on = '2010-01-01', \
+             ended_on = current_date - interval '6 years', ending_reason = 'Fim'",
+        )
         .await;
     restored.copy_properties().await;
     let waits = "SELECT count(content)::text FROM properties.departure_packages";

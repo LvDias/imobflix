@@ -58,6 +58,8 @@ impl Asked {
         let name = "Lia Inventada";
         let lia = register(&self.router, &self.of_ana, name, Some("agency")).await;
         for sql in [
+            "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = e.member_id, transferred_at = now() \
+             FROM customers.departures e WHERE customers.contacts.id = $1",
             "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
              SELECT workspace_id, id, $1, now() FROM customers.departures",
             "INSERT INTO properties.owners SELECT workspace_id, id, $1, id, now() FROM properties.properties",
