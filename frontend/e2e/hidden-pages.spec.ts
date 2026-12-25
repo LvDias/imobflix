@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request as Sent, Response as Answer } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
@@ -1076,21 +1076,26 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     expect(sent).toHaveLength(1);
   });
 
-  // Answers `lose`: from then on the person does not see documents.
+  // Answers `lose`: from then on the person does not see documents. A page that is shown again reads the person too, and that
+  // answer may still arrive after the loss, with the access from before: `isTold` knows the ones that tell it.
   async function seeDocuments(page: Page) {
     let isAllowed = true;
+    const telling = new Set<Sent>();
+    const isTold = (response: Answer) => telling.has(response.request());
     await page.route("**/api/me", async (route) => {
       if (isAllowed) return route.fallback();
+      telling.add(route.request());
       const workspace = { ...owner.workspace, name: "Imobiliária Exemplo", kind: "agency", role: caio.role, permissions: ["customer:read", "customer:write"] };
       const workspaces = [{ id: workspace.id, name: workspace.name, kind: "agency", role: caio.role }];
       return route.fulfill({ json: { data: { ...owner, workspaces, workspace } } });
     });
-    return async () => {
+    const lose = async () => {
       isAllowed = false;
-      const read = page.waitForResponse("**/api/me");
+      const read = page.waitForResponse(isTold);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await read;
     };
+    return Object.assign(lose, { isTold });
   }
   const noAccess = "Você não tem mais acesso aos documentos.";
   const link = "https://exemplo.com/contrato";
@@ -1129,7 +1134,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
           }
           await arrived;
           page.on("response", (response) => {
-            if (new URL(response.url()).pathname === "/api/me") isKnown = true;
+            if (lose.isTold(response)) isKnown = true;
           });
           const acted = listIsRead(() => isKnown);
           await lose();
