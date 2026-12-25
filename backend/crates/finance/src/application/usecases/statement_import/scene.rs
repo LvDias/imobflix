@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportUseCase, ConfirmedStatement,
+    SeenInstallment,
 };
 use super::register::{
     RegisterStatementImportRequest, RegisterStatementImportUseCase, RegisteredStatement,
@@ -149,6 +150,7 @@ impl Scene {
             situation: LineSituation::New,
             category_id: Some(self.company.category(group)),
             settles: None,
+            settles_other: None,
         }
     }
 
@@ -158,6 +160,20 @@ impl Scene {
             situation: LineSituation::Similar,
             category_id: None,
             settles: Some(id),
+            settles_other: None,
+        }
+    }
+
+    pub fn settling_other(&self, number: usize, id: Uuid, expected: i64) -> ChosenLine {
+        ChosenLine {
+            number,
+            situation: LineSituation::New,
+            category_id: None,
+            settles: None,
+            settles_other: Some(SeenInstallment {
+                entry_id: id,
+                expected,
+            }),
         }
     }
 

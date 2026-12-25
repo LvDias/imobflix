@@ -19,6 +19,8 @@ pub struct EntryFilter {
     pub account_id: Option<Uuid>,
     pub card_id: Option<Uuid>,
     pub commission_id: Option<Uuid>,
+    /// Only the installments of a commission that a line of this account may be.
+    pub awaited_in: Option<Uuid>,
     pub search: Option<EntrySearch>,
 }
 
