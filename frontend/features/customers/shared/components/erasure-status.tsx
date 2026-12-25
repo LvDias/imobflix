@@ -74,7 +74,7 @@ function Term({ request, isBroker }: Props) {
     return (
       <p>
         O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária
-        {waits_for_answer || rented ? "." : ", em breve."}
+        {waits_for_answer || rented || isUnseen ? "." : ", em breve."}
       </p>
     );
   }

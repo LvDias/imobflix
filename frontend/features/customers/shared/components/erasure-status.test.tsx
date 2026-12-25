@@ -52,6 +52,7 @@ describe("status of a request to erase", () => {
     const container = await shows({ ...copy, ...contested, contest_until: "2027-01-01" }, false, `${text}, em breve.`);
     expect(container).not.toHaveTextContent(/anexar|contest/i);
     await shows({ ...copy, waits_for_answer: true }, false, `${text}.`);
+    await shows({ ...copy, contact_name: null }, false, `${text}.`);
     await shows({ ...copy, retained_until: "2031-02-03" }, false, "Um negócio fechado guarda estes dados.");
   });
 
