@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ExternalLink, Info } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -20,7 +20,6 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportContact } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { useTermsInForce } from "@/components/shared/use-terms-in-force";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,6 +27,7 @@ import { ApiError } from "@/lib/api/client";
 import { legalVersions, marketingConsentText, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
+import { ContinueNotice } from "./continue-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
 import { linkClass } from "./link-class";
 import { phoneSchema } from "./phone-schema";
@@ -75,17 +75,7 @@ function SignUpContent() {
     if (signedIn) replaceDocument("/");
   }, [signedIn]);
 
-  const continueNotice = inProgress && (
-    <Alert role="status">
-      <Info aria-hidden />
-      <AlertDescription>
-        <p>Você tem um cadastro em andamento.</p>
-        <Link href="/cadastro/verificacao" className={`inline-flex min-h-11 items-center ${linkClass}`}>
-          Continuar de onde parei
-        </Link>
-      </AlertDescription>
-    </Alert>
-  );
+  const continueNotice = inProgress && <ContinueNotice />;
 
   if (access.isPending) {
     return (

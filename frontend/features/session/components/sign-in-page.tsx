@@ -139,13 +139,13 @@ function failureText(error: Error, signUpAccess: ReturnType<typeof useSignUpAcce
           <p>
             Não terminou o cadastro?{" "}
             {signUpAccess === "closed"
-              ? "Ele está fechado no momento: peça um convite a quem já usa o sistema."
+              ? "Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você."
               : "Faça o cadastro de novo com o mesmo e-mail."}
           </p>
         )}
       </>
     );
   }
-  if (error instanceof ApiError && status === 429) return tooManyAttempts(error.retryAfter);
+  if (error instanceof ApiError && status === 429) return `${tooManyAttempts(error.retryAfter)} A espera vale também para a senha nova.`;
   return status ? serverFailed : submitFailed;
 }

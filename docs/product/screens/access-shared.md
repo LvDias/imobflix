@@ -50,7 +50,7 @@ Used by every route outside the app shell: `/cadastro`, `/cadastro/verificacao`,
 | 403 on an action | "Você não tem permissão para fazer isso." |
 | 409 stale version | "Estes dados foram alterados em outro lugar. Recarregue para ver a versão atual." + button "Recarregar" |
 | Required field empty | "Preencha este campo." |
-| Session ended | on `/entrar`: "Sua sessão terminou. Entre de novo." |
+| Session ended | on `/entrar`: "Sua sessão terminou. Entre de novo." With something typed on the page that closed, also the lasting notice "O que você digitou não foi salvo." †; of a sending without an answer, that it may have been saved. Signing out in another tab says neither: the person did it |
 
 A 429 shows in the form alert. The main button stays enabled (the server decides), and the values stay.
 

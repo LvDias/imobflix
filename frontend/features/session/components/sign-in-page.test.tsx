@@ -104,7 +104,7 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    ["closed", 404, "Ele está fechado no momento: peça um convite a quem já usa o sistema."],
+    ["closed", 404, "Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você."],
     ["closed, with an invitation opened in this browser", 200, "Faça o cadastro de novo com o mesmo e-mail."],
     ["closed, with no answer about the invitation", 500, "Faça o cadastro de novo com o mesmo e-mail."],
   ])("on 401 with the sign-up %s, says what whoever stopped halfway can do", async (_, status, text) => {
@@ -120,8 +120,8 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    [{ "Retry-After": "61" }, "Muitas tentativas. Tente de novo em 2 minutos."],
-    [{}, "Muitas tentativas. Aguarde um pouco e tente de novo."],
+    [{ "Retry-After": "61" }, "Muitas tentativas. Tente de novo em 2 minutos. A espera vale também para a senha nova."],
+    [{}, "Muitas tentativas. Aguarde um pouco e tente de novo. A espera vale também para a senha nova."],
   ])("on 429 with %o says how long to wait and keeps the values", async (headers, text) => {
     server.use(signIn(() => fail(429, null, "Erro", headers)));
     renderPage();

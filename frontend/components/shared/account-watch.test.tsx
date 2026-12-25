@@ -417,7 +417,9 @@ it("drops the page when the session cannot be renewed", async () => {
   server.use(http.get("*/api/subscription", () => new HttpResponse(null, { status: 401 })));
   await read();
   await expectDropped();
-  expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada");
+  expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada", {
+    warning: "O que você digitou não foi salvo.",
+  });
 });
 
 it("drops the page when the person also left the old account", async () => {

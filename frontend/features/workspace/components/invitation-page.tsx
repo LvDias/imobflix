@@ -34,7 +34,8 @@ function reloadOnNewLink() {
   if (window.location.hash) window.location.reload();
 }
 
-export function InvitationPage() {
+// continueSignUp: for who left the sign-up to read the code in the e-mail, and came back by the link of the invitation.
+export function InvitationPage({ continueSignUp }: { continueSignUp?: React.ReactNode }) {
   const user = useCurrentUser();
   const signedOut = user.error instanceof ApiError && user.error.status === 401;
   const invitation = useOpenedInvitation(signedOut ? null : user.data?.id);
@@ -72,6 +73,14 @@ export function InvitationPage() {
             Ir para o Início
           </Button>
         )}
+        {signedOut && (
+          <div className="space-y-3">
+            <p className="text-sm">Já fez seu cadastro? Entre com seu e-mail e senha.</p>
+            <Button asChild className="h-11 w-full">
+              <Link href="/entrar">Entrar</Link>
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -89,10 +98,13 @@ export function InvitationPage() {
   if (invitation.data) {
     const opened = invitation.data;
     if (opened.viewer !== "recipient") {
-      const Content = opened.viewer === "signed_out" ? SignedOut : OtherEmail;
       return (
         <div key={opened.viewer} className="space-y-6">
-          <Content invitation={opened} />
+          {opened.viewer === "signed_out" ? (
+            <SignedOut invitation={opened} continueSignUp={continueSignUp} />
+          ) : (
+            <OtherEmail invitation={opened} />
+          )}
         </div>
       );
     }
@@ -151,12 +163,13 @@ const conflictCode = (error: unknown) =>
 
 const apartText = "A conta é só sua: quem convidou não vê o que você cadastra, e você não vê nada da conta de quem convidou.";
 
-function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
+function SignedOut({ invitation, continueSignUp }: { invitation: OpenedInvitation; continueSignUp: React.ReactNode }) {
   if (!isToJoin(invitation)) {
     return (
       <>
         <PageHeader title={titleOf(invitation)} description="Faça seu cadastro com o e-mail que recebeu o convite." />
         <p className="text-sm">{apartText}</p>
+        {continueSignUp}
         <div className="space-y-3">
           <Button asChild className="h-11 w-full">
             <Link href="/cadastro">Fazer cadastro</Link>
@@ -174,6 +187,7 @@ function SignedOut({ invitation }: { invitation: OpenedInvitation }) {
         title={titleOf(invitation)}
         description={`O convite é para o papel de ${roles[invitation.role].label}. Entre ou faça seu cadastro com o e-mail que recebeu o convite.`}
       />
+      {continueSignUp}
       <div className="space-y-3">
         <Button asChild className="h-11 w-full">
           <Link href={signInPath({ returnTo: invitationPath })}>Entrar</Link>
