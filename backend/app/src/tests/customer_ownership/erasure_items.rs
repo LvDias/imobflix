@@ -5,7 +5,9 @@ use super::erasure_requests::{
 };
 use super::*;
 use crate::tests::agency_property_people::{Team, refused};
+use crate::tests::deal_properties::{Call, spawn};
 use crate::tests::property_authorizations::try_to_give;
+use crate::tests::property_side_requests::{CUSTOMER, PROPERTY, in_order};
 
 const ASKED: [(&str, &[u8]); 2] = [
     ("reason", b"A pessoa pediu"),
@@ -37,6 +39,22 @@ async fn confirm(team: &Team, session: &str, contact: Uuid, properties: &[Uuid])
     team.call(session, "POST", &uri, body).await
 }
 
+/// Of the only rental there is.
+async fn rental_file(pool: &PgPool) -> Uuid {
+    let file = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO properties.rental_files (id, workspace_id, rental_id, kind, file_name, \
+         storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
+         SELECT $1::uuid, workspace_id, id, 'contract', 'a.pdf', 'rental-files/' || $1::uuid || '.pdf', \
+         'application/pdf', 1, $1::uuid, now() FROM properties.rentals",
+    )
+    .bind(file)
+    .execute(pool)
+    .await
+    .unwrap();
+    file
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_request_opens_only_when_everything_that_leaves_was_shown(pool: PgPool) {
     let team = Team::new(&pool).await;
@@ -53,17 +71,7 @@ async fn a_request_opens_only_when_everything_that_leaves_was_shown(pool: PgPool
     // A rental in force keeps the person, and one ended 5 years ago gives up its files.
     rental_of(&pool, team.agency, rui).await;
     rental_ended(&pool, Some(5)).await;
-    let file = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO properties.rental_files (id, workspace_id, rental_id, kind, file_name, \
-         storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
-         SELECT $1::uuid, workspace_id, id, 'contract', 'a.pdf', 'rental-files/' || $1::uuid || '.pdf', \
-         'application/pdf', 1, $1::uuid, now() FROM properties.rentals",
-    )
-    .bind(file)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let file = rental_file(&pool).await;
 
     let uri = format!("/api/contacts/{rui}/erasure-items");
     let (status, read) = get_as(&team.router, &team.of_ana, &uri).await;
@@ -147,6 +155,11 @@ async fn what_leaves_is_confirmed_again_only_by_who_answers_an_open_request(pool
     let answered = confirm(&team, ana, rui, &[first, second]).await;
     assert_eq!(answered.0, 204, "{}", answered.1);
     assert_eq!(confirmed(&team, rui).await, both);
+    let audited = "SELECT ARRAY(SELECT jsonb_array_elements_text(payload -> 'changes' -> 'property_ids') \
+                   ORDER BY 1) FROM kernel.outbox \
+                   WHERE payload -> 'changes' ->> 'erasure_request' = 'items_confirmed'";
+    let audited: Vec<String> = sqlx::query_scalar(audited).fetch_one(&pool).await.unwrap();
+    assert_eq!(audited, both.each_ref().map(|(_, id)| id.to_string()));
     // The whole set again, and never only what came after.
     sqlx::query("DELETE FROM properties.owners WHERE property_id = $1")
         .bind(first)
@@ -340,4 +353,167 @@ async fn less_than_what_was_confirmed_is_erased_without_asking(pool: PgPool) {
     assert!(is_erased(&pool, "properties.properties", alone).await);
     assert!(!is_erased(&pool, "properties.properties", shared).await);
     assert!(told(&pool).await.is_empty());
+}
+
+#[sqlx::test(migrations = false)]
+async fn every_kind_that_came_after_waits_to_be_confirmed(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let app = app_role_pool(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(&team.of_bia, "Lia da Bia").await;
+    let shared = team.property("agency", team.caio_id, &[rui, lia]).await;
+    rental_of(&pool, team.agency, rui).await;
+    rental_ended(&pool, Some(5)).await;
+    let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+
+    let signer = rui.to_string();
+    let given = try_to_give(
+        &team.router,
+        &team.of_ana,
+        &shared.to_string(),
+        &[signer.as_str()],
+    )
+    .await;
+    assert_eq!(given.0, 201, "{}", given.1);
+    let given = &given.1["data"]["id"];
+    let uri = format!("/api/contacts/{rui}/erasure-items");
+    let mut files = Vec::new();
+    for times in [1, 2] {
+        days_later(&app, 6).await;
+        assert!(!is_erased(&pool, "customers.contacts", rui).await);
+        assert_eq!(told(&pool).await.len(), times);
+        let body = json!({ "current_password": PASSWORD, "erased_authorization_ids": [given],
+            "erased_rental_file_ids": files });
+        let answered = team.call(&team.of_ana, "POST", &uri, body).await;
+        assert_eq!(answered.0, 204, "{}", answered.1);
+        if times == 1 {
+            files.push(rental_file(&pool).await);
+        }
+    }
+    days_later(&app, 6).await;
+    assert!(is_erased(&pool, "customers.contacts", rui).await);
+    let left = "SELECT (SELECT count(*) FROM properties.rental_files) \
+                + (SELECT count(*) FROM properties.authorizations)";
+    let left: i64 = sqlx::query_scalar(left).fetch_one(&pool).await.unwrap();
+    assert_eq!((left, told(&pool).await.len()), (0, 2));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_confirmed_rental_file_is_erased_without_asking(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    rental_of(&pool, team.agency, rui).await;
+    rental_ended(&pool, Some(5)).await;
+    let file = rental_file(&pool).await;
+    let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+    assert_eq!(
+        confirmed(&team, rui).await,
+        [("rental_file".to_owned(), file)]
+    );
+    days_later(&app_role_pool(&pool).await, 6).await;
+    assert!(is_erased(&pool, "customers.contacts", rui).await);
+    let left = "SELECT count(*) FROM properties.rental_files";
+    let left: i64 = sqlx::query_scalar(left).fetch_one(&pool).await.unwrap();
+    assert_eq!((left, told(&pool).await.len()), (0, 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_confirmation_waits_for_another_one_a_cancellation_and_the_routine(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let app = app_role_pool(&pool).await;
+    // What the confirmation answers when it comes last. The routine only asks for it.
+    for (what, late) in [
+        ("routine", 204),
+        ("cancellation", 409),
+        ("confirmation", 204),
+    ] {
+        for is_confirmed_first in [true, false] {
+            let round = format!("{what}, confirmed first: {is_confirmed_first}");
+            let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+            let first = team.property("agency", team.caio_id, &[rui]).await;
+            let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+            assert_eq!(asked.0, 201, "{}", asked.1);
+            let second = team.property("agency", team.caio_id, &[rui]).await;
+
+            let post = |uri: String, body| spawn(&team.router, &team.of_ana, "POST", uri, body);
+            let confirming = || {
+                let uri = format!("/api/contacts/{rui}/erasure-items");
+                let items =
+                    json!({ "current_password": PASSWORD, "erased_property_ids": [first, second] });
+                post(uri, items)
+            };
+            let other = || match what {
+                "routine" => {
+                    let app = app.clone();
+                    tokio::spawn(async move {
+                        days_later(&app, 6).await;
+                        (204, Value::Null)
+                    })
+                }
+                "cancellation" => {
+                    let uri = format!("/api/erasure-requests/{}/cancel", id_of(&asked.1));
+                    post(uri, Value::Null)
+                }
+                _ => confirming(),
+            };
+            let calls: [&dyn Fn() -> Call; 2] = match is_confirmed_first {
+                true => [&confirming, &other],
+                false => [&other, &confirming],
+            };
+            let [one, two] = in_order(&pool, CUSTOMER, rui, calls).await;
+            assert_eq!(one.0, 204, "{round} {}", one.1);
+            let expected = if is_confirmed_first { 204 } else { late };
+            assert_eq!(two.0, expected, "{round} {}", two.1);
+
+            let left = match (what, is_confirmed_first) {
+                ("routine", true) | ("cancellation", _) => 0,
+                _ => 2,
+            };
+            assert_eq!(confirmed(&team, rui).await.len(), left, "{round}");
+            let erased = is_erased(&pool, "customers.contacts", rui).await;
+            assert_eq!(erased, what == "routine" && is_confirmed_first, "{round}");
+        }
+    }
+}
+
+/// Lia is another customer: only the property makes the two wait for each other.
+#[sqlx::test(migrations = false)]
+async fn a_confirmation_waits_for_the_other_owner_who_is_erased(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    for is_confirmed_first in [true, false] {
+        let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+        let lia = register(&team.router, &team.of_ana, "Lia da Casa", Some("agency")).await;
+        let alone = team.property("agency", team.caio_id, &[rui]).await;
+        let shared = team.property("agency", team.caio_id, &[rui, lia]).await;
+        let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+        assert_eq!(asked.0, 201, "{}", asked.1);
+
+        let post = |uri: String, body| spawn(&team.router, &team.of_ana, "POST", uri, body);
+        let confirming = || {
+            let uri = format!("/api/contacts/{rui}/erasure-items");
+            let items = json!({ "current_password": PASSWORD, "erased_property_ids": [alone] });
+            post(uri, items)
+        };
+        let erasing = || {
+            let uri = format!("/api/contacts/{lia}/anonymize");
+            post(uri, json!({ "name": "Lia da Casa" }))
+        };
+        let calls: [&dyn Fn() -> Call; 2] = match is_confirmed_first {
+            true => [&confirming, &erasing],
+            false => [&erasing, &confirming],
+        };
+        let [one, two] = in_order(&pool, PROPERTY, shared, calls).await;
+        assert_eq!(one.0, 204, "{}", one.1);
+        if is_confirmed_first {
+            assert_eq!(two.0, 204, "{}", two.1);
+        } else {
+            refused(&two, 409, "conflict");
+        }
+        assert_eq!(
+            confirmed(&team, rui).await,
+            [("property".to_owned(), alone)]
+        );
+    }
 }

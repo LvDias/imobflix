@@ -28,10 +28,10 @@ use super::scope::sees_contact;
 use super::stored;
 use crate::application::ports::{AccountPeople, ErasureEmail, OwnerNoticeEmail};
 use crate::application::repositories::traits::{
-    CustomerRequestAnswer, Departed, DueErasure, Erased, ErasureAnswer, ErasureChange,
-    ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, ExportedErasureRequest,
-    ItemsToErase, KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure,
-    SettledAudit, SettledErasure, ShownToErase,
+    ConfirmedItemsAudit, CustomerRequestAnswer, Departed, DueErasure, Erased, ErasureAnswer,
+    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository,
+    ExportedErasureRequest, ItemsToErase, KeptBy, KeptFrom, ListedClosing, ListedErasure,
+    NewErasureRequest, OpenErasure, SettledAudit, SettledErasure, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{
@@ -920,7 +920,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         contact_id: Uuid,
         shown: &ShownToErase,
         now: OffsetDateTime,
-        audit: ErasureRequestAudit<'_>,
+        audit: ConfirmedItemsAudit<'_>,
     ) -> Result<(), UseCaseError> {
         let who = manager_of(scope)?;
         let workspace_id = scope.workspace_id();
@@ -956,7 +956,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
             contact_id,
             target: row.target()?,
         };
-        outbox::publish(&mut tx, &audit(change)?).await?;
+        outbox::publish(&mut tx, &audit(change, &items)?).await?;
         tx.commit().await?;
         Ok(())
     }
