@@ -5,7 +5,6 @@ import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { nothingYet } from "@/components/shared/record-rows";
-import { Value, Values } from "@/components/shared/values";
 import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
 import { DetailFields } from "../../shared/components/detail-fields";
 import {
@@ -23,6 +22,7 @@ import { hasField, privateAreaLabel, totalAreaLabel } from "../../shared/fields"
 import { automaticTitle, formatArea, mainFeatures } from "../../shared/format";
 import { keysOf, type Category } from "../../shared/options";
 import { EditableSection, type SectionProps } from "./editable-section";
+import { FilledValues } from "./filled-values";
 import { yesOrNo } from "./prices-section";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
@@ -42,28 +42,20 @@ export function FeaturesSection(props: SectionProps) {
 
 export function FeatureValues({ property }: { property: Property | PropertyOverview }) {
   const { category, private_area, total_area, total_area_unit } = property;
-  return (
-    <Values>
-      {hasField(category, "private_area") && (
-        <Value label={privateAreaLabel(category)}>{private_area && formatArea(private_area, "square_meter")}</Value>
-      )}
-      <Value label={totalAreaLabel(category)}>{total_area && formatArea(total_area, total_area_unit)}</Value>
-      {keysOf(countLabels)
-        .filter((field) => hasField(category, field))
-        .map((field) => (
-          <Value key={field} label={countLabels[field]}>
-            {countText(property, field)}
-          </Value>
-        ))}
-      {keysOf(choiceLabels)
-        .filter((field) => hasField(category, field))
-        .map((field) => (
-          <Value key={field} label={choiceLabels[field]}>
-            {yesOrNo(property[field])}
-          </Value>
-        ))}
-    </Values>
-  );
+  const rows = [
+    hasField(category, "private_area") && {
+      label: privateAreaLabel(category),
+      value: private_area && formatArea(private_area, "square_meter"),
+    },
+    { label: totalAreaLabel(category), value: total_area && formatArea(total_area, total_area_unit) },
+    ...keysOf(countLabels)
+      .filter((field) => hasField(category, field))
+      .map((field) => ({ label: countLabels[field], value: countText(property, field) })),
+    ...keysOf(choiceLabels)
+      .filter((field) => hasField(category, field))
+      .map((field) => ({ label: choiceLabels[field], value: yesOrNo(property[field]) })),
+  ];
+  return <FilledValues rows={rows} />;
 }
 
 const schemaFor = (category: Category) =>
