@@ -114,6 +114,23 @@ pub async fn lock_pending(
     Ok(events)
 }
 
+/// The ones that gave up do not count: nobody tries them again.
+pub async fn count_waiting_since(
+    conn: &mut PgConnection,
+    event_types: &[&str],
+    since: OffsetDateTime,
+) -> Result<i64, UseCaseError> {
+    let count = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE processed_at IS NULL AND failed_at IS NULL \
+         AND event_type = ANY ($1) AND occurred_at <= $2",
+    )
+    .bind(event_types)
+    .bind(since)
+    .fetch_one(conn)
+    .await?;
+    Ok(count)
+}
+
 pub async fn mark_processed(conn: &mut PgConnection, id: Uuid) -> Result<(), UseCaseError> {
     sqlx::query("UPDATE kernel.outbox SET processed_at = now() WHERE id = $1")
         .bind(id)

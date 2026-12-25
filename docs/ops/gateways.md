@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free, and "o espaço das fotos de imóveis está acabando" when the photos reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free, and "o espaço das fotos de imóveis está acabando" when the photos reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day, when an event waits for more than 1 hour: search the log of the API for `outbox`. A failing event is tried for about 4 hours and then leaves the queue without being delivered (`failed_at` in `kernel.outbox`), and this alert does not count it any more. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
 
 1. **See where the codes went.** On the server:
 

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -7,12 +8,17 @@ use billing::WorkspaceCreatedConsumer;
 use finance::DealConsumer;
 use shared_kernel::{
     AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, UseCaseError, WORKSPACE_CREATED,
-    outbox,
+    clock, outbox,
 };
 use sqlx::PgPool;
+use time::OffsetDateTime;
+
+use crate::photo_space::OperatorAlert;
 
 const BATCH_SIZE: i64 = 50;
 const IDLE_DELAY: Duration = Duration::from_secs(1);
+const WATCH_DELAY: Duration = Duration::from_secs(600);
+const STUCK_AFTER: Duration = Duration::from_secs(3_600);
 
 #[async_trait]
 pub trait EventConsumer: Send + Sync {
@@ -82,6 +88,42 @@ pub async fn run(pool: PgPool, consumers: Consumers) {
             }
         }
     }
+}
+
+/// A task of its own, because `run` may be what stopped. It waits first: what was pending while the server
+/// was off is delivered in the meantime.
+pub async fn watch(pool: PgPool, event_types: Vec<&'static str>, alert: Arc<OperatorAlert>) {
+    loop {
+        tokio::time::sleep(WATCH_DELAY).await;
+        if let Err(error) = warn_if_stuck(&pool, &event_types, &alert, clock::now()).await {
+            tracing::error!(%error, "the outbox was not checked, will run again");
+        }
+    }
+}
+
+pub async fn warn_if_stuck(
+    pool: &PgPool,
+    event_types: &[&str],
+    alert: &OperatorAlert,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    let mut conn = pool.acquire().await?;
+    let count = outbox::count_waiting_since(&mut conn, event_types, now - STUCK_AFTER).await?;
+    drop(conn);
+    if count == 0 {
+        return Ok(());
+    }
+    let text = format!(
+        "Eventos esperando há mais de 1 hora: {count}.\n\n\
+         Enquanto esperam, podem faltar registros na auditoria, comissões de negócios fechados e a \
+         assinatura de contas novas.\n\n\
+         Procure \"outbox\" no log da API. Um evento que falha é tentado por cerca de 4 horas e depois \
+         sai da fila: conserte antes disso.\n"
+    );
+    let subject = "Imobflix: a fila de eventos está parada";
+    alert
+        .send_once_a_day("app.stuck_queue_alerts", subject, text)
+        .await
 }
 
 pub async fn dispatch_once(pool: &PgPool, consumers: &Consumers) -> Result<usize, UseCaseError> {
