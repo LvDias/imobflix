@@ -53,7 +53,7 @@ impl GetMonthUseCase {
         } = found;
         let ledger = ledger.ok_or(UseCaseError::NotFound("property rental month"))?;
         let actions = match can_change {
-            true => sheet.actions(&rental, &ledger.control),
+            true => sheet.actions(&rental, &ledger),
             false => vec![],
         };
         let mut ids = match sheet.account.rent_receiver {

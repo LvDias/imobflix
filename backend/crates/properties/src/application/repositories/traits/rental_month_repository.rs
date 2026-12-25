@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::RentedProperty;
 use crate::enterprise::entities::{
     MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRefusal, Rental, RentalMonth,
 };
@@ -54,6 +55,12 @@ pub struct MonthHistoryLine {
     pub occurred_at: OffsetDateTime,
 }
 
+pub struct RentalLedger {
+    pub property: RentedProperty,
+    pub rental: Rental,
+    pub ledger: MonthLedger,
+}
+
 #[async_trait]
 pub trait RentalMonthRepository: Send + Sync {
     /// None while the months of the rental are off.
@@ -62,6 +69,9 @@ pub trait RentalMonthRepository: Send + Sync {
         workspace_id: Uuid,
         rental_id: Uuid,
     ) -> Result<Option<MonthLedger>, UseCaseError>;
+    /// Every rental with the months on that still takes a record. The receipts of a month come added in one,
+    /// at the day of the last, unless the day of its transfer depends on each; and nobody of a transfer comes.
+    async fn list_ledgers(&self, workspace_id: Uuid) -> Result<Vec<RentalLedger>, UseCaseError>;
     /// Turns them on or adjusts them, and moves the version of the rental. The rules are checked with the
     /// property held.
     async fn save_control(

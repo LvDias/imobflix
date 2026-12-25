@@ -66,8 +66,6 @@ fn is_undoing_ending(update: &RentalUpdate<'_>) -> bool {
     event.is_some_and(|event| event.kind == RentalEventKind::EndingUndone)
 }
 
-/// Every write of a rental waits here, and so does everything that needs to know whether one is in
-/// force.
 /// The months do not go with the rental by themselves, so that no payment is erased in silence.
 async fn erase_months(
     conn: &mut PgConnection,
@@ -99,6 +97,8 @@ async fn erase_months(
     Ok(())
 }
 
+/// Every write of a rental waits here, and so does everything that needs to know whether one is in
+/// force.
 pub(super) async fn lock_property(
     conn: &mut PgConnection,
     workspace_id: Uuid,

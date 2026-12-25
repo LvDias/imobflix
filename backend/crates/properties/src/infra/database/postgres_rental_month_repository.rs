@@ -1,17 +1,20 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::postgres_rental_repository::lock_property;
+use super::postgres_rental_repository::{self, RentalRow, lock_property};
 use super::property_row::stored;
 use crate::application::repositories::traits::{
-    MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalMonthRepository,
+    MonthControlUpdate, MonthHistoryContent, MonthHistoryLine, MonthUpdate, RentalLedger,
+    RentalMonthRepository,
 };
 use crate::enterprise::entities::{
     MonthAccount, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRecords, MonthRefusal,
-    MonthSheet, Receipt, RentalMonth, RentalRecord, check_control, due_on,
+    MonthSheet, Receipt, Rental, RentalMonth, RentalRecord, check_control, due_on,
 };
 use crate::enterprise::value_objects::{
     ChargePayer, ChargedMonth, DeductionReason, MonthFeeKind, MonthRecordKind, RentReceiver,
@@ -199,6 +202,158 @@ async fn read_ledger(
     }))
 }
 
+#[derive(sqlx::FromRow)]
+struct AccountControlRow {
+    rental_id: Uuid,
+    #[sqlx(flatten)]
+    control: ControlRow,
+}
+
+/// A month with its records already added up.
+#[derive(sqlx::FromRow)]
+struct AccountMonthRow {
+    rental_id: Uuid,
+    #[sqlx(flatten)]
+    month: MonthRow,
+    records_count: i64,
+    receipts_count: i64,
+    last_received_on: Option<Date>,
+    received_cents: i64,
+    late_charges_cents: i64,
+    returned_cents: i64,
+    deducted_cents: i64,
+    transferred_cents: i64,
+    administration_fee_cents: i64,
+    brokerage_fee_cents: i64,
+    brokerage_cents: i64,
+}
+
+impl AccountMonthRow {
+    fn read(self) -> Result<MonthSheet, UseCaseError> {
+        let receipt = self.last_received_on.map(|received_on| Receipt {
+            id: Uuid::nil(),
+            received_on,
+            amount_cents: self.received_cents,
+            late_charges_cents: self.late_charges_cents,
+        });
+        self.month.read(MonthRecords {
+            receipts: receipt.into_iter().collect(),
+            returned_cents: self.returned_cents,
+            deducted_cents: self.deducted_cents,
+            transferred_cents: self.transferred_cents,
+            transfers: vec![],
+            administration_fee_cents: self.administration_fee_cents,
+            brokerage_fee_cents: self.brokerage_fee_cents,
+        })
+    }
+}
+
+const ACCOUNT_MONTHS: &str = "SELECT m.*, count(r.id) AS records_count, \
+     count(*) FILTER (WHERE r.kind = 'receipt') AS receipts_count, \
+     max(r.happened_on) FILTER (WHERE r.kind = 'receipt') AS last_received_on, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'receipt'), 0)::bigint AS received_cents, \
+     coalesce(sum(r.late_charges_cents), 0)::bigint AS late_charges_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'return'), 0)::bigint AS returned_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'deduction'), 0)::bigint AS deducted_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'transfer'), 0)::bigint AS transferred_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.reason = 'administration'), 0)::bigint \
+     AS administration_fee_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.kind = 'fee' AND r.reason = 'brokerage'), 0)::bigint \
+     AS brokerage_fee_cents, \
+     coalesce(sum(r.amount_cents) FILTER (WHERE r.reason = 'brokerage'), 0)::bigint AS brokerage_cents \
+     FROM properties.rental_months m LEFT JOIN properties.rental_month_records r \
+     ON r.workspace_id = m.workspace_id AND r.rental_id = m.rental_id AND r.month = m.month \
+     AND r.removed_at IS NULL \
+     WHERE m.workspace_id = $1 AND m.rental_id = ANY ($2) \
+     GROUP BY m.workspace_id, m.rental_id, m.month ORDER BY m.month";
+
+#[derive(sqlx::FromRow)]
+struct ReceiptRow {
+    rental_id: Uuid,
+    month: Date,
+    id: Uuid,
+    happened_on: Date,
+    amount_cents: i64,
+    late_charges_cents: i64,
+}
+
+async fn read_ledgers(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    rental_ids: &[Uuid],
+) -> Result<HashMap<Uuid, MonthLedger>, UseCaseError> {
+    let controls: Vec<AccountControlRow> = sqlx::query_as(
+        "SELECT rental_id, first_month, charged_month, condominium_fee, property_tax \
+         FROM properties.rental_controls WHERE workspace_id = $1 AND rental_id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(rental_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut ledgers = HashMap::new();
+    for row in controls {
+        let ledger = MonthLedger {
+            control: row.control.read()?,
+            stored: vec![],
+            brokerage_paid_cents: 0,
+            has_records: false,
+        };
+        ledgers.insert(row.rental_id, ledger);
+    }
+    let months: Vec<AccountMonthRow> = sqlx::query_as(ACCOUNT_MONTHS)
+        .bind(workspace_id)
+        .bind(rental_ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    let (mut of_rentals, mut of_months): (Vec<Uuid>, Vec<Date>) = (vec![], vec![]);
+    for row in months {
+        let (rental_id, month) = (row.rental_id, row.month.month);
+        let Some(ledger) = ledgers.get_mut(&rental_id) else {
+            continue;
+        };
+        ledger.has_records |= row.records_count > 0;
+        ledger.brokerage_paid_cents += row.brokerage_cents;
+        let has_several = row.receipts_count > 1;
+        let mut sheet = row.read()?;
+        let has_day = sheet.transfer_day.is_some();
+        if has_several && has_day && sheet.account.balance().to_transfer_cents > 0 {
+            sheet.account.records.receipts.clear();
+            of_rentals.push(rental_id);
+            of_months.push(month);
+        }
+        ledger.stored.push(sheet);
+    }
+    let receipts: Vec<ReceiptRow> = sqlx::query_as(
+        "SELECT r.rental_id, r.month, r.id, r.happened_on, r.amount_cents, r.late_charges_cents \
+         FROM unnest($2::uuid[], $3::date[]) AS one (rental_id, month) \
+         JOIN properties.rental_month_records r \
+         ON r.workspace_id = $1 AND r.rental_id = one.rental_id AND r.month = one.month \
+         WHERE r.kind = 'receipt' AND r.removed_at IS NULL ORDER BY r.happened_on, r.id",
+    )
+    .bind(workspace_id)
+    .bind(of_rentals)
+    .bind(of_months)
+    .fetch_all(conn)
+    .await?;
+    for row in receipts {
+        let month = RentalMonth::of(row.month);
+        let ledger = ledgers.get_mut(&row.rental_id);
+        let sheet = ledger.and_then(|ledger| {
+            let mut stored = ledger.stored.iter_mut();
+            stored.find(|sheet| sheet.month == month)
+        });
+        if let Some(sheet) = sheet {
+            sheet.account.records.receipts.push(Receipt {
+                id: row.id,
+                received_on: row.happened_on,
+                amount_cents: row.amount_cents,
+                late_charges_cents: row.late_charges_cents,
+            });
+        }
+    }
+    Ok(ledgers)
+}
+
 /// The same action again, or another one that already has its id.
 async fn was_done(
     conn: &mut PgConnection,
@@ -296,15 +451,15 @@ async fn insert_record(
     conn: &mut PgConnection,
     update: &MonthUpdate<'_>,
     receipt: Receipt,
-    contact_id: Option<Uuid>,
+    (contact_id, reason): (Option<Uuid>, Option<&str>),
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     let record = update.rental.record();
     let saved = sqlx::query(
         "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, \
          action_id, kind, happened_on, amount_cents, late_charges_cents, contact_id, \
-         recorded_by_member_id, created_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+         recorded_by_member_id, created_at, reason) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
          ON CONFLICT (workspace_id, action_id) DO NOTHING",
     )
     .bind(receipt.id)
@@ -319,6 +474,7 @@ async fn insert_record(
     .bind(contact_id)
     .bind(update.member_id)
     .bind(now)
+    .bind(reason)
     .execute(conn)
     .await?;
     one_saved(saved.rows_affected())
@@ -504,6 +660,31 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         read_ledger(&mut conn, workspace_id, rental_id).await
     }
 
+    async fn list_ledgers(&self, workspace_id: Uuid) -> Result<Vec<RentalLedger>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let sql = postgres_rental_repository::select(
+            "p.deleted_at IS NULL AND p.anonymized_at IS NULL AND r.anonymized_parties = 0 \
+             AND EXISTS (SELECT 1 FROM properties.rental_controls control \
+             WHERE control.workspace_id = r.workspace_id AND control.rental_id = r.id)",
+        );
+        let rows: Vec<RentalRow> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .fetch_all(&mut *conn)
+            .await?;
+        let rentals = postgres_rental_repository::read(&mut conn, workspace_id, rows).await?;
+        let ids: Vec<Uuid> = rentals.iter().map(|(_, one)| one.record().id).collect();
+        let mut ledgers = read_ledgers(&mut conn, workspace_id, &ids).await?;
+        let with_months = |(property, rental): (_, Rental)| {
+            let ledger = ledgers.remove(&rental.record().id)?;
+            Some(RentalLedger {
+                property,
+                rental,
+                ledger,
+            })
+        };
+        Ok(rentals.into_iter().filter_map(with_months).collect())
+    }
+
     async fn save_control(
         &self,
         update: MonthControlUpdate<'_>,
@@ -615,7 +796,7 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
             return Ok(Some(MonthRefusal::MonthChanged));
         }
         let before = sheet.account.amounts;
-        let contract = (update.rental, &ledger.control);
+        let contract = (update.rental, &ledger);
         if let Some(refusal) = sheet.change(&update.change, contract, today)? {
             return Ok(Some(refusal));
         }
@@ -628,14 +809,14 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         };
         match update.change {
             MonthChange::Receipt(receipt) => {
-                insert_record(&mut tx, &update, receipt, None, now).await?;
+                insert_record(&mut tx, &update, receipt, (None, None), now).await?;
             }
             MonthChange::Return {
                 returned_on,
                 amount_cents,
             } => {
                 let record = without_charges(returned_on, amount_cents);
-                insert_record(&mut tx, &update, record, None, now).await?;
+                insert_record(&mut tx, &update, record, (None, None), now).await?;
             }
             MonthChange::Transfer {
                 transferred_on,
@@ -644,7 +825,26 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
                 ..
             } => {
                 let record = without_charges(transferred_on, amount_cents);
-                insert_record(&mut tx, &update, record, Some(contact_id), now).await?;
+                insert_record(&mut tx, &update, record, (Some(contact_id), None), now).await?;
+            }
+            MonthChange::Deduction {
+                deducted_on,
+                amount_cents,
+                reason,
+                ..
+            } => {
+                let record = without_charges(deducted_on, amount_cents);
+                let reason = (None, Some(reason.as_str()));
+                insert_record(&mut tx, &update, record, reason, now).await?;
+            }
+            MonthChange::Fee {
+                received_on,
+                amount_cents,
+                kind,
+            } => {
+                let record = without_charges(received_on, amount_cents);
+                let reason = (None, Some(kind.as_str()));
+                insert_record(&mut tx, &update, record, reason, now).await?;
             }
             MonthChange::Removal(id) => remove_record(&mut tx, &update, id, now).await?,
             MonthChange::Amounts { amounts, .. } | MonthChange::ContractAmounts(amounts) => {

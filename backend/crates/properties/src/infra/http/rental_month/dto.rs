@@ -11,10 +11,14 @@ use crate::application::usecases::rental_month::get::MonthView;
 use crate::application::usecases::rental_month::get_control::MonthControlView;
 use crate::application::usecases::rental_month::list::ListMonthsResponse;
 use crate::application::usecases::rental_month::list_changes::ListMonthChangesResponse;
+use crate::application::usecases::rental_month::list_of_account::{
+    AccountMonth, AccountMonthsFilter, ListAccountMonthsResponse,
+};
 use crate::application::usecases::rental_month::set_control::SetMonthControlRequest;
+use crate::application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
 use crate::enterprise::entities::{
-    MonthAction, MonthAmounts, MonthChange, MonthControl, MonthPart, MonthRefusal, MonthSheet,
-    MonthSituation, Receipt, RentalMonth, days_late,
+    MonthAction, MonthAmounts, MonthChange, MonthControl, MonthPart, MonthPick, MonthRefusal,
+    MonthSheet, MonthSituation, Receipt, RentalMonth, days_late,
 };
 use crate::infra::http::authorization::dto::date;
 use crate::infra::http::options::{
@@ -330,6 +334,8 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
             MonthAction::Receipt => Self::Receipt,
             MonthAction::Return => Self::Return,
             MonthAction::Transfer => Self::Transfer,
+            MonthAction::Deduction => Self::Deduction,
+            MonthAction::Fee => Self::Fee,
             MonthAction::ChangeAmounts => Self::ChangeAmounts,
             MonthAction::UseContractAmounts => Self::UseContractAmounts,
             MonthAction::Dismiss => Self::Dismiss,
@@ -605,11 +611,26 @@ impl RecordPropertyRentalMonthBody {
                 contact_id,
                 confirms_advance,
             },
-            // shortcut: 404 until their rules come, with the brokerage
-            PropertyRentalMonthRecordBody::Deduction { .. }
-            | PropertyRentalMonthRecordBody::Fee { .. } => {
-                return Err(UseCaseError::NotFound("property rental month"));
-            }
+            PropertyRentalMonthRecordBody::Deduction {
+                on,
+                amount_cents,
+                reason,
+                confirms_advance,
+            } => MonthChange::Deduction {
+                deducted_on: date("on", &on)?,
+                amount_cents,
+                reason: reason.into(),
+                confirms_advance,
+            },
+            PropertyRentalMonthRecordBody::Fee {
+                on,
+                amount_cents,
+                fee_kind,
+            } => MonthChange::Fee {
+                received_on: date("on", &on)?,
+                amount_cents,
+                kind: fee_kind.into(),
+            },
         };
         let versions = (self.rental_version, self.month_version);
         Ok(request(ids, versions, Some(self.action_id), change))
@@ -725,11 +746,21 @@ impl UsePropertyRentalContractAmountsBody {
 /// `late` and `to_transfer` are of every month, and not only of the one of `due_month`.
 #[derive(Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum PropertyRentalMonthFilterDto {
+pub enum PropertyRentalMonthFilterDto {
     #[default]
     All,
     Late,
     ToTransfer,
+}
+
+impl PropertyRentalMonthFilterDto {
+    pub fn with(self, due_month: Option<RentalMonth>) -> AccountMonthsFilter {
+        match self {
+            Self::All => AccountMonthsFilter::DueIn(due_month),
+            Self::Late => AccountMonthsFilter::Every(MonthPick::Late),
+            Self::ToTransfer => AccountMonthsFilter::Every(MonthPick::ToTransfer),
+        }
+    }
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -739,7 +770,7 @@ pub struct ListAccountRentalMonthsQuery {
     pub due_month: Option<String>,
     #[serde(default)]
     #[param(inline)]
-    filter: PropertyRentalMonthFilterDto,
+    pub filter: PropertyRentalMonthFilterDto,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }
@@ -753,9 +784,18 @@ pub struct AccountRentalMonthSummaryQuery {
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum PropertyRentalMonthNoticeKindDto {
+pub enum PropertyRentalMonthNoticeKindDto {
     Late,
     Transfer,
+}
+
+impl From<PropertyRentalMonthNoticeKindDto> for AccountMonthsFilter {
+    fn from(kind: PropertyRentalMonthNoticeKindDto) -> Self {
+        Self::Every(match kind {
+            PropertyRentalMonthNoticeKindDto::Late => MonthPick::LateNotice,
+            PropertyRentalMonthNoticeKindDto::Transfer => MonthPick::TransferNotice,
+        })
+    }
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -763,7 +803,7 @@ enum PropertyRentalMonthNoticeKindDto {
 pub struct ListPropertyRentalMonthNoticesQuery {
     /// `transfer` from the day of the transfer on, and never without one in the contract.
     #[param(inline)]
-    kind: PropertyRentalMonthNoticeKindDto,
+    pub kind: PropertyRentalMonthNoticeKindDto,
     pub page: Option<u32>,
     pub per_page: Option<u32>,
 }
@@ -785,6 +825,22 @@ pub struct AccountRentalMonthListResponse {
     meta: PageMeta,
 }
 
+impl From<ListAccountMonthsResponse> for AccountRentalMonthListResponse {
+    fn from(listed: ListAccountMonthsResponse) -> Self {
+        let dto = |one: AccountMonth| AccountRentalMonthDto {
+            property_id: one.property.id,
+            code: one.property.code,
+            title: one.property.title,
+            rental_id: one.rental_id,
+            month: PropertyRentalMonthDto::new(&one.sheet, listed.today),
+        };
+        Self {
+            data: listed.data.into_iter().map(dto).collect(),
+            meta: listed.meta,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 struct AccountRentalMonthCountsDto {
     all: i64,
@@ -794,7 +850,7 @@ struct AccountRentalMonthCountsDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months. counts: how many months each filter has. last_due_month is the last one that has months"
+    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months"
 )]
 struct AccountRentalMonthSummaryDto {
     #[schema(example = "2027-02")]
@@ -813,6 +869,28 @@ struct AccountRentalMonthSummaryDto {
 #[derive(Serialize, ToSchema)]
 pub struct AccountRentalMonthSummaryResponse {
     data: AccountRentalMonthSummaryDto,
+}
+
+impl From<SumAccountMonthsResponse> for AccountRentalMonthSummaryResponse {
+    fn from(summed: SumAccountMonthsResponse) -> Self {
+        let sums = summed.sums;
+        Self {
+            data: AccountRentalMonthSummaryDto {
+                due_month: summed.due_month.to_string(),
+                last_due_month: sums.last_due_month.to_string(),
+                to_receive_cents: sums.to_receive_cents,
+                late_cents: sums.late_cents,
+                to_transfer_cents: sums.to_transfer_cents,
+                advanced_cents: sums.advanced_cents,
+                excess_cents: sums.excess_cents,
+                counts: AccountRentalMonthCountsDto {
+                    all: sums.due_count,
+                    late: sums.late_count,
+                    to_transfer: sums.to_transfer_count,
+                },
+            },
+        }
+    }
 }
 
 /// `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
