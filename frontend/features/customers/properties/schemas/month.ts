@@ -92,7 +92,7 @@ export type ControlStart = ControlChoices & {
   startsIn: string;
   hasCondominium: boolean;
   hasPropertyTax: boolean;
-  // Something was recorded, so the month that the due date charges is only text.
+  // While any record is there, the month that the due date charges is only text.
   isChargeFixed: boolean;
 };
 

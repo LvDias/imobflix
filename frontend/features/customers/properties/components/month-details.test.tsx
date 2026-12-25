@@ -1,0 +1,135 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { MonthChange, MonthDetail } from "../schemas/month";
+import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
+import { january, paid, receipt } from "./month-test-support";
+
+const headingRef = createRef<HTMLHeadingElement>();
+const onOpen = vi.fn();
+const writes = {
+  useContract: vi.fn(async () => {}),
+  dismiss: vi.fn(async () => {}),
+  undoDismissal: vi.fn(async () => {}),
+  remove: vi.fn(async () => {}),
+} satisfies MonthWrites;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+const open = (month: MonthDetail, changes: MonthChange[] = [], canRemove = true) =>
+  renderSignedIn(
+    <>
+      <h3 ref={headingRef} tabIndex={-1}>
+        Meses
+      </h3>
+      <ul>
+        <MonthRow month={month} isOpen onToggle={() => {}}>
+          <MonthDetails month={month} writes={writes} headingRef={headingRef} onOpen={onOpen} />
+          <MonthChanges month={month} changes={changes} canRemove={canRemove} writes={writes} headingRef={headingRef} />
+        </MonthRow>
+      </ul>
+      <Toaster />
+    </>,
+  );
+const region = () => screen.getByRole("region", { name: "Janeiro de 2027" });
+const buttons = () =>
+  within(region())
+    .queryAllByRole("button")
+    .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim());
+const value = (label: string) => screen.queryByText(label, { selector: "dt" })?.nextElementSibling?.textContent;
+
+it("says the situation in the name of the row", () => {
+  open(january({ situation: "late", daysLate: 12, missing: 100_000, received: 150_000 }));
+  expect(screen.getByRole("button", { expanded: true })).toHaveAccessibleName(
+    "Janeiro de 2027 Em atraso R$ 2.500,00 · vence em 10/02/2027 Há 12 dias. Faltam R$ 1.000,00",
+  );
+});
+
+describe("the buttons of a month", () => {
+  it("shows three, the next thing to do first, and the others when asked", async () => {
+    open(january());
+    expect(buttons()).toEqual(["Registrar recebimento", "Registrar repasse", "Registrar desconto", "Mais ações"]);
+    await userEvent.click(within(region()).getByRole("button", { name: /^Mais ações/ }));
+    expect(buttons().slice(4)).toEqual(["Mudar valores do mês", "Dispensar o mês"]);
+    await userEvent.click(within(region()).getByRole("button", { name: /^Registrar repasse/ }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("transfer", expect.any(HTMLElement));
+  });
+
+  it("keeps the receipt of a paid month, for a penalty, among the other actions", async () => {
+    open(paid({ actions: ["receipt", "transfer"] }));
+    expect(buttons()).toEqual(["Registrar repasse", "Mais ações"]);
+    await userEvent.click(within(region()).getByRole("button", { name: /^Mais ações/ }));
+    expect(buttons()).toEqual(["Registrar repasse", "Mais ações", "Registrar recebimento"]);
+  });
+
+  it("shows none to who only reads", () => {
+    open(january({ actions: [] }));
+    expect(buttons()).toEqual([]);
+  });
+});
+
+it("says the amounts of each way", () => {
+  const { unmount } = open(
+    january({ missing: 100_000, received: 150_000, earnedFee: 15_000, toTransfer: 135_000, transferOn: "2027-02-15" }),
+  );
+  expect(value("Recebido")).toBe("R$ 1.500,00");
+  expect(value("Falta receber")).toBe("R$ 1.000,00");
+  expect(value("Taxa de administração")).toBe("R$ 250,00Já descontada: R$ 150,00");
+  expect(value("A repassar")).toBe("R$ 1.350,00até 15/02/2027");
+  expect(value("Repassado")).toBeUndefined();
+  unmount();
+  open(january({ way: "direct", situation: "late", daysLate: 2 }));
+  expect(value("Falta pagar")).toBe("R$ 2.500,00");
+  expect(screen.getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeInTheDocument();
+});
+
+it("uses the fee of the contract when only the fee changed", async () => {
+  const month = paid({ byContract: { ...paid().amounts, fee: 30_000, total: 250_000 } });
+  open(month);
+  expect(
+    screen.getByText("Pelo contrato, a taxa deste mês seria R$ 300,00. Aqui está R$ 250,00."),
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /^Usar este valor/ }));
+  const question = await screen.findByRole("alertdialog", { name: "Usar os valores do contrato neste mês?" });
+  expect(question).toHaveTextContent("a taxa deste mês seria R$ 300,00");
+  await userEvent.click(within(question).getByRole("button", { name: "Usar este valor" }));
+  expect(await screen.findByText("Valor do mês alterado.")).toBeInTheDocument();
+  expect(writes.useContract).toHaveBeenCalledExactlyOnceWith(month);
+});
+
+it("dismisses a month and lands on its row", async () => {
+  open(january({ actions: ["dismissal"] }));
+  await userEvent.click(screen.getByRole("button", { name: /^Dispensar o mês/ }));
+  const question = await screen.findByRole("alertdialog", { name: "Dispensar o aluguel de janeiro de 2027?" });
+  await userEvent.click(within(question).getByRole("button", { name: "Dispensar" }));
+  expect(await screen.findByText("Mês dispensado.")).toBeInTheDocument();
+  expect(writes.dismiss).toHaveBeenCalledOnce();
+});
+
+describe("the records of a month", () => {
+  it("removes one, and says what it was", async () => {
+    const record = receipt();
+    open(january(), [record]);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Remover este recebimento, R$ 1.500,00, de 10/02/2027" }),
+    );
+    const question = await screen.findByRole("alertdialog", { name: "Remover este recebimento?" });
+    expect(question).toHaveTextContent("Isso não mexe no dinheiro. A taxa e o repasse são calculados de novo.");
+    await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Registro removido.")).toBeInTheDocument();
+    expect(writes.remove).toHaveBeenCalledExactlyOnceWith(expect.anything(), record);
+    await waitFor(() => expect(within(region()).getByRole("listitem")).toHaveFocus());
+  });
+
+  it("keeps a removed one, in words, without a button", () => {
+    open(january(), [receipt({ isRemoved: true, author: null })]);
+    const row = within(region()).getByRole("listitem");
+    expect(row).toHaveTextContent("Removido Recebido · R$ 1.500,00 · 10/02/2027por autor não disponível");
+    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+  });
+});

@@ -121,8 +121,7 @@ export const isRecord = (change: MonthChange): change is MonthRecord => "amount"
 
 export function monthChangeText(change: MonthChange, way: MonthSummary["way"]) {
   if (isRecord(change)) return recordText(change, way);
-  if (change.kind === "dismissed") return "Mês dispensado";
-  if (change.kind === "restored") return "O mês voltou a valer";
+  if (change.kind !== "amounts") return change.kind === "dismissed" ? "Mês dispensado" : "O mês voltou a valer";
   const { after, before } = change;
   const changes = differing(before, after).map(
     ([name, text]) => `${text.slice(2)} de ${reais(before[name] ?? 0)} para ${reais(after[name] ?? 0)}`,
