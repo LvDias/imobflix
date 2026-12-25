@@ -1503,6 +1503,27 @@ describe("other tabs", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
   });
 
+  describe.each([
+    ["on Início", ["properties", "followed-deals"], (rows: unknown[]) => rows],
+    ["in the record", ["properties", "record", "imovel", "followed-deals"], (rows: unknown[]) => ({ pages: [{ data: rows }], pageParams: [1] })],
+  ])("after a captor saw the deals of others %s", (_, key, dataOf) => {
+    it("reloads when one of them had a name, which comes without the id", async () => {
+      const { client } = open();
+      client.setQueryData(key, dataOf([{ customer_name: "Bia S." }]));
+      otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/", undefined));
+    });
+
+    it("does not reload when none had", async () => {
+      const { client } = open();
+      client.setQueryData(key, dataOf([{ customer_name: null }]));
+      otherTab.postMessage({ id: bia.id, reason: "anonymized" });
+      // The answer to the notice, in the tab that stays.
+      await waitFor(() => expect(client.getQueryData(key)).toBeUndefined());
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
+  });
+
   it("reloads when an earlier page showed the record of a departure, which has the name of the customer but not the id", async () => {
     const { client } = open();
     client.setQueryData(["customers", "departure-record", "mine", "one", "saida"], { deals: [{ customer_name: bia.name }] });

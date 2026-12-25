@@ -5,9 +5,9 @@ mod infra;
 
 pub use application::ports::{
     ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, Member, MemberDirectory,
-    OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredDevelopment,
-    RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits, WaitingEmail,
-    WaitingMailer,
+    OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory, PropertyName,
+    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits,
+    WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
@@ -34,6 +34,7 @@ pub use infra::database::{
     hold_for_rental, hold_for_write, hold_member_alone, lock_records, needs_answer_of,
     read_named_in_record, records_seen,
 };
+pub use infra::events::CaptorToldConsumer;
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
     DepartureSwitches, apply_erasures, broker_requests, clean_up, deliver_packages,

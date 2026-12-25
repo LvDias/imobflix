@@ -675,6 +675,8 @@ for (const width of [320, 360, 1280]) {
       await open(page, "/", width);
       const block = page.getByRole("region", { name: "Seus imóveis em negociação" });
       await expect(block.getByRole("listitem")).toHaveCount(3);
+      // After the work of the day.
+      await expect(main(page).getByRole("heading", { level: 2 }).last()).toHaveText("Seus imóveis em negociação");
       await expectAccessible(page, width);
       await block.getByRole("link").first().click();
       const section = page.getByRole("region", { name: "Negócios de outras pessoas" });

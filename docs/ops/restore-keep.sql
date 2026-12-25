@@ -420,6 +420,14 @@ DO $$ BEGIN
           LEFT JOIN customers.deals d ON d.id = w.deal_id
          -- A version from before what who left passes on refuses its notice.
          WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
+        -- A version from before the notices about a property has no place for them.
+        IF EXISTS (SELECT FROM information_schema.columns
+                    WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
+            INSERT INTO customers.owner_notices
+                (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at, seen_at, emailed_on)
+            SELECT w.id, w.workspace_id, w.member_id, w.property_id, w.kind, w.actor_member_id, w.fields, w.occurred_at, w.seen_at, w.emailed_on
+              FROM was_customers.owner_notices w JOIN properties.properties p ON p.id = w.property_id;
+        END IF;
         DELETE FROM customers.owner_notice_emails;
         INSERT INTO customers.owner_notice_emails SELECT * FROM was_customers.owner_notice_emails;
     END IF;

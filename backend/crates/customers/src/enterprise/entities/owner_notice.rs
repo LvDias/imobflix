@@ -46,6 +46,8 @@ notice_kinds! {
     ErasureQuestion = "erasure_question",
     ErasureRetained = "erasure_retained",
     CustomerRequest = "customer_request",
+    PropertyEdited = "property_edited",
+    PropertyStatusChanged = "property_status_changed",
 }
 
 /// What the customer was called and where they answered before the change. Without it the broker
@@ -87,4 +89,6 @@ pub struct OwnerNotice {
     pub occurred_at: OffsetDateTime,
     pub is_seen: bool,
     pub about: Option<NoticeAbout>,
+    /// Its id and the sections that changed, whether or not the reader still sees it.
+    pub property: Option<(Uuid, Vec<String>)>,
 }

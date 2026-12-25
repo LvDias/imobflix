@@ -61,7 +61,9 @@ option_dtos! {
         ErasureTermEnding,
         ErasureQuestion,
         ErasureRetained,
-        CustomerRequest
+        CustomerRequest,
+        PropertyEdited,
+        PropertyStatusChanged
     }
     DataBlockDto = DataBlock { Name, Whatsapp, Email, Document, Rg, Address, BirthDate, MaritalStatus, Profession }
     ContactTypeDto = ContactType { Person, Company }

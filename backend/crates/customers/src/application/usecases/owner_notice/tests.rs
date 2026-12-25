@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::list::{ListOwnerNoticesRequest, ListOwnerNoticesUseCase};
 use super::mark_seen::{MarkOwnerNoticesSeenRequest, MarkOwnerNoticesSeenUseCase};
 use super::send_emails::SendOwnerNoticeEmailsUseCase;
+use crate::application::ports::fakes::InMemoryPropertyDirectory;
 use crate::application::ports::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use crate::application::repositories::fakes::InMemoryOwnerNoticeRepository;
 use crate::application::repositories::traits::NoticeReader;
@@ -16,7 +17,8 @@ use crate::test_support::actor;
 #[tokio::test]
 async fn only_a_member_of_an_agency_who_reads_customers_has_notices() {
     let notices = Arc::new(InMemoryOwnerNoticeRepository::default());
-    let list = ListOwnerNoticesUseCase::new(notices.clone());
+    let properties = Arc::new(InMemoryPropertyDirectory::default());
+    let list = ListOwnerNoticesUseCase::new(notices.clone(), properties);
     let mark = MarkOwnerNoticesSeenUseCase::new(notices.clone());
     let reader = actor(Uuid::now_v7(), &["customer:read"]);
     let broker = reader.clone().in_agency(Uuid::now_v7());

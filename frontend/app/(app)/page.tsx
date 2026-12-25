@@ -29,6 +29,8 @@ const entries: HomeEntry[] = [
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
   { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
+  // Asks for nothing: after the work of the day.
+  { id: "followed-deals", permission: "property:read", block: <FollowedDealsBlock /> },
 ];
 
 export default function Page() {
@@ -43,7 +45,6 @@ export default function Page() {
       <RentalNoticesBlock />
       <MonthNoticesBlock kind="late" />
       <MonthNoticesBlock kind="transfer" />
-      <FollowedDealsBlock />
       <FirstCustomer>
         <FirstStepsBook />
         <FirstStepsProfile />
