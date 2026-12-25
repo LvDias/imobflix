@@ -24,6 +24,7 @@ const property = (number: number, change: Partial<ContactProperty> = {}): Contac
   total_area_unit: "square_meter",
   sale_price_cents: 65_000_000,
   updated_at: "2026-12-22T15:00:00Z",
+  is_new_arrival: false,
   ...change,
 });
 

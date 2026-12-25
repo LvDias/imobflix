@@ -764,7 +764,7 @@ mod tests {
             tx.commit().await.unwrap();
             gone.unwrap()
         };
-        assert!(erase().await.is_empty());
+        assert!(matches!(erase().await, request::Taken::Kept));
         assert_eq!(
             left.goes_with_bia(&pool).await,
             (1, true),
@@ -991,7 +991,7 @@ mod tests {
                 let keys =
                     request::erase_copy(&mut tx, &*no_properties(), ana, recorded, clock::now())
                         .await;
-                assert!(keys.unwrap().is_empty());
+                assert!(matches!(keys.unwrap(), request::Taken::Erased(keys) if keys.is_empty()));
                 tx.commit().await.unwrap();
             }
             assert_eq!(left.goes_with_bia(&pool).await, goes, "{kind}");

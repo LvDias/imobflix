@@ -25,6 +25,7 @@ const request: ErasureRequest = {
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: false,
+  waits_for_property_copy: false,
 };
 const contested = { contested_at: "2027-01-01T15:00:00Z", attach_until: "2027-01-13" };
 const attached = { attached_at: "2027-01-02T01:00:00Z", attached_by_id: "ana" };

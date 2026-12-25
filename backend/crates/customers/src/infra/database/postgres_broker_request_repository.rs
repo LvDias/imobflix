@@ -562,12 +562,10 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                 Some(_) => open_whole_request(&mut tx, departed).await?,
                 None => None,
             };
-            if let Some((place, _)) = held_or_removed_by {
-                if place == CustomerPlace::Removed && open.is_none() {
-                    return Err(refused(
-                        "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
-                    ));
-                }
+            if open.is_none() && matches!(held_or_removed_by, Some((CustomerPlace::Removed, _))) {
+                return Err(refused(
+                    "Quem saiu já tinha removido este cliente. Apague em Clientes removidos, e este pedido se encerra.",
+                ));
             }
             confirm_items(&mut tx, self.properties.as_ref(), departed, &shown, now).await?;
             if let Some((_, broker)) = held_or_removed_by {

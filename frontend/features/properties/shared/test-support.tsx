@@ -113,6 +113,7 @@ export const summary = (data: Partial<Schemas["PropertySummaryDto"]> = {}): Sche
   bedrooms: 3,
   parking_spaces: 2,
   updated_at: flat.updated_at,
+  is_new_arrival: false,
   ...data,
 });
 

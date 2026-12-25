@@ -33,6 +33,7 @@ const owned = Array.from({ length: 6 }, (_, index): Schemas["PropertySummaryDto"
   sale_price_cents: index === 1 ? null : 99_999_999_999,
   rent_cents: index ? null : 99_999_999_999,
   updated_at: "2026-12-22T15:00:00Z",
+  is_new_arrival: false,
 }));
 
 const property: Schemas["PropertyDto"] = {

@@ -20,11 +20,6 @@ impl Asked {
         text(&self.pool, kinds).await
     }
 
-    async fn agency(&self) -> Uuid {
-        let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
-        text(&self.pool, agency).await.parse().unwrap()
-    }
-
     /// Who left becomes the only owner of one more property of the agency.
     async fn owns_another(&self) -> Uuid {
         let owner = self.who_left().await;
