@@ -23,6 +23,11 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   );
 }
 
+// A part of Imóveis with a key of its own, which PagePermission does not know.
+export function DevelopmentsOnly({ children }: { children: React.ReactNode }) {
+  return useCurrentUser().data?.developments_enabled ? children : <TurnedOff />;
+}
+
 function TurnedOff() {
   useTabTitle("Página não encontrada");
   return <PageNotFound />;

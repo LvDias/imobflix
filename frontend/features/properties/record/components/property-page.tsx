@@ -17,7 +17,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/session";
-import { useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { propertyKey, useProperty, usePropertyPermissions, type Property } from "../../shared/api/use-properties";
 import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
@@ -101,7 +101,7 @@ export function PropertyPage({
   const editorOf = useEditors();
   const refusal = refusalOf(query.error);
   const property = refusal ? undefined : query.data;
-  useForgetRefused(id, refusal);
+  useForgetRefused(propertyKey(id), refusal);
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
     description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",

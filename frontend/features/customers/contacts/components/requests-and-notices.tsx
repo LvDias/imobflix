@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
-import { ViewLink } from "@/features/customers/shared/components/view-link";
+import { ViewLink } from "@/components/shared/view-link";
 
 const withCount = (name: string, count = 0) => (count > 0 ? `${name} (${count})` : name);
 

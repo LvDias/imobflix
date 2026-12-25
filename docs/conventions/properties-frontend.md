@@ -11,6 +11,7 @@
 | `record/` | `/imoveis/{id}` |
 | `search/` | what the deal gets from `app/`: `PropertySearch` and `LinkedProperty` |
 | `removed/` | `/imoveis/removidos` |
+| `developments/` | `/imoveis/empreendimentos`, only with `developments_enabled` (`DevelopmentsOnly`). Its keys start with `developmentsKey`, under `propertiesKey`. It uses the filters of `list/`, `RecordForm` and `LongTextForm` of `record/`, and `RemovedPage` |
 
 ## Sections of the record
 

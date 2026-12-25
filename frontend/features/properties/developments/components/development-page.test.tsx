@@ -1,0 +1,194 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { server } from "@/test/server";
+import { broker, list, places, refuse, renderSignedIn } from "../../shared/test-support";
+import { developmentKey, developmentsKey, type Development } from "../api/use-developments";
+import { inventado } from "../test-support";
+import { DevelopmentPage } from "./development-page";
+
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, back: vi.fn(), push: vi.fn() }) }));
+
+let saved: Development;
+let sent: Record<string, unknown>[];
+const at = `*/api/developments/${inventado.id}`;
+
+function open(development: Partial<Development> = {}, permissions = broker) {
+  saved = { ...inventado, ...development };
+  return renderSignedIn(
+    <>
+      <DevelopmentPage id={inventado.id} />
+      <Toaster />
+    </>,
+    permissions,
+    true,
+    true,
+  );
+}
+
+async function edit(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name: `Editar ${name}` }));
+  return screen.findByRole("dialog", { name: `Editar ${name}` });
+}
+const press = (dialog: HTMLElement, name: string) => userEvent.click(within(dialog).getByRole("button", { name }));
+
+beforeEach(() => {
+  replace.mockReset();
+  sent = [];
+  server.use(
+    http.get("*/api/developments/places", () => HttpResponse.json({ data: places })),
+    http.get("*/api/developers", () => list([inventado.developer])),
+    http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/history`, () =>
+      list([
+        { kind: "updated", sections: ["data", "location"], changed_at: "2026-12-20T15:00:00Z", changed_by: null },
+        { kind: "price_list_added", price_list_starts_on: "2027-01-01", changed_at: "2026-12-19T15:00:00Z" },
+        { kind: "registered", changed_at: inventado.created_at, changed_by: { name: "Ana Exemplo" } },
+      ]),
+    ),
+    http.patch(at, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      sent.push(body);
+      saved = { ...saved, version: saved.version + 1 };
+      return HttpResponse.json({ data: saved });
+    }),
+  );
+});
+
+describe("record", () => {
+  it("shows the development, its history, and what is missing for who can edit", async () => {
+    open({ missing: ["floor_plans", "registration", "delivery", "address"], registration_number: null, is_delivery_overdue: true });
+    expect(await screen.findByRole("heading", { level: 1, name: inventado.name })).toBeInTheDocument();
+    expect(screen.getByText("Em obras · Entrega em 12/2028")).toBeInTheDocument();
+    expect(screen.getByText("Falta o registro de incorporação. Confirme com a construtora antes de oferecer.")).toBeInTheDocument();
+    expect(screen.getByText("A entrega prevista já passou. Confirme com a construtora.")).toBeInTheDocument();
+    expect(screen.getByText("Nada disso impede usar o empreendimento.")).toBeInTheDocument();
+    expect(await screen.findByText("Dados alterados. Localização alterada")).toBeInTheDocument();
+    expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mudar entrega" }));
+    const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
+    await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());
+  });
+
+  it("leaves the notes and every change out for who only reads", async () => {
+    open({ can_manage: false, missing: ["registration"] }, ["property:read"]);
+    await screen.findByRole("heading", { level: 2, name: "Descrição" });
+    expect(screen.queryByRole("heading", { name: "Anotações internas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Remover empreendimento" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Editar|Preencher/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [404, "not_found", "Não encontramos este empreendimento", true],
+    [403, "forbidden", "Acesso não permitido", false],
+  ])("forgets what it had read after a %i", async (status, code, title, keepsOthers) => {
+    const { client } = open();
+    await screen.findByRole("heading", { level: 2, name: "Descrição" });
+    client.setQueryData([...developmentsKey, "record", "outro"], inventado);
+    server.use(http.get(at, () => refuse(status, "Não", null, code)));
+    await client.refetchQueries({ queryKey: developmentKey(inventado.id), exact: true });
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryData([...developmentKey(inventado.id), "history"])).toBeUndefined());
+    expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
+    expect(client.getQueryData([...developmentsKey, "record", "outro"]) !== undefined).toBe(keepsOthers);
+  });
+});
+
+describe("editing", () => {
+  it("sends the works, the delivery and the differentials, and clears what was emptied", async () => {
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Não informada" }));
+    const delivery = within(dialog).getByLabelText("Entrega prevista");
+    await userEvent.clear(delivery);
+    await userEvent.type(delivery, "13/2028");
+    await press(dialog, "Salvar");
+    await waitFor(() => expect(delivery).toHaveAccessibleDescription(/Informe o mês e o ano, como 12\/2028\./));
+    expect(delivery).toBeInvalid();
+    expect(sent).toEqual([]);
+    await userEvent.clear(delivery);
+    await userEvent.type(delivery, "3/2029");
+    await userEvent.type(within(dialog).getByLabelText("Diferencial 3"), "Mirante");
+    await press(dialog, "Salvar");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(sent).toEqual([
+      {
+        version: 3,
+        name: inventado.name,
+        developer_name: "Construtora Exemplo",
+        category: "apartment",
+        works: null,
+        delivery_month: "2029-03",
+        registration_number: inventado.registration_number,
+        differentials: ["Piscina aquecida", "Mirante"],
+      },
+    ]);
+  });
+
+  it("corrects the name of the developer in all, after asking, without saving the rest", async () => {
+    const renamed: unknown[] = [];
+    server.use(
+      http.put(`*/api/developers/${inventado.developer.id}`, async ({ request }) => {
+        renamed.push(await request.json());
+        if (renamed.length === 1) {
+          return refuse(409, "Já existe uma construtora com este nome. Escolha-a na lista.", "name", "name_taken");
+        }
+        return HttpResponse.json({ data: { ...inventado.developer, name: "Construtora Modelo", version: 3 } });
+      }),
+    );
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    const field = within(dialog).getByLabelText("Construtora");
+    expect(within(dialog).queryByRole("button", { name: "Mudar o nome em todos" })).not.toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, "Construtora Modelo");
+    const rename = async () => {
+      await press(dialog, "Mudar o nome em todos");
+      const question = await screen.findByRole("alertdialog", {
+        name: "Mudar “Construtora Exemplo” para “Construtora Modelo”?",
+      });
+      expect(question).toHaveTextContent("Muda em todos os empreendimentos dela (3).");
+      await press(question, "Mudar");
+    };
+    await rename();
+    expect(
+      await within(dialog).findByText("Já existe uma construtora com este nome. Escolha-a na lista."),
+    ).toBeInTheDocument();
+    await rename();
+    expect(await screen.findByText("Nome da construtora alterado.")).toBeInTheDocument();
+    expect(renamed).toEqual(Array(2).fill({ name: "Construtora Modelo", version: 2 }));
+    expect(field).toHaveValue("Construtora Modelo");
+    expect(within(dialog).queryByRole("button", { name: "Mudar o nome em todos" })).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it("warns not to write about customers in the notes", async () => {
+    open();
+    const dialog = await edit("Anotações internas");
+    expect(within(dialog).getByRole("textbox")).toHaveAccessibleDescription(
+      /isto não é apagado quando um cliente é anonimizado/,
+    );
+  });
+});
+
+it("removes after saying what stays, without counting the deals", async () => {
+  let version: string | null = null;
+  server.use(
+    http.delete(at, ({ request }) => {
+      version = new URL(request.url).searchParams.get("version");
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  const question = await screen.findByRole("alertdialog", { name: `Remover ${inventado.name}?` });
+  expect(question).toHaveTextContent("Os negócios ligados continuam, com o texto que já têm.");
+  await press(question, "Remover empreendimento");
+  expect(await screen.findByText("Empreendimento removido.")).toBeInTheDocument();
+  expect(version).toBe("3");
+  expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
+});

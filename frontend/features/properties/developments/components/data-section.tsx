@@ -1,0 +1,197 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { failureText } from "@/components/shared/failure-text";
+import { FormField } from "@/components/shared/form-field";
+import { useLateFailure } from "@/components/shared/form-sheet";
+import { staleVersion } from "@/components/shared/messages";
+import { RadioField } from "@/components/shared/radio-field";
+import { Value, Values } from "@/components/shared/values";
+import { Button } from "@/components/ui/button";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
+import { RecordForm } from "../../record/components/record-form";
+import { CategorySelect } from "../../shared/components/category-select";
+import { categoryLabels, keysOf } from "../../shared/options";
+import { sameNameOf, useDevelopmentWrites } from "../api/use-developments";
+import { formatMonth, worksLabels } from "../format";
+import { dataSchema, differentialFields, toData, toDataChange, type DataValues } from "../schemas/development";
+import { DeveloperField } from "./developer-field";
+import { EditableSection, type DevelopmentFormProps, type SectionProps } from "./editable-section";
+import { useSameName } from "./use-same-name";
+
+const works = [
+  ...keysOf(worksLabels).map((value) => ({ value, label: worksLabels[value] })),
+  { value: "unknown", label: "Não informada" },
+];
+
+export function DataSection(props: SectionProps) {
+  const { category, delivery_month, developer, differentials, name, registration_number, works } = props.development;
+  return (
+    <EditableSection {...props} Form={DataForm}>
+      <Values>
+        <Value label="Nome">{name}</Value>
+        <Value label="Construtora">{developer.name}</Value>
+        <Value label="Categoria principal">{categoryLabels[category]}</Value>
+        <Value label="Obra">{works && worksLabels[works]}</Value>
+        <Value label="Entrega prevista">{delivery_month && formatMonth(delivery_month)}</Value>
+        <Value label="Registro de incorporação ou do loteamento">{registration_number}</Value>
+        <Value label="Diferenciais" wide>
+          {differentials.length > 0 && (
+            <ul>
+              {differentials.map((differential, index) => (
+                <li key={index}>{differential}</li>
+              ))}
+            </ul>
+          )}
+        </Value>
+      </Values>
+    </EditableSection>
+  );
+}
+
+function DataForm({ record, ...props }: DevelopmentFormProps) {
+  const { reload, update } = useDevelopmentWrites();
+  const sameName = useSameName();
+  const form = useForm<DataValues>({ resolver: zodResolver(dataSchema), defaultValues: toData(record) });
+  const { control, formState, register } = form;
+  const { errors } = formState;
+  const { state, city } = record;
+  const name = useWatch({ control, name: "name" });
+
+  return (
+    <RecordForm
+      {...props}
+      {...sameName.questionFor({ name, state, city })}
+      form={form}
+      fieldNames={{ delivery_month: "delivery", differentials: differentialFields[0] }}
+      isHandled={(error) => Boolean(sameNameOf(error))}
+      onGone={() => void reload(record.id).catch(() => {})}
+      save={(values) =>
+        sameName.save({ name: values.name, state, city }, (accepts) =>
+          update(record, { ...toDataChange(values), ...accepts }),
+        )
+      }
+    >
+      <FormField label="Nome do empreendimento" error={errors.name?.message}>
+        {(field) => <Input {...field} {...register("name")} autoComplete="off" />}
+      </FormField>
+      <div className="space-y-2">
+        <DeveloperField {...register("developer_name")} error={errors.developer_name?.message} />
+        <RenameDeveloper form={form} developer={record.developer} />
+      </div>
+      <FormField label="Categoria principal" error={errors.category?.message}>
+        {(field) => <CategorySelect {...field} {...register("category")} />}
+      </FormField>
+      <Controller
+        control={control}
+        name="works"
+        render={({ field: { onChange, ...field } }) => (
+          <RadioField
+            {...field}
+            legend="Obra"
+            options={works}
+            error={errors.works?.message}
+            onValueChange={onChange}
+            className="gap-0"
+          />
+        )}
+      />
+      <FormField
+        label="Entrega prevista"
+        help="Informe o mês e o ano, como 12/2028."
+        error={errors.delivery?.message}
+      >
+        {(field) => (
+          <Input {...field} {...register("delivery")} autoComplete="off" placeholder="MM/AAAA" className="tabular-nums" />
+        )}
+      </FormField>
+      <FormField
+        label="Registro de incorporação ou do loteamento"
+        help="É o número no Registro de Imóveis. A construtora informa."
+        error={errors.registration_number?.message}
+      >
+        {(field) => <Input {...field} {...register("registration_number")} autoComplete="off" />}
+      </FormField>
+      <FieldSet className="gap-4">
+        <FieldLegend variant="label" className="mb-0">
+          Diferenciais
+        </FieldLegend>
+        {differentialFields.map((field, index) => (
+          <FormField
+            key={field}
+            label={`Diferencial ${index + 1}`}
+            help={index === 0 ? "Exemplo: piscina aquecida" : undefined}
+            error={errors[field]?.message}
+          >
+            {(aria) => <Input {...aria} {...register(field)} autoComplete="off" />}
+          </FormField>
+        ))}
+      </FieldSet>
+    </RecordForm>
+  );
+}
+
+// The field alone chooses another developer for this development. This corrects the name in all of the same one.
+function RenameDeveloper({
+  form,
+  developer,
+}: {
+  form: ReturnType<typeof useForm<DataValues>>;
+  developer: DevelopmentFormProps["record"]["developer"];
+}) {
+  const { renameDeveloper } = useDevelopmentWrites();
+  const saidLate = useLateFailure();
+  const [saved, setSaved] = useState(developer);
+  const [renaming, setRenaming] = useState(false);
+  const headingRef = useRef<HTMLElement>(null);
+  const typed = useWatch({ control: form.control, name: "developer_name" }).trim();
+  if (!typed || typed === saved.name || [...typed].length > 120) return null;
+
+  async function rename() {
+    setRenaming(true);
+    form.clearErrors("developer_name");
+    try {
+      const renamed = await renameDeveloper(saved, typed);
+      setSaved(renamed);
+      form.resetField("developer_name", { defaultValue: renamed.name });
+      form.setFocus("developer_name");
+      toast.success("Nome da construtora alterado.");
+    } catch (error) {
+      if (saidLate(error) || !(error instanceof Error)) return;
+      const isStale = error instanceof ApiError && error.detail?.code === "conflict";
+      form.setError("developer_name", { message: isStale ? staleVersion : failureText(error) }, { shouldFocus: true });
+    } finally {
+      setRenaming(false);
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 aria-disabled:opacity-50 md:h-9"
+          aria-disabled={renaming}
+          onClick={(event) => {
+            if (renaming) event.preventDefault();
+          }}
+        >
+          {renaming ? "Mudando…" : "Mudar o nome em todos"}
+        </Button>
+      }
+      title={`Mudar “${saved.name}” para “${typed}”?`}
+      description={`Muda em todos os empreendimentos dela (${saved.developments_count}). Os negócios continuam com o texto que já têm.`}
+      confirmLabel="Mudar"
+      destructive={false}
+      onConfirm={() => void rename()}
+      headingRef={headingRef}
+    />
+  );
+}

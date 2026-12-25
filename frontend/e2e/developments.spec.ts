@@ -1,0 +1,103 @@
+import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
+import { developmentSummary, inventado } from "../features/properties/developments/test-support";
+import { expectAccessible } from "./axe";
+import { expect, owner, test } from "./test";
+
+type Schemas = components["schemas"];
+
+const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
+const longName = "Residencial Inventado das Palmeiras Imperiais do Setor Bueno";
+const record: Schemas["DevelopmentDto"] = {
+  ...inventado,
+  name: longName,
+  registration_number: null,
+  is_delivery_overdue: true,
+  missing: ["floor_plans", "price_list", "registration", "address", "photos", "description"],
+};
+const list = [
+  developmentSummary({ name: longName, price_list_state: "expired" }),
+  developmentSummary({ id: "0193e0a0-0000-7000-8000-0000000000e2", name: "Loteamento Fictício", works: null, delivery_month: null, area_range: null, bedrooms_range: null, lowest_price_cents: null }),
+];
+
+async function serve(page: Page, enabled = true) {
+  await page.route("**/api/me", (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          ...owner,
+          properties_enabled: true,
+          developments_enabled: enabled,
+          workspace: { ...owner.workspace, permissions },
+        },
+      },
+    }),
+  );
+  const asked: string[] = [];
+  const rows = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  const answers: Record<string, unknown> = {
+    "/api/developments": rows(list),
+    "/api/developments/places": { data: [{ state: "GO", city: "Goiânia", districts: ["Setor Bueno"] }] },
+    "/api/developments/removed": rows([
+      { ...record, developer_name: record.developer.name, removed_at: "2026-12-20T15:00:00Z", removed_by: null },
+    ]),
+    "/api/developers": rows([record.developer]),
+    [`/api/developments/${record.id}`]: { data: record },
+    [`/api/developments/${record.id}/history`]: rows([
+      { kind: "registered", changed_at: record.created_at, changed_by: { name: "Ana Exemplo" } },
+    ]),
+  };
+  await page.route(/\/api\/develop(ments|ers)/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    asked.push(path);
+    if (route.request().method() !== "GET" || !answers[path]) {
+      return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado." } } });
+    }
+    return route.fulfill({ json: answers[path] });
+  });
+  return asked;
+}
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the developments have no axe violations, ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await page.goto("/imoveis/empreendimentos");
+      const card = page.getByRole("link", { name: longName });
+      await expect(card).toBeVisible();
+      await expect(page.getByRole("link", { name: "Empreendimentos", exact: true })).toHaveAttribute("aria-current", "page");
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+      const sheet = page.getByRole("dialog", { name: "Cadastrar empreendimento" });
+      await sheet.getByRole("button", { name: "Salvar" }).click();
+      await expect(sheet.getByText("Informe a construtora.")).toBeVisible();
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: "Cancelar" }).click();
+      await expect(sheet).toBeHidden();
+
+      await card.click();
+      await expect(page.getByRole("heading", { level: 1, name: longName })).toBeVisible();
+      await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Editar Dados do empreendimento" }).click();
+      const data = page.getByRole("dialog", { name: "Editar Dados do empreendimento" });
+      await data.getByLabel("Construtora").fill("Construtora Modelo");
+      await expect(data.getByRole("button", { name: "Mudar o nome em todos" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await page.goto("/imoveis/empreendimentos/removidos");
+      await expect(page.getByText(longName).first()).toBeVisible();
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("without the key the address shows nothing and asks for nothing", async ({ page }) => {
+  const asked = await serve(page, false);
+  await page.goto("/imoveis/empreendimentos");
+  await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
+  expect(asked).toEqual([]);
+});
