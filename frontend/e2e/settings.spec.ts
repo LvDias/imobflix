@@ -109,6 +109,31 @@ for (const width of [360, 768, 1024, 1280]) {
       await expectAccessible(page, width);
     });
 
+    test(`the stage that the captor sees has no axe violations at ${at}`, async ({ page }) => {
+      const workspaces = owner.workspaces?.map((account) => ({ ...account, kind: "agency" }));
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces } } }));
+      const simple = ["received", "in_contact", "documentation", "closed", "not_advanced"];
+      const names = ["Novo", longName, "Documentação", "Fechado", "Perdido"];
+      const kinds = ["new", "open", "documentation", "closed", "lost"] as const;
+      let stages = names.map((name, index) => ({ ...stage(`a${index}`, name, kinds[index]), simple_stage: simple[index] }));
+      await page.route(/\/api\/stages(\/.*)?$/, (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: { data: stages } });
+        stages = stages.map((one, index) => (index === 1 ? { ...one, ...route.request().postDataJSON() } : one));
+        return route.fulfill({ json: { data: stages[1] } });
+      });
+      await open(page, "funil", width, colorScheme);
+      await expect(page.getByText("Para o captador: Em contato")).toBeVisible();
+      if (width < 768) await button(page, `Opções de ${longName}`).click();
+      await expectAccessible(page, width);
+      const change = button(page, `Alterar etapa do captador em ${longName}`);
+      await change.click();
+      await page.getByRole("radio", { name: "Proposta" }).click();
+      await expectAccessible(page, width);
+      await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
+      await expect(page.getByText("Para o captador: Proposta")).toBeVisible();
+      await expect(change).toBeFocused();
+    });
+
     test(`site forms have no axe violations at ${at}`, async ({ page }) => {
       await serve(page);
       await open(page, "formularios", width, colorScheme);
