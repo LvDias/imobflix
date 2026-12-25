@@ -150,6 +150,10 @@
   * {
     @apply border-border;
   }
+  fieldset {
+    /* By default it is never narrower than its content, and a long word would widen the page. */
+    min-width: 0;
+  }
   html {
     /* Room over what covers the page: Safari scrolls to the line of text of a field, not to its edge. */
     scroll-padding-top: 76px;
