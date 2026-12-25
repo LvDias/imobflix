@@ -1,4 +1,4 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, is_heic};
 use uuid::Uuid;
 
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
@@ -148,7 +148,18 @@ impl PhotoFile {
     }
 
     pub fn too_large(kind: PhotoKind) -> UseCaseError {
-        let message = format!("A {} passa de 20 MB.", kind.word());
+        let message = format!(
+            "A {} passa de 20 MB. Envie uma versão menor ou um print dela.",
+            kind.word()
+        );
+        UseCaseError::validation("file", &message)
+    }
+
+    pub fn too_many_pixels(kind: PhotoKind) -> UseCaseError {
+        let message = format!(
+            "A {} é grande demais. Envie uma versão menor ou um print dela.",
+            kind.word()
+        );
         UseCaseError::validation("file", &message)
     }
 
@@ -166,20 +177,14 @@ impl PhotoFile {
 }
 
 fn refused(bytes: &[u8], kind: PhotoKind) -> UseCaseError {
-    let is_heic = bytes.get(4..8) == Some(b"ftyp")
-        && bytes.get(8..12).is_some_and(|brand| {
-            [
-                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
-            ]
-            .iter()
-            .any(|known| brand == *known)
-        });
-    let message = match (is_heic, kind) {
+    let message = match (is_heic(bytes), kind) {
         (false, _) => "Este arquivo não é JPG, PNG ou WebP.",
         (true, PhotoKind::Property) => {
-            "Fotos HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP."
+            "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print."
         }
-        (true, _) => "Imagens HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.",
+        (true, _) => {
+            "Imagens HEIC ainda não são aceitas. Envie em JPG, ou tire um print da imagem e envie o print."
+        }
     };
     UseCaseError::validation("file", message)
 }
@@ -228,8 +233,14 @@ mod tests {
         assert!(PhotoFile::parse(bytes.clone(), PhotoKind::Property).is_ok());
         bytes.push(0);
         for (kind, expected) in [
-            (PhotoKind::Property, "A foto passa de 20 MB."),
-            (PhotoKind::FloorPlan, "A imagem passa de 20 MB."),
+            (
+                PhotoKind::Property,
+                "A foto passa de 20 MB. Envie uma versão menor ou um print dela.",
+            ),
+            (
+                PhotoKind::FloorPlan,
+                "A imagem passa de 20 MB. Envie uma versão menor ou um print dela.",
+            ),
         ] {
             let error = PhotoFile::parse(bytes.clone(), kind).err().unwrap();
             assert_eq!(error.body().error.message, expected);

@@ -59,6 +59,18 @@ pub fn file_name_of_headers(headers: &HeaderMap) -> Result<String, UseCaseError>
         .ok_or_else(|| UseCaseError::validation("file_name", "Informe o nome do arquivo."))
 }
 
+/// The photo of an iPhone, which has its own message.
+pub fn is_heic(bytes: &[u8]) -> bool {
+    bytes.get(4..8) == Some(b"ftyp")
+        && bytes.get(8..12).is_some_and(|brand| {
+            [
+                b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
+            ]
+            .iter()
+            .any(|known| brand == *known)
+        })
+}
+
 pub struct UploadedFile {
     bytes: Vec<u8>,
     file_type: FileType,

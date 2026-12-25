@@ -31,6 +31,7 @@ use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
+use crate::infra::images::WebpPreparer;
 
 /// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. A new route stays closed until somebody writes it
 /// here, and one that writes only after it goes through `WriteDoor`.
@@ -163,6 +164,7 @@ fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
             context.photo_space.clone(),
         )),
         storage: context.storage.clone(),
+        photo_limits: Arc::new(WebpPreparer),
     }
 }
 

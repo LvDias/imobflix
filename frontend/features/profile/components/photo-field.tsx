@@ -5,6 +5,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusField } from "@/components/shared/focus-field";
+import { heicRefused, isHeic } from "@/components/shared/heic";
 import { scrollToProblem } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ const imageTypes = ["image/jpeg", "image/png", "image/webp"];
 const maxBytes = 10 * 1024 * 1024;
 
 function fileProblem(file: File) {
+  if (isHeic(file)) return heicRefused();
   if (file.type && !imageTypes.includes(file.type)) return "Este arquivo não é uma imagem JPG, PNG ou WebP.";
   if (file.size > maxBytes) return "A foto passa de 10 MB. Escolha outra.";
 }
