@@ -68,9 +68,10 @@ pub fn router(context: &PropertiesContext) -> Router {
 }
 
 /// Apart from the properties, because `DEVELOPMENTS_ENABLED` turns it on alone.
-pub fn developments_router() -> Router {
-    development::router()
-        .merge(floor_plan::router())
+pub fn developments_router(context: &PropertiesContext) -> Router {
+    let desk = development::desk(context);
+    development::router(desk.clone())
+        .merge(floor_plan::router(desk))
         .merge(price_list::router())
         .merge(development_photo::router())
         .layer(middleware::from_fn(hide_from_agencies))

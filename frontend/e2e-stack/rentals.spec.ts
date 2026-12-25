@@ -66,7 +66,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     await form.getByLabel("Nome", { exact: true }).fill(tenant.name);
     await form.getByLabel("WhatsApp", { exact: true }).fill(tenant.whatsapp);
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
-    await expect(form.getByRole("button", { name: `Tirar: ${tenant.name}` })).toBeVisible();
+    await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
     await form.getByRole("button", { name: "Registrar locação" }).click();
@@ -138,7 +138,7 @@ test("a rental whose end passed is renewed, holds its tenant, is exported withou
     kind: "residential", starts_on: firstOf(-12), ends_on: businessDate(-1), landlord_ids: [owner.id], tenant_ids: [tenant.id],
     rent_cents: 250_000, due_day: 10, adjustment_index: index,
   } satisfies Schemas["PropertyRentalTerms"];
-  await send(context, "POST", path, { property_version: property.version, terms });
+  await send(context, "POST", `${path}?action_id=${randomUUID()}`, { property_version: property.version, terms });
   const section = region(page, "Locação");
   const contract = picture("contrato-inventado.png");
   await page.goto(`/imoveis/${property.id}`);

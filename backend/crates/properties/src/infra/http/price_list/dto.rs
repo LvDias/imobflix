@@ -4,18 +4,9 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::enterprise::entities::{PriceList, PriceListState};
+use crate::infra::http::options::PriceListStateDto;
 use crate::infra::http::property::dto::PropertyAuthorDto;
-
-/// By calendar days in `America/Sao_Paulo`. `in_force` and `expired` are of the last one that started; the ones before it
-/// are `earlier` and never come back.
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PriceListStateDto {
-    Waiting,
-    InForce,
-    Expired,
-    Earlier,
-}
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
@@ -80,6 +71,19 @@ pub struct PriceListDto {
     saved_by: Option<PropertyAuthorDto>,
     #[serde(with = "time::serde::rfc3339")]
     saved_at: OffsetDateTime,
+}
+
+impl PriceListDto {
+    pub fn new(list: PriceList, state: PriceListState, saved_by: Option<String>) -> Self {
+        Self {
+            id: list.id,
+            state: state.into(),
+            starts_on: list.starts_on.to_string(),
+            ends_on: list.ends_on.map(|day| day.to_string()),
+            saved_by: saved_by.map(|name| PropertyAuthorDto { name }),
+            saved_at: list.saved_at,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

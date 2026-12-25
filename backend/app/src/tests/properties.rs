@@ -83,6 +83,69 @@ async fn each_role_does_what_the_matrix_says_with_the_api_role(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn each_role_changes_the_developments_as_the_matrix_says_with_the_api_role(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let owner = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "broker").await;
+    let body = || {
+        json!({ "action_id": Uuid::now_v7(), "name": "Residencial Inventado",
+            "developer_name": "Construtora Exemplo", "category": "apartment", "state": "GO",
+            "city": "Goiânia", "district": "Setor Bueno", "accepts_same_name": true })
+    };
+    let session = owner.sign_in(&router).await;
+    let (status, created) = call(&router, &session, "POST", "/api/developments", body()).await;
+    assert_eq!(status, 201, "{created}");
+    let uri = format!(
+        "/api/developments/{}",
+        created["data"]["id"].as_str().unwrap()
+    );
+    // Another developer erases the one that nothing uses, with the grants of the API.
+    let other = json!({ "version": 1, "developer_name": "Outra Exemplo" });
+    let (status, saved) = call(&router, &session, "PATCH", &uri, other).await;
+    assert_eq!(status, 200, "{saved}");
+    sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
+        .bind(owner.workspace_id)
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let session = bia.sign_in(&router).await;
+    for (role, read, write, remove) in [
+        ("broker", 200, 201, 403),
+        ("assistant", 200, 201, 403),
+        ("finance", 403, 403, 403),
+        ("admin", 200, 201, 204),
+    ] {
+        sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
+            .bind(role)
+            .bind(bia.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let got = get_as(&router, &session, &uri).await.0;
+        let wrote = call(&router, &session, "POST", "/api/developments", body()).await;
+        let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": role,
+            "category": "apartment", "availability": "available" } });
+        let plans = format!("{uri}/floor-plans");
+        let (planned, answer) = call(&router, &session, "POST", &plans, plan).await;
+        if let Some(id) = answer["data"]["id"].as_str() {
+            let removal = format!("{plans}/{id}?version=1");
+            let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(removed.0, remove, "{role}");
+        }
+        let removal = format!("{uri}?version=2");
+        let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
+        assert_eq!(
+            [got.as_u16(), wrote.0, planned, removed.0],
+            [read, write, write, remove],
+            "{role}"
+        );
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());

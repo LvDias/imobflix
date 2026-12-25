@@ -1,10 +1,13 @@
-// shortcut: only the contract, the rules come next and take this out
-#[allow(dead_code)]
 pub mod dto;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{Path, Query};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
@@ -19,7 +22,35 @@ use self::dto::{
 };
 use super::property::dto::{PropertyPageQuery, PropertyPlacesResponse};
 use super::property::page;
+use crate::application::usecases::development::get::{
+    GetDevelopmentRequest, GetDevelopmentUseCase,
+};
+use crate::application::usecases::development::list::{
+    ListDevelopmentsRequest, ListDevelopmentsUseCase,
+};
+use crate::application::usecases::development::list_developers::{
+    ListDevelopersRequest, ListDevelopersUseCase,
+};
+use crate::application::usecases::development::list_history::{
+    ListDevelopmentHistoryRequest, ListDevelopmentHistoryUseCase,
+};
+use crate::application::usecases::development::list_places::ListDevelopmentPlacesUseCase;
+use crate::application::usecases::development::list_removed::{
+    ListRemovedDevelopmentsRequest, ListRemovedDevelopmentsUseCase,
+};
+use crate::application::usecases::development::register::RegisterDevelopmentUseCase;
+use crate::application::usecases::development::remove::{
+    RemoveDevelopmentRequest, RemoveDevelopmentUseCase,
+};
+use crate::application::usecases::development::rename_developer::RenameDeveloperUseCase;
+use crate::application::usecases::development::restore::{
+    RestoreDevelopmentRequest, RestoreDevelopmentUseCase,
+};
+use crate::application::usecases::development::update::UpdateDevelopmentUseCase;
+use crate::application::usecases::development::{DevelopmentAttempt, DevelopmentDesk};
 use crate::application::usecases::property::{READ, WRITE};
+use crate::context::PropertiesContext;
+use crate::infra::database::{PostgresDevelopmentRepository, PostgresFloorPlanRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -38,7 +69,44 @@ use crate::application::usecases::property::{READ, WRITE};
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+#[derive(Clone)]
+struct DevelopmentState {
+    list: Arc<ListDevelopmentsUseCase>,
+    register: Arc<RegisterDevelopmentUseCase>,
+    list_places: Arc<ListDevelopmentPlacesUseCase>,
+    list_removed: Arc<ListRemovedDevelopmentsUseCase>,
+    get: Arc<GetDevelopmentUseCase>,
+    update: Arc<UpdateDevelopmentUseCase>,
+    remove: Arc<RemoveDevelopmentUseCase>,
+    restore: Arc<RestoreDevelopmentUseCase>,
+    list_history: Arc<ListDevelopmentHistoryUseCase>,
+    list_developers: Arc<ListDevelopersUseCase>,
+    rename_developer: Arc<RenameDeveloperUseCase>,
+}
+
+pub fn desk(context: &PropertiesContext) -> DevelopmentDesk {
+    let pool = &context.pool;
+    DevelopmentDesk {
+        property_desk: super::property::desk(context),
+        development_repository: Arc::new(PostgresDevelopmentRepository::new(pool.clone())),
+        floor_plan_repository: Arc::new(PostgresFloorPlanRepository::new(pool.clone())),
+    }
+}
+
+pub fn router(desk: DevelopmentDesk) -> Router {
+    let state = DevelopmentState {
+        list: Arc::new(ListDevelopmentsUseCase::new(desk.clone())),
+        register: Arc::new(RegisterDevelopmentUseCase::new(desk.clone())),
+        list_places: Arc::new(ListDevelopmentPlacesUseCase::new(desk.clone())),
+        list_removed: Arc::new(ListRemovedDevelopmentsUseCase::new(desk.clone())),
+        get: Arc::new(GetDevelopmentUseCase::new(desk.clone())),
+        update: Arc::new(UpdateDevelopmentUseCase::new(desk.clone())),
+        remove: Arc::new(RemoveDevelopmentUseCase::new(desk.clone())),
+        restore: Arc::new(RestoreDevelopmentUseCase::new(desk.clone())),
+        list_history: Arc::new(ListDevelopmentHistoryUseCase::new(desk.clone())),
+        list_developers: Arc::new(ListDevelopersUseCase::new(desk.clone())),
+        rename_developer: Arc::new(RenameDeveloperUseCase::new(desk)),
+    };
     Router::new()
         .route(
             "/developments",
@@ -60,6 +128,7 @@ pub fn router() -> Router {
         .route("/developments/{id}/history", get(list_development_history))
         .route("/developers", get(list_developers))
         .route("/developers/{id}", put(rename_developer))
+        .with_state(state)
 }
 
 pub fn found<T>(ids: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
@@ -67,7 +136,19 @@ pub fn found<T>(ids: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> 
         .map_err(|_| UseCaseError::NotFound("development"))
 }
 
-/// Until the rules exist, nobody has a development.
+fn answered(status: StatusCode, attempt: DevelopmentAttempt) -> Response {
+    match attempt {
+        DevelopmentAttempt::Saved(details) => {
+            (status, Json(DevelopmentResponse::from(*details))).into_response()
+        }
+        DevelopmentAttempt::SameName(same) => {
+            let body = DevelopmentErrorBody::from(same);
+            (StatusCode::CONFLICT, Json(body)).into_response()
+        }
+    }
+}
+
+/// Until the price lists and the photos have their rules.
 pub fn not_yet<T>() -> Result<T, UseCaseError> {
     Err(UseCaseError::NotFound("development"))
 }
@@ -87,13 +168,18 @@ pub fn not_yet<T>() -> Result<T, UseCaseError> {
     )
 )]
 async fn list_developments(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     query: Result<Query<ListDevelopmentsQuery>, QueryRejection>,
 ) -> Result<Json<DevelopmentListResponse>, UseCaseError> {
     actor.require(READ)?;
     let Query(query) = query?;
-    PageRequest::new(query.page, query.per_page)?;
-    not_yet()
+    let page = PageRequest::new(query.page, query.per_page)?;
+    let filter = query.into();
+    let request = ListDevelopmentsRequest { page, filter };
+    let found = state.list.handle(&actor, request).await?;
+    let response = DevelopmentListResponse::new(found.data, found.today, found.meta);
+    Ok(Json(response))
 }
 
 #[utoipa::path(
@@ -112,12 +198,14 @@ async fn list_developments(
     )
 )]
 async fn register_development(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     body: Result<Json<RegisterDevelopmentBody>, JsonRejection>,
-) -> Result<(StatusCode, Json<DevelopmentResponse>), UseCaseError> {
+) -> Result<Response, UseCaseError> {
     actor.require(WRITE)?;
-    body?;
-    not_yet()
+    let Json(body) = body?;
+    let saved = state.register.handle(&actor, body.into()).await?;
+    Ok(answered(StatusCode::CREATED, saved.data))
 }
 
 #[utoipa::path(
@@ -133,10 +221,12 @@ async fn register_development(
     )
 )]
 async fn list_development_places(
+    State(state): State<DevelopmentState>,
     actor: Actor,
 ) -> Result<Json<PropertyPlacesResponse>, UseCaseError> {
     actor.require(READ)?;
-    not_yet()
+    let places = state.list_places.handle(&actor).await?;
+    Ok(Json(places.data.into()))
 }
 
 #[utoipa::path(
@@ -148,18 +238,21 @@ async fn list_development_places(
     responses(
         (status = 200, description = "The removed ones the person may restore, the latest first", body = RemovedDevelopmentListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:read, no workspace yet, or not the web channel", body = ErrorBody),
+        (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Developments are turned off, or the account is an agency", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),
     )
 )]
 async fn list_removed_developments(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<RemovedDevelopmentListResponse>, UseCaseError> {
-    actor.require(READ)?;
-    page(query)?;
-    not_yet()
+    actor.require(WRITE)?;
+    let request = ListRemovedDevelopmentsRequest { page: page(query)? };
+    let removed = state.list_removed.handle(&actor, request).await?;
+    let response = RemovedDevelopmentListResponse::new(removed.data, removed.meta);
+    Ok(Json(response))
 }
 
 #[utoipa::path(
@@ -199,12 +292,15 @@ async fn list_price_list_notices(
     )
 )]
 async fn get_development(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<DevelopmentResponse>, UseCaseError> {
     actor.require(READ)?;
-    found(ids)?;
-    not_yet()
+    let id = found(ids)?;
+    let request = GetDevelopmentRequest { id };
+    let development = state.get.handle(&actor, request).await?;
+    Ok(Json(development.data.into()))
 }
 
 #[utoipa::path(
@@ -224,14 +320,16 @@ async fn get_development(
     )
 )]
 async fn update_development(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<UpdateDevelopmentBody>, JsonRejection>,
-) -> Result<Json<DevelopmentResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    body?;
-    not_yet()
+    let id = found(ids)?;
+    let Json(body) = body?;
+    let saved = state.update.handle(&actor, body.request(id)?).await?;
+    Ok(answered(StatusCode::OK, saved.data))
 }
 
 #[utoipa::path(
@@ -250,14 +348,17 @@ async fn update_development(
     )
 )]
 async fn remove_development(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<DevelopmentVersionQuery>, QueryRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    query?;
-    not_yet()
+    let id = found(ids)?;
+    let Query(DevelopmentVersionQuery { version }) = query?;
+    let request = RemoveDevelopmentRequest { id, version };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -274,12 +375,15 @@ async fn remove_development(
     )
 )]
 async fn restore_development(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<DevelopmentResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    not_yet()
+    let id = found(ids)?;
+    let request = RestoreDevelopmentRequest { id };
+    let restored = state.restore.handle(&actor, request).await?;
+    Ok(Json(restored.data.into()))
 }
 
 #[utoipa::path(
@@ -297,14 +401,18 @@ async fn restore_development(
     )
 )]
 async fn list_development_history(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<DevelopmentHistoryListResponse>, UseCaseError> {
     actor.require(READ)?;
-    found(ids)?;
-    page(query)?;
-    not_yet()
+    let id = found(ids)?;
+    let page = page(query)?;
+    let request = ListDevelopmentHistoryRequest { id, page };
+    let history = state.list_history.handle(&actor, request).await?;
+    let response = DevelopmentHistoryListResponse::new(history.data, history.meta);
+    Ok(Json(response))
 }
 
 #[utoipa::path(
@@ -322,13 +430,18 @@ async fn list_development_history(
     )
 )]
 async fn list_developers(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     query: Result<Query<ListDevelopersQuery>, QueryRejection>,
 ) -> Result<Json<DeveloperListResponse>, UseCaseError> {
     actor.require(READ)?;
     let Query(query) = query?;
-    PageRequest::new(query.page, query.per_page)?;
-    not_yet()
+    let page = PageRequest::new(query.page, query.per_page)?;
+    let text = query.text;
+    let request = ListDevelopersRequest { text, page };
+    let developers = state.list_developers.handle(&actor, request).await?;
+    let response = DeveloperListResponse::new(developers.data, developers.meta);
+    Ok(Json(response))
 }
 
 #[utoipa::path(
@@ -348,12 +461,14 @@ async fn list_developers(
     )
 )]
 async fn rename_developer(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<RenameDeveloperBody>, JsonRejection>,
 ) -> Result<Json<DeveloperResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    body?;
-    not_yet()
+    let id = found(ids)?;
+    let Json(body) = body?;
+    let renamed = state.rename_developer.handle(&actor, body.request(id));
+    Ok(Json(renamed.await?.data.into()))
 }

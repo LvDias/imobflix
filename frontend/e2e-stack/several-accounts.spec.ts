@@ -379,11 +379,54 @@ const authorizationWrites = (path: string): [string, string, object?][] => [
   ["POST", `${path}/ending`, { version: 1, last_day: today }],
   ["POST", `${path}/file/reveals`],
 ];
-const sendAuthorizationFile = async (context: BrowserContext, path: string) =>
-  context.request.post(`${webUrl}/api${path}/file?version=1&replaces_file=true`, {
+const sendBytes = async (context: BrowserContext, path: string) =>
+  context.request.post(`${webUrl}/api${path}`, {
     headers: { Origin: webUrl, "X-File-Name": "cruzado.pdf", "Content-Type": "application/octet-stream", ...(await shownAccount(context)) },
     data: Buffer.from("%PDF-1.7"),
   });
+const sendAuthorizationFile = (context: BrowserContext, path: string) => sendBytes(context, `${path}/file?version=1&replaces_file=true`);
+
+const sendRentalFile = (context: BrowserContext, rental: string) => sendBytes(context, `${rental}/files?kind=contract`);
+
+/** A rental of the property, already adjusted once so that there is something to undo, and with its contract. */
+async function rent(context: BrowserContext, id: string, landlord: string, mark: string) {
+  const tenant = await send<{ id: string }>(context, "POST", "/contacts", { name: `Inquilino ${mark}`, whatsapp: newPhone() });
+  const { version: property_version } = await get<Schemas["PropertyDto"]>(context, `/properties/${id}`);
+  const terms = {
+    kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [landlord], tenant_ids: [tenant.id],
+    rent_cents: 250_000, due_day: 10, adjustment_index: `Índice ${mark}`,
+  } satisfies Schemas["PropertyRentalTerms"];
+  const rentals = `/properties/${id}/rentals`;
+  const { id: rental, version } = await send<Schemas["PropertyRentalDto"]>(context, "POST", `${rentals}?action_id=${randomUUID()}`, {
+    property_version, terms,
+  });
+  const adjusted = await send<Schemas["PropertyRentalDto"]>(context, "POST", `${rentals}/${rental}/adjustments`, {
+    version, agreed_rent_cents: 260_000, starts_on: today, from_rent_cents: terms.rent_cents,
+  });
+  const response = await sendRentalFile(context, `${rentals}/${rental}`);
+  expect(response.status(), await response.text()).toBe(201);
+  const file = ((await response.json()) as Schemas["PropertyRentalFileResponse"]).data.id;
+  return { rentals: rental, "rental-adjustments": adjusted.last_adjustment!.id, "rental-files": file };
+}
+
+/** Every write of a rental but sending a file, with the records of the given account in the body. */
+function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment, "rental-files": file }: Account["ids"]) {
+  const terms = { kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [contacts], tenant_ids: [contacts], rent_cents: 1_000, due_day: 1 };
+  const writes: [string, string, object?][] = [
+    ["PUT", path, { version: 2, terms }],
+    ["POST", `${path}/adjustments`, { version: 2, agreed_rent_cents: 300_000, starts_on: today, from_rent_cents: 260_000 }],
+    ["DELETE", `${path}/adjustments/${adjustment}?version=2`],
+    ["PUT", `${path}/end`, { version: 2, ends_on: "2099-01-01" }],
+    ["POST", `${path}/renewal-dismissal?version=2`],
+    ["POST", `${path}/penalty-previews`, { ended_on: today, agreed_penalty_cents: 1_000 }],
+    ["POST", `${path}/ending`, { version: 2, ended_on: today }],
+    ["DELETE", `${path}/ending?version=2`],
+    ["POST", `${path}/files/${file}/reveals`],
+    ["DELETE", `${path}/files/${file}`],
+    ["DELETE", `${path}?version=2`],
+  ];
+  return writes;
+}
 
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
@@ -417,13 +460,14 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
     // An agency has no properties yet: its routes answer 404.
     ...(kind === "individual" && {
       properties: await create("/properties", {
-        action_id: randomUUID(), purpose: "sale", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
+        action_id: randomUUID(), purpose: "sale_and_rent", category: "apartment", state: "GO", city: "Goiânia", district: `Setor ${mark}`,
       }),
     }),
   };
   if (ids.properties) {
     await send(context, "PUT", `/properties/${ids.properties}/owners`, { version: 1, contact_ids: [contact] });
     ids.authorizations = await authorize(context, ids.properties, contact, `Corretora ${mark}`);
+    Object.assign(ids, await rent(context, ids.properties, contact, mark));
   }
   await send(context, "POST", `/deals/${deal}/checklist`, { text: `Item ${mark}` });
   const book = await createBook(context, `Livro ${mark}`, "business");
@@ -465,7 +509,8 @@ function readings({ ids, book, personal }: Account) {
     // The entry of the account was not paid with a card, so it has no invoice.
     const known = !template.endsWith("/invoice") && Object.entries(ids).find(([kind]) => template.includes(`/${kind}/{id}`));
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
-      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}").replace("{id}", known ? known[1] : "{id}");
+      .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}")
+      .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
@@ -625,7 +670,9 @@ test("nothing of one account shows or changes in another of the same person", as
         ["DELETE", `${property}?version=1`],
         ["POST", `${property}/restoration`],
         ...authorizationWrites(`${property}/authorizations/${other.ids.authorizations}`),
+        ...rentalWrites(`${property}/rentals/${other.ids.rentals}`, other.ids),
       );
+      expect((await sendRentalFile(context, `${property}/rentals/${other.ids.rentals}`)).status()).toBe(404);
       expect((await sendAuthorizationFile(context, `${property}/authorizations/${other.ids.authorizations}`)).status()).toBe(404);
     }
     const answered = [];
@@ -708,8 +755,8 @@ test("nothing of one account shows or changes in another of the same person", as
   }
 });
 
-// An agency has no properties, so only two individual accounts can tell whose authorization it is.
-test("nobody ends, replaces or opens the authorization of the property of another account", async ({ context, newContext }) => {
+// An agency has no properties, so only two individual accounts can tell whose authorization or rental it is.
+test("nobody changes or opens the authorization and the rental of the property of another account", async ({ context, newContext }) => {
   await signUpOwner(context, "Ana");
   const elsewhere = await newContext();
   await signUpOwner(elsewhere, "Bruno");
@@ -727,6 +774,18 @@ test("nobody ends, replaces or opens the authorization of the property of anothe
     expect((await sendAuthorizationFile(context, crossed)).status(), crossed).toBe(404);
   }
   expect(await get(elsewhere, listed)).toEqual(before);
+
+  const rentals = `/properties/${other.ids.properties}/rentals`;
+  const readRentals = () => Promise.all(["", `/${other.ids.rentals}/changes`, `/${other.ids.rentals}/files`].map((path) => get(elsewhere, `${rentals}${path}`)));
+  const rented = await readRentals();
+  for (const property of [other.ids.properties, own.ids.properties]) {
+    const crossed = `/properties/${property}/rentals/${other.ids.rentals}`;
+    for (const [method, address, data] of rentalWrites(crossed, other.ids)) {
+      expect((await call(context, method, address, data)).status, `${method} ${address}`).toBe(404);
+    }
+    expect((await sendRentalFile(context, crossed)).status(), crossed).toBe(404);
+  }
+  expect(await readRentals()).toEqual(rented);
 
   // The same requests are good ones for who has the authorization.
   const { url } = await send<{ url: string }>(elsewhere, "POST", `${path}/file/reveals`);
