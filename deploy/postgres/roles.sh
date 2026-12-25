@@ -23,3 +23,18 @@ SELECT format('ALTER TABLE %s OWNER TO imobflix_owner', oid::regclass) FROM pg_c
     WHERE relkind IN ('r', 'p') AND relnamespace::regnamespace::text IN ('kernel', 'audit', 'auth', 'billing') \gexec
 COMMIT;
 SQL
+
+# The backup reads everything and writes nothing. Without a password it does not exist.
+if [ -n "${POSTGRES_BACKUP_PASSWORD:-}" ]; then
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+\getenv backup_password POSTGRES_BACKUP_PASSWORD
+SET log_min_error_statement = panic;
+BEGIN;
+SELECT 'CREATE ROLE imobflix_backup' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'imobflix_backup') \gexec
+ALTER ROLE imobflix_backup LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD :'backup_password';
+ALTER ROLE imobflix_backup SET default_transaction_read_only = on;
+GRANT pg_read_all_data TO imobflix_backup;
+GRANT CONNECT ON DATABASE :"DBNAME" TO imobflix_backup;
+COMMIT;
+SQL
+fi

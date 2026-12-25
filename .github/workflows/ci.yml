@@ -42,6 +42,7 @@ jobs:
           EVENT: ${{ github.event_name }}
       # Without this job no side is green, so a problem here holds the merge.
       - run: python3 .github/scripts/volume_owners_test.py
+      - run: python3 .github/scripts/backup_service_test.py
       - run: python3 .github/scripts/proxy_test.py
       - name: The volumes of production stay with their services
         if: github.event_name == 'pull_request'

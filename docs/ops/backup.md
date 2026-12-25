@@ -543,7 +543,7 @@ Create `rustfs.env` in a text editor, so that the keys do not stay in the termin
 ```
 docker run -d --name restore-pg -e POSTGRES_USER=imobflix -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres postgres:18.7
 docker exec restore-pg sh -c 'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
-docker exec restore-pg psql -U imobflix -d postgres -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app'
+docker exec restore-pg psql -U imobflix -d postgres -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app' -c 'CREATE ROLE imobflix_backup'
 docker exec -i restore-pg pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
 docker exec restore-pg psql -U imobflix -c "SELECT (SELECT count(*) FROM auth.users) AS users, (SELECT count(*) FROM audit.records) AS audit, (SELECT max(occurred_at) FROM audit.records) AS last_audit, (SELECT count(*) FROM auth.broker_profiles WHERE photo_key IS NOT NULL) AS photos"
 

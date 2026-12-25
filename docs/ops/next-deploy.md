@@ -186,6 +186,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    - Write again what you wrote down in step 3, `TERMS_VERSIONS` above all. Where `deploy.md` says "leave out", your list wins, except for `SIGN_UP_OPEN`, below.
    - Generate again, one by one, all that section 2 calls a secret, and choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`.
    - What comes from outside is changed there: a new `RESEND_API_KEY` in the panel of Resend and, with `cloud_api`, a new permanent token of Meta in `EVOLUTION_API_KEY`. Then delete the ones of the test in both places.
+   - Add `POSTGRES_BACKUP_PASSWORD`, a new secret, even with the backup service off: only an empty database creates its role, and it cannot be added later from the panel.
    - Set `SIGN_UP_OPEN=true`, even to have the sign-ups closed later: the database is empty, and closed it would lock you out too.
    - **Do not create the domain `app.` yet.** Without it nobody opens the site, and nobody signs up while the WhatsApp is not ready.
 

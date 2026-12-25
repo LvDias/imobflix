@@ -28,11 +28,13 @@ services:
   imobflix-postgres:
     image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     <<: [*hardened, *postgres]
+    networks: [default, backup]
     environment:
       POSTGRES_USER: imobflix
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+      POSTGRES_BACKUP_PASSWORD: ${POSTGRES_BACKUP_PASSWORD:-}
       POSTGRES_DB: imobflix
     volumes:
       - ./postgres/roles.sh:/docker-entrypoint-initdb.d/roles.sh:ro
@@ -45,6 +47,7 @@ services:
 
   imobflix-rustfs:
     <<: *hardened
+    networks: [default, backup]
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
@@ -76,9 +79,11 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+      BACKUP_FILES_SECRET: ${BACKUP_FILES_SECRET:-}
     volumes:
       - ./rustfs/api-key.sh:/etc/rustfs/api-key.sh:ro
       - ./rustfs/api-policy.json:/etc/rustfs/api-policy.json:ro
+      - ./rustfs/backup-policy.json:/etc/rustfs/backup-policy.json:ro
     tmpfs:
       - /tmp
 
@@ -262,7 +267,39 @@ services:
       timeout: 3s
       retries: 20
 
+  # Off without its variables. None of them has `:?`: a backup that is badly set never stops the site.
+  imobflix-backup:
+    <<: *hardened
+    init: true
+    build:
+      context: ./backup
+    mem_limit: ${BACKUP_MEMORY_LIMIT:-1024m}
+    memswap_limit: ${BACKUP_MEMORY_LIMIT:-1024m}
+    cpus: 1
+    networks: [backup]
+    depends_on:
+      imobflix-migrate:
+        condition: service_completed_successfully
+      imobflix-rustfs-key:
+        condition: service_completed_successfully
+    environment:
+      BACKUP_REPOSITORY: ${BACKUP_REPOSITORY:-}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:-}
+      BACKUP_KEY_ID: ${BACKUP_KEY_ID:-}
+      BACKUP_KEY_SECRET: ${BACKUP_KEY_SECRET:-}
+      BACKUP_FILES_SECRET: ${BACKUP_FILES_SECRET:-}
+      BACKUP_RESEND_KEY: ${BACKUP_RESEND_KEY:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-}
+      BACKUP_NOW: ${BACKUP_NOW:-}
+      POSTGRES_BACKUP_PASSWORD: ${POSTGRES_BACKUP_PASSWORD:-}
+      FILES_URL: http://imobflix-rustfs:9000
+      EMAIL_FROM: ${EMAIL_FROM:?}
+      ALERT_EMAIL: ${ALERT_EMAIL:?}
+    tmpfs:
+      - /tmp
+
 networks:
+  backup:
   default:
     ipam:
       config:

@@ -1191,3 +1191,12 @@ Decided by the Maestro; the product owner may review it:
 - **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
 - **The same save sent again is not a change:** it answers 200 and writes nothing.
 - **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.
+
+## 2026-12-25 — The backup as a service of the Compose
+
+- **A service, and not a script of the server:** `imobflix-backup` is turned on by variables in the panel, because installing the script asks for root on the server. The script stays until the service passes its rehearsal.
+- **No access to Docker.** It reads the database with a role that only reads, and the files through the API of the storage, with a key that only reads. It shares a network with those two and nothing else.
+- **One stream, no disk:** the database first, then the files, straight into restic. When any part fails, no copy exists. Before, the open copy stayed on the disk for some minutes and the storage was paused.
+- **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
+- **It never stops the site:** no variable of it is required, and one that is missing goes to the log and to the e-mail.
+- **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.

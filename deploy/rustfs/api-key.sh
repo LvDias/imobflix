@@ -40,3 +40,13 @@ done
 
 rc admin user add root "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
 rc admin policy attach root imobflix-api --user "$S3_ACCESS_KEY"
+
+# The key of the backup only reads. A problem with it never stops the site, which waits for this script.
+if [ -z "${BACKUP_FILES_SECRET:-}" ]; then
+  rc admin user rm root imobflix-backup >/dev/null 2>&1 || true
+else
+  rc admin policy create root imobflix-backup /etc/rustfs/backup-policy.json \
+    && rc admin user add root imobflix-backup "$BACKUP_FILES_SECRET" \
+    && rc admin policy attach root imobflix-backup --user imobflix-backup \
+    || echo "the key of the backup was not created" >&2
+fi
