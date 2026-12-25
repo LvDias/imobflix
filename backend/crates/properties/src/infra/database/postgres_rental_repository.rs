@@ -778,16 +778,19 @@ impl RentalRepository for PostgresRentalRepository {
     async fn list_with_dates_until(
         &self,
         workspace_id: Uuid,
-        until: Date,
+        [soon, end, renewal]: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let sql = select(
             "r.ended_on IS NULL AND p.deleted_at IS NULL \
-             AND least(r.next_adjustment_on, r.guarantee_ends_on, r.ends_on) <= $2",
+             AND (least(r.next_adjustment_on, r.guarantee_ends_on) <= $2 OR r.ends_on <= $3 \
+             OR (r.ends_on <= $4 AND r.kind = 'commercial' AND NOT r.is_renewal_dismissed))",
         );
         let rows = sqlx::query_as(AssertSqlSafe(sql))
             .bind(workspace_id)
-            .bind(until)
+            .bind(soon)
+            .bind(end)
+            .bind(renewal)
             .fetch_all(&mut *conn)
             .await?;
         read(&mut conn, workspace_id, rows).await

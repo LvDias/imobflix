@@ -181,6 +181,11 @@ impl PropertyRepository for InMemoryPropertyRepository {
         Ok(self.read(workspace_id, true, property).pop())
     }
 
+    /// No rental is registered here: the tests of the route have them.
+    async fn has_rental_in_force(&self, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
         let now = clock::now();
         let mut rows = self.rows.lock().unwrap();

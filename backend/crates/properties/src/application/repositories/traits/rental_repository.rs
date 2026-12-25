@@ -101,11 +101,11 @@ pub trait RentalRepository: Send + Sync {
         id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<RentalChange>, u64), UseCaseError>;
-    /// The ones in force that have a date until then.
+    /// The ones in force that have a date until `Rental::noticed_until`.
     async fn list_with_dates_until(
         &self,
         workspace_id: Uuid,
-        until: Date,
+        until: [Date; 3],
     ) -> Result<Vec<(RentedProperty, Rental)>, UseCaseError>;
     /// The last to start first, whatever happened to the property.
     async fn list_of_contact(

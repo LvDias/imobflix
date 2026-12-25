@@ -230,6 +230,15 @@ async fn what_is_refused_saves_nothing(pool: PgPool) {
             "transfer_day",
         ),
         (
+            json!({ "management": { "rent_receiver": "broker", "fee_cents": 250_001 } }),
+            "fee",
+        ),
+        (
+            json!({ "property_tax_cents": 100, "management": { "rent_receiver": "broker",
+                "fee_percentage": "100", "fee_base": "rent_and_charges" } }),
+            "fee",
+        ),
+        (
             json!({ "management": { "rent_receiver": "broker", "fee_cents": 1,
                 "fee_percentage": "1", "fee_base": "rent" } }),
             "fee",
@@ -326,8 +335,39 @@ async fn a_property_with_a_rental_in_force_stays_rented_and_with_its_landlord(po
         assert_eq!(answer_of(&refused), (409, "refused"));
         assert_eq!(refused.1["error"]["message"], message);
     }
-    let sold = scene.set_status(&flat, "sold").await;
-    assert_eq!(sold.0, 200, "{}", sold.1);
+    for status in ["rented", "sold"] {
+        if status == "sold" {
+            let sold = scene.set_status(&flat, status).await;
+            assert_eq!(sold.0, 200, "{}", sold.1);
+        }
+        let body = json!({ "version": scene.version(&flat).await, "purpose": "sale" });
+        let refused = scene.call("PATCH", &flat, body).await;
+        assert_eq!(answer_of(&refused), (409, "refused"), "{status}");
+        let message = "Este imóvel tem uma locação em vigor. Encerre a locação antes.";
+        assert_eq!(refused.1["error"]["message"], message);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_notices_of_every_property_come_by_date_and_page_by_page(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for days in [3, 1, 2, 31] {
+        let flat = scene.property("rent", &[scene.rui]).await;
+        let changes = json!({ "next_adjustment_on": in_days(days) });
+        assert_eq!(scene.register(&flat, changes).await.0, 201);
+    }
+    for (page, expected) in [(1, vec![in_days(1), in_days(2)]), (2, vec![in_days(3)])] {
+        let uri = format!("/properties/rental-notices?page={page}&per_page=2");
+        let listed = scene.read(&scene.owner, &uri).await;
+        let dates: Vec<_> = listed["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["notice"]["date"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(dates, expected);
+        assert_eq!(listed["meta"]["total"], 3);
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -548,6 +588,10 @@ async fn a_correction_goes_to_the_history_by_name_and_to_the_audit_by_id(pool: P
     assert_eq!(same["version"], after["version"]);
     for (changes, field) in [
         (json!({ "rent_cents": 300_000 }), "rent_cents"),
+        (
+            json!({ "management": { "rent_receiver": "broker", "fee_cents": 250_001 } }),
+            "fee",
+        ),
         (json!({ "landlord_ids": [caio] }), "landlord_ids"),
         (json!({ "tenant_ids": [Uuid::now_v7()] }), "tenant_ids"),
     ] {

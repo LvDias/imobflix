@@ -4,8 +4,7 @@ use uuid::Uuid;
 use super::RentalDesk;
 use crate::application::repositories::traits::RentedProperty;
 use crate::application::usecases::property::{READ, require_documents};
-use crate::enterprise::entities::{RentalNotice, RentalNoticeKind};
-use crate::enterprise::value_objects::rental_math::plus_months;
+use crate::enterprise::entities::{Rental, RentalNotice, RentalNoticeKind};
 
 pub struct ListRentalNoticesRequest {
     pub page: PageRequest,
@@ -42,12 +41,10 @@ impl ListRentalNoticesUseCase {
         let reads_contract = require_documents(actor).is_ok();
 
         let today = clock::business_date(clock::now());
-        // The notice of a renewal is the earliest one, a year before the end.
-        let until = plus_months(today, 12);
         let rentals = self
             .desk
             .rental_repository
-            .list_with_dates_until(actor.workspace_id(), until)
+            .list_with_dates_until(actor.workspace_id(), Rental::noticed_until(today))
             .await?;
         // shortcut: reads every rental near a date, page by page in the database past a few thousand
         let mut all: Vec<_> = rentals

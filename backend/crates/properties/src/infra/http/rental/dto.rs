@@ -46,7 +46,7 @@ pub struct PropertyRentalVersionQuery {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 #[schema(
-    description = "Only when the person manages the rental. At most one of fee_cents and fee_percentage, which has up to 2 decimal places. fee_base comes with the percentage, and rent_and_charges needs the condominium fee or the property tax of the rental. transfer_day, from 1 to 31, is optional with the receiver broker, and refused with landlord"
+    description = "Only when the person manages the rental. At most one of fee_cents and fee_percentage, which has up to 2 decimal places. fee_base comes with the percentage, and rent_and_charges needs the condominium fee or the property tax of the rental. A fee above the rent is refused in fee. transfer_day, from 1 to 31, is optional with the receiver broker, and refused with landlord"
 )]
 struct PropertyRentalManagementTerms {
     rent_receiver: PropertyRentReceiverDto,
