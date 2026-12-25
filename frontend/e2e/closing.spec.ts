@@ -829,7 +829,7 @@ test.describe("the page left behind", () => {
 
   test.describe("what is read again before sending", () => {
     const person = (contact_id: string, name: string) => ({ contact_id, name, role: "buyer" as const, whatsapp: "+5562999990000", is_main: contact_id === bia.contact_id });
-    const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+    const hold = { until: "2099-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: false, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
     const both = [person(bia.contact_id, bia.name), person(caio.contact_id, caio.name)];
     const ready = { missing: { deal: [], contacts: [] }, parties: both, hold };
     type Reading = Partial<Schemas["DealDto"]> | number | Promise<Partial<Schemas["DealDto"]> | void>;

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
+import { takesData } from "@/features/customers/shared/components/hold";
 import { MoveSheet, type MoveChoice } from "@/features/customers/shared/components/move-sheet";
 import { isOpenStage, passage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
 import { useRequestedSheet } from "@/features/customers/shared/components/use-requested-sheet";
@@ -64,7 +65,7 @@ export function DealActions({
       opener.current = button;
       ending.show({ ending: kind, deal, stage: to });
     };
-    const leaves = deal.hold?.customer_leaves || (kind === "lose" && deal.hold?.deal_leaves);
+    const leaves = takesData(deal.hold) || (kind === "lose" && deal.hold?.deal_leaves);
     if (leaves && askFirst.current) askFirst.current(open);
     else open();
   }

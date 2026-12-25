@@ -213,6 +213,15 @@ describe("leaving", () => {
     expect(staying.queryAllByText(/apagado/)).toHaveLength(times);
   });
 
+  it("says that the term is longer for who is in a property or a rental, with Imóveis on", async () => {
+    parts = { ...parts, agency_copy_days: 30 };
+    renderSignedIn(<LeavePage />, broker, "agency", true);
+    await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
+    expect(await screen.findByText(/é apagado depois de 30 dias/)).toHaveTextContent(
+      /Os dados de quem está ligado a um imóvel ou a uma locação ficam guardados por mais tempo\.$/,
+    );
+  });
+
   it("says field by field what goes and what stays, with the reason and no value", async () => {
     parts = {
       goes: [

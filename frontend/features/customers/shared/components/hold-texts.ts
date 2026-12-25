@@ -6,6 +6,8 @@ type HeldDeal = Pick<Schemas["DealDto"], "parties"> & { hold: Schemas["DealHoldD
 const list = new Intl.ListFormat("pt-BR");
 // They may never have been in this deal: the API only says that somebody else leaves with it.
 const outsider = "um cliente do corretor que não está neste negócio";
+// The API does not say which: who ends the deal may be a colleague who does not see it.
+export const propertyLeavesText = "Um imóvel do corretor também sai da imobiliária.";
 export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function whoLeaves({ hold, parties }: HeldDeal) {
@@ -26,33 +28,41 @@ export function whoLeaves({ hold, parties }: HeldDeal) {
 
 // What losing or releasing takes out of the agency. Nothing when everything stays.
 export function departureText(deal: HeldDeal, when: "agora" | "na hora") {
-  const { customer_leaves, deal_leaves } = deal.hold;
+  const { customer_leaves, deal_leaves, property_leaves } = deal.hold;
+  const end = `${property_leaves ? `${propertyLeavesText} ` : ""}Não dá para desfazer.`;
   const { names, withDeal, many, onlyMain, stays, to } = whoLeaves(deal);
   if (deal_leaves && customer_leaves) {
     const both = onlyMain ? "o cliente e o negócio" : withDeal;
     return {
       what: `${both} saem da imobiliária ${when} e são entregues ${to}.`,
-      rest: `${onlyMain || !stays ? "" : `${stays} `}Não dá para desfazer.`,
+      rest: `${onlyMain || !stays ? "" : `${stays} `}${end}`,
     };
   }
   if (deal_leaves) {
     return {
       what: `o negócio sai da imobiliária ${when} e é entregue ${to}.`,
-      rest: "O cliente continua, por causa de outro negócio retido. Não dá para desfazer.",
+      rest: `O cliente continua, por causa de outro negócio retido. ${end}`,
     };
   }
-  if (!customer_leaves) return;
+  if (!customer_leaves) {
+    if (!property_leaves) return;
+    return {
+      what: `um imóvel do corretor também sai da imobiliária ${when}.`,
+      rest: "O negócio e o cliente continuam. Não dá para desfazer.",
+    };
+  }
   return {
     what: `${names} ${many ? "saem" : "sai"} da imobiliária ${when} e ${many ? "são entregues" : "é entregue"} ${to}.`,
-    rest: "O negócio continua. Não dá para desfazer.",
+    rest: `O negócio continua. ${end}`,
   };
 }
 
 export function deliveredText(done: string, deal: HeldDeal) {
-  const { customer_leaves, deal_leaves } = deal.hold;
+  const { customer_leaves, deal_leaves, property_leaves } = deal.hold;
+  const property = property_leaves ? " Um imóvel do corretor também saiu da imobiliária." : "";
   if (customer_leaves) {
     const { names, many, onlyMain } = whoLeaves(deal);
-    return `${done}. ${onlyMain ? "O cliente" : capitalized(names)} ${many ? "foram entregues" : "foi entregue"} ao corretor.`;
+    return `${done}. ${onlyMain ? "O cliente" : capitalized(names)} ${many ? "foram entregues" : "foi entregue"} ao corretor.${property}`;
   }
-  return deal_leaves ? `${done} e entregue ao corretor. O cliente continua na imobiliária.` : `${done}.`;
+  return `${done}${deal_leaves ? " e entregue ao corretor. O cliente continua na imobiliária" : ""}.${property}`;
 }

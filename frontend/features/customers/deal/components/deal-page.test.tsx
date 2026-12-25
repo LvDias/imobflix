@@ -312,7 +312,7 @@ describe("the open card", () => {
 });
 
 describe("a deal held because its broker left", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
 
   it.each([
     ["the customer and the deal leave", {}, "Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o cliente e o negócio são entregues ao corretor. Use os dados do cliente só para este negócio."],
@@ -325,6 +325,7 @@ describe("a deal held because its broker left", () => {
     ["the deal leaves with who is not in it any more", { leaving_contact_ids: [] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também um cliente do corretor que não está neste negócio são entregues ao corretor. ${bia.name} continua na imobiliária. Use os dados do cliente só para este negócio.`],
     ["the deal leaves with everybody", { leaving_contact_ids: [bia.contact_id, caio.contact_id] }, `Davi Teste, que trouxe este cliente, saiu da imobiliária. Se o negócio não fechar até lá, o negócio e também ${bia.name} e ${caio.name} são entregues ao corretor. Use os dados do cliente só para este negócio.`],
     ["nothing leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [] }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo."],
+    ["only a property leaves", { customer_leaves: false, deal_leaves: false, leaving_contact_ids: [], property_leaves: true }, "Davi Teste saiu da imobiliária e pode ter comissão neste negócio. O negócio continua na imobiliária depois do prazo. Quando o negócio terminar, ou no fim do prazo, um imóvel do corretor também sai da imobiliária."],
   ])("says until when, and what happens when %s", async (_, change, text) => {
     deal = { ...openDeal, hold: { ...hold, ...change } };
     open();
@@ -353,7 +354,7 @@ describe("a deal held because its broker left", () => {
 });
 
 describe("releasing a held deal", () => {
-  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, leaving_contact_ids: [bia.contact_id] };
+  const hold = { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] };
   let bodies: unknown[];
   let answers: (() => Response)[];
   const button = () => screen.findByRole("button", { name: `Liberar negócio de ${bia.name}` });
@@ -388,6 +389,24 @@ describe("releasing a held deal", () => {
       expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/negocios", "Negócio liberado. O cliente foi entregue ao corretor."),
     );
     expect(bodies).toEqual([{ version: 4, confirms_customer_leaves: true, confirms_deal_leaves: true }]);
+  });
+
+  it("asks first when only a property leaves, and opens the page of the deal again", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false, deal_leaves: false, leaving_contact_ids: [], property_leaves: true } };
+    open();
+    await userEvent.click(await button());
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
+      "Um imóvel do corretor também sai da imobiliária agora. O negócio e o cliente continuam. Não dá para desfazer.",
+    );
+    expect(bodies).toEqual([]);
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(
+        `/negocios/${openDeal.id}`,
+        "Negócio liberado. Um imóvel do corretor também saiu da imobiliária.",
+      ),
+    );
+    expect(bodies).toEqual([{ version: 4, confirms_property_leaves: true }]);
   });
 
   it("acts at once when nothing leaves, and stays on the page", async () => {

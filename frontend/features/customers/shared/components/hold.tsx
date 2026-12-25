@@ -15,13 +15,17 @@ export const leavingChanged = "O que sai da imobiliária mudou. Confira e confir
 export const isLeavingRefusal = (error: unknown) =>
   error instanceof ApiError &&
   error.status === 422 &&
-  ["confirms_customer_leaves", "confirms_deal_leaves"].includes(error.detail?.field ?? "");
+  ["confirms_customer_leaves", "confirms_deal_leaves", "confirms_property_leaves"].includes(error.detail?.field ?? "");
 
 // Only what the page showed: the API refuses when something else leaves.
 export const confirmsLeaving = (hold: Hold | null | undefined) => ({
   ...(hold?.customer_leaves && { confirms_customer_leaves: true }),
   ...(hold?.deal_leaves && { confirms_deal_leaves: true }),
+  ...(hold?.property_leaves && { confirms_property_leaves: true }),
 });
+
+// A customer or a property goes: no page may keep what it read of them.
+export const takesData = (hold: Hold | null | undefined) => Boolean(hold?.customer_leaves || hold?.property_leaves);
 
 export function HeldBadge({ until }: { until: string | null | undefined }) {
   if (!until) return null;
@@ -51,7 +55,15 @@ export function HoldNotice({ until, action, children }: { until: string; action?
 }
 
 export const leavingKey = (hold: Hold | null | undefined) =>
-  hold ? JSON.stringify([hold.customer_leaves, hold.deal_leaves, hold.leaves_outside_deal, hold.leaving_contact_ids.toSorted()]) : "";
+  hold
+    ? JSON.stringify([
+        hold.customer_leaves,
+        hold.deal_leaves,
+        hold.property_leaves,
+        hold.leaves_outside_deal,
+        hold.leaving_contact_ids.toSorted(),
+      ])
+    : "";
 
 type LeavingChanges = {
   // The times that the warning is new and takes the focus.

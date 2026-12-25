@@ -5,6 +5,9 @@ export const dealName = (title: string | null | undefined) => title || "Negócio
 export const unseenDeal = "Negócio que você não acompanha mais";
 export const unseenCustomer = "Cliente que você não atende mais";
 // Always there, with the same words: it must not tell whether there is anything else. Only in the sheet of a customer.
+// The term skips the whole person, not only the property.
+export const keptForLonger = "Os dados de quem está ligado a um imóvel ou a uma locação ficam guardados por mais tempo.";
+
 export const mayBeMore = "Pode haver outros dados que você não via. Eles também ficam na imobiliária.";
 
 // "depois de", never "em" nor a date: an open request or a file not checked keeps the copy for longer.
