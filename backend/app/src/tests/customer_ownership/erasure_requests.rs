@@ -28,7 +28,7 @@ pub(in crate::tests) async fn send_bytes(
     )
 }
 
-pub(super) async fn ask_to_erase(
+pub async fn ask_to_erase(
     router: &Router,
     session: &str,
     contact: Uuid,
