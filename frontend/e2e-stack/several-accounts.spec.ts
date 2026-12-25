@@ -512,7 +512,7 @@ const panel = (name: string, book: string): Schemas["RegisterDashboardBody"] => 
   name,
   cards: [
     {
-      id: "expense", kind: "numbers", title: name, width: 1, height: 1, chart: "number",
+      id: "expense", kind: "numbers", title: name, width: 3, height: 3, chart: "number",
       source: "finance_results", measures: ["expense"], period: "this_month", filter: { book_id: book },
     },
   ],
