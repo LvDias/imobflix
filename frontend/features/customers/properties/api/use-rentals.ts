@@ -19,7 +19,7 @@ export type RentAdjustment = Schemas["AdjustPropertyRentalBody"];
 export type RentalCorrection = Schemas["CorrectPropertyRentalBody"];
 export type RentalChange = Schemas["PropertyRentalChangeDto"];
 
-const rentalsKey = ["customers", "property-rentals"];
+export const rentalsKey = ["customers", "property-rentals"];
 
 export function useRentals(id: string, enabled = true) {
   return useInfiniteQuery({

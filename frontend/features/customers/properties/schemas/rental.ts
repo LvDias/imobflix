@@ -13,6 +13,10 @@ const wholeFee = 1_000_000;
 // parsePercentage has four decimal places, and the fee of a rental takes two.
 const feeStep = 100;
 
+// Who is being registered in a list. What was typed stays while the person searches or closes the group.
+export type PersonDraft = { isOpen: boolean; name: string; whatsapp: string };
+const noDraft: PersonDraft = { isOpen: false, name: "", whatsapp: "" };
+
 export type RentalValues = {
   kind: RentalTerms["kind"] | "";
   starts_on: string;
@@ -21,9 +25,8 @@ export type RentalValues = {
   landlord_ids: string[];
   tenant_ids: Customer[];
   guarantor_ids: Customer[];
-  // A person whose registration was started in the list and not finished.
-  is_new_tenant: boolean;
-  is_new_guarantor: boolean;
+  new_tenant: PersonDraft;
+  new_guarantor: PersonDraft;
   rent_cents: string;
   due_day: string;
   condominium_fee_cents: string;
@@ -72,7 +75,7 @@ export const rentalSchema = (saved?: Rental) =>
     } else if (!values.term) refuse("term", "Escolha se tem prazo.");
 
     if (landlord_ids.length === 0) refuse("landlord_ids", "Escolha o locador.");
-    if (values.is_new_tenant) refuse("tenant_ids", unfinished);
+    if (values.new_tenant.isOpen) refuse("tenant_ids", unfinished);
     else if (tenant_ids.length === 0) refuse("tenant_ids", "Inclua pelo menos um inquilino.");
     else if (tenant_ids.some(({ id }) => landlord_ids.includes(id)))
       refuse("tenant_ids", "O locador não pode ser também o inquilino.");
@@ -87,7 +90,7 @@ export const rentalSchema = (saved?: Rental) =>
     if (hasGuarantee(guarantee) && values.guarantee_ends_on && !isValidDate(values.guarantee_ends_on))
       refuse("guarantee_ends_on", invalidDate);
     if (guarantee === "guarantor") {
-      if (values.is_new_guarantor) refuse("guarantor_ids", unfinished);
+      if (values.new_guarantor.isOpen) refuse("guarantor_ids", unfinished);
       else if (values.guarantor_ids.length === 0) refuse("guarantor_ids", "Inclua pelo menos um fiador.");
     }
 
@@ -137,8 +140,8 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
     landlord_ids: owners.length === 1 ? owners : [],
     tenant_ids: [],
     guarantor_ids: [],
-    is_new_tenant: false,
-    is_new_guarantor: false,
+    new_tenant: noDraft,
+    new_guarantor: noDraft,
     rent_cents: money(rent_cents),
     due_day: "",
     condominium_fee_cents: money(condominium_fee_cents),
@@ -173,8 +176,8 @@ export function savedRental(rental: Rental): RentalValues {
     landlord_ids: rental.landlords.map(({ contact_id }) => contact_id),
     tenant_ids: customers(rental.tenants),
     guarantor_ids: customers(rental.guarantors),
-    is_new_tenant: false,
-    is_new_guarantor: false,
+    new_tenant: noDraft,
+    new_guarantor: noDraft,
     rent_cents: formatMoney(rental.rent_cents),
     due_day: String(rental.due_day),
     condominium_fee_cents: money(rental.condominium_fee_cents),

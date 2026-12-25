@@ -7,6 +7,7 @@ import { bia, renderSignedIn } from "@/features/customers/shared/components/test
 import { server } from "@/test/server";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
+import { OwnersSection } from "./owners-section";
 import { RegisterRental } from "./register-rental";
 import { RentalSection } from "./rental-section";
 
@@ -198,6 +199,35 @@ describe("the rental of a property", () => {
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
   });
 
+  it("offers to register with the first owner, and stops with the last one", async () => {
+    owners = [];
+    server.use(
+      http.put<never, { contact_ids: string[] }>("*/api/properties/imovel/owners", async ({ request }) => {
+        owners = (await request.json()).contact_ids.map((contact_id) => ({ ...caio, contact_id, name: "Bia Inventada" }));
+        return HttpResponse.json({ data: { property_version: 7, owners } });
+      }),
+    );
+    renderSignedIn(
+      <>
+        <OwnersSection id="proprietarios" title="Proprietários" property={property} />
+        <RentalSection id="locacao" title="Locação" property={property} />
+      </>,
+      everything,
+      "individual",
+      true,
+    );
+    expect(await screen.findByText(/adicione antes um proprietário/)).toBeInTheDocument();
+    await press("Adicionar proprietário");
+    await userEvent.type(await screen.findByLabelText("Buscar cliente"), "Bia");
+    await press(/^Bia Inventada/);
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Registrar locação" })).toBeInTheDocument();
+    await press(/^Tirar deste imóvel/);
+    await press("Tirar");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument());
+    expect(await screen.findByText(/adicione antes um proprietário/)).toBeInTheDocument();
+  });
+
   it("registers with only what is required, the charges of the property by month, and lands on the title", async () => {
     open();
     const sheet = await openSheet();
@@ -315,6 +345,32 @@ describe("the rental of a property", () => {
     expect(sheet.getByLabelText("Próximo reajuste")).toHaveFocus();
   });
 
+  it("opens a closed group with the focus on the first option of a refused choice", async () => {
+    open();
+    const sheet = await openSheet();
+    await fillRequired(sheet);
+    const group = sheet.getByRole("button", { name: /^Administração e comissão/ });
+    await userEvent.click(group);
+    await choose(sheet, "Sim");
+    await userEvent.click(group);
+    await save(sheet);
+    await waitFor(() => expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toHaveFocus());
+  });
+
+  it("goes to the landlord before a refused group", async () => {
+    owners = [caio, { ...caio, contact_id: "davi", name: "Davi Modelo" }];
+    open();
+    const sheet = await openSheet();
+    await fillRequired(sheet);
+    const group = sheet.getByRole("button", { name: /^Administração e comissão/ });
+    await userEvent.click(group);
+    await choose(sheet, "Sim");
+    await userEvent.click(group);
+    await save(sheet);
+    expect(await sheet.findByText("Escolha quem recebe o aluguel.")).toBeInTheDocument();
+    await waitFor(() => expect(sheet.getByRole("group", { name: "Locador" })).toHaveFocus());
+  });
+
   it("does not take the landlord as the tenant", async () => {
     owners = [caio, { ...caio, contact_id: "bia", name: "Bia Inventada" }];
     open();
@@ -345,6 +401,55 @@ describe("the rental of a property", () => {
     expect(await sheet.findByRole("button", { name: "Tirar: Davi Modelo" })).toBeInTheDocument();
     expect(people).toEqual([{ name: "Davi Modelo", whatsapp: "+5562999990002", source: null }]);
     expect(sent).toEqual([]);
+  });
+
+  it("keeps the person half registered through the search and through closing the group", async () => {
+    open();
+    const sheet = await openSheet();
+    await pickBia(sheet);
+    const group = sheet.getByRole("button", { name: /^Garantia/ });
+    await userEvent.click(group);
+    await userEvent.selectOptions(sheet.getByLabelText("Tipo de garantia"), "guarantor");
+    await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(sheet.getByLabelText("Nome"), "Davi Modelo");
+    await userEvent.type(sheet.getByLabelText("WhatsApp"), "62999990002");
+    const whatsapp = sheet.getByLabelText<HTMLInputElement>("WhatsApp").value;
+    await userEvent.click(sheet.getByRole("button", { name: "Buscar cliente cadastrado" }));
+    // A search that brings a name takes the place of the name only.
+    await userEvent.type(sheet.getByLabelText("Buscar cliente"), "Davi Teste");
+    await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
+    expect(sheet.getByLabelText("Nome")).toHaveValue("Davi Teste");
+    expect(sheet.getByLabelText("WhatsApp")).toHaveValue(whatsapp);
+    await userEvent.click(group);
+    expect(sheet.queryByLabelText("Nome")).not.toBeInTheDocument();
+    await userEvent.click(group);
+    expect(sheet.getByLabelText("Nome")).toHaveValue("Davi Teste");
+    expect(sheet.getByLabelText("WhatsApp")).toHaveValue(whatsapp);
+    expect(group).toHaveFocus();
+  });
+
+  it("does not bring back who left while another person was being registered", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", async () => {
+        await held;
+        return HttpResponse.json({ data: { id: "davi", name: "Davi Modelo" } }, { status: 201 });
+      }),
+    );
+    open();
+    const sheet = await openSheet();
+    await pickBia(sheet);
+    await userEvent.click(sheet.getByRole("button", { name: "Adicionar inquilino" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(sheet.getByLabelText("Nome"), "Davi Modelo");
+    await userEvent.type(sheet.getByLabelText("WhatsApp"), "62999990002{Enter}");
+    expect(await sheet.findByRole("button", { name: "Cadastrando…" })).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: "Tirar: Bia Inventada" }));
+    release();
+    expect(await sheet.findByRole("button", { name: "Tirar: Davi Modelo" })).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Tirar: Bia Inventada" })).not.toBeInTheDocument();
   });
 
   it("keeps what was typed when another rental was registered meanwhile", async () => {

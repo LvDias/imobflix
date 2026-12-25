@@ -110,7 +110,12 @@ export function RentalForm({
             control={control}
             name="landlord_ids"
             render={({ field, fieldState }) => (
-              <fieldset ref={field.ref} tabIndex={-1} className="space-y-2">
+              <fieldset
+                ref={field.ref}
+                tabIndex={-1}
+                data-problem={fieldState.error ? "" : undefined}
+                className="space-y-2"
+              >
                 <legend className="text-sm font-medium">Locador</legend>
                 <CheckboxList
                   options={landlords.map(({ contact_id, is_removed, name }) => ({
@@ -126,7 +131,7 @@ export function RentalForm({
           />
           <People
             name="tenant_ids"
-            draft="is_new_tenant"
+            draft="new_tenant"
             takenIds={landlord_ids}
             texts={{
               legend: "Inquilinos",
@@ -176,7 +181,7 @@ export function RentalForm({
           {guarantee === "guarantor" && (
             <People
               name="guarantor_ids"
-              draft="is_new_guarantor"
+              draft="new_guarantor"
               texts={{
                 legend: "Fiadores",
                 help: "O fiador entra em Clientes. Isso não cria um negócio.",
@@ -290,7 +295,10 @@ function Group({
     if (!isRefused) return;
     const invalid = '[aria-invalid="true"], [data-problem]';
     // Another refused field that was already on the screen keeps the focus.
-    if (!document.activeElement?.closest(invalid)) boxRef.current?.querySelector<HTMLElement>(invalid)?.focus();
+    if (document.activeElement?.closest(invalid)) return;
+    const field = boxRef.current?.querySelector<HTMLElement>(invalid);
+    // The box of a radio group says nothing by itself: its first option does.
+    (field?.matches('[role="radiogroup"]') ? field.querySelector<HTMLElement>('[role="radio"]') : field)?.focus();
   }, [isRefused]);
 
   return (
@@ -429,12 +437,12 @@ function People({
   texts,
 }: {
   name: "tenant_ids" | "guarantor_ids";
-  draft: "is_new_tenant" | "is_new_guarantor";
+  draft: "new_tenant" | "new_guarantor";
   takenIds?: string[];
   texts: React.ComponentProps<typeof PeopleField>["texts"];
 }) {
-  const { clearErrors, control, setValue } = useFormContext<RentalValues>();
-  const isNew = useWatch({ control, name: draft });
+  const { clearErrors, control, getValues, setValue } = useFormContext<RentalValues>();
+  const person = useWatch({ control, name: draft });
   return (
     <Controller
       control={control}
@@ -444,11 +452,11 @@ function People({
           ref={field.ref}
           texts={texts}
           people={field.value}
-          onChange={field.onChange}
-          isNew={isNew}
-          onNew={(next) => {
+          onChange={(update) => field.onChange(update(getValues(name)))}
+          draft={person}
+          onDraft={(next) => {
             setValue(draft, next, { shouldDirty: true });
-            clearErrors(name);
+            if (next.isOpen !== person.isOpen) clearErrors(name);
           }}
           takenIds={takenIds}
           takenText={takenIds && "Já está nesta locação"}

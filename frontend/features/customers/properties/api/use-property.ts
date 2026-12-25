@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { answer } from "@/features/customers/shared/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { rentalsKey } from "./use-rentals";
 
 type Schemas = components["schemas"];
 
@@ -65,6 +66,8 @@ export function usePropertyWrites({ id, version }: Property) {
         api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
       );
       await keep(ownersKey(id), saved);
+      // `can_register` of the rentals depends on there being an owner.
+      void queryClient.invalidateQueries({ queryKey: [...rentalsKey, id] });
     },
     async setRegistryNumber(from: number, registry_number: string) {
       const saved = await answer(

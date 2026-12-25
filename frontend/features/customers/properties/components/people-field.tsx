@@ -15,13 +15,13 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
-import { ContactSearch, type TypedPerson } from "@/features/customers/shared/components/contact-search";
+import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { text } from "@/features/customers/shared/schemas/text";
 import { useCurrentUser } from "@/lib/session";
 import { registerOwner } from "../api/use-property";
 import type { Customer } from "../schemas/property";
-import { maxPeople } from "../schemas/rental";
+import { maxPeople, type PersonDraft } from "../schemas/rental";
 
 type Texts = { legend: string; help: string; add: string; full: string };
 
@@ -30,8 +30,8 @@ export function PeopleField({
   texts: { legend, help, add, full },
   people,
   onChange,
-  isNew,
-  onNew,
+  draft,
+  onDraft,
   takenIds = [],
   takenText,
   error,
@@ -39,10 +39,11 @@ export function PeopleField({
 }: {
   texts: Texts;
   people: Customer[];
-  onChange: (people: Customer[]) => void;
-  // Registering somebody: kept by the form, which does not go on without the end of it.
-  isNew: boolean;
-  onNew: (isNew: boolean) => void;
+  // Over the list of the moment: a registration that answers late must not bring back who left meanwhile.
+  onChange: (update: (people: Customer[]) => Customer[]) => void;
+  // Kept by the form, which does not go on without the end of it.
+  draft: PersonDraft;
+  onDraft: (draft: PersonDraft) => void;
   // Who cannot be chosen, besides the ones already in the list.
   takenIds?: string[];
   takenText?: string;
@@ -54,7 +55,8 @@ export function PeopleField({
   const searchRef = useRef<HTMLInputElement>(null);
   const afterRedraw = useAfterRedraw();
   const [isSearching, setIsSearching] = useState(false);
-  const [typed, setTyped] = useState<TypedPerson>({ name: "", whatsapp: "" });
+  const [takesFocus, setTakesFocus] = useState(false);
+  const isNew = draft.isOpen;
   const chosen = people.map(({ id }) => id);
   const showsSearch = !isNew && people.length < maxPeople && (isSearching || people.length === 0);
 
@@ -63,8 +65,8 @@ export function PeopleField({
 
   function include(person: Customer) {
     setIsSearching(false);
-    onNew(false);
-    if (!chosen.includes(person.id)) onChange([...people, person]);
+    onDraft({ isOpen: false, name: "", whatsapp: "" });
+    onChange((now) => (now.some(({ id }) => id === person.id) ? now : [...now, person]));
     focusBox();
   }
 
@@ -82,7 +84,7 @@ export function PeopleField({
                 type="button"
                 className="h-11 md:h-9"
                 onClick={() => {
-                  onChange(people.filter((person) => person.id !== id));
+                  onChange((now) => now.filter((person) => person.id !== id));
                   focusBox();
                 }}
               >
@@ -103,8 +105,13 @@ export function PeopleField({
           onCreate={
             canRegister
               ? (person) => {
-                  setTyped(person);
-                  onNew(true);
+                  setTakesFocus(true);
+                  // The search only takes the place of what it brings.
+                  onDraft({
+                    isOpen: true,
+                    name: person.name || draft.name,
+                    whatsapp: person.whatsapp || draft.whatsapp,
+                  });
                 }
               : undefined
           }
@@ -112,10 +119,12 @@ export function PeopleField({
       )}
       {isNew && (
         <NewPerson
-          start={typed}
+          start={draft}
+          takesFocus={takesFocus}
+          onTyped={(typed) => onDraft({ isOpen: true, ...typed })}
           onRegistered={include}
           onCancel={() => {
-            onNew(false);
+            onDraft({ ...draft, isOpen: false });
             setIsSearching(true);
             afterRedraw(() => searchRef.current?.focus());
           }}
@@ -146,11 +155,16 @@ const personSchema = z.object({
 
 // Inside another form, so without a <form> of its own: Enter registers the person instead of sending the outer one.
 function NewPerson({
-  start,
+  start: { name, whatsapp },
+  takesFocus,
+  onTyped,
   onRegistered,
   onCancel,
 }: {
-  start: TypedPerson;
+  start: PersonDraft;
+  // Not when the group around it is only opened again.
+  takesFocus: boolean;
+  onTyped: (typed: Omit<PersonDraft, "isOpen">) => void;
   onRegistered: (person: Customer) => void;
   onCancel: () => void;
 }) {
@@ -159,15 +173,19 @@ function NewPerson({
   const confirmedNew = useRef(false);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const [failure, setFailure] = useState<Error>();
-  const form = useForm({ resolver: zodResolver(personSchema), defaultValues: start });
-  const { control, formState, register, setFocus } = form;
+  const form = useForm({ resolver: zodResolver(personSchema), defaultValues: { name, whatsapp } });
+  const { control, formState, getValues, register, setFocus } = form;
   const { errors, isSubmitting } = formState;
 
-  useEffect(() => setFocus(start.name ? "whatsapp" : "name"), [setFocus, start.name]);
+  const firstEmpty = useRef<"name" | "whatsapp">(name ? "whatsapp" : "name");
+  useEffect(() => {
+    if (takesFocus) setFocus(firstEmpty.current);
+  }, [setFocus, takesFocus]);
 
   function personChanged() {
     confirmedNew.current = false;
     clear();
+    onTyped(getValues());
   }
 
   const submit = form.handleSubmit(async ({ name, whatsapp }) => {
@@ -211,8 +229,8 @@ function NewPerson({
             {...field}
             error={errors.whatsapp?.message}
             onChange={(phone) => {
-              personChanged();
               onChange(phone);
+              personChanged();
             }}
           />
         )}

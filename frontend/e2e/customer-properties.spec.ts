@@ -455,7 +455,20 @@ for (const width of [320, 1280]) {
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
     await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
     await expect(sheet.getByText("Escolha quem recebe o aluguel.")).toBeAttached();
+    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
     await expectAccessible(page, width);
+
+    // With only the closed group refused, the focus goes into it.
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await sheet.getByRole("button", { name: /^Administração e comissão/ }).click();
+    await sheet.getByRole("button", { name: "Registrar locação" }).click();
+    await expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toBeFocused();
+    await expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toBeInViewport();
   });
 }
 
