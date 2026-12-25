@@ -132,7 +132,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 ### Financeiro, in this slice
 
-26. **P4c1 creates no entry.** The control says, once, where it is turned on: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa." † So nothing can be counted twice by Imobflix.
+26. **P4c1 creates no entry.** The control says, once, where it is turned on: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." †, or, when the tenant pays the landlord, "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." † So nothing can be counted twice by Imobflix.
 
 ## P4c2. The fee in Financeiro
 
@@ -145,7 +145,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
       - The brokerage has a unique key of its own, the record of its deduction, apart from the ones of the fee.
     - The text of the entry is "Taxa de administração, IM-0042, janeiro de 2027". †
     - Removing the receipt, **the deduction of the brokerage or the "Taxa recebida",** or changing the month, corrects or cancels a review not answered. With one already confirmed, it creates a pending issue **with the difference,** as a commission of a reopened deal, and the entry is not touched.
-    - **With the statement of the bank imported,** the rent that came in and the transfer that went out are left unticked, and the fee was already confirmed: 2.500,00 in and 2.250,00 out are the 250,00 of the entry. The import always says, to every account with Imóveis on: "Aluguel de inquilino e repasse não são seus: deixe desmarcados." † In the second way, the fee comes in alone and the import marks it as similar to the entry.
+    - **With the statement of the bank imported,** the rent that came in and the transfer that went out are left unticked, and the fee was already confirmed: 2.500,00 in and 2.250,00 out are the 250,00 of the entry. The import already says, to every account with the control of the months on: "Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do aluguel, entram no livro só a sua taxa e a comissão da locação." † In the second way, the fee comes in alone and the import marks it as similar to the entry.
     - The one who sees the review follows Financeiro (`finance:access` and the book), and it shows the property only by its code.
     - A fee already typed by hand: "Já está no Financeiro" † closes the review without an entry.
 
