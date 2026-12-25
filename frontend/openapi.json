@@ -6631,7 +6631,7 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone",
+            "description": "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now, on kept_until, or later with waits_for_rental; it cannot be undone",
             "content": {
               "application/json": {
                 "schema": {
@@ -19735,7 +19735,7 @@
         "operationId": "listErasuresToConfirm",
         "responses": {
           "200": {
-            "description": "Customers who left, asked to be erased, and wait because more would leave of the properties than was confirmed. The first to leave first. At most 500. A request from before the departure is in listErasureRequests instead",
+            "description": "Customers who left, asked to be erased, and wait. data: more would leave of the properties than was confirmed. waits_for_property_copy: the copy of a property that left with the broker is not made yet, and there is nothing to do. The first to leave first, at most 500 of each. A request from before the departure is in listErasureRequests instead, and one that the broker passed on in listBrokerRequests",
             "content": {
               "application/json": {
                 "schema": {
@@ -31631,6 +31631,7 @@
           "kept_property_authorizations",
           "erased_property_authorizations",
           "erases_waiting_files",
+          "waits_for_rental",
           "arrived_from"
         ],
         "properties": {
@@ -31694,6 +31695,14 @@
             },
             "description": "How many photos stay in each of the same properties. Only the ones that have any."
           },
+          "kept_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental."
+          },
           "properties": {
             "type": "array",
             "items": {
@@ -31724,6 +31733,10 @@
               "$ref": "#/components/schemas/SamePersonDto"
             },
             "description": "Other records with the same CPF or CNPJ, at most 20. They are not erased together."
+          },
+          "waits_for_rental": {
+            "type": "boolean",
+            "description": "Anonymizing is refused, without a day to say: the customer is in the rental in force of a property still on the way."
           }
         }
       },
@@ -32093,6 +32106,9 @@
       },
       "AnsweredCustomerRequestDto": {
         "type": "object",
+        "required": [
+          "waits_for_rental"
+        ],
         "properties": {
           "kept_until": {
             "type": [
@@ -32100,7 +32116,11 @@
               "null"
             ],
             "format": "date",
-            "description": "The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, or when the answer erases nothing."
+            "description": "The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, when the answer erases nothing, and with waits_for_rental."
+          },
+          "waits_for_rental": {
+            "type": "boolean",
+            "description": "Not erased: the customer is in a rental in force, and what waits is kept without a day to say."
           }
         }
       },
@@ -36790,6 +36810,7 @@
           "kind",
           "recorded_on",
           "has_arrived",
+          "waits_for_rental",
           "is_held",
           "was_removed",
           "was_applied",
@@ -36912,6 +36933,10 @@
           "recorded_on": {
             "type": "string",
             "format": "date"
+          },
+          "waits_for_rental": {
+            "type": "boolean",
+            "description": "done or expired, and not erased yet: the customer is in a rental in force, so there is no day to say. kept_until is null then, and gets a day once the rental ends."
           },
           "was_applied": {
             "type": "boolean",
@@ -39629,7 +39654,8 @@
       "ErasureToConfirmListResponse": {
         "type": "object",
         "required": [
-          "data"
+          "data",
+          "waits_for_property_copy"
         ],
         "properties": {
           "data": {
@@ -39637,6 +39663,13 @@
             "items": {
               "$ref": "#/components/schemas/ErasureToConfirmDto"
             }
+          },
+          "waits_for_property_copy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureToConfirmDto"
+            },
+            "description": "Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list once that copy is made, never because the property arrived."
           }
         }
       },

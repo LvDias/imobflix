@@ -4940,6 +4940,11 @@ export interface components {
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             /** @description How many photos stay in each of the same properties. Only the ones that have any. */
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /**
+             * Format: date
+             * @description Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental.
+             */
+            kept_until?: string | null;
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
             /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
@@ -4948,6 +4953,8 @@ export interface components {
             rentals_with_money?: components["schemas"]["PendingRentalDto"][] | null;
             /** @description Other records with the same CPF or CNPJ, at most 20. They are not erased together. */
             same_person: components["schemas"]["SamePersonDto"][];
+            /** @description Anonymizing is refused, without a day to say: the customer is in the rental in force of a property still on the way. */
+            waits_for_rental: boolean;
         };
         AnonymizationPreviewResponse: {
             data: components["schemas"]["AnonymizationPreviewDto"];
@@ -5057,9 +5064,11 @@ export interface components {
         AnsweredCustomerRequestDto: {
             /**
              * Format: date
-             * @description The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, or when the answer erases nothing.
+             * @description The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, when the answer erases nothing, and with waits_for_rental.
              */
             kept_until?: string | null;
+            /** @description Not erased: the customer is in a rental in force, and what waits is kept without a day to say. */
+            waits_for_rental: boolean;
         };
         AnsweredCustomerRequestResponse: {
             data: components["schemas"]["AnsweredCustomerRequestDto"];
@@ -6350,6 +6359,8 @@ export interface components {
             note?: string | null;
             /** Format: date */
             recorded_on: string;
+            /** @description done or expired, and not erased yet: the customer is in a rental in force, so there is no day to say. kept_until is null then, and gets a day once the rental ends. */
+            waits_for_rental: boolean;
             /** @description The agency erased the customer, or this item, while still there, also against a contest when it had the written request: it does not go any more. */
             was_applied: boolean;
             /** @description This person had removed the customer before leaving. They stay in the agency and never go; the answer counts there as for a held one. Never true with is_held. */
@@ -7111,6 +7122,8 @@ export interface components {
         };
         ErasureToConfirmListResponse: {
             data: components["schemas"]["ErasureToConfirmDto"][];
+            /** @description Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list once that copy is made, never because the property arrived. */
+            waits_for_property_copy: components["schemas"]["ErasureToConfirmDto"][];
         };
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -16605,7 +16618,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone */
+            /** @description Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now, on kept_until, or later with waits_for_rental; it cannot be undone */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26302,7 +26315,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Customers who left, asked to be erased, and wait because more would leave of the properties than was confirmed. The first to leave first. At most 500. A request from before the departure is in listErasureRequests instead */
+            /** @description Customers who left, asked to be erased, and wait. data: more would leave of the properties than was confirmed. waits_for_property_copy: the copy of a property that left with the broker is not made yet, and there is nothing to do. The first to leave first, at most 500 of each. A request from before the departure is in listErasureRequests instead, and one that the broker passed on in listBrokerRequests */
             200: {
                 headers: {
                     [name: string]: unknown;
