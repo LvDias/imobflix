@@ -183,8 +183,10 @@ test("the captor is told once which parts of their own property the owner of the
   const [bruno, caio] = [await newContext(), await newContext()];
   const ana = await signUpAgency(context, "Ana");
   await joinAccount(context, bruno, "Bruno", "broker");
-  await joinAccount(context, caio, "Caio", "broker");
-  const actor_id = (await get<Schemas["MemberDto"][]>(context, "/members?per_page=100")).find(({ name }) => name === ana.name)!.id;
+  const colleague = await joinAccount(context, caio, "Caio", "broker");
+  const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
+  const idOf = (person: { name: string }) => members.find(({ name }) => name === person.name)!.id;
+  const actor_id = idOf(ana);
   const register = (belongs_to: Schemas["PropertyBelongsToDto"], title: string) =>
     send<Property>(bruno, "POST", "/properties", {
       action_id: randomUUID(),
@@ -203,8 +205,7 @@ test("the captor is told once which parts of their own property the owner of the
     const { version } = await get<Property>(by, `/properties/${id}`);
     await send(by, "PATCH", `/properties/${id}`, { version, sale_price_cents });
   };
-  // The contract does not have the notices of a property yet.
-  const notices = (by: BrowserContext) => get<Record<string, unknown>[]>(by, "/owner-notices?per_page=100");
+  const notices = (by: BrowserContext) => get<Schemas["OwnerNoticeDto"][]>(by, "/owner-notices?per_page=100");
 
   // Neither of these tells anybody. They come first: when the notice below arrives, their turn is over.
   await test.step("the captor changes their own property, and the owner of the agency changes one of the agency", async () => {
@@ -250,5 +251,54 @@ test("the captor is told once which parts of their own property the owner of the
 
   await test.step("nobody else is told", async () => {
     for (const by of [context, caio]) expect(await notices(by)).toEqual([]);
+  });
+
+  const page = await bruno.newPage();
+  const changed = "Imóvel alterado: preço, fotos";
+  const shown = `${own.code} · Casa do captador`;
+  await test.step("reads it on the first page and in Avisos, and the link opens the property", async () => {
+    await page.goto("/");
+    const block = region(page, "Avisos novos (1)");
+    await expect(block.getByText(changed, { exact: true })).toBeVisible();
+    await expect(block.getByRole("link", { name: shown })).toBeVisible();
+    await block.getByRole("link", { name: "Ver avisos" }).click();
+    await expect(heading(page, "Avisos")).toBeVisible();
+    const notice = page.getByRole("main").getByRole("listitem").filter({ hasText: changed });
+    await expect(notice).toContainText("Novo");
+    await expect(notice).toContainText(ana.name);
+    await expect(notice).not.toContainText("487.654");
+    await expect.poll(async () => (await notices(bruno)).map(({ is_seen }) => is_seen)).toEqual([true]);
+    await notice.getByRole("link", { name: shown }).click();
+    await expect(heading(page, "Casa do captador")).toBeVisible();
+    await expect(region(page, "Preços")).toContainText("R$ 487.654,00");
+  });
+
+  await test.step("once somebody else is the captor, the notice says nothing of the property", async () => {
+    const requests = `/properties/${own.id}/side-requests`;
+    await send(bruno, "POST", requests, { belongs_to: "agency" });
+    const [request] = await get<Schemas["PropertySideRequestDto"][]>(context, `/properties/side-requests?property_id=${own.id}`);
+    await send(context, "POST", `${requests}/${request!.id}/accept`);
+    const { version } = await get<Property>(context, `/properties/${own.id}`);
+    await send(context, "PUT", `/properties/${own.id}/captor`, { member_id: idOf(colleague), version });
+
+    // The property that was open learns it when it is looked at, and the list read before leaves the memory with it.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await expect(page.getByText("Você não é mais o captador deste imóvel.")).toBeVisible();
+    // Held, so that only what the page still had could be drawn.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/owner-notices*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goBack();
+    await expect(heading(page, "Avisos")).toBeVisible();
+    await expect(page.getByRole("link", { name: shown })).toHaveCount(0);
+    answer();
+    const notice = page.getByRole("main").getByRole("listitem").filter({ hasText: "Imóvel que não está mais disponível para você" });
+    await expect(notice).toContainText("Imóvel alterado");
+    await expect(notice).not.toContainText(/preço|fotos/);
+    await expect(notice.getByRole("link")).toHaveCount(0);
+    expect(await notices(bruno)).toMatchObject([{ kind: "property_edited", property: null }]);
   });
 });
