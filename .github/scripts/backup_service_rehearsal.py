@@ -387,6 +387,8 @@ def reaches(address, port):
 def limits():
     start()
     ana = account()
+    found = re.findall(r"Max open files\s+(\d+)\s+(\d+)", rehearsal.Terminal().run(rehearsal.DEPLOY, rehearsal.CHECK, "open files"))
+    expect(found, [("20000", "20000")] * 3, "the API, the site and Caddy may each keep 20,000 files open")
     print("\n=== Off, and badly set", flush=True)
     set_and_deploy(COMPOSE_PROFILES="backup")
     time.sleep(3)
