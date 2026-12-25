@@ -255,7 +255,7 @@ async fn a_credit_card_shows_what_its_screen_does(pool: PgPool) {
     let payment = json!({ "action_id": Uuid::now_v7(), "total": 30_000, "account": account,
         "date": today.to_string() });
     let (status, answer) = call(&router, &session, "POST", &pay, payment).await;
-    assert!(status.is_success(), "{answer}");
+    assert!((200..300).contains(&status), "{answer}");
     let open = shown().await;
     assert_eq!(invoice(&open[0])["status"], "open");
     assert_eq!(total(&open[0]), 90_000);
@@ -309,7 +309,7 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
         removed.as_str().unwrap()
     );
     let (status, answer) = call(&router, &of_ana, "DELETE", &uri, json!({})).await;
-    assert!(status.is_success(), "{answer}");
+    assert!((200..300).contains(&status), "{answer}");
 
     let invented = json!(Uuid::now_v7());
     let of = |book: &Value, card: &Value| credit_card("a", "to_pay", book, card);
@@ -339,7 +339,7 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
         let (status, answer) = call(&router, &of_ana, "POST", "/api/dashboards", body).await;
         assert_eq!(
             (status, &answer["data"]["cards"][0]),
-            (StatusCode::CREATED, &kept),
+            (201, &kept),
             "{answer}"
         );
     }
