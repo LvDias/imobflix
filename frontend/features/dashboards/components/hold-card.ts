@@ -27,6 +27,7 @@ export function holdCard({
   cards,
   id,
   from,
+  pointerId,
   edge,
   carried,
   end,
@@ -35,6 +36,8 @@ export function holdCard({
   cards: Card[];
   id: string;
   from: Point;
+  // The finger or the mouse that has it. A card that comes with the mouse takes the first one that moves.
+  pointerId?: number;
   edge?: Edge;
   carried?: "loose" | "pressed";
   end: (dropped?: Dropped) => void;
@@ -72,6 +75,7 @@ export function holdCard({
   let point = from;
   let pressedAt = from;
   let frame = 0;
+  let hand = pointerId;
 
   const inGrid = ({ x, y }: Point) => {
     const { left, top } = grid.getBoundingClientRect();
@@ -137,8 +141,8 @@ export function holdCard({
   }
 
   function follow() {
-    const hand = inGrid(point);
-    const [dx, dy] = [hand.x - origin.x, hand.y - origin.y];
+    const { x, y } = inGrid(point);
+    const [dx, dy] = [x - origin.x, y - origin.y];
     if (mode !== "pull" || !pulled) {
       now = { ...start, x: start.x + (layout === "one" ? 0 : dx), y: start.y + dy };
       return draw();
@@ -185,8 +189,10 @@ export function holdCard({
     if (isAwake) {
       const beyond = point.y < 130 ? point.y - 130 : Math.max(0, point.y - window.innerHeight + 80);
       if (beyond) window.scrollBy(0, clamp(beyond / 5, -16, 16));
+      const { x, y, width, height } = now;
       follow();
-      settle();
+      // With many cards the search is the heavy part, and a still hand finds the same place.
+      if (now.x !== x || now.y !== y || now.width !== width || now.height !== height) settle();
     }
     frame = requestAnimationFrame(onFrame);
   }
@@ -219,7 +225,10 @@ export function holdCard({
 
   const listen = <Name extends keyof WindowEventMap>(name: Name, on: (event: WindowEventMap[Name]) => void) =>
     window.addEventListener(name, on, { signal, capture: true });
+  // A second finger that touches the page has no say in the gesture of the first.
+  const isOurs = (event: PointerEvent) => event.isPrimary && (hand ??= event.pointerId) === event.pointerId;
   listen("pointermove", (event) => {
+    if (!isOurs(event)) return;
     point = { x: event.clientX, y: event.clientY };
     if (mode !== "pressed" || carried !== "loose" || Math.hypot(point.x - pressedAt.x, point.y - pressedAt.y) <= 8) return;
     // The place was given by the press; from here the hand gives the size.
@@ -230,7 +239,9 @@ export function holdCard({
     document.documentElement.style.cursor = "nwse-resize";
   });
   listen("pointerdown", (event) => {
-    if (mode !== "loose") return;
+    if (mode !== "loose" || !event.isPrimary) return;
+    // It is in no hand yet: any may put it.
+    hand = event.pointerId;
     const target = event.target instanceof Element ? event.target : null;
     if (event.button !== 0 || (!held.contains(target) && target?.closest("a, button, input, select, textarea"))) return finish(true);
     event.preventDefault();
@@ -240,7 +251,7 @@ export function holdCard({
     mode = "pressed";
   });
   listen("pointerup", (event) => {
-    if (mode === "loose") return;
+    if (mode === "loose" || !isOurs(event)) return;
     point = { x: event.clientX, y: event.clientY };
     if (isAwake) {
       follow();
@@ -248,7 +259,7 @@ export function holdCard({
     }
     finish(true);
   });
-  listen("pointercancel", () => finish(false));
+  listen("pointercancel", (event) => isOurs(event) && finish(false));
   listen("blur", (event) => !(event.target instanceof Element) && mode !== "loose" && finish(false));
   listen("resize", () => grid.clientWidth !== wide && finish(false));
   listen("keydown", (event) => {

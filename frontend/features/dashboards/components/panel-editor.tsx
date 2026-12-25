@@ -33,10 +33,10 @@ const hints = {
   pressed: "Solte onde quer pôr. Esc desiste.",
 };
 
-// Over the border, half out of the card. The bottom is wider: it is the only one on a phone.
+// Over the border, half out of the card. On a phone there is only the bottom, and only its middle: a finger beside it scrolls the page.
 const edgeClasses: Record<Edge, string> = {
   n: "inset-x-3 -top-2 h-4 cursor-ns-resize max-md:hidden",
-  s: "inset-x-3 -bottom-2 h-4 cursor-ns-resize max-md:-bottom-3 max-md:h-6",
+  s: "inset-x-3 -bottom-2 h-4 cursor-ns-resize max-md:inset-x-auto max-md:-bottom-4 max-md:left-1/2 max-md:h-11 max-md:w-24 max-md:-translate-x-1/2",
   e: "inset-y-3 -right-2 w-4 cursor-ew-resize max-md:hidden",
   w: "inset-y-3 -left-2 w-4 cursor-ew-resize max-md:hidden",
   ne: "-top-2 -right-2 size-5 cursor-nesw-resize max-md:hidden",
@@ -100,7 +100,7 @@ export function PanelEditor({
   const [carrying, setCarrying] = useState<"loose" | "pressed">();
   useEffect(() => () => giveUp.current?.(true), []);
 
-  function hold(held: Card[], card: Card, from: Point, how: { edge?: Edge; carried?: "loose" | "pressed" }) {
+  function hold(held: Card[], card: Card, from: Point, how: { edge?: Edge; pointerId?: number; carried?: "loose" | "pressed" }) {
     giveUp.current?.();
     const grid = listRef.current;
     if (!grid || isBusy) return;
@@ -140,7 +140,7 @@ export function PanelEditor({
     if (!edge && target.closest("a, button, [role=group]")) return;
     // A finger on the card scrolls the page.
     if (!edge && event.pointerType !== "mouse" && !target.closest("[data-grip]")) return;
-    hold(cards, card, { x: event.clientX, y: event.clientY }, { edge });
+    hold(cards, card, { x: event.clientX, y: event.clientY }, { edge, pointerId: event.pointerId });
   }
 
   const cardBox = (id?: string) => listRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`);

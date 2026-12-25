@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -299,6 +299,23 @@ describe("the editing", () => {
     await press("Pronto");
     expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
     expect(saved[0].body.cards.map(({ title }) => title)).toContain("Perdidos por motivo");
+  });
+
+  it("is dragged from its row in the list, and not from the button, which has its click", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
+    await edit();
+    await press("Pôr cartão");
+    const slip = (from: Element) => {
+      fireEvent.pointerDown(from, { button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(from, { buttons: 1, clientX: 30, clientY: 10 });
+    };
+    slip(screen.getByRole("button", { name: "Pôr: Perdidos por motivo" }));
+    expect(screen.getByRole("dialog", { name: "Pôr cartão" })).toBeInTheDocument();
+    slip(screen.getByText("Perdidos por motivo"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(titles()).toHaveLength(9);
+    expect(titles()).toContain("Perdidos por motivo");
+    await userEvent.keyboard("{Escape}");
   });
 
   it("takes out with a card the formulas that calculate with it, after asking", async () => {

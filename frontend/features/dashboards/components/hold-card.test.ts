@@ -14,8 +14,8 @@ let width: number;
 let media: string[];
 
 const box = (id: string) => grid.querySelector<HTMLElement>(`[data-card="${id}"]`) as HTMLElement;
-const send = (name: string, x = 0, y = 0, target: EventTarget = window) => {
-  target.dispatchEvent(new MouseEvent(name, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
+const send = (name: string, x = 0, y = 0, target: EventTarget = window, { pointerId = 1, isPrimary = true } = {}) => {
+  target.dispatchEvent(new PointerEvent(name, { clientX: x, clientY: y, button: 0, pointerId, isPrimary, bubbles: true, cancelable: true }));
   for (const frame of frames.splice(0)) frame(0);
 };
 const key = (name: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key: name, cancelable: true }));
@@ -110,6 +110,21 @@ it("on a phone only the height changes, and what was chosen for the computer sta
   send("pointermove", 500, 280);
   send("pointerup", 500, 280);
   expect(end).toHaveBeenCalledExactlyOnceWith({ order: ["a", "b", "c", "d"], size: { width: 3, height: 6 } });
+});
+
+it.each([
+  ["finger", { pointerId: 2, isPrimary: false }],
+  ["pointer, as a finger beside the mouse", { pointerId: 2 }],
+])("does not listen to a second %s", (_, second) => {
+  hold({ pointerId: 1 });
+  send("pointermove", 640, 200);
+  send("pointermove", 20, 200, window, second);
+  send("pointerup", 20, 200, window, second);
+  send("pointercancel", 20, 200, window, second);
+  expect(end).not.toHaveBeenCalled();
+  expect(box("a").style.left).toBe("620px");
+  send("pointerup", 640, 200);
+  expect(end).toHaveBeenCalledExactlyOnceWith({ order: ["b", "c", "a", "d"], size: { width: 3, height: 4 } });
 });
 
 it("does nothing for a click", () => {
