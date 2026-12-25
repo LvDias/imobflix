@@ -10,6 +10,7 @@ import { Delayed } from "./delayed";
 export function HomeBlock({
   title,
   count,
+  showsCount = true,
   empty,
   query,
   headingRef,
@@ -18,6 +19,8 @@ export function HomeBlock({
 }: {
   title: string;
   count: number | undefined;
+  // Not when there may be more than the ones shown.
+  showsCount?: boolean;
   empty: string;
   query: { isLoadingError: boolean; refetch: () => unknown };
   headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -30,7 +33,7 @@ export function HomeBlock({
       <Card className="h-full gap-4 p-4">
         <h2 id={id} ref={headingRef} tabIndex={-1} className="text-base font-semibold">
           {title}{" "}
-          {count !== undefined && <span className="tabular-nums">({count})</span>}
+          {showsCount && count !== undefined && <span className="tabular-nums">({count})</span>}
         </h2>
         {count === undefined && !query.isLoadingError && <LoadingRows />}
         {count === undefined && query.isLoadingError && (
