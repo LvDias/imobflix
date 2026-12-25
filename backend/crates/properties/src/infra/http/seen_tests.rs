@@ -77,7 +77,7 @@ fn writes() -> Vec<String> {
     routes
 }
 
-async fn wait_for_locks(pool: &PgPool, expected: i64) {
+async fn wait_for_locks(pool: &PgPool, expected: i64, case: &str) {
     for _ in 0..1_000 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
@@ -91,7 +91,7 @@ async fn wait_for_locks(pool: &PgPool, expected: i64) {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("fewer than {expected} waited for a lock");
+    panic!("{case}: fewer than {expected} waited for a lock");
 }
 
 impl Hidden {
@@ -989,7 +989,7 @@ async fn who_stops_being_the_captor_meanwhile_writes_nothing(pool: PgPool) {
             let given = sqlx::query(GIVE).bind(colleague);
             given.execute(&mut *giving).await.unwrap();
             let (answer, ()) = tokio::join!(hidden.answer(who, &route, sent, to), async {
-                wait_for_locks(&pool, 1).await;
+                wait_for_locks(&pool, 1, &route).await;
                 giving.commit().await.unwrap();
             });
             // The team does not see a removed one.
@@ -1033,17 +1033,27 @@ async fn a_property_whose_broker_leaves_meanwhile_is_written_by_nobody(pool: PgP
             if is_removal && who.user_id() == manager.user_id() {
                 continue;
             }
+            // Refused by the permission alone, before anything is locked.
+            if ASKS_TO_MANAGE.contains(&route.as_str()) && who.user_id() == captor.user_id() {
+                hidden.belongs("captor", captor_id).await;
+                let (sent, to) = hidden.valid(&route, twin, who).await;
+                let before = hidden.trace().await;
+                let answer = hidden.answer(who, &route, sent, to).await;
+                assert_eq!(answer.0, 403, "{route} {}", answer.1);
+                assert_eq!(hidden.trace().await, before, "{route}");
+                continue;
+            }
             for is_meanwhile in [true, false] {
                 let case = format!("{route}, gone: {has_gone}, meanwhile: {is_meanwhile}");
                 hidden.belongs("captor", captor_id).await;
-                let (sent, to) = hidden.valid(&route, twin).await;
+                let (sent, to) = hidden.valid(&route, twin, who).await;
                 let before = hidden.trace().await;
                 let mut leaving = pool.begin().await.unwrap();
                 let left = sqlx::query(leave).bind(has_gone);
                 left.execute(&mut *leaving).await.unwrap();
                 let answer = if is_meanwhile {
                     let (answer, ()) = tokio::join!(hidden.answer(who, &route, sent, to), async {
-                        wait_for_locks(&pool, 1).await;
+                        wait_for_locks(&pool, 1, &case).await;
                         leaving.commit().await.unwrap();
                     });
                     answer
@@ -1091,12 +1101,12 @@ async fn a_change_of_the_captor_waits_for_each_write_under_way(pool: PgPool) {
         let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
         stop.execute(&mut *held).await.unwrap();
         let give = async {
-            wait_for_locks(&pool, 1).await;
+            wait_for_locks(&pool, 1, &route).await;
             let given = sqlx::query(GIVE).bind(Uuid::now_v7());
             given.execute(&pool).await.unwrap();
         };
         let release = async {
-            wait_for_locks(&pool, 2).await;
+            wait_for_locks(&pool, 2, &route).await;
             held.commit().await.unwrap();
         };
         let (answer, (), ()) = tokio::join!(hidden.answer(who, &route, sent, to), give, release);
