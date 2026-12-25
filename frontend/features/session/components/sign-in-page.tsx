@@ -153,6 +153,6 @@ function failureText(error: Error, signUpAccess: ReturnType<typeof useSignUpAcce
       </>
     );
   }
-  if (error instanceof ApiError && status === 429) return `${tooManyAttempts(error.retryAfter)} A espera vale também para a senha nova.`;
+  if (error instanceof ApiError && status === 429) return tooManyAttempts(error.retryAfter);
   return status ? serverFailed : submitFailed;
 }

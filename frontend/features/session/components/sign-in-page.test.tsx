@@ -130,8 +130,8 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    [{ "Retry-After": "61" }, "Muitas tentativas. Tente de novo em 2 minutos. A espera vale também para a senha nova."],
-    [{}, "Muitas tentativas. Aguarde um pouco e tente de novo. A espera vale também para a senha nova."],
+    [{ "Retry-After": "61" }, "Muitas tentativas. Tente de novo em 2 minutos."],
+    [{}, "Muitas tentativas. Aguarde um pouco e tente de novo."],
   ])("on 429 with %o says how long to wait and keeps the values", async (headers, text) => {
     server.use(signIn(() => fail(429, null, "Erro", headers)));
     renderPage();
