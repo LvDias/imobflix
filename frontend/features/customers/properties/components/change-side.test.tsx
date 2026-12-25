@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Property } from "../api/use-property";
 import type { SideRequest } from "../api/use-side-requests";
@@ -160,6 +162,61 @@ describe("changing whose the property is", () => {
     answer = () => refuse(409, "conflict", "Changed");
     await press(await ask(/^Pedir mudança/), "Enviar pedido");
     expect(await screen.findByText("O imóvel mudou. Confira e tente de novo.")).toBeInTheDocument();
+  });
+
+  it.each<[string | RegExp, string, string, Partial<SideRequest>]>([
+    [/^Pedir mudança/, "Enviar pedido", "enviado", {}],
+    ["Aceitar", "Aceitar pedido", "aceito", { can_answer: true }],
+    ["Recusar", "Recusar pedido", "recusado", { can_answer: true }],
+    ["Cancelar pedido", "Cancelar pedido", "cancelado", { can_cancel: true }],
+  ])("after a lost answer to %s, reads again and says where to check", async (button, confirm, done, can) => {
+    if (done !== "enviado") request = { ...pedido, ...can };
+    show();
+    answer = () => {
+      request = done === "enviado" ? { ...pedido, can_cancel: true } : undefined;
+      return refuse(502, "internal", "x");
+    };
+    await press(await ask(button), confirm);
+    const alert = await screen.findByText(
+      `Não deu para confirmar se o pedido foi ${done}. Confira em Captação antes de repetir.`,
+    );
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    if (done === "enviado") expect(screen.getByRole("button", { name: "Cancelar pedido" })).toBeInTheDocument();
+    else expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("does not ask about a property that waits for a departure", async () => {
+    show({ can_edit: false });
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says that there is already a request when somebody asks with the question open", async () => {
+    const { client } = show();
+    await ask(/^Pedir mudança/);
+    request = { ...pedido, can_answer: true };
+    await act(() => client.refetchQueries({ queryKey: ["properties", "side-requests"] }));
+    const alert = await screen.findByText("Já existe um pedido aberto para este imóvel.");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(sent).toEqual([]);
+  });
+
+  it("speaks to the titular who is the captor without a departure nor another titular", async () => {
+    const asTitular = (client: ReturnType<typeof show>["client"]) =>
+      act(() => {
+        client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) => user && { ...user, workspace: { ...user.workspace!, role: "owner" } });
+      });
+    const first = show({ is_captor: true });
+    await asTitular(first.client);
+    const dialog = await ask(/^Pedir mudança/);
+    expect(dialog).toHaveTextContent("O imóvel passa a ser seu, dentro desta imobiliária. A equipe deixa de ver.");
+    expect(dialog).not.toHaveTextContent("se sair");
+    first.unmount();
+    request = { ...pedido, can_cancel: true };
+    await asTitular(show({ is_captor: true }).client);
+    expect(await screen.findByText("Esperando a resposta de um administrador. Nada muda até lá.")).toBeInTheDocument();
   });
 
   it("closes the question and says so when somebody else ended the request", async () => {

@@ -205,7 +205,7 @@ describe("closing", () => {
     deal = { ...ready, erasure_request_ids: ["pedido"] };
     open("close");
     const button = await screen.findByRole("button", { name: "Fechar negócio" });
-    expect(await screen.findByText("Há um pedido para apagar os dados deste cliente.")).toBeInTheDocument();
+    expect(await screen.findByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeInTheDocument();
     expect(button).toHaveAccessibleDescription(/Fechar este negócio guarda os dados por 5 anos/);
     await fill("Honorários em %", "2,6");
     // Arrives after the page was read.
