@@ -37,8 +37,9 @@ impl RemoveContactUseCase {
             .ok_or(UseCaseError::NotFound("contact"))?;
         let contact = &data.contact;
         let audit = contact_event(actor, AuditAction::Deleted, Some(contact), contact)?;
+        let reads_documents = actor.require("customer:document").is_ok();
         self.contact_repository
-            .remove(actor.into(), request.id, audit)
+            .remove(actor.into(), request.id, reads_documents, audit)
             .await?;
 
         Ok(RemoveContactResponse { data })

@@ -10,7 +10,7 @@ use crate::enterprise::entities::{
     Contact, ContactDocument, DataBlock, Deal, ErasureStatus, ErasureTarget, Lead, PreviousContact,
     RequestStatus,
 };
-use crate::enterprise::value_objects::Ownership;
+use crate::enterprise::value_objects::{Ownership, retention};
 
 pub type DealAudit<'a> =
     &'a (dyn Fn(&Deal, &Deal) -> Result<OutboxEvent, UseCaseError> + Send + Sync);
@@ -40,6 +40,7 @@ pub enum MergeResult {
 pub struct ErasedProperties {
     pub ids: Vec<Uuid>,
     pub authorization_ids: Vec<Uuid>,
+    pub rental_file_ids: Vec<Uuid>,
     /// For the caller to delete after the commit.
     pub storage_keys: Vec<String>,
 }
@@ -50,6 +51,8 @@ pub struct Erased {
     pub property_ids: Vec<Uuid>,
     /// The ones that nobody else gave.
     pub authorization_ids: Vec<Uuid>,
+    /// Of every rental they were in.
+    pub rental_file_ids: Vec<Uuid>,
     pub deal_ids: Vec<Uuid>,
     pub contact_document_ids: Vec<Uuid>,
     pub storage_keys: Vec<String>,
@@ -62,6 +65,7 @@ pub struct Erased {
 pub struct ShownToErase {
     pub property_ids: Vec<Uuid>,
     pub authorization_ids: Vec<Uuid>,
+    pub rental_file_ids: Vec<Uuid>,
 }
 
 impl Erased {
@@ -71,11 +75,12 @@ impl Erased {
             |erased: &[Uuid], shown: &[Uuid]| erased.iter().all(|id| shown.contains(id));
         if was_shown(&self.property_ids, &shown.property_ids)
             && was_shown(&self.authorization_ids, &shown.authorization_ids)
+            && was_shown(&self.rental_file_ids, &shown.rental_file_ids)
         {
             return Ok(());
         }
         Err(UseCaseError::Conflict(
-            "properties or authorizations changed since the preview".into(),
+            "properties, authorizations or files of a rental changed since the preview".into(),
         ))
     }
 }
@@ -88,6 +93,8 @@ pub enum AnonymizeResult {
         closed_on: Date,
         /// They owned the property of that deal.
         as_owner: bool,
+        /// What closed is a rental they were in.
+        of_rental: bool,
     },
 }
 
@@ -133,7 +140,73 @@ pub struct PropertyAuthorizations {
     pub signed_files: i64,
 }
 
-/// What anonymizing a person does in the properties they own or authorized.
+/// A rental that the person is in, without the other parties.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonRental {
+    /// Otherwise the person is only the last owner of the property.
+    pub is_party: bool,
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_property_removed: bool,
+    pub ends_on: Option<Date>,
+    /// None while it is in force, whatever its dates say.
+    pub ended_on: Option<Date>,
+}
+
+impl PersonRental {
+    /// From what day it lets the person be erased. None while it is in force.
+    pub fn allowed_on(&self) -> Option<Date> {
+        self.ended_on.map(retention::may_erase_from)
+    }
+
+    pub fn keeps_data(&self, today: Date) -> bool {
+        self.allowed_on().is_none_or(|from| today < from)
+    }
+
+    pub fn has_end_passed(&self, today: Date) -> bool {
+        self.ended_on.is_none() && self.ends_on.is_some_and(|end| end < today)
+    }
+
+    /// What to do first, when one in force does not let the person leave.
+    pub fn refusal(&self, today: Date) -> Option<String> {
+        if self.ended_on.is_some() {
+            return None;
+        }
+        let code = &self.code;
+        Some(match self.ends_on.filter(|_| self.has_end_passed(today)) {
+            Some(end) => {
+                let (day, month, year) = (end.day(), u8::from(end.month()), end.year());
+                format!(
+                    "O prazo da locação do imóvel {code} terminou em {day:02}/{month:02}/{year}. \
+                     Diga antes se ela foi renovada, segue sem prazo ou acabou."
+                )
+            }
+            None if !self.is_party => format!(
+                "O imóvel {code} está alugado e esta pessoa é a única proprietária. \
+                 Encerre a locação antes."
+            ),
+            None => format!(
+                "Esta pessoa está na locação em vigor do imóvel {code}. Encerre a locação antes."
+            ),
+        })
+    }
+}
+
+/// The contract or an inspection, without the name of the file, which may have the one of another
+/// party.
+pub struct PersonRentalFile {
+    pub id: Uuid,
+    pub property_id: Uuid,
+    pub code: String,
+    pub is_property_removed: bool,
+    /// As `properties` names it.
+    pub kind: String,
+    pub sent_at: OffsetDateTime,
+    /// Of the rental.
+    pub ended_on: Option<Date>,
+}
+
+/// What anonymizing a person does in the properties they own, authorized or rent.
 #[derive(Default)]
 pub struct PropertiesPreview {
     /// To be reviewed by hand, as the photos.
@@ -143,6 +216,8 @@ pub struct PropertiesPreview {
     pub kept_authorizations: Vec<PropertyAuthorizations>,
     /// Given only by the person, also for a property they do not own.
     pub erased_authorizations: Vec<PropertyAuthorizations>,
+    /// Of every rental they are in, also of the ones that still keep their data.
+    pub rental_files: Vec<PersonRentalFile>,
 }
 
 /// Without the content.
@@ -171,6 +246,49 @@ pub struct ExportedAuthorization {
     pub fee_cents: Option<i64>,
     pub fee_percentage: Option<String>,
     pub file_sent_at: Option<OffsetDateTime>,
+}
+
+pub struct ExportedRentAdjustment {
+    pub starts_on: Date,
+    pub old_rent_cents: i64,
+    pub new_rent_cents: i64,
+    pub percentage: Option<String>,
+}
+
+/// What the other parties do not know of each other.
+pub struct ExportedLandlordTerms {
+    pub rent_receiver: Option<String>,
+    pub fee_cents: Option<i64>,
+    pub fee_percentage: Option<String>,
+    pub fee_base: Option<String>,
+    pub transfer_day: Option<i16>,
+    pub brokerage_cents: Option<i64>,
+}
+
+/// The options come as `properties` stores them.
+pub struct ExportedRental {
+    pub property_code: String,
+    pub roles: Vec<String>,
+    pub kind: String,
+    pub starts_on: Date,
+    pub ends_on: Option<Date>,
+    pub ended_on: Option<Date>,
+    /// Before any adjustment.
+    pub rent_cents: i64,
+    pub adjustments: Vec<ExportedRentAdjustment>,
+    pub adjustment_index: Option<String>,
+    pub next_adjustment_on: Option<Date>,
+    pub condominium_fee_cents: Option<i64>,
+    pub property_tax_cents: Option<i64>,
+    pub due_day: i16,
+    pub guarantee: Option<String>,
+    pub guarantee_ends_on: Option<Date>,
+    pub agreed_penalty_cents: Option<i64>,
+    pub penalty_cents: Option<i64>,
+    /// Without the text, which may speak of another party.
+    pub has_ending_reason: bool,
+    /// Only when the person is a landlord.
+    pub landlord: Option<ExportedLandlordTerms>,
 }
 
 /// The options come as `properties` stores them.
@@ -289,6 +407,7 @@ pub struct ContactExport {
     pub closings_as_owner: Vec<Date>,
     /// Also of properties that the person does not own any more.
     pub property_authorizations: Vec<Exported<ExportedAuthorization>>,
+    pub rentals: Vec<Exported<ExportedRental>>,
 }
 
 pub struct RemovedContact {
@@ -344,6 +463,10 @@ pub trait PrivacyRepository: Send + Sync {
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;
 
     /// The removed ones too.
+    /// Every one, also of a removed property.
+    async fn list_rentals(&self, scope: Scope, id: Uuid)
+    -> Result<Vec<PersonRental>, UseCaseError>;
+
     async fn list_owned_properties(
         &self,
         scope: Scope,
@@ -389,4 +512,62 @@ pub trait PrivacyRepository: Send + Sync {
         now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::*;
+
+    #[test]
+    fn a_rental_keeps_the_person_until_5_years_after_it_ended() {
+        let rental = |ends_on, ended_on| PersonRental {
+            is_party: true,
+            property_id: Uuid::nil(),
+            code: "IM-0042".into(),
+            is_property_removed: false,
+            ends_on,
+            ended_on,
+        };
+        let today = date!(2026 - 12 - 01);
+        let end = date!(2026 - 11 - 30);
+        for (one, expected) in [
+            (
+                rental(None, None),
+                Some(
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes.",
+                ),
+            ),
+            (
+                rental(Some(today), None),
+                Some(
+                    "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes.",
+                ),
+            ),
+            (
+                rental(Some(end), None),
+                Some(
+                    "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou.",
+                ),
+            ),
+            (rental(Some(end), Some(end)), None),
+        ] {
+            assert_eq!(one.refusal(today).as_deref(), expected);
+            assert!(one.keeps_data(today));
+        }
+        let last_owner = PersonRental {
+            is_party: false,
+            ..rental(None, None)
+        };
+        assert_eq!(
+            last_owner.refusal(today).as_deref(),
+            Some(
+                "O imóvel IM-0042 está alugado e esta pessoa é a única proprietária. Encerre a locação antes."
+            )
+        );
+        let ended = rental(None, Some(end));
+        assert!(ended.keeps_data(date!(2031 - 11 - 29)));
+        assert!(!ended.keeps_data(date!(2031 - 11 - 30)));
+    }
 }

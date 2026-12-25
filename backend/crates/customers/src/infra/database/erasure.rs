@@ -258,6 +258,7 @@ pub async fn erase(
     Ok(Erased {
         property_ids: erased_properties.ids,
         authorization_ids: erased_properties.authorization_ids,
+        rental_file_ids: erased_properties.rental_file_ids,
         erasure_request_ids,
         deal_ids: erased_deals,
         contact_document_ids,

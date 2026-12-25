@@ -785,7 +785,8 @@ async fn a_closing_holds_the_data_for_five_years_also_through_a_merge(pool: PgPo
             refused,
             AnonymizeResult::Retained {
                 closed_on,
-                as_owner: false
+                as_owner: false,
+                of_rental: false,
             }
         );
     }
@@ -1148,7 +1149,8 @@ async fn a_reopened_deal_still_holds_the_data_from_its_last_closing(pool: PgPool
         refused,
         AnonymizeResult::Retained {
             closed_on,
-            as_owner: false
+            as_owner: false,
+            of_rental: false,
         }
     );
     let allowed = datetime!(2031-12-22 03:00 UTC);

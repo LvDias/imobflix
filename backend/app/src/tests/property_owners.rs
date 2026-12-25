@@ -615,8 +615,9 @@ pub(super) async fn shown_to_go(router: &Router, session: &str, id: &str, name: 
     let authorizations: Vec<&Value> = of("erased_property_authorizations")
         .flat_map(|line| line["ids"].as_array().unwrap())
         .collect();
+    let rental_files: Vec<&Value> = of("erased_rental_files").map(|file| &file["id"]).collect();
     json!({ "name": name, "erased_property_ids": properties,
-        "erased_authorization_ids": authorizations })
+        "erased_authorization_ids": authorizations, "erased_rental_file_ids": rental_files })
 }
 
 /// As the screen does: what the preview says now is what may go.

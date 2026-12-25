@@ -14,8 +14,9 @@ use super::ownership_requests::{self, Cancelled};
 use super::scope::sees_contact;
 use super::{contacts, data_facts, stored};
 use crate::application::repositories::traits::{
-    BirthdayContact, CONTACT_IN_USE, CONTACT_OWNS_PROPERTIES, ContactFilter, ContactMatch,
-    ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag, MATCH_LIMIT,
+    BirthdayContact, CONTACT_IN_USE, CONTACT_IS_HELD, CONTACT_OWNS_PROPERTIES, ContactFilter,
+    ContactMatch, ContactRecord, ContactRepository, ContactSummary, ContactTerm, LabelTag,
+    MATCH_LIMIT,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -223,7 +224,13 @@ impl ContactRepository for PostgresContactRepository {
         Ok(())
     }
 
-    async fn remove(&self, scope: Scope, id: Uuid, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        reads_documents: bool,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let workspace_id = scope.workspace_id();
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let sees = sees_contact("contacts", 3);
@@ -257,6 +264,15 @@ impl ContactRepository for PostgresContactRepository {
         .await?;
         if in_use {
             return Err(UseCaseError::Refused(CONTACT_IN_USE.into()));
+        }
+        // Before the ownership, whose answer would send a landlord to a refusal.
+        let rentals = self.properties.list_rentals(&mut tx, workspace_id, id);
+        let today = clock::business_date(clock::now());
+        if let Some(refusal) = rentals.await?.iter().find_map(|one| one.refusal(today)) {
+            return Err(UseCaseError::Refused(match reads_documents {
+                true => refusal,
+                false => CONTACT_IS_HELD.into(),
+            }));
         }
         let owns_any = self.properties.owns_any(&mut tx, workspace_id, id);
         if owns_any.await? {
@@ -652,6 +668,7 @@ mod tests {
             .remove(
                 Scope::everything_in(ana),
                 full.id(),
+                true,
                 audit(&full, AuditAction::Deleted),
             )
             .await
@@ -720,6 +737,7 @@ mod tests {
             .remove(
                 Scope::everything_in(ana),
                 removed.id(),
+                true,
                 audit(&removed, AuditAction::Deleted),
             )
             .await
@@ -768,7 +786,12 @@ mod tests {
         let remove = async |workspace_id: Uuid, contact: &Contact| {
             let audit = audit(contact, AuditAction::Deleted);
             repository
-                .remove(Scope::everything_in(workspace_id), contact.id(), audit)
+                .remove(
+                    Scope::everything_in(workspace_id),
+                    contact.id(),
+                    true,
+                    audit,
+                )
                 .await
                 .map_err(|error| (error.status().as_u16(), error.body().error.message))
         };
@@ -810,7 +833,7 @@ mod tests {
         let id = contact.id();
         let removal = tokio::spawn(async move {
             repository
-                .remove(Scope::everything_in(ana), id, event)
+                .remove(Scope::everything_in(ana), id, true, event)
                 .await
         });
         tokio::time::sleep(Duration::from_millis(200)).await;
