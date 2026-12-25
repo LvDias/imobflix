@@ -83,7 +83,7 @@ describe("the requests of customers who left", () => {
     open();
     expect(await screen.findByText(/Pode haver um com prazo\./)).toBeInTheDocument();
     await press("Tentar novamente");
-    expect(await screen.findByText(/^Responda até o fim do dia 02\/01\/2099\./)).toBeInTheDocument();
+    expect(await screen.findByText("Responda até o fim do dia 02/01/2099. Sem resposta, os dados são apagados quando nada mais obrigar a guardá-los.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 

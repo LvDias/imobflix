@@ -1734,7 +1734,7 @@ def deliver_the_properties(terminal, delivery):
     turn("DEPARTURE_PACKAGES_ENABLED", "true")
     delivery.expect_copied(["Ugo", "Zeca", "Hugo"], "the ones with every file are copied, also without an answer to the request")
     of_iris = f"Imóvel: {delivery.properties['Iris']}"
-    expect(mail_sent("operation@example.com", "falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
+    expect(mail_sent("operation@example.com", "Falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
     delivery.go_on_without_the_file_of_iris(terminal)
     delivery.expect_copied(["Ugo", "Iris", "Zeca", "Hugo"], "a day after the decision the other one is copied")
     outside, original = delivery.paths(terminal, "Ugo")

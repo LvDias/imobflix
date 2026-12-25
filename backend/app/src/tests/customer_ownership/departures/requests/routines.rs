@@ -217,6 +217,11 @@ async fn the_e_mail_of_the_term_has_another_id_with_another_text(pool: PgPool) {
     let sent = asked.emails.sent();
     let ids: Vec<Uuid> = sent.iter().rev().take(4).map(|email| email.id).collect();
     assert_eq!(ids[2], ids[3], "the same text is sent only once");
+    let subject = &sent[sent.len() - 1].subject;
+    assert!(
+        subject.starts_with("Sua saída: receba tudo até "),
+        "{subject}"
+    );
     assert!(ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]);
 }
 

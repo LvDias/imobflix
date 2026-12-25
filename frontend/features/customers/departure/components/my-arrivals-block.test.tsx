@@ -50,7 +50,7 @@ describe("a request that erases what nobody answers", () => {
     open(<RequestTermsBlock />);
     const block = within(await screen.findByRole("region", { name: "Pedido de um cliente de Imobiliária Exemplo" }));
     expect(block.getByText(/^Um cliente pediu para apagar dados\./)).toHaveTextContent(
-      "Responda até o fim do dia 02/01/2027. Sem resposta, os dados são apagados.",
+      "Responda até o fim do dia 02/01/2027. Sem resposta, os dados são apagados quando nada mais obrigar a guardá-los.",
     );
     expect(block.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas/saida");
   });

@@ -104,6 +104,7 @@ pub fn router(context: &AuthContext) -> Router {
             emails_per_workspace,
             emails_per_user,
             web_url: context.config.web_url.clone(),
+            support_email: context.config.support_email.clone(),
         }),
         resend: Arc::new(ResendInvitationUseCase {
             invitation_repository: invitations.clone(),
@@ -115,6 +116,7 @@ pub fn router(context: &AuthContext) -> Router {
             emails_per_workspace,
             emails_per_user,
             web_url: context.config.web_url.clone(),
+            support_email: context.config.support_email.clone(),
         }),
         remove: Arc::new(RemoveInvitationUseCase::new(invitations.clone())),
         accept: Arc::new(AcceptInvitationUseCase {

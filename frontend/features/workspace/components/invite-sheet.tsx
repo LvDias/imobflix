@@ -9,6 +9,7 @@ import type { AccountKind } from "@/components/shared/account-kind";
 import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { RadioField } from "@/components/shared/radio-field";
 import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -80,7 +81,10 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
       if (refused.success) setError(refused.data, { message: `${detail?.message}${hint}` }, { shouldFocus: true });
       return;
     }
-    toast.success(`Convite enviado para ${values.email}.`);
+    const invited = `Convite enviado para ${values.email}.`;
+    if (values.role === ownAccount.value) {
+      toast.success(`${invited} Avise a pessoa: o e-mail não diz quem convidou.`, lastingNotice);
+    } else toast.success(invited);
     // A late answer must not close a sheet opened after this one was discarded.
     if (placeOf() !== "closed") onDone();
   })(event);

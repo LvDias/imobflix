@@ -180,7 +180,10 @@ mod tests {
         let (to, phone_code) = scenario.whatsapp.sent().remove(0);
         assert_eq!(to, "+5562900000000");
         assert_eq!(scenario.email.sent()[0].to, "Ana@Example.com");
-        assert!(!scenario.email.sent()[0].text.contains(&phone_code));
+        let sent = scenario.email.sent();
+        let text = &sent[0].text;
+        assert!(!text.contains(&phone_code));
+        assert!(text.ends_with("\n\nDúvidas? Escreva para suporte@example.com.\n"));
         assert_eq!(response.data.email.state, ChannelState::CodeSent);
         assert_eq!(response.data.email.address, "Ana@Example.com");
         assert_eq!(response.data.phone.state, ChannelState::CodeSent);

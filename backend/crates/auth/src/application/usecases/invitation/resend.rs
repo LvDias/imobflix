@@ -12,7 +12,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::require_manager;
 use crate::enterprise::entities::Invitation;
-use crate::enterprise::value_objects::RateLimit;
+use crate::enterprise::value_objects::{Email, RateLimit};
 
 pub struct ResendInvitationRequest {
     pub id: Uuid,
@@ -33,6 +33,7 @@ pub struct ResendInvitationUseCase {
     pub emails_per_workspace: RateLimit,
     pub emails_per_user: RateLimit,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 impl ResendInvitationUseCase {
@@ -88,6 +89,7 @@ impl ResendInvitationUseCase {
         let sent = send_invitation(
             self.email_gateway.as_ref(),
             &self.web_url,
+            self.support_email.as_ref(),
             &workspace,
             &after,
             &token,

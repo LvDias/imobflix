@@ -18,6 +18,14 @@ pub mod workspace;
 use shared_kernel::{Actor, UseCaseError};
 
 use crate::application::repositories::traits::{Membership, MembershipRepository};
+use crate::enterprise::value_objects::Email;
+
+/// Ends an e-mail with a code or a link of the person: an answer to it would carry the secret.
+fn questions_to(support_email: Option<&Email>) -> String {
+    support_email.map_or_else(String::new, |support| {
+        format!("\nDúvidas? Escreva para {}.\n", support.address())
+    })
+}
 
 async fn require_manager(
     actor: &Actor,

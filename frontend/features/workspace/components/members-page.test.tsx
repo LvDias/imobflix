@@ -217,6 +217,9 @@ describe("invite", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
     const list = await invited();
     expect(sent).toEqual({ email: "davi@exemplo.com", kind: "own_account" });
+    expect(
+      screen.getByText("Convite enviado para davi@exemplo.com. Avise a pessoa: o e-mail não diz quem convidou."),
+    ).toBeInTheDocument();
     expect(within(list).getByText("Para criar conta")).toBeInTheDocument();
     expect(within(list).getByText("Expirado")).toBeInTheDocument();
     expect(within(list).getByText("Fica aqui até ser cancelado. Não sabemos avisar se já foi usado.")).toBeInTheDocument();

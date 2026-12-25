@@ -14,8 +14,9 @@ use uuid::Uuid;
 
 use crate::application::gateways::{EmailGateway, EmailMessage};
 use crate::application::repositories::traits::WorkspaceRepository;
+use crate::application::usecases::questions_to;
 use crate::enterprise::entities::{Invitation, Workspace};
-use crate::enterprise::value_objects::Role;
+use crate::enterprise::value_objects::{Email, Role};
 
 async fn workspace_of(
     workspace_repository: &dyn WorkspaceRepository,
@@ -48,6 +49,7 @@ fn record(
 async fn send_invitation(
     email_gateway: &dyn EmailGateway,
     web_url: &str,
+    support_email: Option<&Email>,
     workspace: &Workspace,
     invitation: &Invitation,
     token: &InvitationToken,
@@ -59,7 +61,7 @@ async fn send_invitation(
             invitation_to_join(workspace.name(), role, &link),
         ),
         None => (
-            "Crie sua conta no Imobflix",
+            "Convite para criar sua conta no Imobflix",
             invitation_to_create_an_account(&link),
         ),
     };
@@ -68,7 +70,7 @@ async fn send_invitation(
             id: Uuid::now_v7(),
             to: invitation.email().address().to_string(),
             subject: subject.into(),
-            text,
+            text: text + &questions_to(support_email),
         })
         .await
 }
@@ -85,7 +87,8 @@ fn invitation_to_join(name: &str, role: Role, link: &str) -> String {
         "Você recebeu um convite para participar da conta \"{name}\" no Imobflix, no papel de {role}.\n\n\
          O Imobflix é um sistema para corretores e imobiliárias cuidarem de clientes, negócios e finanças.\n\n\
          Para ver o convite e escolher se aceita, abra o link:\n{link}\n\n\
-         Entre ou faça seu cadastro com este mesmo e-mail. O convite vale por 7 dias.\n\n\
+         Entre ou faça seu cadastro com este mesmo e-mail. O convite vale por 7 dias. \
+         Se recebeu mais de um, use o mais recente.\n\n\
          Se você não conhece esta conta, ignore este e-mail: nada acontece sem o seu aceite. \
          O Imobflix nunca pede sua senha ou código por e-mail.\n"
     )
@@ -94,12 +97,14 @@ fn invitation_to_join(name: &str, role: Role, link: &str) -> String {
 // Neither the name of the account that invited nor a role: the person does not join it.
 fn invitation_to_create_an_account(link: &str) -> String {
     format!(
-        "Você recebeu um convite para criar a sua conta no Imobflix.\n\n\
+        "Alguém que já usa o Imobflix convidou você para criar a sua própria conta.\n\n\
          O Imobflix é um sistema para corretores e imobiliárias cuidarem de clientes, negócios e finanças.\n\n\
          Para começar, abra o link:\n{link}\n\n\
-         Faça seu cadastro com este mesmo e-mail. O convite vale por 7 dias.\n\n\
+         Faça seu cadastro com este mesmo e-mail. O convite vale por 7 dias. \
+         Se recebeu mais de um, use o mais recente.\n\n\
          A conta é só sua: quem convidou não vê o que você cadastra, e você não vê nada da conta de quem convidou.\n\n\
-         Se você não esperava este convite, ignore este e-mail: nada acontece sem o seu cadastro. \
+         Por privacidade, este e-mail não diz quem convidou. Se ninguém falou com você sobre isso, \
+         ignore: nada acontece sem o seu cadastro. \
          O Imobflix nunca pede sua senha ou código por e-mail.\n"
     )
 }

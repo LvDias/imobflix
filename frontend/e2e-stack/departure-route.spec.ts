@@ -82,7 +82,7 @@ async function takeWaitingMail(departure: string, { email }: Person) {
     if (isAgain) tellAgain(departure);
     isAgain = true;
     await withErasuresApplied(async () => {
-      text = await takeMail(email, "Clientes esperam por você no Imobflix");
+      text = await takeMail(email, "Sua saída da imobiliária: falta um passo");
     });
   }).toPass({ timeout: 100_000 });
   return text;

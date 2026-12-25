@@ -286,7 +286,7 @@ mod tests {
             request.body,
             json!({
                 "number": "5562900000000",
-                "text": "Seu código do Imobflix é 123456. Ele vale por 10 minutos. Não passe para ninguém.",
+                "text": "Seu código do Imobflix é 123456. Ele vale por 10 minutos. Não passe para ninguém. Se não foi você que pediu, ignore.",
                 "linkPreview": false,
             })
         );
