@@ -375,7 +375,7 @@ describe("in an agency", () => {
   });
 
   it("is not asked in an individual account", async () => {
-    listing = captor;
+    server.use(http.get(at, () => HttpResponse.json({ data: saved })));
     open();
     await section("Preços");
     expect(others("Captação")).toBeNull();

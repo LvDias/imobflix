@@ -253,7 +253,8 @@ test("a removal keeps what was typed in another tab, which reads the customers a
     if (new URL(request.url()).pathname === "/api/contacts") reads += 1;
   });
   await other.goto("/clientes");
-  await other.getByRole("button", { name: "Novo cliente" }).click();
+  // The empty list has a button of its own.
+  await other.getByRole("button", { name: "Novo cliente" }).first().click();
   const name = other.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome");
   await name.fill("Cliente Inventado");
   await page.goto(`/configuracoes/membros/${member.id}/remover`);
