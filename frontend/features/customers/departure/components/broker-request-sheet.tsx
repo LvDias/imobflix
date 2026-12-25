@@ -6,6 +6,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { ErrorState } from "@/components/shared/error-state";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
@@ -15,7 +16,11 @@ import { showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { erasedIds } from "@/features/customers/shared/api/use-erasures";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { erasedPropertiesParts, useShownItems } from "@/features/customers/shared/components/use-shown-items";
+import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
@@ -28,6 +33,8 @@ type Props = {
   action: BrokerRequestAction;
   request: BrokerRequest;
   isOver: boolean;
+  // The list could not be read again: the place of the customer may be an old one.
+  isListUnread: boolean;
   waitForAnswer: (waits: boolean) => void;
   onDone: () => void;
 };
@@ -103,8 +110,9 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
   );
 }
 
-function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
+function AnswerForm({ action, request, isOver, isListUnread, waitForAnswer, onDone }: Props) {
   const { answer, reload } = useBrokerRequestWrites();
+  const { query, shown: items, isEmpty, notice, readWhatChanged } = useShownItems(request.contact_id, action === "erase");
   const id = useId();
   const isLate = useLateFailure(unsure);
   const [failure, setFailure] = useState<Error>();
@@ -125,9 +133,11 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
     setMoved(request.is_copy_erased ? termEndedText : movedText);
   }
   const { setValue } = form;
+  // What moved asks to read everything again, so it speaks also for the lists.
+  const said = moved ?? (notice && (isListUnread ? unreadText : notice.text));
   useEffect(() => {
-    if (moved) setValue("current_password", "");
-  }, [moved, setValue]);
+    if (moved || notice) setValue("current_password", "");
+  }, [moved, notice, setValue]);
 
   const submit = form.handleSubmit(async ({ reason, current_password }) => {
     setFailure(undefined);
@@ -137,21 +147,17 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
       await answer(request.id, {
         answer: action === "refuse" ? "refused" : "done",
         ...(action === "refuse" && { reason }),
-        ...(action === "erase" && { current_password, saw_held: request.place === "held" }),
+        ...(action === "erase" && { current_password, saw_held: request.place === "held", ...(items && erasedIds(items)) }),
       });
     } catch (error) {
       form.setValue("current_password", "");
       const isShown = showFieldFailure(form, error);
       // The request may be over, or the answer recorded and lost.
       const isMoved = action === "erase" && error instanceof ApiError && error.detail?.code === "conflict";
-      if (isMoved) await reload();
+      // The place of the customer, or what leaves of the properties.
+      if (isMoved) await Promise.all([reload(), readWhatChanged()]);
       else if (!isShown) void reload();
-      if (isLate(error) || isShown) return;
-      if (isMoved) {
-        // The list read again takes the place of this text, unless it could not be read.
-        setMoved(unreadText);
-        return;
-      }
+      if (isLate(error) || isShown || isMoved) return;
       if (error instanceof Error) setFailure(error);
       return;
     }
@@ -178,17 +184,33 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
     );
   }
 
+  if (action === "erase" && !items) {
+    if (!query.isError) return <LoadingRows rows={6} />;
+    return (
+      <ErrorState
+        description="Não foi possível carregar o que será apagado."
+        retrying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <UnsureFailure error={failure} unsure={unsure} />}
-      {moved && (
-        <div key={moved} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{moved}</FormAlert>
+      {said && (
+        <div key={`${notice?.count} ${said}`} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{said}</FormAlert>
         </div>
       )}
       <p id={`${id}-effect`} className="text-sm wrap-anywhere">
         <Effect action={action} request={request} />
       </p>
+      {items && !isEmpty && (
+        <div className="space-y-4 text-sm wrap-anywhere">
+          <WhatHappensToProperties id={`${id}-properties`} preview={items} />
+        </div>
+      )}
       {action === "refuse" && (
         <FormField
           label="Motivo"
@@ -216,7 +238,7 @@ function AnswerForm({ action, request, isOver, waitForAnswer, onDone }: Props) {
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel={words[action].sending}
-        describedBy={`${id}-effect`}
+        describedBy={`${id}-effect ${erasedPropertiesParts(`${id}-properties`)}`}
       >
         {words[action].send}
       </FormSheetFooter>

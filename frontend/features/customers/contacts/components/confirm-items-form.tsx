@@ -10,14 +10,15 @@ import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
-import { useErasureItems, useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
+import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { isRented, whileRented } from "@/features/customers/shared/components/erasure-status";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
+import { erasedPropertiesParts, useShownItems } from "@/features/customers/shared/components/use-shown-items";
 import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 
-type Items = NonNullable<ReturnType<typeof useErasureItems>["data"]>;
+type Items = NonNullable<ReturnType<typeof useShownItems>["shown"]>;
 type Props = {
   request: ErasureRequest;
   // The request ended, or left the list, with the sheet open.
@@ -27,30 +28,13 @@ type Props = {
 };
 
 const unconfirmed = "Não deu para confirmar se a conferência foi registrada. Confira no pedido antes de tentar de novo.";
-const changed = "O que será apagado mudou. Confira a lista e confirme de novo.";
-const unread = "O que será apagado mudou. Não foi possível carregar a lista nova: digite a senha e tente de novo.";
 
 const statusOf = (error: unknown) => (error instanceof ApiError ? error.status : undefined);
 
 export function ConfirmItemsForm(props: Props) {
   const { request, isOver, formId } = props;
-  const items = useErasureItems(request.contact_id);
+  const { query: items, shown, isEmpty, notice, readWhatChanged } = useShownItems(request.contact_id);
   const [refusal, setRefusal] = useState<Error>();
-  // What the person has read. Only this is sent.
-  const [shown, setShown] = useState<Items>();
-  // Each notice takes the focus again, also with the same words.
-  const [notice, setNotice] = useState<{ text: string; count: number }>();
-  const say = (text: string) => setNotice((last) => ({ text, count: (last?.count ?? 0) + 1 }));
-  if (items.data && items.data !== shown) {
-    if (shown && JSON.stringify(shown) !== JSON.stringify(items.data)) say(changed);
-    setShown(items.data);
-  }
-
-  // The API would erase what is not on the screen. Nothing is sent again without another click.
-  async function readWhatChanged() {
-    const { isSuccess } = await items.refetch();
-    say(isSuccess ? changed : unread);
-  }
 
   const stopped = refusal ?? ([403, 404].includes(statusOf(items.error) ?? 0) ? items.error : null);
   function content() {
@@ -88,7 +72,7 @@ export function ConfirmItemsForm(props: Props) {
             <FormAlert>{notice.text}</FormAlert>
           </div>
         )}
-        <Confirm {...props} shown={shown} onChanged={readWhatChanged} onRefused={setRefusal} />
+        <Confirm {...props} shown={shown} isEmpty={isEmpty} onChanged={readWhatChanged} onRefused={setRefusal} />
       </>
     );
   }
@@ -114,9 +98,10 @@ function Confirm({
   formId,
   finish,
   shown,
+  isEmpty,
   onChanged,
   onRefused,
-}: Props & { shown: Items; onChanged: () => Promise<void>; onRefused: (error: Error) => void }) {
+}: Props & { shown: Items; isEmpty: boolean; onChanged: () => Promise<void>; onRefused: (error: Error) => void }) {
   const { confirmItems } = useErasureWrites();
   const saidLate = useLateFailure(unconfirmed);
   const [failure, setFailure] = useState<Error>();
@@ -125,7 +110,6 @@ function Confirm({
   const password = useWatch({ control: form.control, name: "current_password" });
   // The term is over: only an answer about a closed deal, or a rental in force, still holds it.
   const erasesNow = !request.waits_for_answer && !isRented(request);
-  const isEmpty = Object.values(shown).every((list) => list.length === 0);
 
   // What confirms does not wait on a page left behind.
   const forgetPassword = useEffectEvent(() => form.reset());
@@ -190,10 +174,7 @@ function Confirm({
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel="Enviando…"
-        describedBy={["", "-authorizations", "-rentals", "-files"]
-          .map((part) => `${formId}-properties${part}`)
-          .concat(`${formId}-effect`)
-          .join(" ")}
+        describedBy={`${erasedPropertiesParts(`${formId}-properties`)} ${formId}-effect`}
       >
         {erasesNow ? "Confirmar e apagar" : "Confirmar"}
       </FormSheetFooter>

@@ -83,6 +83,17 @@ export function NoticeSubject({ notice: { kind, about, property } }: { notice: O
       </Link>
     );
   }
+  // The customer left: the request is in no other list.
+  if (!about && kind === "erasure_items") {
+    return (
+      <Link
+        href="/configuracoes/membros/saidas"
+        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+      >
+        Ver em Quem saiu
+      </Link>
+    );
+  }
   // The record may no longer exist.
   if (!about && kind === "erasure_applied") return null;
   if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;

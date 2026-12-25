@@ -205,7 +205,7 @@ function Notice({ notice, isNew }: { notice: OwnerNotice; isNew: boolean }) {
             <span className="text-muted-foreground">Negócio que você não acompanha mais</span>
           )
         )}
-        {kind.startsWith("erasure_") && (
+        {kind.startsWith("erasure_") && (about || kind !== "erasure_items") && (
           <Link
             href={`/clientes/apagamentos${endings[kind] ?? ""}`}
             className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"

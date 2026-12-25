@@ -75,8 +75,9 @@ export function useErasurePreview(id: string, isWhole: boolean) {
 }
 
 // What leaves of the properties today, for the whole customer.
-export function useErasureItems(id: string) {
+export function useErasureItems(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["customers", "erasure-items", id],
     queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/erasure-items", { params: { path: { id } }, signal })),
     gcTime: 0,

@@ -66,6 +66,18 @@ const properties: Schemas["DepartedPropertyDto"][] = [
   { code: "IM-0003", has_left: false },
 ];
 
+const items: Schemas["ErasureItemsDto"] = {
+  properties: [
+    { id: "imovel", code: "IM-0002", title: "Casa".repeat(20), is_removed: false, has_other_owners: false },
+    { id: "outro", code: "IM-0003", title: "Lote", is_removed: true, has_other_owners: true },
+  ],
+  erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
+  erased_rental_files: [],
+  kept_property_authorizations: [],
+  kept_property_files: [],
+  kept_property_photos: [],
+};
+
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
@@ -76,6 +88,7 @@ async function serve(page: Page) {
     route.fulfill({ json: { data: [{ contact_id: "bia", name: `${"Sobrenome".repeat(8)} T.` }] } }),
   );
   await page.route("**/api/departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/contacts/*/erasure-items", (route) => route.fulfill({ json: { data: items } }));
   let open = brokerRequests;
   await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
@@ -176,7 +189,14 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
         const sent = page.waitForRequest("**/api/broker-requests/apagada/answer");
         await page.getByRole("dialog").getByRole("button", { name: "Apagar dados" }).click();
-        expect((await sent).postDataJSON()).toEqual({ answer: "done", current_password: "senha inventada", saw_held: false });
+        expect((await sent).postDataJSON()).toEqual({
+          answer: "done",
+          current_password: "senha inventada",
+          saw_held: false,
+          erased_property_ids: ["imovel"],
+          erased_authorization_ids: ["autorizacao"],
+          erased_rental_file_ids: [],
+        });
         await expect(row).toHaveCount(0);
       });
 
@@ -191,6 +211,7 @@ for (const width of [320, 360, 1280]) {
         await page.getByRole("button", { name: /^Registrar pedido/ }).click();
         await page.getByRole("radio", { name: "Apagar dados" }).click();
         await expect(page.getByText(/^Mais de uma pessoa pode usar este número/)).toBeVisible();
+        await expect(page.getByRole("dialog").getByRole("heading", { name: "Autorizações para anunciar" })).toBeVisible();
         await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
         await expectAccessible(page, width);
         await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();

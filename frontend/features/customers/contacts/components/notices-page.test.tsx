@@ -116,7 +116,6 @@ describe("notices", () => {
     ["erasure_attached", "Pedido escrito anexado ao pedido para apagar dados", ""],
     ["erasure_term_ending", "O prazo para anexar o pedido escrito está acabando", ""],
     ["erasure_question", "Um pedido para apagar dados espera resposta", ""],
-    ["erasure_items", "O que será apagado mudou. Confira para continuar.", ""],
     ["erasure_retained", "Pedido para apagar dados: guardado por enquanto", ""],
     ["erasure_cancelled", "Pedido para apagar dados do cliente: cancelado", "?situacao=cancelados"],
     ["erasure_fallen", "Pedido para apagar dados do cliente: encerrado sem o documento", "?situacao=encerrados-sem-documento"],
@@ -128,6 +127,18 @@ describe("notices", () => {
     expect(one.getByRole("link", { name: "Ver pedido" })).toHaveAttribute("href", `/clientes/apagamentos${situation}`);
     // Nothing is left of who was erased.
     expect(Boolean(one.queryByText("Cliente que você não atende mais"))).toBe(kind !== "erasure_applied");
+  });
+
+  it.each([
+    ["the request of a customer who is in the account", about(), "Ver pedido", "/clientes/apagamentos"],
+    ["Quem saiu, for a customer who left", null, "Ver em Quem saiu", "/configuracoes/membros/saidas"],
+  ])("takes what has to be checked again to %s", async (_, about, name, href) => {
+    notices = [notice("1", { kind: "erasure_items", about })];
+    open();
+    const one = await item("O que será apagado mudou. Confira para continuar.");
+    expect(one.getByRole("link", { name })).toHaveAttribute("href", href);
+    expect(one.getAllByRole("link")).toHaveLength(about ? 2 : 1);
+    expect(one.queryByText("Cliente que você não atende mais")).not.toBeInTheDocument();
   });
 
   it("names a removed customer without a link, because there is no record to open", async () => {
