@@ -88,7 +88,7 @@ describe("who sees what", () => {
     const workspace = { id: "conta", role: "owner", permissions: [] };
     server.use(
       http.get(url, asked),
-      signedIn(workspace, [{ id: "conta", name: "Conta Exemplo", kind, role: "owner" }]),
+      signedIn(workspace, [{ id: "conta", name: "Conta Exemplo", kind, role: "owner", is_suspended: false }]),
       http.get("*/api/members", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     );
     renderPage(<MembersPage />);

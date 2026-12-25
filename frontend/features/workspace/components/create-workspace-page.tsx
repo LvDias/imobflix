@@ -169,7 +169,7 @@ function Ready({ created, kind, user }: { created: Created; kind: AccountKind; u
       title="A conta está pronta"
       description="Ela já aparece na sua lista de contas."
       label="Conta nova"
-      account={{ ...created, kind, role: "owner" }}
+      account={{ ...created, kind, role: "owner", is_suspended: false }}
       current={user?.workspaces?.find(({ id }) => id === user.workspace?.id)}
     />
   );

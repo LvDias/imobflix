@@ -333,8 +333,8 @@ it("asks nothing about the kind with agencies off", async () => {
 
 describe("another account", () => {
   type User = components["schemas"]["CurrentUserDto"];
-  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
-  const agency = { id: "conta-b", name: "Imobiliária B", kind: "agency", role: "owner" } as const;
+  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
+  const agency = { id: "conta-b", name: "Imobiliária B", kind: "agency", role: "owner", is_suspended: false } as const;
   let me: User;
   let reads: number;
 

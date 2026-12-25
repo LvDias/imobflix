@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { AccountChoice } from "./account-choice";
 import { AccountLink } from "./account-link";
+import { SuspendedAccount } from "./suspended-account";
 import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/lib/session";
 
 // The only pages for who signed in and has no active account: they ask the API for the person alone.
@@ -47,6 +48,7 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       </>
     );
   }
+  if (user?.suspended && !signedOut) return <SuspendedAccount account={user.suspended} accounts={accounts} />;
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;
   if (!signedOut && (user ? entry.error : error)) {
     return (

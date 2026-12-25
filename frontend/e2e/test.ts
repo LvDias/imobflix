@@ -13,7 +13,7 @@ export const owner: components["schemas"]["CurrentUserDto"] = {
   developments_enabled: false,
   rental_months_enabled: false,
   workspaces: [
-    { id: "0193e0a0-0000-7000-8000-000000000002", name: "Conta Teste", kind: "individual", role: "owner" },
+    { id: "0193e0a0-0000-7000-8000-000000000002", name: "Conta Teste", kind: "individual", role: "owner", is_suspended: false },
   ],
   workspace: {
     id: "0193e0a0-0000-7000-8000-000000000002",

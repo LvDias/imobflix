@@ -1,19 +1,22 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { checkPage, leavePage, watchPage } from "@/lib/api/send";
 import { currentUserKey, keepLostAccount, replaceDocument, signInPath } from "@/lib/session";
 import { freezePage } from "./freeze-page";
+import { lossOf, typedSheets } from "./text-loss";
+import { useUnsavedText } from "./use-unsaved-text";
 
 type Leaving = Parameters<Parameters<typeof watchPage>[0]["leave"]>[0];
 type Frozen = ReturnType<typeof freezePage>;
 
+const pageAddress = () => window.location.pathname + window.location.search;
+
 function openDocument({ path = "/", notice, signedOut, lostAccount }: Leaving) {
   if (signedOut) {
-    const returnTo = window.location.pathname + window.location.search;
-    return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo }));
+    return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo: pageAddress() }));
   }
   if (!lostAccount?.name) return notice ? replaceDocument(path, notice) : replaceDocument(path);
   if (!lostAccount.choosing) {
@@ -29,11 +32,22 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
   const stopped = useRef(false);
   const erasedAt = useRef(-Infinity);
+  const hasUnsavedText = useUnsavedText();
+  // While what was typed is still on the screen. What was being sent counts: the API refused it.
+  const ofSuspended = useEffectEvent((): Leaving => {
+    const typed = new Set<Element>(typedSheets(undefined, { orSending: true }));
+    hasUnsavedText({ onlyTyped: true, into: typed });
+    const loss = lossOf([...typed]);
+    return { path: pageAddress(), notice: loss ? { warning: loss } : undefined };
+  });
 
   useEffect(
     () =>
       watchPage({
-        leave: (next) => setLeaving((current) => current ?? next),
+        leave: (next) => {
+          const leaving = next.suspended ? ofSuspended() : next;
+          setLeaving((current) => current ?? leaving);
+        },
         stop: (accountName) => {
           stopped.current = true;
           // The screen may still show the customer: the live page takes a moment to forget one.

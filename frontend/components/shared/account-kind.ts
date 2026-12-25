@@ -8,8 +8,8 @@ type User = components["schemas"]["CurrentUserDto"];
 export const kindLabels: Record<AccountKind, string> = { individual: "Conta individual", agency: "Imobiliária" };
 
 // What tells two accounts with the same name apart.
-export const accountSummary = ({ kind, role }: Pick<Account, "kind" | "role">) =>
-  `${kindLabels[kind]} · ${roleLabels[role]}`;
+export const accountSummary = ({ kind, role, is_suspended }: Pick<Account, "kind" | "role" | "is_suspended">) =>
+  [kindLabels[kind], roleLabels[role], is_suspended && "Suspensa"].filter(Boolean).join(" · ");
 
 export const newAccounts: Record<AccountKind, { label: string; path: string }> = {
   agency: { label: "Criar imobiliária", path: "/criar-conta?tipo=imobiliaria" },
