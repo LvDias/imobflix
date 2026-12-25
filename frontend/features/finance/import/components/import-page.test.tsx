@@ -637,6 +637,21 @@ test("a commission that is no longer the one shown has to be answered again", as
   expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
 });
 
+test("a commission settled in another tab meanwhile is not imported as new, and its line is shown", async () => {
+  const answered = awaits(3);
+  scene.lines = [answered];
+  openPreview();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É esta comissão");
+  scene.lines = [{ ...answered, similar: { ...answered.similar!, kind: "other", status: "settled", can_settle: false } }];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
+  expect(await row(3)).not.toBeChecked();
+});
+
 test("an answer that may be of an earlier request says no planned date", async () => {
   scene.lines = [awaits(3)];
   openPreview();
