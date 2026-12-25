@@ -44,7 +44,7 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 
 | Section | Fields |
 |---|---|
-| "Contato" | name, WhatsApp, e-mail |
+| "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
 | "Endereço" | CEP, street, number, complement, district, city, UF |

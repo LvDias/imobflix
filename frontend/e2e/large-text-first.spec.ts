@@ -490,6 +490,19 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
+for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
+  test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
+    await open(page, path);
+    const area = page.getByRole("region", { name: section, exact: true });
+    for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/5562999990000"], [/^Ligar: /, "tel:+5562999990000"]] as const) {
+      const link = area.getByRole("link", { name }).first();
+      await expect(link).toHaveAttribute("href", address);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNothingLost(page);
+  });
+}
+
 // Near its end the card of what is missing says it in another way.
 test("large text loses nothing in a deal that says early what closing asks for", async ({ page }) => {
   const early = { ...deal, stage_id: stages[0].id } satisfies Schemas["DealDto"];

@@ -25,6 +25,8 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with customer, deal and person already filled. The item leaves the list: toast "Follow-up concluído.". Closing the second sheet does not undo the first.
 
+No link to write or to call here nor in "Para hoje": the API does not give the number of the customer with a follow-up.
+
 **Remover:** `ConfirmDialog` "Remover este follow-up?". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.
 
 ## Agenda (`/agenda`)
