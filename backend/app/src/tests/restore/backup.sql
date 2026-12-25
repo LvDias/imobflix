@@ -90,3 +90,10 @@ INSERT INTO finance.charge_emails (id, workspace_id, user_id, day, attempts, nex
 VALUES (id('e', 1), id('a', 1), id('u', 1), current_date, 0, now());
 INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at, attempts, next_attempt_at)
 VALUES (id('q', 1), id('a', 1), 'x', '{}', now(), 0, now());
+-- The version of the backup may have no such table.
+DO $$ BEGIN
+    IF to_regclass('customers.confirmed_erasures') IS NOT NULL THEN
+        INSERT INTO customers.confirmed_erasures (workspace_id, contact_id, kind, item_id)
+        VALUES (id('a', 1), id('c', 5), 'property', id('i', 2));
+    END IF;
+END $$;

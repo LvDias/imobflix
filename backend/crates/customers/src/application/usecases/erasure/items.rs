@@ -4,7 +4,7 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use uuid::Uuid;
 
 use super::authorize_manager;
-use crate::application::audit::erasure_request_event;
+use crate::application::audit::erasure_items_confirmed;
 use crate::application::ports::PasswordCheck;
 use crate::application::repositories::traits::{
     ErasureRequestRepository, ItemsToErase, ShownToErase,
@@ -48,7 +48,7 @@ impl ErasureItemsUseCase {
                 &request.ip_subject,
             )
             .await?;
-        let audit = |change| erasure_request_event(actor, "items_confirmed", change);
+        let audit = |change, items: &ShownToErase| erasure_items_confirmed(actor, change, items);
         self.requests
             .confirm_items(
                 actor.into(),

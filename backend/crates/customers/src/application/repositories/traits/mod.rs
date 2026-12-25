@@ -64,10 +64,10 @@ pub use departure_request_repository::{
     NewCustomerRequest, SearchedNumber, UntoldRequest,
 };
 pub use erasure_request_repository::{
-    ClosingAnswer, ClosingAnswerRepository, DueErasure, ErasureAnswer, ErasureAttachment,
-    ErasureChange, ErasureRequestAudit, ErasureRequestFilter, ErasureRequestRepository, KeptBy,
-    KeptFrom, ListedClosing, ListedErasure, NewErasureRequest, OpenErasure, SettledAudit,
-    SettledErasure,
+    ClosingAnswer, ClosingAnswerRepository, ConfirmedItemsAudit, DueErasure, ErasureAnswer,
+    ErasureAttachment, ErasureChange, ErasureRequestAudit, ErasureRequestFilter,
+    ErasureRequestRepository, KeptBy, KeptFrom, ListedClosing, ListedErasure, NewErasureRequest,
+    OpenErasure, SettledAudit, SettledErasure,
 };
 pub use follow_up_repository::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
