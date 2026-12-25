@@ -2144,7 +2144,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
         "{text}"
     );
     assert!(
-        text.contains("https://imobflix.example/criar-conta\n"),
+        text.contains("https://imobflix.example/criar-conta?tipo=individual\n"),
         "{text}"
     );
     for hidden in ["Cliente Inventada", "Imobiliária Inventada"] {
@@ -2185,6 +2185,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
         id: Uuid::now_v7(),
         user_id: Uuid::now_v7(),
         customers: 2,
+        has_properties: false,
         last_day: clock::business_date(clock::now()),
     };
     let mailer = EmailWaitingMailer {
@@ -2244,7 +2245,7 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     assert_eq!(
         sent[0].text,
         "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
-         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta\n"
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n"
     );
 
     // Accepted by the provider, and the answer was lost.

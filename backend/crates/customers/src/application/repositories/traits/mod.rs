@@ -35,7 +35,7 @@ pub use arrival_card_repository::{ArrivalCard, ArrivalCardRepository, ArrivalSte
 pub use arrival_repository::{ArrivalRepository, ArrivedFile, Arriving, PackedFile};
 pub use broker_request_repository::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace, KnownCustomer,
-    NewBrokerRequest, OwnDeparture, UnconfirmedErasure,
+    NewBrokerRequest, OwnDeparture, WaitingErasure,
 };
 pub use checklist_repository::ChecklistRepository;
 pub use contact_document_repository::{ContactDocumentRepository, DocumentOwner, MAX_DOCUMENTS};

@@ -348,6 +348,22 @@ pub async fn on_the_way(
     .await?)
 }
 
+/// Whether a property that left in one of these departures still waits to arrive.
+pub async fn wait_for_who_left(
+    conn: &mut PgConnection,
+    departure_ids: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM properties.departure_properties d LEFT JOIN properties.departure_packages k \
+         ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
+         WHERE d.departure_id = ANY ($1) AND d.left_at IS NOT NULL AND (k.content IS NOT NULL OR (k.id IS NULL \
+         AND EXISTS (SELECT FROM properties.properties p WHERE p.id = d.property_id AND p.anonymized_at IS NULL))))",
+    )
+    .bind(departure_ids)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Whether the only copy of a property of a broker who left names this person: nothing of it was stored outside
 /// yet, so erasing them would destroy what is of the broker.
 pub async fn is_in_the_only_copy(

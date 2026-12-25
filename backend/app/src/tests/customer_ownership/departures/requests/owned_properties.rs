@@ -641,8 +641,24 @@ async fn what_was_passed_on_says_before_the_yes_that_it_would_wait(pool: PgPool)
     assert_eq!(waits().await, false);
 }
 
+/// The names of who left and waits, in a list of its own.
+async fn who_waits(asked: &Asked) -> Vec<Value> {
+    let uri = "/api/member-departures/erasures-to-confirm";
+    let (status, listed) = get_as(&asked.router, &asked.of_ana, uri).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["data"], json!([]), "there is nothing to confirm");
+    let waits = listed["waits_for_property_copy"].as_array().unwrap();
+    let property = "SELECT id::text FROM properties.properties";
+    let property = text(&asked.pool, property).await;
+    assert!(!listed.to_string().contains(&property), "never which one");
+    waits.iter().map(|one| one["contact_id"].clone()).collect()
+}
+
 async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     let asked = with_the_only_copy(pool, is_waiting).await;
+    let of = "SELECT contact_id::text FROM customers.departure_requests";
+    let waits = vec![json!(text(&asked.pool, of).await)];
+    assert_eq!(who_waits(&asked).await, waits, "also before the term");
     let before = text(&asked.pool, STORED).await;
     asked.settle(0).await;
     asked.settle(11).await;
@@ -651,11 +667,13 @@ async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     assert_eq!(asked.copies().await, "agency true, waits 0");
     assert_eq!(asked.property().await, WHOLE);
     assert_eq!(text(&asked.pool, STORED).await, before);
+    assert_eq!(who_waits(&asked).await, waits);
 
     // With nothing of a broker in it, the same request goes on by itself.
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
+    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
     asked.settle(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);
@@ -672,11 +690,38 @@ async fn nobody_is_erased_from_the_only_copy_of_a_property_that_waits(pool: PgPo
 }
 
 #[sqlx::test(migrations = false)]
+async fn only_who_manages_the_agency_reads_that_an_erasure_waits_for_a_copy(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    let uri = "/api/member-departures/erasures-to-confirm";
+    let caio = asked.people[2].sign_in(&asked.router).await;
+    let (status, answer) = get_as(&asked.router, &caio, uri).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+
+    let phone = "+5562900000004";
+    let another = Uuid::now_v7();
+    let dora = Person::insert(&asked.pool, "dora@example.com", phone, CPFS[1], "owner").await;
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Outra Inventada', 'agency', 'cnpj', '11444777000161', now(), now() WHERE $2 IS NOT NULL",
+        "UPDATE auth.members SET workspace_id = $1, kind = 'agency' WHERE user_id = $2",
+    ] {
+        let moved = sqlx::query(sql).bind(another).bind(dora.user_id);
+        assert_eq!(moved.execute(&asked.pool).await.unwrap().rows_affected(), 1);
+    }
+    let of_dora = dora.sign_in(&asked.router).await;
+    let (status, listed) = get_as(&asked.router, &of_dora, uri).await;
+    let nobody = json!({ "data": [], "waits_for_property_copy": [] });
+    assert_eq!((status, listed), (StatusCode::OK, nobody));
+}
+
+#[sqlx::test(migrations = false)]
 async fn who_left_and_erases_too_lets_go_of_the_only_copy(pool: PgPool) {
     let asked = with_the_only_copy(pool, false).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(&asked.people[1], done).await;
     assert_eq!(status, 200, "{answer}");
+    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
     asked.settle(0).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);

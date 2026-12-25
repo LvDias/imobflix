@@ -1,18 +1,22 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::owned_properties::{OwnedProperties, has_properties_that_wait};
 use crate::application::repositories::traits::{DepartureNoticeRepository, Untold};
 
 pub struct PostgresDepartureNoticeRepository {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresDepartureNoticeRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
     }
 }
 
@@ -31,15 +35,21 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
         )
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(user_id, email_id, customers, last_left_at)| Untold {
+        let mut conn = self.pool.acquire().await?;
+        let mut untold = Vec::with_capacity(rows.len());
+        for (user_id, email_id, customers, last_left_at) in rows {
+            let properties = self.properties.as_ref();
+            let has_properties = has_properties_that_wait(&mut conn, properties, user_id).await?;
+            untold.push(Untold {
                 user_id,
-                email_id,
+                // The sentence about them is another text.
+                email_id: Uuid::from_u128(email_id.as_u128() ^ u128::from(has_properties)),
                 customers,
+                has_properties,
                 last_left_at,
-            })
-            .collect())
+            });
+        }
+        Ok(untold)
     }
 
     async fn claim(&self, user_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError> {

@@ -105,7 +105,7 @@ async fn a_property_is_copied_without_a_file_24_hours_after_the_decision(pool: P
     assert_eq!(text(&asked.pool, missing).await, "{other}");
 }
 
-/// The file is found after the decision, and goes as always.
+/// The file is found after the decision, and goes as always. Lost again outside, it is decided again.
 #[sqlx::test(migrations = false)]
 async fn a_decided_file_that_is_there_after_all_is_copied(pool: PgPool) {
     let asked = Asked::with_a_whole_property(pool).await;
@@ -123,6 +123,21 @@ async fn a_decided_file_that_is_there_after_all_is_copied(pool: PgPool) {
     asked.copy_properties().await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
     assert_eq!(text(&asked.pool, LOSSES).await, "0 of 1");
+
+    asked.copy().await;
+    asked.open_account(&asked.people[1]).await;
+    asked.arrive().await;
+    let packed =
+        "SELECT storage_key FROM properties.departure_package_files WHERE kind = 'document'";
+    let outside = text(&asked.pool, packed).await;
+    let departure = of.split(' ').next().unwrap().parse().unwrap();
+    storage.delete(departure, &outside).await.unwrap();
+    for _ in 0..2 {
+        asked.arrive_properties().await;
+        let nothing = asked.there().await;
+        assert!(nothing.starts_with("properties 0,"), "{nothing}");
+        assert_eq!(text(&asked.pool, packed).await, outside, "it still waits");
+    }
 }
 
 #[sqlx::test(migrations = false)]

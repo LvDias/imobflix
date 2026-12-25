@@ -5,9 +5,11 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase, UnconfirmedErasure,
+    BrokerRequestAnswer, CustomerPlace, KnownCustomer, ShownToErase, WaitingErasure,
 };
-use crate::application::usecases::departure::broker_request::ListedBrokerRequest;
+use crate::application::usecases::departure::broker_request::{
+    ListedBrokerRequest, WaitingErasures,
+};
 use crate::infra::http::options::{CustomerRequestKindDto, iso_date};
 
 #[derive(Deserialize, ToSchema)]
@@ -123,6 +125,8 @@ impl From<Vec<ListedBrokerRequest>> for BrokerRequestListResponse {
 #[derive(Serialize, ToSchema)]
 pub struct ErasureToConfirmListResponse {
     data: Vec<ErasureToConfirmDto>,
+    /// Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list once that copy is made, never because the property arrived.
+    waits_for_property_copy: Vec<ErasureToConfirmDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -138,19 +142,24 @@ struct ErasureToConfirmDto {
     left_on: Date,
 }
 
-impl From<Vec<(UnconfirmedErasure, Option<String>)>> for ErasureToConfirmListResponse {
-    fn from(waiting: Vec<(UnconfirmedErasure, Option<String>)>) -> Self {
-        let waiting = waiting
-            .into_iter()
-            .map(|(one, broker_name)| ErasureToConfirmDto {
-                contact_id: one.contact_id,
-                customer_name: one.customer_name,
-                departure_id: one.departure_id,
-                broker_name,
-                left_on: clock::business_date(one.left_at),
-            });
+impl From<(WaitingErasure, Option<String>)> for ErasureToConfirmDto {
+    fn from((one, broker_name): (WaitingErasure, Option<String>)) -> Self {
         Self {
-            data: waiting.collect(),
+            contact_id: one.contact_id,
+            customer_name: one.customer_name,
+            departure_id: one.departure_id,
+            broker_name,
+            left_on: clock::business_date(one.left_at),
+        }
+    }
+}
+
+impl From<WaitingErasures> for ErasureToConfirmListResponse {
+    fn from(waiting: WaitingErasures) -> Self {
+        let listed = |waiting: Vec<_>| waiting.into_iter().map(Into::into).collect();
+        Self {
+            data: listed(waiting.to_confirm),
+            waits_for_property_copy: listed(waiting.for_property_copy),
         }
     }
 }

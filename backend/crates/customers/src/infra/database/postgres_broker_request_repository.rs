@@ -22,7 +22,7 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace,
     CustomerRequestKind, Departed, DueRequest, ErasureChange, KnownCustomer, NewBrokerRequest,
-    OwnDeparture, SearchedNumber, ShownToErase, UnconfirmedErasure,
+    OwnDeparture, SearchedNumber, ShownToErase, WaitingErasure,
 };
 use crate::enterprise::entities::{
     DataBlock, ErasureTarget, OwnerNoticeKind, reminds_questions_told_until,
@@ -254,6 +254,19 @@ struct RequestRow {
     created_at: OffsetDateTime,
 }
 
+type WaitingRow = (Uuid, Option<String>, Uuid, Uuid, OffsetDateTime);
+
+fn waiting_from(row: WaitingRow) -> WaitingErasure {
+    let (contact_id, customer_name, departure_id, user_id, left_at) = row;
+    WaitingErasure {
+        contact_id,
+        customer_name,
+        departure_id,
+        user_id,
+        left_at,
+    }
+}
+
 fn listed(rows: Vec<(Uuid, Uuid, Uuid, Uuid)>) -> Vec<DueRequest> {
     let rows = rows.into_iter();
     rows.map(
@@ -453,9 +466,9 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     async fn list_to_confirm(
         &self,
         workspace_id: Uuid,
-    ) -> Result<Vec<UnconfirmedErasure>, UseCaseError> {
+    ) -> Result<Vec<WaitingErasure>, UseCaseError> {
         // shortcut: the first 500; page them if there are ever more.
-        let rows: Vec<(Uuid, Option<String>, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(
+        let rows: Vec<WaitingRow> = sqlx::query_as(
             "SELECT l.contact_id, c.name, l.departure_id, e.user_id, e.left_at \
              FROM customers.departure_contacts l JOIN customers.departures e ON e.id = l.departure_id \
              LEFT JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
@@ -466,17 +479,35 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
-        let rows = rows.into_iter();
-        let waiting = rows.map(
-            |(contact_id, customer_name, departure_id, user_id, left_at)| UnconfirmedErasure {
-                contact_id,
-                customer_name,
-                departure_id,
-                user_id,
-                left_at,
-            },
-        );
-        Ok(waiting.collect())
+        Ok(rows.into_iter().map(waiting_from).collect())
+    }
+
+    async fn list_waiting_for_property_copy(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<WaitingErasure>, UseCaseError> {
+        // The ones that `due` erases from the agency. The other requests say it in their own lists.
+        // shortcut: the first 500; page them if there are ever more.
+        let rows: Vec<WaitingRow> = sqlx::query_as(
+            "SELECT DISTINCT r.contact_id, c.name, r.departure_id, e.user_id, e.left_at \
+             FROM customers.departure_requests r JOIN customers.departures e ON e.id = r.departure_id \
+             LEFT JOIN customers.contacts c ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
+             AND c.anonymized_at IS NULL \
+             WHERE r.workspace_id = $1 AND r.kind = 'erasure' AND r.copy_erased_at IS NULL \
+             AND r.erasure_request_id IS NULL ORDER BY e.left_at, r.departure_id, r.contact_id LIMIT 500",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut conn = self.pool.acquire().await?;
+        let properties = self.properties.as_ref();
+        let mut for_a_copy = Vec::new();
+        for one in rows.into_iter().map(waiting_from) {
+            if waits_for_a_property(&mut conn, properties, workspace_id, one.contact_id).await? {
+                for_a_copy.push(one);
+            }
+        }
+        Ok(for_a_copy)
     }
 
     async fn kind_of(
