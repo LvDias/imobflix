@@ -71,12 +71,12 @@ function LocationForm(props: PropertyFormProps) {
   const { control, formState, register } = form;
   const [state, city] = useWatch({ control, name: ["state", "city"] });
   const { suggestions, lists } = usePlaceSuggestions(usePlaces().data, state, city);
-  const [zip_code, number, complement, block, unit] = useWatch({
+  const [zip_code, street, number, complement, block, unit] = useWatch({
     control,
-    name: ["zip_code", "number", "complement", "block", "unit"],
+    name: ["zip_code", "street", "number", "complement", "block", "unit"],
   });
   const saved = JSON.stringify(toAddress(toLocation(property)));
-  const current = JSON.stringify(toAddress({ zip_code, number, complement, block, unit }));
+  const current = JSON.stringify(toAddress({ zip_code, street, number, complement, block, unit }));
   // Changing the address takes the question away, and the next save asks again.
   const matches = asked?.address === current ? asked.matches : [];
 
