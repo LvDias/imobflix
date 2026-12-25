@@ -1,7 +1,8 @@
 "use client";
 
-import { useImperativeHandle, useRef } from "react";
+import { useId, useImperativeHandle, useRef } from "react";
 import { formatDay } from "@/components/shared/dates";
+import { FieldProblem } from "@/components/shared/field-problem";
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
 import { RecordBlock } from "@/components/shared/record-block";
@@ -60,11 +61,24 @@ export function PlanChoice({
 }) {
   const query = useDevelopment(developmentId);
   const areaRef = useRef<HTMLDivElement>(null);
+  const problemId = useId();
+  // Without the floor plans there is no choice to refuse, and the button still has to say why nothing was saved.
+  const problem =
+    error &&
+    !query.data &&
+    (query.isLoadingError ? "Para continuar, é preciso carregar as plantas." : "Espere as plantas carregarem.");
   useImperativeHandle(ref, () => ({
     focus: () => (areaRef.current?.querySelector<HTMLElement>('[role="radio"]') ?? areaRef.current)?.focus(),
   }));
   return (
-    <div ref={areaRef} tabIndex={-1}>
+    <div
+      ref={areaRef}
+      tabIndex={-1}
+      role="group"
+      aria-label="Plantas"
+      aria-describedby={problem ? problemId : undefined}
+      className="space-y-2"
+    >
       <RecordBlock query={query} headingRef={areaRef} what="as plantas">
         {(development) => (
           <RadioField
@@ -83,6 +97,7 @@ export function PlanChoice({
           />
         )}
       </RecordBlock>
+      {problem && <FieldProblem id={problemId}>{problem}</FieldProblem>}
     </div>
   );
 }

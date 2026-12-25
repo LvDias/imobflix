@@ -172,14 +172,14 @@ One `FormSheet`, wider from lg.
 ### Sheet "Ligar a um empreendimento"
 
 1. "Buscar por empreendimento ou construtora", 5 results: name, developer, neighborhood, lowest price. Last item: "Cadastrar empreendimento", in a new tab. "Nenhum empreendimento encontrado."
-2. **"Planta",** radios: each with features, price and availability, and last "Ainda não sei". Nothing chosen: "Escolha a planta ou Ainda não sei." An unavailable one can be chosen: "Esta planta está marcada como Indisponível. Confirme com a construtora."
+2. **"Planta",** radios: each with features, price and availability, and last "Ainda não sei". Nothing chosen: "Escolha a planta ou Ainda não sei."; while they load, "Espere as plantas carregarem." †, and when they fail, "Para continuar, é preciso carregar as plantas." † An unavailable one can be chosen: "Esta planta está marcada como Indisponível. Confirme com a construtora."
 3. **"O que muda no negócio",** as in the property: title, "Empreendimento", "Planta", "Uso", "Tipo" and the value.
    - Value empty and price in force: "Valor: R$ 596.000,00".
    - Value empty and list expired: "O valor não foi preenchido: a tabela venceu em 31/01/2027. O último preço era R$ 596.000,00."
    - Value filled and different: "O valor do negócio continua R$ 590.000,00. Na tabela, a planta está por R$ 596.000,00."
 4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays, and the title is only the name of the development.
 
-"Escolher planta" opens the sheet at step 2, with its own name as the title and "Salvar". **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
+"Escolher planta" opens the sheet at step 2, with its own name as the title and "Salvar". If that development is refused, the search comes back, and "Escolher outro" with it. **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
 
 ### "Criar negócio"
 

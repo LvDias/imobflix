@@ -207,6 +207,22 @@ describe("a deal with a development", () => {
     await waitFor(() => expect(changes).toEqual([{ version: 4, development_id: palms.id, floor_plan_id: plan.id }]));
   });
 
+  it("lets another one be chosen, and changed again, when the linked one is refused", async () => {
+    const gone = "Este empreendimento não está mais cadastrado.";
+    server.use(http.patch("*/api/deals/:id", () => refuse(422, "validation_error", "development_id", gone)));
+    deal = { ...deal, linked_development: { ...linked, floor_plan: null } };
+    open();
+    await press("Escolher planta");
+    const dialog = await screen.findByRole("dialog", { name: "Escolher planta" });
+    expect(within(dialog).queryByRole("button", { name: "Escolher outro" })).not.toBeInTheDocument();
+    await press(plan.name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(gone)).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: palms.name }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Escolher outro" }));
+    await waitFor(() => expect(within(dialog).getByLabelText(/Buscar empreendimento/)).toHaveFocus());
+  });
+
   it("is unlinked, and keeps the title and the values", async () => {
     deal = { ...deal, linked_development: linked };
     open();

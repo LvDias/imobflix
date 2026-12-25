@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { list, renderSignedIn } from "../../shared/test-support";
@@ -87,6 +87,38 @@ it("gives what the deal copies from each floor plan", async () => {
   expect(onPick).toHaveBeenLastCalledWith(
     expect.objectContaining({ plan: null, use: "residential", type: "Apartamento", price: null }),
   );
+});
+
+it("says why nothing can be chosen while the floor plans load, or when they fail", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  server.use(
+    http.get(`*/api/developments/${inventado.id}`, async () => {
+      await held;
+      return HttpResponse.json({}, { status: 400 });
+    }),
+  );
+  const areaRef = createRef<{ focus: () => void }>();
+  renderSignedIn(
+    <PlanChoice
+      ref={areaRef}
+      developmentId={inventado.id}
+      value={null}
+      onChange={onPick}
+      error="Escolha a planta ou Ainda não sei."
+    />,
+    undefined,
+    true,
+    true,
+  );
+  const area = await screen.findByRole("group", { name: "Plantas" });
+  expect(area).toHaveAccessibleDescription("Espere as plantas carregarem.");
+  act(() => areaRef.current?.focus());
+  expect(area).toHaveFocus();
+  answer();
+  expect(await screen.findByText("Para continuar, é preciso carregar as plantas.")).toBeInTheDocument();
+  expect(area).toHaveAccessibleDescription("Para continuar, é preciso carregar as plantas.");
+  expect(screen.queryByText("Escolha a planta ou Ainda não sei.")).not.toBeInTheDocument();
 });
 
 it("says that the price is of an expired list", async () => {

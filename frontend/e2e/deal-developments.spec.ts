@@ -91,7 +91,7 @@ async function serve(page: Page) {
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
-for (const width of [320, 360, 1280]) {
+for (const width of [320, 360, 768, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`a deal of a development has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);

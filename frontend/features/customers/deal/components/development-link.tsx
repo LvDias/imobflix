@@ -158,6 +158,8 @@ function LinkForm({
   const form = useForm<LinkValues>({ defaultValues: { development: start, choice: null } });
   const { control, setFocus, setValue } = form;
   const [development, choice] = useWatch({ control, name: ["development", "choice"] });
+  // Refused, the one it opened with goes back to the search, and from there any other may be chosen and changed.
+  const [isGiven, setIsGiven] = useState(Boolean(start));
   const chosenRef = useRef<HTMLParagraphElement>(null);
   const afterRedraw = useAfterRedraw();
 
@@ -167,6 +169,7 @@ function LinkForm({
 
   function choose(next: FoundDevelopment | null) {
     form.clearErrors();
+    setIsGiven(false);
     setValue("development", next, { shouldDirty: true });
     setValue("choice", null);
     afterRedraw(() => (next ? chosenRef.current?.focus() : setFocus("development")));
@@ -208,7 +211,7 @@ function LinkForm({
               <span className="block text-base font-semibold wrap-anywhere">{development.name}</span>
               <span className="text-muted-foreground wrap-anywhere">{development.developer_name}</span>
             </p>
-            {!start && (
+            {!isGiven && (
               <Button variant="outline" type="button" className="h-11 md:h-9" onClick={() => choose(null)}>
                 Escolher outro
               </Button>
