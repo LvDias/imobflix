@@ -549,7 +549,7 @@ describe("exporting", () => {
   });
 
   it("says after the download that the files of a rental are not there, with the area off", async () => {
-    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false, has_left: false }];
+    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
     server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
     open();
     await press("Exportar dados");
@@ -811,6 +811,19 @@ describe("anonymizing", () => {
     await submit();
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ erased_rental_file_ids: ["f3"] });
+  });
+
+  it("asks for a copy of the files of old rentals, and says which ones do not open any more", async () => {
+    const file = { id: "f1", property_id: "fica", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
+    rentalFiles = [file, { ...file, id: "f2", property_id: "saiu", code: "IM-0002", has_left: true }];
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    const list = await screen.findByRole("list", { name: /Guarde uma cópia antes, se precisar:$/ });
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(list).toHaveTextContent("IM-0002 (saiu da imobiliária): Contrato");
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(
+      /O que é de um imóvel que saiu da imobiliária não pode mais ser aberto nem trocado aqui\./,
+    );
   });
 
   it("asks for no copy of the files of old rentals when the area is not there to open them", async () => {

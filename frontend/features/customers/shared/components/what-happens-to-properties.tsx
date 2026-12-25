@@ -20,6 +20,7 @@ type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
 export const leftTheAgency = "saiu da imobiliária";
+const closedToAll = "O que é de um imóvel que saiu da imobiliária não pode mais ser aberto nem trocado aqui.";
 
 const copiedTitle = (
   <p>Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.</p>
@@ -182,6 +183,7 @@ const rentalFileKinds = { contract: "Contrato", inspection: "Vistoria" };
 function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: string; preview: Preview }) {
   const { canRead } = usePropertyAccess();
   if (files.length === 0) return null;
+  const isMixed = new Set(files.map(({ has_left }) => has_left)).size > 1;
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2">
       <h3 id={`${id}-title`} className="text-base font-semibold">
@@ -204,6 +206,7 @@ function RentalFiles({ id, preview: { erased_rental_files: files } }: { id: stri
             </li>
           ))}
         </ul>
+        {canRead && isMixed && <p>{closedToAll}</p>}
       </div>
     </section>
   );
@@ -278,7 +281,7 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
               <p>Os arquivos de um imóvel removido só abrem depois de restaurar o imóvel.</p>
             )}
             {kept.some(({ has_left }) => has_left) && (
-              <p>O que é de um imóvel que saiu da imobiliária não pode mais ser aberto nem trocado aqui.</p>
+              <p>{closedToAll}</p>
             )}
           </>
         ) : (
