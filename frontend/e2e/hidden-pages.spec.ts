@@ -770,7 +770,7 @@ test.describe("a record that the API does not give any more on the way back", ()
       await expect(lost(page)).toHaveCount(typedIn === "Bia Teste" ? 1 : 0);
       if (typedIn === "Bia Teste") return;
       await page.getByRole("link", { name: "Ver clientes" }).click();
-      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).click();
+      await page.getByRole("link", { name: "Leo Teste", exact: true }).filter({ visible: true }).click();
       await expect(title(page, "Cliente")).toBeVisible();
       await page.waitForTimeout(200);
       await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);

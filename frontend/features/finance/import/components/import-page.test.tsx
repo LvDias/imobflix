@@ -520,6 +520,19 @@ test("a link takes the keyboard past the lines to the button, and counts every t
   expect(screen.getByRole("button", { name: "Importar 2 lançamentos e efetivar 1 comissão" })).toHaveFocus();
 });
 
+test("with every category chosen, one Enter skips the lines without importing, and the next one imports", async () => {
+  scene.lines = [line(1), line(2)];
+  openPreview();
+  await categorize();
+  screen.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Importar 2 lançamentos" })).toHaveFocus();
+  expect(scene.confirmations).toEqual([]);
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Importação concluída" })).toHaveFocus());
+  expect(scene.confirmations).toHaveLength(1);
+});
+
 test("a statement with only a commission settles it and speaks of no entry", async () => {
   scene.lines = [awaits(3)];
   openPreview();

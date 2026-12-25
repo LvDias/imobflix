@@ -226,7 +226,8 @@ test("the keyboard skips the lines and imports", async ({ page }) => {
   const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
   await skip.focus();
   await expect(skip).toBeInViewport({ ratio: 1 });
-  await expectAccessible(page, 1280);
+  // With its own limit: this scene once ran out of time without saying where.
+  await test.step("axe reads the page with the link in sight", () => expectAccessible(page, 1280), { timeout: 15_000 });
   await page.keyboard.press("Enter");
   await expect(button(page, "Importar 2 lançamentos")).toBeFocused();
   await page.keyboard.press("Enter");
