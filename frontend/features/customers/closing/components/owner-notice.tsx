@@ -5,7 +5,13 @@ import { useRef, useState } from "react";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { askCaptorOfOwner, canEnterDeal, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import {
+  askCaptorOfOwner,
+  askToIncludeOwner,
+  canEnterDeal,
+  ownerIsOut,
+  useLinkedOwners,
+} from "@/features/customers/shared/api/use-linked-owners";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
 import type { Deal, Parties } from "../api/use-closing";
@@ -25,6 +31,7 @@ export function OwnerNotice({
   const owners = query.data?.filter(canEnterDeal);
   const onlyOwner = owners?.length === 1 ? owners[0] : undefined;
   const includeRef = useRef<HTMLButtonElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
   const afterRedraw = useAfterRedraw();
   const [choice, setChoice] = useState<string[]>();
   const [problem, setProblem] = useState<string>();
@@ -48,7 +55,7 @@ export function OwnerNotice({
 
   async function retry() {
     const { data } = await query.refetch();
-    if (data) afterRedraw(() => includeRef.current?.focus());
+    if (data) afterRedraw(() => (includeRef.current ?? textRef.current)?.focus());
   }
 
   const lacksOwner = linked?.lacks_owner_in_deal;
@@ -59,13 +66,15 @@ export function OwnerNotice({
         <Alert role="presentation">
           <Info aria-hidden />
           <AlertDescription className="space-y-3 text-foreground">
-            <p>
+            <p ref={textRef} tabIndex={-1}>
               <strong className="font-semibold wrap-anywhere">
                 {onlyOwner
                   ? `${onlyOwner.name}, proprietário do imóvel, não está neste negócio.`
-                  : "O proprietário do imóvel não está neste negócio."}
+                  : ownerIsOut}
               </strong>{" "}
-              Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados.
+              {owners?.length === 0
+                ? askToIncludeOwner
+                : "Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados."}
             </p>
             {!owners && query.isError && (
               <LoadFailure retrying={query.isFetching} onRetry={() => void retry()}>

@@ -2,6 +2,7 @@ import { parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
+import { useCurrentUser } from "@/lib/session";
 import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
 import { knownPlace, parseAsCity, parseAsId, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
@@ -75,8 +76,11 @@ export function usePropertyAddress() {
 
   const search = hiddenSearch || address.busca;
   const { finalidade, situacao, autorizacao, categoria } = address;
+  // An assistant sees only the ones of the agency, and is the captor of none.
+  const isAssistant = useCurrentUser().data?.workspace?.role === "assistant";
   // A broker sees none of the other brokers' own.
-  const de_quem = inAgency && (canManage || address.de_quem !== "captors") ? address.de_quem : null;
+  const canAskWhose = inAgency && !isAssistant && (canManage || address.de_quem !== "captors");
+  const de_quem = canAskWhose ? address.de_quem : null;
   const isKnown = !captors.data || captors.data.some(({ member_id }) => member_id === address.captador);
   const captador = inAgency && isKnown ? address.captador : null;
   const repetido = inAgency && canManage ? address.repetido : null;
@@ -122,6 +126,7 @@ export function usePropertyAddress() {
     isAdding: address.novo !== null,
     places,
     captors,
+    isAssistant,
     search,
     refused: staysOutOfAddress(search),
     filters,

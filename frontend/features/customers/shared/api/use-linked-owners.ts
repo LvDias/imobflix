@@ -8,6 +8,10 @@ import { usePropertyAccess } from "./use-property-access";
 export const askCaptorOfOwner =
   "Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.";
 
+// To the captor of a property whose owners are all customers of somebody else.
+export const ownerIsOut = "O proprietário do imóvel não está neste negócio.";
+export const askToIncludeOwner = "Peça ao titular ou a um administrador para incluir.";
+
 type Owner = components["schemas"]["PropertyOwnerDto"];
 
 // Who may enter a deal: not somebody taken out of Clientes, nor a customer that the reader does not see.
