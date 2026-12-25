@@ -47,8 +47,9 @@ pub use reserve::{
 };
 pub use statement::{
     AWAITED_COMMISSION_DAYS, AmountColumns, CheckedLine, CsvColumns, CsvSuggestion, CsvTable,
-    ImportedLine, MAX_BYTES, NewStatement, SIMILAR_DAYS, StatementFile, StatementHistory,
-    StatementImport, StatementLine, clean, read_cents, read_date, too_large,
+    ImportedLine, MAX_BYTES, NewStatement, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS, StatementFile,
+    StatementHistory, StatementImport, StatementLine, clean, days_searched, read_cents, read_date,
+    too_large,
 };
 pub use subcategory::{Subcategory, SubcategoryData};
 pub use transfer::Transfer;
