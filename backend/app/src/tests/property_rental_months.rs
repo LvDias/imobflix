@@ -215,27 +215,23 @@ async fn what_was_recorded_is_never_rewritten_nor_lost_with_the_rental(pool: PgP
         assert_eq!(refused, "23514", "{kind} {reason}");
     }
 
-    for sql in [
-        "DELETE FROM properties.rental_month_events",
-        "DELETE FROM properties.rental_month_records",
-        "DELETE FROM properties.rental_months",
-    ] {
-        run(sql).await.unwrap();
-    }
-    // With nothing recorded, its control goes with it.
-    let removed = call(
-        &router,
-        &session,
-        "DELETE",
-        &format!("{one}?version=3"),
-        Value::Null,
-    )
-    .await;
+    let uri = format!("{one}?version=3");
+    let refused = call(&router, &session, "DELETE", &uri, Value::Null).await;
+    assert_eq!(refused.0, 409, "{}", refused.1);
+    // The removed one does not hold it: its months, records and history go first, and then the rental.
+    run("UPDATE properties.rental_month_records \
+         SET removed_at = now(), removed_by_member_id = id, contact_id = NULL")
+    .await
+    .unwrap();
+    let removed = call(&router, &session, "DELETE", &uri, Value::Null).await;
     assert_eq!(removed.0, 204, "{}", removed.1);
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.rental_controls")
-        .fetch_one(&app)
-        .await
-        .unwrap();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM properties.rental_controls) \
+         + (SELECT count(*) FROM properties.rental_months)",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
     assert_eq!(left, 0);
     app.close().await;
 }

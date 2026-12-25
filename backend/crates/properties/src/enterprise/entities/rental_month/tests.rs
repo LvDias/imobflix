@@ -103,6 +103,7 @@ fn worth(rental: &Rental, value: &str) -> [i64; 2] {
 
 fn account([rent_cents, fee_cents]: [i64; 2], receipts: &[(Date, i64, i64)]) -> MonthAccount {
     let receipt = |&(received_on, amount_cents, late_charges_cents): &(Date, i64, i64)| Receipt {
+        id: Uuid::nil(),
         received_on,
         amount_cents,
         late_charges_cents,
@@ -706,4 +707,239 @@ fn a_month_worth_nothing_exists_only_when_it_was_stored() {
         months(&ledger(control, vec![kept])),
         ["2027-01", "2027-02", "2027-03"]
     );
+}
+
+const NEW_YEAR: Date = date!(2027 - 01 - 01);
+const TODAY: Date = date!(2027 - 03 - 20);
+
+/// 2,500 of rent and 250 of fee, with the receipts and what went back to the tenant.
+fn january(
+    receipts: &[(Date, i64, i64)],
+    returned_cents: i64,
+) -> (Rental, MonthControl, MonthSheet) {
+    let rental = rental(NEW_YEAR, |_| {});
+    let control = control("2027-01");
+    let mut sheet = stored(&rental, &control, "2027-01");
+    sheet.account = account([250_000, 25_000], receipts);
+    sheet.account.records.returned_cents = returned_cents;
+    (rental, control, sheet)
+}
+
+fn field(
+    (rental, control, sheet): &(Rental, MonthControl, MonthSheet),
+    change: MonthChange,
+) -> Option<String> {
+    let mut after = sheet.clone();
+    let refused = after.change(&change, (rental, control), TODAY).unwrap_err();
+    assert_eq!(&after, sheet, "{change:?}");
+    refused.body().error.field
+}
+
+fn receipt(received_on: Date, amount_cents: i64, late_charges_cents: i64) -> MonthChange {
+    MonthChange::Receipt(Receipt {
+        id: Uuid::nil(),
+        received_on,
+        amount_cents,
+        late_charges_cents,
+    })
+}
+
+#[test]
+fn a_receipt_goes_up_to_what_is_missing_and_a_paid_month_takes_only_late_charges() {
+    let tomorrow = TODAY + Duration::days(1);
+    let open = january(&[(TODAY, 100_000, 0)], 0);
+    for (change, expected) in [
+        (receipt(tomorrow, 150_000, 0), "on"),
+        (receipt(TODAY, 150_001, 0), "amount_cents"),
+        (receipt(TODAY, 0, 0), "amount_cents"),
+        (receipt(TODAY, -1, 5), "amount_cents"),
+        (receipt(TODAY, 1, -1), "late_charges_cents"),
+    ] {
+        assert_eq!(
+            field(&open, change).as_deref(),
+            Some(expected),
+            "{change:?}"
+        );
+    }
+    let paid = january(&[(TODAY, 250_000, 0)], 0);
+    let nothing = field(&paid, receipt(TODAY, 0, 0));
+    assert_eq!(nothing.as_deref(), Some("late_charges_cents"));
+    for ((rental, control, mut sheet), change) in [
+        (open, receipt(TODAY, 150_000, 6_000)),
+        (paid, receipt(TODAY, 0, 6_000)),
+    ] {
+        let refused = sheet.change(&change, (&rental, &control), TODAY).unwrap();
+        assert_eq!(refused, None, "{change:?}");
+    }
+}
+
+#[test]
+fn a_return_goes_up_to_the_excess_and_holds_the_receipt_that_made_it() {
+    let back = |amount_cents| MonthChange::Return {
+        returned_on: TODAY,
+        amount_cents,
+    };
+    let over = january(&[(TODAY, 250_000, 0), (TODAY, 30_000, 0)], 0);
+    for amount_cents in [0, 30_001] {
+        let refused = field(&over, back(amount_cents));
+        assert_eq!(refused.as_deref(), Some("amount_cents"), "{amount_cents}");
+    }
+    let (rental, control, mut sheet) = over;
+    let mut allowed = |change| sheet.change(&change, (&rental, &control), TODAY).unwrap();
+    assert_eq!(allowed(back(30_000)), None);
+
+    // 300 above the month: 100 went back, so 200 of the receipts may still leave.
+    let ids = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+    let receipts = [(TODAY, 260_000, 0), (TODAY, 20_000, 0), (TODAY, 0, 500)];
+    let (rental, control, mut sheet) = january(&receipts, 10_000);
+    for (one, id) in sheet.account.records.receipts.iter_mut().zip(ids) {
+        one.id = id;
+    }
+    let mut remove = |id| {
+        let removal = MonthChange::Removal(id);
+        sheet.change(&removal, (&rental, &control), TODAY).unwrap()
+    };
+    assert_eq!(remove(ids[0]), Some(MonthRefusal::ReceiptReturned));
+    assert_eq!(remove(ids[1]), None);
+    assert_eq!(remove(ids[2]), None);
+    // One of another kind.
+    assert_eq!(remove(Uuid::now_v7()), None);
+}
+
+#[test]
+fn a_transfer_goes_to_a_landlord_of_now_and_above_what_there_is_only_confirmed() {
+    let paid = january(&[(TODAY, 250_000, 0)], 0);
+    let landlord = paid.0.record().terms.landlord_ids[0];
+    let transfer = |amount_cents, contact_id, confirms_advance| MonthChange::Transfer {
+        transferred_on: TODAY,
+        amount_cents,
+        contact_id,
+        confirms_advance,
+    };
+    for (change, expected) in [
+        (transfer(225_001, landlord, false), "confirms_advance"),
+        (transfer(1, Uuid::now_v7(), true), "contact_id"),
+        (transfer(0, landlord, true), "amount_cents"),
+    ] {
+        assert_eq!(
+            field(&paid, change).as_deref(),
+            Some(expected),
+            "{change:?}"
+        );
+    }
+    let (rental, control, mut sheet) = paid.clone();
+    for change in [
+        transfer(225_000, landlord, false),
+        transfer(225_001, landlord, true),
+    ] {
+        let refused = sheet.change(&change, (&rental, &control), TODAY).unwrap();
+        assert_eq!(refused, None);
+    }
+    let mut direct = paid;
+    direct.2.account.rent_receiver = RentReceiver::Landlord;
+    let refused = field(&direct, transfer(1, landlord, true));
+    assert_eq!(refused.as_deref(), Some("kind"));
+}
+
+#[test]
+fn the_amounts_of_a_month_are_checked_and_only_choosing_them_silences_the_contract() {
+    let (one, control, mut sheet) = january(&[(TODAY, 200_000, 0)], 0);
+    let of = |rent_cents, fee_cents, confirms_excess| MonthChange::Amounts {
+        amounts: MonthAmounts {
+            rent_cents,
+            fee_cents,
+            ..sheet.account.amounts
+        },
+        confirms_excess,
+    };
+    let state = (one, control, sheet.clone());
+    for (change, expected) in [
+        (of(0, 0, true), "rent_cents"),
+        (of(240_000, 240_001, true), "fee_cents"),
+        (of(240_000, -1, true), "fee_cents"),
+        (of(199_999, 0, false), "confirms_excess"),
+    ] {
+        assert_eq!(
+            field(&state, change).as_deref(),
+            Some(expected),
+            "{change:?}"
+        );
+    }
+    let with_condominium = MonthChange::Amounts {
+        amounts: MonthAmounts {
+            condominium_fee_cents: Some(1),
+            ..sheet.account.amounts
+        },
+        confirms_excess: true,
+    };
+    let refused = field(&state, with_condominium);
+    assert_eq!(refused.as_deref(), Some("condominium_fee_cents"));
+    let (lower, agreed) = (of(199_999, 0, true), of(240_000, 24_000, false));
+
+    // Adjusted after the month was stored.
+    let adjusted = rental(NEW_YEAR, |record| {
+        record.adjustments = vec![adjustment(NEW_YEAR, [250_000, 262_050])];
+    });
+    let by_contract = sheet.by_contract(&adjusted, &control).unwrap();
+    let contract = (&adjusted, &control);
+    let paid = receipt(TODAY, 1, 0);
+    assert_eq!(sheet.change(&paid, contract, TODAY).unwrap(), None);
+    assert_eq!(sheet.by_contract(&adjusted, &control), Some(by_contract));
+    let stale = MonthChange::ContractAmounts(sheet.account.amounts);
+    let refused = sheet.change(&stale, contract, TODAY).unwrap();
+    assert_eq!(refused, Some(MonthRefusal::MonthChanged));
+
+    let mut used = sheet.clone();
+    for (sheet, change, rent_cents) in [
+        (
+            &mut used,
+            MonthChange::ContractAmounts(by_contract),
+            262_050,
+        ),
+        (&mut sheet, agreed, 240_000),
+    ] {
+        assert_eq!(sheet.change(&change, contract, TODAY).unwrap(), None);
+        assert_eq!(sheet.account.amounts.rent_cents, rent_cents);
+        assert_eq!(sheet.by_contract(&adjusted, &control), None);
+    }
+    assert_eq!(sheet.change(&lower, contract, TODAY).unwrap(), None);
+    assert_eq!(sheet.account.balance().excess_cents, 1);
+}
+
+#[test]
+fn a_dismissed_month_takes_nothing_until_it_is_undone() {
+    let (rental, control, mut sheet) = january(&[], 0);
+    let contract = (&rental, &control);
+    for add in [
+        |records: &mut MonthRecords| records.deducted_cents = 1,
+        |records: &mut MonthRecords| records.transferred_cents = 1,
+        |records: &mut MonthRecords| records.administration_fee_cents = 1,
+        |records: &mut MonthRecords| records.brokerage_fee_cents = 1,
+    ] {
+        let mut with_one = sheet.clone();
+        add(&mut with_one.account.records);
+        let refused = with_one.change(&MonthChange::Dismissal, contract, TODAY);
+        assert_eq!(refused.unwrap(), Some(MonthRefusal::MonthHasRecords));
+        assert!(
+            !with_one
+                .actions(&rental, &control)
+                .contains(&MonthAction::Dismiss)
+        );
+    }
+    let dismissal = MonthChange::Dismissal;
+    assert!(!dismissal.is_done(Some(&sheet)));
+    assert_eq!(sheet.change(&dismissal, contract, TODAY).unwrap(), None);
+    assert!(dismissal.is_done(Some(&sheet)));
+    assert_eq!(
+        sheet.actions(&rental, &control),
+        [MonthAction::UndoDismissal]
+    );
+    assert!(
+        sheet
+            .change(&receipt(TODAY, 1, 0), contract, TODAY)
+            .is_err()
+    );
+    let undone = MonthChange::DismissalUndone;
+    assert_eq!(sheet.change(&undone, contract, TODAY).unwrap(), None);
+    assert_eq!(sheet.account.balance().missing_cents, 250_000);
 }

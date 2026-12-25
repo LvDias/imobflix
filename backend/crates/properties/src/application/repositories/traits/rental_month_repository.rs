@@ -1,8 +1,12 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::entities::{MonthControl, MonthLedger, MonthRefusal, Rental};
+use crate::enterprise::entities::{
+    MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRefusal, Rental, RentalMonth,
+};
+use crate::enterprise::value_objects::{DeductionReason, MonthFeeKind, MonthRecordKind};
 
 pub struct MonthControlUpdate<'a> {
     /// As the page read it: refused when it changed after that.
@@ -10,6 +14,44 @@ pub struct MonthControlUpdate<'a> {
     pub control: MonthControl,
     pub member_id: Uuid,
     pub audit: OutboxEvent,
+}
+
+pub struct MonthUpdate<'a> {
+    /// As it was just read, which may not be the one of the page any more.
+    pub rental: &'a Rental,
+    /// Both as the page read them. The month is 0 while nothing is stored in it.
+    pub rental_version: i64,
+    pub month_version: i64,
+    pub month: RentalMonth,
+    pub action_id: Option<Uuid>,
+    pub change: MonthChange,
+    pub member_id: Uuid,
+    pub audit: OutboxEvent,
+}
+
+pub enum MonthHistoryContent {
+    Record {
+        kind: MonthRecordKind,
+        happened_on: Date,
+        amount_cents: i64,
+        late_charges_cents: i64,
+        /// Never of a transfer that was removed.
+        contact_id: Option<Uuid>,
+        reason: Option<DeductionReason>,
+        fee_kind: Option<MonthFeeKind>,
+        is_removed: bool,
+    },
+    /// Before and after.
+    AmountsChanged([MonthAmounts; 2]),
+    Dismissed,
+    DismissalUndone,
+}
+
+pub struct MonthHistoryLine {
+    pub id: Uuid,
+    pub content: MonthHistoryContent,
+    pub member_id: Uuid,
+    pub occurred_at: OffsetDateTime,
 }
 
 #[async_trait]
@@ -26,4 +68,18 @@ pub trait RentalMonthRepository: Send + Sync {
         &self,
         update: MonthControlUpdate<'_>,
     ) -> Result<Option<MonthRefusal>, UseCaseError>;
+    /// Moves only the version of the month. A repeated `action_id` changes nothing, and is only of the same
+    /// person, month and kind. The rules are checked with the property held.
+    async fn change_month(
+        &self,
+        update: MonthUpdate<'_>,
+    ) -> Result<Option<MonthRefusal>, UseCaseError>;
+    /// Records and changes together, the newest first.
+    async fn list_changes(
+        &self,
+        workspace_id: Uuid,
+        rental_id: Uuid,
+        month: RentalMonth,
+        page: PageRequest,
+    ) -> Result<(Vec<MonthHistoryLine>, u64), UseCaseError>;
 }

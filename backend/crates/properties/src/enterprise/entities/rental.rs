@@ -18,8 +18,8 @@ const MAX_PARTIES: usize = 10;
 const YEARS: std::ops::RangeInclusive<i32> = 1950..=2100;
 const NOTICE: Duration = Duration::days(30);
 const NOTICE_OF_END: Duration = Duration::days(60);
-const PRICE: &str = "Informe um valor maior que zero, até R$ 999.999.999,99.";
-const CHARGE: &str = "Informe um valor de zero até R$ 999.999.999,99.";
+pub(super) const PRICE: &str = "Informe um valor maior que zero, até R$ 999.999.999,99.";
+pub(super) const CHARGE: &str = "Informe um valor de zero até R$ 999.999.999,99.";
 const DAY: &str = "Informe um dia de 1 a 31.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
