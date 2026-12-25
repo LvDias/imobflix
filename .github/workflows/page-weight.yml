@@ -1,0 +1,46 @@
+# Throwaway branch, never joined: compares what a phone on 4G downloads, and how long it waits, in two versions. It only prints.
+name: Page weight
+on:
+  push:
+    branches: ["*/page-weight-tenth"]
+permissions:
+  contents: read
+concurrency:
+  group: page-weight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # One machine, so the two versions are measured under the same conditions.
+  weigh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+      - run: pnpm install --frozen-lockfile
+      - name: Build the two versions, as they are published
+        run: |
+          for version in pr185:97ccf7cc6 lot:f5c68a925; do
+            folder="$RUNNER_TEMP/${version%%:*}"
+            git worktree add --detach "$folder" "${version##*:}"
+            (cd "$folder/frontend" && pnpm install --frozen-lockfile --prefer-offline && pnpm build && cp -R .next/static .next/standalone/.next/)
+          done
+      - name: The JavaScript of every page, by the list of Next
+        run: node scripts/page-weight.mts
+      - name: The seven pages on a phone with 4G
+        if: ${{ !cancelled() }}
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
+          node scripts/page-load.mts
