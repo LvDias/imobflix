@@ -7648,11 +7648,13 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
         };
+        /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
             id: string;
             name: string;
+            whatsapp?: string | null;
         };
         /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
         FollowUpDto: {
@@ -9057,6 +9059,11 @@ export interface components {
         };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        /**
+         * @description The `contact_type` of the customer.
+         * @enum {string}
+         */
+        PropertyContactTypeDto: "person" | "company";
         PropertyDocumentDto: {
             content_type: string;
             /** Format: date-time */
@@ -9722,6 +9729,7 @@ export interface components {
         PropertyRentalMonthLateTenantDto: {
             /** Format: uuid */
             contact_id: string;
+            contact_type: components["schemas"]["PropertyContactTypeDto"];
             name: string;
             whatsapp: string;
         };
