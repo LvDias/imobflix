@@ -40,7 +40,7 @@ const lines = [
   line(2),
   line(3, {
     situation: "similar",
-    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other" },
+    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other", status: "pending" },
   }),
   line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
@@ -147,7 +147,7 @@ for (const width of [360, 1280]) {
 
 for (const width of [320, 768, 1280]) {
   test(`a commission is settled from its line, only with the keyboard, at ${width}px`, async ({ page }) => {
-    const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const };
+    const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const };
     await visit(page, { width, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
     const question = page.getByRole("radiogroup", { name: /^O que fazer com Linha 1,.*Confira$/ });
     await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
@@ -167,7 +167,7 @@ for (const width of [320, 768, 1280]) {
 }
 
 test("the notice opens the lines to answer and the folded rules, at 320 px with large text", async ({ page }) => {
-  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const };
+  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const };
   await largeText(page);
   await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
   const note = page.getByRole("note");
@@ -202,7 +202,7 @@ for (const isLarge of [false, true]) {
     if (isLarge) await largeText(page);
     await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_months_enabled: true } } }));
     const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
-    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most };
+    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most, status: "pending" as const };
     const shown = [
       before(11, "2026-12-05"),
       line(1),

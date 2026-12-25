@@ -47,7 +47,10 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
-async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) {
+type Failure = "no answer" | "refused";
+
+async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[] } = {}) {
+  const created: Record<string, unknown>[] = [];
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
     followUp("proposta", "Enviar a proposta", 0),
@@ -81,6 +84,19 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) 
     if (path === "deals") return route.fulfill({ json: { ...list(url, deals), counts: dealCounts(deals) } });
     if (path === "contacts") return route.fulfill({ json: list(url, Array(url.searchParams.has("arrival") ? 0 : contacts).fill({})) });
     if (path === "contacts/birthdays") return route.fulfill({ json: list(url, birthdays) });
+    if (path === "follow-ups" && request.method() === "POST") {
+      const { action, due_on, due_time, deal_id, ...body } = request.postDataJSON();
+      created.push({ action, due_on, due_time, deal_id, ...body });
+      const failure = failures.shift();
+      if (failure === "no answer") return route.abort();
+      if (failure) {
+        const message = "Escolha um responsável que faz parte da conta.";
+        return route.fulfill({ status: 422, json: { error: { code: "validation", field: "assignee_id", message } } });
+      }
+      const data = { ...followUp("de-volta", action, 0), due_on, due_time };
+      followUps = [data, ...followUps];
+      return route.fulfill({ status: 201, json: { data } });
+    }
     if (path === "follow-ups") {
       const [when, assignee] = [url.searchParams.get("when"), url.searchParams.get("assignee")];
       const wanted = { me: ana.id, nobody: undefined }[assignee ?? ""] ?? (assignee === "nobody" ? undefined : assignee);
@@ -100,6 +116,7 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) 
     }
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
+  return { created };
 }
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
@@ -142,6 +159,73 @@ for (const width of [320, 1280]) {
     await expect(way).toHaveCount(0);
   });
 }
+
+test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
+  const action = "Ligar para confirmar a visita de sábado";
+  const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
+
+  async function remove(page: Page) {
+    await open(page, "/agenda?responsavel=todos", 360);
+    await page.getByRole("button", { name: `Remover: ${action}` }).press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Remover este follow-up?" });
+    await expect(question).toContainText(`“${action}”. Data: Ontem. Depois de remover, você tem alguns segundos para desfazer.`);
+    await expectAccessible(page, 360);
+    await question.getByRole("button", { name: "Remover" }).press("Enter");
+    await expect(page.getByText("Follow-up removido.")).toBeVisible();
+    await expect(row(page, action)).toHaveCount(0);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+  }
+
+  // The notices are out of the order of Tab: Alt+T is the key of the library that goes to them.
+  async function pressInNotice(page: Page, name: string) {
+    const target = page.getByRole("button", { name, exact: true });
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Alt+KeyT");
+    const isThere = () => target.evaluate((button) => button === document.activeElement);
+    for (let tabs = 0; tabs < 6 && !(await isThere()); tabs++) await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+
+  test("comes back once, also when the first answer is lost", async ({ page }) => {
+    const { created } = await serve(page, { failures: ["no answer"] });
+    await remove(page);
+    await pressInNotice(page, "Desfazer");
+    await expect(page.getByText(/^Não deu para confirmar se o follow-up voltou\. .* ele não vai repetir\.$/)).toBeVisible();
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    await expectAccessible(page, 360);
+    await pressInNotice(page, "Tentar de novo");
+    await expect(page.getByText("O follow-up voltou para a lista.")).toBeVisible();
+    await expect(row(page, action)).toHaveCount(1);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    expect(created).toHaveLength(2);
+    expect(created[1]).toEqual(created[0]);
+    expect(created[0]).toMatchObject({
+      action,
+      due_on: businessDate(-1),
+      due_time: null,
+      assignee_id: ana.id,
+      contact_id: "bia",
+      deal_id: "negocio",
+      action_id: expect.any(String),
+    });
+  });
+
+  test("says why when the API refuses it", async ({ page }) => {
+    const { created } = await serve(page, { failures: ["refused"] });
+    await remove(page);
+    await pressInNotice(page, "Desfazer");
+    const why = page.getByText("O follow-up não voltou. Escolha um responsável que faz parte da conta.");
+    await expect(why).toBeVisible();
+    await expect(row(page, action)).toHaveCount(0);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    await expectAccessible(page, 360);
+    await pressInNotice(page, "Fechar");
+    await expect(why).toHaveCount(0);
+    expect(created).toHaveLength(1);
+  });
+});
 
 for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
   for (const isLarge of [false, true]) {

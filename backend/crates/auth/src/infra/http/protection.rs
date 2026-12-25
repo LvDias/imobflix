@@ -74,13 +74,19 @@ async fn authenticate(
             ActiveAccount::Chosen(member) => {
                 shown_account_refusal(request.headers(), is_read, member.workspace_id())
             }
+            // First whether the tab shows this account: one that shows another is told to load again.
+            ActiveAccount::Suspended(member) => {
+                shown_account_refusal(request.headers(), is_read, member.workspace_id())
+                    .or(Some(ActorRefusal::AccountSuspended))
+            }
             ActiveAccount::ChoiceRequired => Some(ActorRefusal::WorkspaceChoiceRequired),
             ActiveAccount::Missing => None,
         };
         let extensions = request.extensions_mut();
         extensions.insert(user);
         extensions.remove::<Actor>();
-        if let ActiveAccount::Chosen(member) = account {
+        // The refusal wins over the actor of a suspended account, which only says to GET /me which one is active.
+        if let ActiveAccount::Chosen(member) | ActiveAccount::Suspended(member) = account {
             extensions.insert(member.actor(Channel::Web));
         }
         if let Some(refusal) = refusal {

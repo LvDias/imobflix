@@ -22,7 +22,7 @@ import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-cont
 import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import { noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
@@ -56,7 +56,8 @@ export function NewDealForm({
   // The deal starts from this one, and takes its title.
   property?: FixedProperty;
   development?: FixedDevelopment;
-  onCreated: (deal: { id: string }) => void;
+  // `isFirst`: with the first customer of the account.
+  onCreated: (deal: { id: string }, isFirst: boolean) => void;
   // Where the page stays the same after saving.
   onOpen?: (id: string) => void;
   onClose: () => void;
@@ -115,6 +116,8 @@ export function NewDealForm({
       setFailure(undefined);
       const again = choice ? undefined : lostTry(typed);
       const chosen = typeof choice === "object" ? choice : contact;
+      // Not when somebody like this was found, nor after a lost answer: there may be another deal already.
+      const isFirst = nobody && !chosen && !choice && !again && !isAnother(typed);
       try {
         if (!again && !chosen && !choice && !(await isNew({ name, whatsapp }))) return;
         const deal = await create(typed, again ?? {
@@ -126,11 +129,17 @@ export function NewDealForm({
           ...(!takesTitle && { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
+        let opensByItself = false;
+        afterSuccess(() => {
+          opensByItself = isFirst;
+          onCreated(deal, isFirst);
+        }, onClose);
         toast.success(
           "Negócio criado.",
-          onOpen && { duration: 10_000, action: { label: "Abrir negócio", onClick: () => onOpen(deal.id) } },
+          onOpen && !opensByItself
+            ? { duration: 10_000, action: { label: "Abrir negócio", onClick: () => onOpen(deal.id) } }
+            : undefined,
         );
-        afterSuccess(() => onCreated(deal), onClose);
         // After: the first deal of a property takes the button that opened this form away.
         await refresh();
       } catch (error) {
@@ -282,7 +291,7 @@ export function NewDealForm({
         )}
       </FormField>
       {!takesTitle && (
-        <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
+        <FormField label="Imóvel (opcional)" help={titleHelp(false)} error={errors.property_title?.message}>
           {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
         </FormField>
       )}

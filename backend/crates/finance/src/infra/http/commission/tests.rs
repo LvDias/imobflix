@@ -415,6 +415,21 @@ async fn who_cannot_open_the_book_learns_nothing_of_a_confirmed_commission(pool:
         }
     }
     assert_eq!(scene.confirm(&scene.caio, &uri).await.0, 404);
+
+    let resolution = format!("{uri}/resolution");
+    let (status, _) = scene.send(&scene.bia, "POST", &resolution, json!({})).await;
+    assert_eq!(status, 200);
+    for (who, is_told) in [(&scene.bia, true), (&scene.caio, false)] {
+        let waiting = scene.list(who, "to_review").await;
+        assert_eq!(waiting["data"][0]["has_other_issue"], is_told);
+    }
+    sqlx::query("UPDATE finance.entries SET deleted_at = now() WHERE id = $1")
+        .bind(entry)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let waiting = scene.list(&scene.bia, "to_review").await;
+    assert_eq!(waiting["data"][0]["has_other_issue"], false);
 }
 
 #[sqlx::test(migrations = false)]

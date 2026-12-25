@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free, and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
+`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free (see "The disk is filling up", below), and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
 
 1. **See where the codes went.** On the server:
 
@@ -77,6 +77,37 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
    It must answer `UPDATE 1`. `UPDATE 0` means that the id is wrong, or that the event was already delivered: nothing changed.
 4. **Run step 2 again after a minute.** The event must not be there. If it comes back after some hours, the cause is still there. An event that can never be delivered keeps the e-mail coming every day: ask for help, and do not delete it or mark it as delivered by hand.
 
+## The disk is filling up
+
+`ALERT_EMAIL` receives "o disco do servidor está enchendo", at most once a day, with less than 25% free. Below 20% nobody can send a file. **The server is shared with other projects, so nothing here cleans more than Imobflix.** One of the team does it, with Luan's yes, never as part of a deploy.
+
+1. **See if it is the backup.** While `backup.sh` runs, the disk has one more copy of everything, and the script deletes it at the end. When the e-mail came at that hour and `df -h /` now shows room, read `PROPERTY_PHOTOS_TOTAL_GB` in `deploy.md`: the disk is small for the copy.
+2. **List the images of Imobflix.** Each deploy builds the API, the migrations and the site again, and the images of before stay. `<project>` is the Compose project, as in `backup.md`:
+
+   ```
+   project=<project>
+   used=$(docker ps -aq --filter label=com.docker.compose.project=$project | xargs docker inspect --format '{{.Image}}')
+   for id in $(docker images -aq --no-trunc --filter label=com.docker.compose.project=$project | sort -u); do
+     case "$used" in *$id*) state='IN USE' ;; *) state='' ;; esac
+     docker image inspect --format "{{index .Config.Labels \"com.docker.compose.service\"}}  {{.Created}}  {{.Id}}  $state" $id
+   done | grep '^imobflix-' | sort
+   ```
+
+   If it lists nothing, or nothing `IN USE`, stop and ask for help: the project is not that one, or its images have no label and cannot be told from the ones of the others.
+3. **Choose what goes.** For each service keep the one `IN USE` and the newest of the others, which is the one of the deploy before, to go back to. Only what is older may go.
+4. **Remove one at a time, by its id,** and see `df -h /` after each one:
+
+   ```
+   docker rmi <id>
+   ```
+
+   It refuses an image that a container uses. Never add `-f`.
+
+   If the free space does not change after the first one, stop and go to step 5: the build cache of the server may still hold the same layers, and it is not only ours to clean.
+5. **Not enough?** Ask for a bigger disk.
+
+**Never here:** `docker system prune`, `docker image prune`, `docker builder prune`, which also clean the other projects, and any command with `volume`, which can erase the database and the files.
+
 ## Files that should have gone were not erased
 
 `ALERT_EMAIL` receives "arquivos que deviam sair não foram apagados", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row. The rounds are an hour apart for the files of properties, and 6 hours apart for the files of customers, of who left an agency and of the profiles. The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
@@ -89,7 +120,9 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
-**Known limit:** nobody watches the cleanups themselves. If a defect of the code ends one of them, it stays stopped until the API starts again, with no e-mail. The log then has a line with `panicked at`.
+**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. If it stops again, it waits twice as long each time, up to an hour, and goes back to a minute after an hour running. The queue of events always waits a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again`, with its name in `routine` and the wait in `wait_seconds`. `ALERT_EMAIL` receives "uma rotina do sistema parou" with that name, at most once a day. Send both lines to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
+
+**Known limit:** if the same file or customer ends the routine every time, the two lines repeat, at the end every hour, and what comes after it waits for the fix. A routine that does a part of its work in each round, such as the one that erases at most 200 originals an hour, may do up to six of those parts in the first hour, and then one an hour again. The e-mail of the day names only the first routine that stopped: look in the log for others. An event does not: the defect counts as a failure of that event alone, `outbox delivery failed` with `the consumer panicked`, and the queue goes on.
 
 ## What to watch in the logs
 
@@ -98,6 +131,7 @@ No line has an address, phone, code or key. A line of a request has its `method`
 | Log | Level | Do |
 |---|---|---|
 | `request failed` | error | read `route` and `error`. `external service failed` is a file or a message: for a file, `status` and the code are what the storage answered, and `dispatch failure` means that it was not reached |
+| `the code panicked` | error | a defect of the code: send `file`, `line` and, inside a request, its `route` to whoever fixes it |
 | `Resend accepted the e-mail` | info | not proof that it arrived. Search its `id` in the panel of Resend: a full mailbox, a wrong address and spam are only there |
 | `Resend refused the e-mail` | error | read `status` and `name` (section 2.3): key, domain or quota |
 | `Resend failed for now` | warn | nothing if isolated; the API tries up to 3 times with the same key |

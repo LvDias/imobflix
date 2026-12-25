@@ -36,6 +36,8 @@ pub(super) async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> 
         .unwrap()
 }
 
+const SUSPEND: &str = "UPDATE auth.workspaces SET suspended_at = now() WHERE id = id('a', 1)";
+
 #[sqlx::test(migrations = false)]
 async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPool) {
     migrate(&pool).await.unwrap();
@@ -169,6 +171,7 @@ async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(po
     }
     run(&pool, "DELETE FROM auth.previous_emails").await;
     run(&pool, include_str!("restore/after.sql")).await;
+    run(&pool, SUSPEND).await;
 
     run(&restored, &KEEP.replace("imobflix_before", &current)).await;
 
@@ -191,6 +194,9 @@ async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(po
         is_waiting,
         "an account closed since goes on waiting for the same day"
     );
+    let is_suspended =
+        "SELECT 1 FROM auth.workspaces WHERE id = id('a', 1) AND suspended_at IS NOT NULL";
+    assert_eq!(run(&restored, is_suspended).await.len(), 1);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -668,6 +674,40 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
 fn both_guides_close_what_nobody_can_check_with_the_same_command() {
     let section = BACKUP.find("### Requests to erase and the chat").unwrap();
     assert_eq!(command_of(GUIDE), command_of(&BACKUP[section..]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = restored_database(&pool).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(&pool, SUSPEND).await;
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("is suspended"), "{refused}");
+
+    // The way out of the guide, in the database put aside.
+    let lift = "UPDATE auth.workspaces SET suspended_at = NULL WHERE suspended_at IS NOT NULL";
+    assert_eq!(
+        GUIDE
+            .matches(&format!(
+                "-d imobflix_before -v ON_ERROR_STOP=1 -c \"{lift}\""
+            ))
+            .count(),
+        1
+    );
+    run(&pool, lift).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
 #[sqlx::test(migrations = false)]

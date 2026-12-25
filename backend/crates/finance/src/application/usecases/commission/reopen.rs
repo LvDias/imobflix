@@ -199,6 +199,10 @@ mod tests {
             let resolved = scene.commission(id).record().clone();
             assert_eq!(resolved.status, CommissionStatus::Resolved);
             assert_eq!(scene.entries.entries(), before);
+            // The money is still in the book, or never was.
+            let has_money = reason == CommissionIssue::Received;
+            assert_eq!(scene.list_to_review().await[0].has_other_issue, has_money);
+            scene.change_entry(1, EntryStatus::Cancelled, None).await;
             assert!(!scene.list_to_review().await[0].has_other_issue);
         }
     }

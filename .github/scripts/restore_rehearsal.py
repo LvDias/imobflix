@@ -1,5 +1,5 @@
 """Restores a backup by the two guides, on a machine that is thrown away:
-restore_rehearsal.py <commit> agency|packages|account, as root. Each one starts from nothing, so they run at the same time.
+restore_rehearsal.py <commit> agency|packages|account|suspension, as root. Each one starts from nothing, so they run at the same time.
 
 Every command of a restore comes out of the guides when this runs, so a wrong guide fails here. A command that the
 guides gain or change in a way that this does not know fails too. `--check` only looks for them, without running any.
@@ -28,6 +28,13 @@ In the complete restore the files prove nothing, because they had already left: 
 The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
 NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
 four indexes.
+
+`suspension`: the account of Ana is suspended after the copy. It stays suspended in the complete restore, and after the
+plain one the list suspends it again. The copy from before the column is only imitated, by taking the column and its
+migration out of the restored database: step 6 stops, and the way out of the guide is followed until the site opens. Each
+time, lifting the suspension gives the account back. The rows of the account of Caio are compared around every step, and
+after each restore only what he opens.
+NOT PROVED here: what EasyPanel does with a Deploy that waits for the API, a version that never had the column, and the page that explains the suspension.
 """
 import glob
 import hashlib
@@ -52,7 +59,7 @@ from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
-ACCOUNT = "docs/ops/erase-account.md"
+ACCOUNT, SUSPENSION = "docs/ops/erase-account.md", "docs/ops/suspend-account.md"
 SITE = "http://localhost:3400"
 FILES = "http://localhost:9000"
 BACKUPS = "/opt/imobflix-backup"
@@ -72,6 +79,8 @@ TEST = "Test a backup"
 AGENCIES = "Before turning on the properties of agencies"
 FIND, SEE, APPLY, ERASE = "2. Find the person", "3. See what would change", "4. Close", "Erase"
 INTERRUPTED = "If it was interrupted"
+HAS_NO_PLACE = "An account is suspended"
+FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -94,6 +103,10 @@ NOT_NEEDED = {
         "DELETE FROM properties.authorizations",
     ],
     (AFTER, OPEN): [],
+    (AFTER, HAS_NO_PLACE): [],
+    (SUSPENSION, FIND_IT): [],
+    (SUSPENSION, SEE_IT): [],
+    (SUSPENSION, SUSPEND): [],
     (ACCOUNT, FIND): [],
     (ACCOUNT, SEE): [],
     (ACCOUNT, APPLY): [],
@@ -140,6 +153,11 @@ USED = {
     (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
+    (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
+                            "SELECT rolcanlogin"],
+    (SUSPENSION, FIND_IT): ["FROM auth.users"],
+    (SUSPENSION, SEE_IT): ["ROLLBACK;"],
+    (SUSPENSION, SUSPEND): ["echo APPLIED"],
     (ACCOUNT, FIND): ["FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
@@ -172,7 +190,7 @@ def sections(guide):
     return found
 
 
-GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT)}
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION)}
 
 
 def one(candidates, part, where):
@@ -499,17 +517,24 @@ def expect_erased(files, what):
     expect(left, set(), what)
 
 
-def compose(*arguments, folder=ROOT):
+def compose_command(*arguments, folder=ROOT):
     files = [f"{folder}/deploy/compose.prod.yml", f"{ROOT}/.github/scripts/restore_rehearsal.compose.yml"]
     command = ["docker", "compose", "--env-file", f"{WORK}/panel.env"]
     for file in files:
         command += ["-f", file]
-    subprocess.run([*command, *arguments], check=True)
+    return [*command, *arguments]
+
+
+def compose(*arguments, folder=ROOT):
+    subprocess.run(compose_command(*arguments, folder=folder), check=True)
+
+
+DEPLOYED = ("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit")
 
 
 def deploy(folder=ROOT):
     """What the button of EasyPanel does with the same commit."""
-    compose("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", folder=folder)
+    compose(*DEPLOYED, folder=folder)
 
 
 def turn(switch, value):
@@ -1053,8 +1078,8 @@ class Closed(Account):
 
         ana, name = self.ana, self.of_a_customer
         customer = ana.customer(f"Rita {name}")
-        house = ana.property(customer, street=f"Rua {name}", private_notes=f"Nota {name}")
-        paper = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", f"rg-{name}.pdf", pdf("rg"))
+        house = self.house = ana.property(customer, street=f"Rua {name}", private_notes=f"Nota {name}")
+        paper = self.paper = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", f"rg-{name}.pdf", pdf("rg"))
         record = ana.upload(f"{house}/documents?kind=registry_record", f"matricula-{name}.pdf", pdf("matricula"))
         self.send_photo(f"{house}/photos", 80)
         book = ana.ok("POST", "/finance/books", {"action_id": key(), "name": f"Livro {name}", "kind": "personal"})["id"]
@@ -1298,12 +1323,71 @@ class Closed(Account):
         self.forget_the_messages()
 
 
+class Suspended(Closed):
+    """The same accounts, and Ana does not ask to leave: hers is suspended. `account` is all that the list outside the database needs."""
+
+    def __init__(self):
+        super().__init__()
+        # What `account_of_caio` leaves out: her place in it.
+        self.person = self.ana.ok("GET", "/me")["id"]
+        self.terminal.folder = f"{WORK}/suspend-account"
+        os.mkdir(self.terminal.folder, 0o700)
+        shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", self.terminal.folder)
+        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        [self.account] = re.findall(ID, found)
+        expect(self.account, self.of_ana, "the guide finds the account of Ana, and not the one of Caio where she takes part")
+        self.whole, self.of_his_own = self.what_ana_opens(), self.what_caio_opens()
+        expect((len(self.whole[0]), len(self.whole[1])), (1, 1), "Ana opens her customer and her property")
+        expect_that(isinstance(self.whole[3], str), "and the document of the customer")
+
+    def what_ana_opens(self):
+        self.enter(self.ana, self.of_ana)
+        lists = [sorted(one["id"] for one in self.ana.ok("GET", path)) for path in ("/contacts", "/properties")]
+        return [*lists, self.photos(f"{self.house}/photos"), self.opened(f"/contact-documents/{self.paper['id']}")]
+
+    def what_caio_opens(self):
+        self.enter(self.caio, self.of_caio)
+        return sorted(one["id"] for one in self.caio.ok("GET", "/contacts")), self.photo()
+
+    def step(self, step):
+        """The preview, and then the step, which touches nothing of Caio."""
+        instead = {} if step == "suspend" else {"step=suspend": f"step={step}"}
+        if not the_site_is_closed():
+            self.wait_for_the_events()
+        before, there = self.suspended(), self.account_of_caio()
+        for title in (SEE_IT, SUSPEND):
+            [part] = USED[SUSPENSION, title]
+            answer = self.terminal.run(SUSPENSION, title, part, instead=instead, id=self.account)
+            if title == SEE_IT:
+                expect(self.suspended(), before, f"the preview of `{step}` changes nothing")
+        expect(answer.strip().split("\n")[-1], "APPLIED", f"`{step}` ended with `APPLIED`")
+        expect(self.suspended(), "t" if step == "suspend" else "f", f"the database says so after `{step}`")
+        expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
+
+    def suspended(self):
+        return psql(f"SELECT suspended_at IS NOT NULL FROM auth.workspaces WHERE id = '{self.account}'")
+
+    def expect_shut(self, when):
+        for person, name in ((self.ana, "Ana"), (self.caio, "Caio, who takes part in it,")):
+            person.sign_in()
+            self.enter(person, self.of_ana)
+            status, answer = person.call("GET", "/contacts")
+            expect((status, answer["error"]["code"]), (403, "account_suspended"), f"{when}, {name} signs in and does not open the account")
+        self.enter(self.ana, self.of_caio)
+        expect(self.ana.call("GET", "/contacts")[0], 200, f"{when}, Ana opens the account of Caio")
+        expect(self.what_caio_opens(), self.of_his_own, f"{when}, Caio opens the same customers in his own, and his photo")
+
+    def lift(self, when):
+        self.step("lift")
+        expect(self.what_ana_opens(), self.whole, f"{when}, lifting gives Ana the same customer, property, photo and document")
+
+
 def the_site_is_closed():
+    """Also when Caddy is there and answers an error for the API."""
     try:
-        send(f"{SITE}/api/health")
+        return send(f"{SITE}/api/health")[0] != 200
     except OSError:
         return True
-    return False
 
 
 def open_again(terminal, account):
@@ -1777,6 +1861,99 @@ def restore_with_ana_erased(terminal, closed, copy):
     terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
 
 
+def go_back_with_an_account_suspended(terminal, held, copy):
+    print("\n=== Go back after people used the new version, with an account suspended since the copy", flush=True)
+    restore_beside(terminal, copy, "step-4-suspended")
+    expect(held.suspended(), "f", "the copy does not know about the suspension")
+    keep(terminal)
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+    expect((held.suspended(), the_site_is_closed()), ("t", True), "the account is suspended before the site opens")
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after going back")
+    held.lift("after going back")
+    throw_away_the_database_of_before(terminal, AFTER, OPEN)
+
+
+def go_back_to_before_the_column(terminal, held, copy):
+    """The database restored has no place for the suspension, and the version that goes on the air creates it."""
+    print("\n=== Go back to a copy from before an account could be suspended", flush=True)
+    restore_beside(terminal, copy, "step-4-no-column")
+    psql("ALTER TABLE auth.workspaces DROP COLUMN suspended_at")
+    [version] = re.findall(r"(\d+)_suspended_accounts\.sql", " ".join(glob.glob(f"{ROOT}/backend/crates/auth/migrations/*")))
+    expect(psql(f"DELETE FROM auth._sqlx_migrations WHERE version = {version}"), "DELETE 1", "the copy is from before the migration")
+    answer = terminal.run(AFTER, KEEP, "restore-keep.sql", refused=True)
+    expect(("ERROR:  an account is suspended" in answer, "APPLIED" in answer), (True, False), "step 6 stops: an account is suspended")
+    expect(psql("SELECT to_regnamespace('was_auth') IS NULL"), "t", "and nothing of it was applied")
+
+    listed = re.findall(ID, terminal.run(AFTER, HAS_NO_PLACE, "SELECT id, suspended_at"))
+    expect(listed, [held.account], "the guide shows which account it is")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SET suspended_at = NULL").strip(), "UPDATE 1", "it is lifted in the database put aside")
+    keep(terminal)
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+
+    terminal.run(AFTER, HAS_NO_PLACE, "imobflix_app NOLOGIN")
+    deploying = subprocess.Popen(compose_command(*DEPLOYED))
+    column = ("SELECT count(*) FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at' "
+              "AND NOT attisdropped")
+    expect_later(lambda: psql(column), "1", "the Deploy creates the column")
+
+    def state(service, what):
+        return shell("docker", "inspect", "-f", what, container(service)).strip()
+
+    expect_later(lambda: state("imobflix-migrate", "{{.State.Status}} {{.State.ExitCode}}"), "exited 0", "`imobflix-migrate` stops with 0")
+    expect_later(lambda: int(state("imobflix-api", "{{.RestartCount}}")) > 0, True, "the API starts, and cannot enter the database")
+    expect((held.suspended(), the_site_is_closed()), ("f", True), "the account is open in the database, and the site is still closed")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "f", "the guide shows why the site does not open")
+    held.step("suspend")
+    expect_that(the_site_is_closed(), "the account is suspended before the site opens")
+    terminal.run(AFTER, HAS_NO_PLACE, "imobflix_app LOGIN")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "t", "and that the API may enter again")
+    try:
+        ended = deploying.wait(timeout=300)
+    except subprocess.TimeoutExpired:
+        deploying.kill()
+        sys.exit("the Deploy did not end after the API could enter")
+    print(f"the first Deploy {'ended in an error: pressed again' if ended else 'went on by itself'}", flush=True)
+    # It is also what presses Deploy again.
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after going back to before the column")
+    held.lift("after going back to before the column")
+    throw_away_the_database_of_before(terminal, AFTER, OPEN)
+
+
+def restore_with_an_account_suspended(terminal, held, copy):
+    print("\n=== Restore, with an account suspended since the copy", flush=True)
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    expect(terminal.run(PLAIN, RESTORE, "> departures.sql").split(), ["CHECKED"], "nobody left an agency")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+    expect(held.suspended(), "f", "the copy opens the account again")
+    held.step("suspend")
+    expect((held.suspended(), the_site_is_closed()), ("t", True), "the account is suspended before the site opens")
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after the plain restore")
+    held.lift("after the plain restore")
+    throw_away_the_database_of_before(terminal, PLAIN, RESTORE)
+
+
+def expect_later(read, wanted, what):
+    """For what a Deploy does: up to two minutes."""
+    for _ in range(120):
+        if read() == wanted:
+            break
+        time.sleep(1)
+    expect(read(), wanted, what)
+
+
+def throw_away_the_database_of_before(terminal, guide, title):
+    terminal.folder = WORK
+    terminal.run(guide, title, "rm -r /opt/imobflix-backup/restored")
+    if guide == PLAIN:
+        terminal.run(guide, title, "DROP DATABASE imobflix_before")
+    else:
+        terminal.run(guide, title, "DROP DATABASE <name>", name="imobflix_before")
+
+
 def main():
     check_guides()
     if sys.argv[1:] == ["--check"]:
@@ -1789,6 +1966,8 @@ def main():
     deploy()
     if scenes == "account":
         return rehearse_the_account(terminal, commit)
+    if scenes == "suspension":
+        return rehearse_the_suspension(terminal, commit)
     account, agency = Account(), Agency()
     {"agency": rehearse_the_agency, "packages": rehearse_the_packages}[scenes](terminal, commit, account, agency)
 
@@ -1830,6 +2009,23 @@ def rehearse_the_account(terminal, commit):
     go_back_after_changes_with_ana_erased(terminal, closed, copy)
     restore_with_ana_erased(terminal, closed, copy)
     print("\nBoth guides brought the data of Ana back, and `erase` took it out again. Nothing of Caio changed.")
+
+
+def rehearse_the_suspension(terminal, commit):
+    held = Suspended()
+    # After the plain restore the API is stopped, and nobody would deliver what the copy still had waiting.
+    held.wait_for_the_events()
+    turn_the_backup_on(terminal, commit)
+    copy, _ = newest_copy()
+    use_this_copy(copy)
+    held.step("suspend")
+    held.expect_shut("after `suspend`")
+    go_back_with_an_account_suspended(terminal, held, copy)
+    held.step("suspend")
+    go_back_to_before_the_column(terminal, held, copy)
+    held.step("suspend")
+    restore_with_an_account_suspended(terminal, held, copy)
+    print("\nBoth guides kept the account of Ana suspended before the site opened, and lifting it gave everything back.")
 
 
 if __name__ == "__main__":

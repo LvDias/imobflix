@@ -496,6 +496,22 @@ describe("follow-ups", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${next.action}` })).toHaveFocus());
   });
 
+  // 01:00 of the 23rd in London is still the 22nd in São Paulo.
+  it.each([
+    ["the person themself, for tomorrow", ana, "2026-12-23", "Follow-up salvo. Ele aparece no Início em 23/12/2026."],
+    ["somebody else", late.assignee, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["nobody", null, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["the person themself, for today", ana, "2026-12-22", "Follow-up salvo."],
+  ])("says the day when it is not shown today, without a name: %s", async (_, assignee, due_on, said) => {
+    vi.setSystemTime(new Date("2026-12-23T01:00:00Z"));
+    renderSignedIn(<Example items={[{ ...next, due_on, assignee }]} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar/ }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Editar follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), " baixa");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it("removes after asking and moves the focus on", async () => {
     renderSignedIn(<Example />);
     await press(`Remover: ${late.action}`);
@@ -503,6 +519,63 @@ describe("follow-ups", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
     await waitFor(() => expect(item(next.action)).toHaveFocus());
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
+  });
+
+  async function removeOne(followUp: FollowUp, create: FollowUpSource["create"]) {
+    renderSignedIn(<Example items={[followUp]} change={{ create }} />);
+    await press(`Remover: ${followUp.action}`);
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
+    expect(dialog).toHaveAccessibleDescription(
+      `“${followUp.action}”. Data: Amanhã às 14:00. ${
+        followUp.assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+      }`,
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
+    await screen.findByText("Follow-up removido.");
+  }
+  const removed = {
+    action: next.action,
+    due_on: next.due_on,
+    due_time: "14:00",
+    assignee_id: ana.id,
+    contact_id: "bia",
+    deal_id: null,
+  };
+
+  it("undoes a removal with an equal open follow-up, and trying again after no answer repeats the code", async () => {
+    const create = vi.fn(async () => {});
+    create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await removeOne(next, create);
+    const heading = screen.getByRole("heading", { name: "Follow-ups" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await press("Desfazer");
+    expect(heading).toHaveFocus();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o follow-up voltou. Verifique sua conexão e toque em Tentar de novo: ele não vai repetir.",
+      ),
+    ).toBeInTheDocument();
+    await press("Tentar de novo");
+    expect(await screen.findByText("O follow-up voltou para a lista.")).toBeInTheDocument();
+    const code = (create.mock.calls as unknown[][])[0]?.[1];
+    expect(code).toEqual(expect.any(String));
+    expect(create.mock.calls).toEqual([
+      [removed, code],
+      [removed, code],
+    ]);
+  });
+
+  it("says why a removed follow-up did not come back", async () => {
+    await removeOne(next, () => Promise.reject(refusal(422, "assignee_id", "Escolha um responsável que faz parte da conta.")));
+    await press("Desfazer");
+    expect(
+      await screen.findByText("O follow-up não voltou. Escolha um responsável que faz parte da conta."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no undoing without a person in charge, whom the API asks for", async () => {
+    await removeOne({ ...next, assignee: null }, async () => {});
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
   });
 
   it.each([

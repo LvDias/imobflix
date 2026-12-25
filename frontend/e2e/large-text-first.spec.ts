@@ -5,7 +5,7 @@ import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { dealCounts } from "./deal-counts";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -1005,7 +1005,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission", status: "pending" } }),
     line(3, { situation: "already_imported", date: "2026-12-01" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
@@ -1214,6 +1214,50 @@ for (const [viewer, name] of [["recipient", "Aceitar convite"], ["other_email", 
       ...ofAccess,
     ]);
     await expectNothingLost(page, button(page, name));
+  });
+}
+
+// The place of the warning is kept while the answer is on the way: with sign-up open nothing moves, and closed it goes away.
+for (const isOpen of [true, false]) {
+  test(`large text loses nothing in Falta só este passo, with a slow answer and sign-up ${isOpen ? "open" : "closed"}`, async ({ page }) => {
+    await largeText(page);
+    const answer = Promise.withResolvers<void>();
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: withoutAccount } }));
+    await page.route("**/api/opened-invitation", (route) =>
+      route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } }),
+    );
+    await page.route("**/api/sign-ups", async (route) => {
+      await answer.promise;
+      await route.fulfill({ json: { data: { open: isOpen } } });
+    });
+    const asked = page.waitForRequest("**/api/sign-ups");
+    await page.goto("/criar-conta");
+    await asked;
+    const [name, document] = [page.getByLabel("Nome da conta"), page.getByLabel("CPF", { exact: true })];
+    await expect(name).toHaveValue(owner.name);
+    await settled(page);
+    const warning = page.getByText(/^Recebeu um convite\? Não crie outra conta/);
+    const below = page.getByText(/^Recebeu um convite\? Abra o link/);
+    await expect(warning).toHaveCount(1);
+    await expect(warning).toBeHidden();
+    // From the title: typing scrolls the page.
+    const distance = async () => (await name.boundingBox())!.y - (await page.locator("h1").boundingBox())!.y;
+    const before = await distance();
+    await document.pressSequentially("529982");
+    answer.resolve();
+
+    if (isOpen) {
+      await expect(warning).toBeVisible();
+      await expect(below).toHaveCount(0);
+      expect(await distance()).toBeCloseTo(before, 0);
+    } else {
+      await expect(warning).toHaveCount(0);
+      await expect(below).toBeVisible();
+      expect(await distance()).toBeLessThan(before);
+    }
+    await expect(document).toHaveValue("529.982");
+    await expect(document).toBeFocused();
+    await expectNothingLost(page, button(page, "Criar conta"));
   });
 }
 

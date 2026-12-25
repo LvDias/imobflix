@@ -66,7 +66,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 ### Access
 
-1. Same module and schema, `properties`, only in an individual account until P3. **Reading a month needs `customer:document`; recording needs `customer:document` and `property:write`,** as P 64. So the assistant and Finance see and change nothing here. Whoever has only `property:read` gets nothing of it, not even that the control is on: **the history of the property gets no line of it,** and so nothing of 3 to 22. Account B gets 404 by id and nothing in lists, sums and notices.
+1. Same module and schema, `properties`, only in an individual account until P3. **Reading a month needs `customer:document`; recording needs `customer:document` and `property:write`,** as P 64. So the assistant and Finance see and change nothing here. Whoever has only `property:read` gets nothing of it, not even that the control is on: **the history of the property gets no line of it,** and so nothing of 3 to 22. Account B gets 404 by id and nothing in lists, sums and notices. An agency still gets 404 in all of it. For when it opens, the list, the sums, the counts and the notices already come from one reading, only of the properties that the person sees whole (`properties.md`, 48): titular and admin have all of them, a captor only their own, and a colleague reads the same as in an account without rentals.
 2. **`RENTAL_MONTHS_ENABLED`** [M], missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED`. Off: the routes answer 404, and the rental is the one of P4a. What was stored is still erased, exported and restored by the rules below.
 
 ### Turning it on

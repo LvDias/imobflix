@@ -183,7 +183,12 @@ impl AuthContext {
             ActiveAccount::Chosen(member) if member.workspace_id() == workspace_id => {
                 Ok(member.actor(Channel::Assistant))
             }
-            ActiveAccount::Chosen(_) => Err(UseCaseError::WorkspaceChanged),
+            ActiveAccount::Suspended(member) if member.workspace_id() == workspace_id => {
+                Err(UseCaseError::AccountSuspended)
+            }
+            ActiveAccount::Chosen(_) | ActiveAccount::Suspended(_) => {
+                Err(UseCaseError::WorkspaceChanged)
+            }
             ActiveAccount::ChoiceRequired => Err(UseCaseError::WorkspaceChoiceRequired),
             ActiveAccount::Missing => Err(UseCaseError::WorkspaceRequired),
         }

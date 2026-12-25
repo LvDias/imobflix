@@ -3,6 +3,7 @@ use std::sync::Arc;
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
+use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::LeadFormRepository;
 use crate::enterprise::entities::LeadForm;
 use crate::enterprise::value_objects::SiteAddress;
@@ -23,12 +24,17 @@ pub struct OpenLeadFormResponse {
 
 pub struct OpenLeadFormUseCase {
     lead_form_repository: Arc<dyn LeadFormRepository>,
+    members: Arc<dyn MemberDirectory>,
 }
 
 impl OpenLeadFormUseCase {
-    pub fn new(lead_form_repository: Arc<dyn LeadFormRepository>) -> Self {
+    pub fn new(
+        lead_form_repository: Arc<dyn LeadFormRepository>,
+        members: Arc<dyn MemberDirectory>,
+    ) -> Self {
         Self {
             lead_form_repository,
+            members,
         }
     }
 
@@ -42,6 +48,9 @@ impl OpenLeadFormUseCase {
             .await?
             .filter(|form| form.data().is_active)
             .ok_or(UseCaseError::NotFound("lead_form"))?;
+        if self.members.is_suspended(form.workspace_id()).await? {
+            return Err(UseCaseError::NotFound("lead_form"));
+        }
         let site = request
             .origin
             .and_then(|origin| form.site(&origin).cloned())
@@ -56,6 +65,7 @@ impl OpenLeadFormUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::ports::fakes::InMemoryMemberDirectory;
     use crate::application::repositories::fakes::InMemoryLeadFormRepository;
     use crate::enterprise::entities::LeadFormData;
     use crate::test_support::lead_form_data;
@@ -68,10 +78,13 @@ mod tests {
             ..lead_form_data()
         };
         let off = LeadForm::new(Uuid::now_v7(), off).unwrap();
+        let suspended = LeadForm::new(Uuid::now_v7(), lead_form_data()).unwrap();
         let repository = InMemoryLeadFormRepository::default()
             .with(form.clone())
-            .with(off.clone());
-        let use_case = OpenLeadFormUseCase::new(Arc::new(repository));
+            .with(off.clone())
+            .with(suspended.clone());
+        let members = InMemoryMemberDirectory::suspended(suspended.workspace_id());
+        let use_case = OpenLeadFormUseCase::new(Arc::new(repository), Arc::new(members));
         let open = async |key, origin: Option<&str>| {
             let request = OpenLeadFormRequest {
                 key,
@@ -86,6 +99,7 @@ mod tests {
 
         assert_eq!(open(form.key(), site).await, 200);
         assert_eq!(open(off.key(), site).await, 404);
+        assert_eq!(open(suspended.key(), site).await, 404);
         assert_eq!(open(form.id(), site).await, 404);
         for origin in [
             None,

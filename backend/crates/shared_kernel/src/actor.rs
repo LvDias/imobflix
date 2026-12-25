@@ -88,6 +88,7 @@ pub struct SignedInUser {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActorRefusal {
     WorkspaceChoiceRequired,
+    AccountSuspended,
     WorkspaceChanged,
     PageOutdated,
 }
@@ -96,6 +97,7 @@ impl From<ActorRefusal> for UseCaseError {
     fn from(refusal: ActorRefusal) -> Self {
         match refusal {
             ActorRefusal::WorkspaceChoiceRequired => UseCaseError::WorkspaceChoiceRequired,
+            ActorRefusal::AccountSuspended => UseCaseError::AccountSuspended,
             ActorRefusal::WorkspaceChanged => UseCaseError::WorkspaceChanged,
             ActorRefusal::PageOutdated => UseCaseError::PageOutdated,
         }
@@ -239,6 +241,7 @@ mod tests {
                 ActorRefusal::WorkspaceChoiceRequired,
                 "workspace_choice_required",
             ),
+            (ActorRefusal::AccountSuspended, "account_suspended"),
             (ActorRefusal::WorkspaceChanged, "workspace_changed"),
             (ActorRefusal::PageOutdated, "page_outdated"),
         ] {

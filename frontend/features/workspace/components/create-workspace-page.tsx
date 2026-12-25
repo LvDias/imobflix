@@ -20,11 +20,13 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportText } from "@/components/shared/support-contact";
 import { TermsRefusal } from "@/components/shared/terms-watch";
 import { useNewTermsFirst } from "@/components/shared/use-new-terms-first";
+import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { useCreateWorkspace } from "../api/use-create-workspace";
 import { AccountReady } from "./account-ready";
 
@@ -72,12 +74,15 @@ const ownsIndividual = "Você já é titular de uma conta individual. Cada pesso
 type User = components["schemas"]["CurrentUserDto"];
 type Created = { id: string; name: string };
 
+// With "suspended", the open account is one that Imobflix suspended, and "workspace" comes empty.
+type Person = User & Pick<NonNullable<ReturnType<typeof useCurrentUser>["data"]>, "suspended">;
+
 const hasAccount = ({ workspace, workspaces }: User) => Boolean(workspace || workspaces?.length);
 
 // "another" is a further account, for who has one open; "leave" has nothing to do here.
-function entryOf(user: User, kind: AccountKind | undefined) {
+function entryOf(user: Person, kind: AccountKind | undefined) {
   if (!hasAccount(user)) return "first";
-  return kind && user.workspace && newAccountsFor(user).includes(kind) ? "another" : "leave";
+  return kind && (user.workspace || user.suspended) && newAccountsFor(user).includes(kind) ? "another" : "leave";
 }
 
 export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; waiting?: React.ReactNode }) {
@@ -92,6 +97,10 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
   const hasWorkspace = user ? hasAccount(user) : false;
   const leaving = entry === "leave" || (entry === "first" && hasWorkspace);
   const another = entry === "first" ? undefined : kind;
+  // Whoever signed up in another browser than the one of the invitation arrives here, one click from an account of their own.
+  // With sign-up closed only the browser of the invitation signs up, and it goes to the invitation.
+  const signUp = useSignUpAccess(entry === "first" && !leaving);
+  const warnsInvited = !another && !leaving && signUp.data === "open";
 
   useEffect(() => {
     if (signedOut) {
@@ -116,6 +125,12 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
         }
       />
       {user && !leaving && another !== "agency" && waiting}
+      {/* In its place while the answer is on the way: arriving later, it would push the form under the finger. */}
+      {(warnsInvited || (!another && !leaving && signUp.isPending)) && (
+        <p className={cn("rounded-md border p-3 text-sm", !warnsInvited && "invisible")}>
+          Recebeu um convite? Não crie outra conta: abra de novo o link do e-mail, neste navegador.
+        </p>
+      )}
       {error && !signedOut && !user ? (
         <ErrorState
           description={retryAdvice(error)}
@@ -139,9 +154,11 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
       )}
       {!another && (
         <div className="space-y-3 border-t pt-6">
-          <p className="text-sm">
-            Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
-          </p>
+          {!warnsInvited && (
+            <p className="text-sm">
+              Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
+            </p>
+          )}
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <SecurityLink />
             <SignOutButton onSignOut={signOut} />
@@ -169,7 +186,7 @@ function Ready({ created, kind, user }: { created: Created; kind: AccountKind; u
       title="A conta está pronta"
       description="Ela já aparece na sua lista de contas."
       label="Conta nova"
-      account={{ ...created, kind, role: "owner" }}
+      account={{ ...created, kind, role: "owner", is_suspended: false }}
       current={user?.workspaces?.find(({ id }) => id === user.workspace?.id)}
     />
   );

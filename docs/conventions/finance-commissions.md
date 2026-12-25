@@ -31,7 +31,7 @@ Every change goes through `CommissionRepository::save`: one transaction that upd
 
 ## Who sees
 
-`CommissionDesk::find` and the queries follow the book: without one, whoever opens a company book; with one, only who opens that book, also after it is reopened. For the others it is 404, and no count or `has_other_issue` mentions it. Without any company book, 403, except for the owner, who sees what waits.
+`CommissionDesk::find` and the queries follow the book: without one, whoever opens a company book; with one, only who opens that book, also after it is reopened. For the others it is 404, and no count or `has_other_issue` mentions it. `has_other_issue` goes on after the issue is marked as resolved while a settled entry of that commission is in the book: the money is still counted, and confirming the new one would count it twice. Without any company book, 403, except for the owner, who sees what waits.
 
 `DealDirectory` is the port to `customers`, implemented in `app/src/deals.rs`. It gives the buyer only to who has `customer:read`. `can_open` says whether the page of the deal opens for this person: false without `customer:read`, for a deal they do not see, and for one removed or that left with its broker. If it fails, `property_title` and `buyer_name` are null, `can_open` is false and the rest answers.
 

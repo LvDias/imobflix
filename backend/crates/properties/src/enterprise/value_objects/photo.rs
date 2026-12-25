@@ -163,6 +163,14 @@ impl PhotoFile {
         UseCaseError::validation("file", &message)
     }
 
+    pub fn unreadable(kind: PhotoKind) -> UseCaseError {
+        let message = format!(
+            "Não foi possível ler esta {}. Envie outra versão ou um print dela.",
+            kind.word()
+        );
+        UseCaseError::validation("file", &message)
+    }
+
     pub fn photo_type(&self) -> PhotoType {
         self.photo_type
     }

@@ -83,9 +83,10 @@ export function rowsOf(lines: StatementLine[], { ticks, categories }: Choices, c
     const selectable = Boolean(direction) && (situation === "new" || situation === "similar");
     const held = selectable && situation === "new" && Boolean(days && date && date >= days.first && date <= days.last);
     const asks = selectable && isAwaited(line);
-    // Forgotten when the line changed, or when what looks like it is now another entry.
+    // Forgotten when the line changed, when what looks like it is now another entry, or when that one was settled
+    // meanwhile: the tick would bring in as new what the person said that is already in the book.
     const last = ticks.get(number);
-    const decided = last?.situation === situation && last.similar === similar?.id ? last : undefined;
+    const decided = last?.situation === situation && last.similar === similar?.id && (asks || !last.settles) ? last : undefined;
     const ticked = selectable && (decided ? decided.ticked : situation === "new" && !held);
     const category = categories.get(number) ?? "";
     const group = groups.get(category);
@@ -155,7 +156,10 @@ export function heldText(count: number, { first, last }: { first: string; last: 
 
 export const changedNumbers = (before: StatementLine[], after: StatementLine[]) =>
   after
-    .filter(({ situation, similar }, index) => situation !== before[index]?.situation || similar?.id !== before[index].similar?.id)
+    .filter((line, index) => {
+      const last = before[index];
+      return line.situation !== last?.situation || line.similar?.id !== last.similar?.id || isAwaited(line) !== isAwaited(last);
+    })
     .map(({ number }) => number);
 
 export const commissions = (count: number) => counted(count, "comissão", "comissões");
@@ -187,8 +191,12 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
-  const { amount, description, kind } = similar;
+  const { amount, description, kind, status } = similar;
   const date = shownDate(similar.date);
+  // The import settles only commissions: left out, this entry would wait forever. `kind` does not tell a transfer apart.
+  if (status === "pending" && kind !== "awaited_commission") {
+    return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.`;
+  }
   switch (kind) {
     case "awaited_commission":
       return `Pode ser a comissão que você espera: ${description}, prevista para ${date}.`;

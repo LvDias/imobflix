@@ -55,7 +55,8 @@ impl SpaceAlert for OperatorAlert {
                     "O disco do servidor tem {} GB livres de {} GB.\n\n\
                      Com menos de 20% livres, ninguém envia arquivo. O arquivo de um pedido de \
                      apagar dados ainda entra até sobrarem 10%. Nada é apagado.\n\n\
-                     Aumente o disco ou libere espaço nele.\n",
+                     Aumente o disco ou libere espaço nele, como diz \"The disk is filling up\", no guia gateways.md. \
+                     O servidor é dividido com outros projetos: não use comandos que limpam tudo.\n",
                     gigabytes(disk.free_bytes),
                     gigabytes(disk.total_bytes),
                 ),
@@ -75,6 +76,20 @@ impl OperatorAlert {
              Procure \"the cleanup could not erase a file\" nos registros da API para ver o motivo, e veja o que \
              fazer no guia gateways.md. A limpeza tenta de novo sozinha.\n";
         self.send_once_a_day("app.cleanup_alerts", subject, text.into())
+            .await
+    }
+
+    /// Only the name: what a routine was doing may be about a customer.
+    pub async fn routine_stopped(&self, name: &str) -> Result<(), UseCaseError> {
+        let subject = "Imobflix: uma rotina do sistema parou";
+        let text = format!(
+            "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha, e espera mais \
+             a cada vez que para, até uma hora.\n\n\
+             Se o defeito se repetir, o que essa rotina faz fica parado até o conserto.\n\n\
+             Procure \"a routine stopped\" nos registros da API para ver se ela continua parando, ou se outra parou \
+             hoje, e veja o que fazer no guia gateways.md. Só um aviso destes sai por dia.\n"
+        );
+        self.send_once_a_day("app.routine_alerts", subject, text)
             .await
     }
 

@@ -2,6 +2,7 @@ use shared_kernel::AUDIT_RECORDED;
 use time::Duration as Span;
 
 use super::*;
+use crate::dispatcher::EventConsumer;
 
 #[sqlx::test(migrations = false)]
 async fn the_operator_gets_one_email_a_day_about_an_event_that_waits_for_an_hour(pool: PgPool) {
@@ -140,4 +141,67 @@ async fn the_command_of_the_guide_delivers_an_event_that_gave_up_only_once(pool:
         .await
         .unwrap();
     assert_eq!(stored, [event_id]);
+}
+
+/// Falls with the first event, and says in the panic what it carries.
+struct FallsWith(Uuid);
+
+#[async_trait::async_trait]
+impl EventConsumer for FallsWith {
+    async fn consume(&self, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        assert_ne!(event.id, self.0, "{}", event.payload);
+        Ok(())
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_event_that_makes_its_consumer_fall_gives_up_alone_and_the_next_one_is_delivered(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let publish = async || {
+        let payload = json!({ "name": "Lia Inventada" });
+        let event = OutboxEvent::new(Uuid::now_v7(), AUDIT_RECORDED, payload);
+        let mut conn = pool.acquire().await.unwrap();
+        outbox::publish(&mut conn, &event).await.unwrap();
+        event.id
+    };
+    let [falls, next] = [publish().await, publish().await];
+    let consumers = dispatcher::Consumers::default().with(AUDIT_RECORDED, FallsWith(falls));
+    let state = async |id: Uuid| -> (bool, i32, bool, Option<String>) {
+        sqlx::query_as(
+            "SELECT processed_at IS NOT NULL, attempts, failed_at IS NOT NULL, last_error FROM kernel.outbox \
+             WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let delivered = dispatcher::dispatch_once(&pool, &consumers).await.unwrap();
+    assert_eq!(delivered, 1);
+    assert_eq!(state(next).await, (true, 0, false, None));
+    let (is_delivered, attempts, gave_up, error) = state(falls).await;
+    assert_eq!((is_delivered, attempts, gave_up), (false, 1, false));
+    let error = error.unwrap();
+    assert!(
+        error.contains("the consumer panicked") && !error.contains("Lia"),
+        "{error}"
+    );
+
+    // It waits, as any other that fails, and gives up after the same attempts.
+    assert_eq!(
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap(),
+        0
+    );
+    assert_eq!(state(falls).await.1, 1);
+    for _ in 1..outbox::MAX_ATTEMPTS {
+        sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now() WHERE processed_at IS NULL")
+            .execute(&pool)
+            .await
+            .unwrap();
+        dispatcher::dispatch_once(&pool, &consumers).await.unwrap();
+    }
+    assert!(state(falls).await.2);
 }

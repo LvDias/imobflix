@@ -112,10 +112,7 @@ describe("InvitationPage", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar?voltar=%2Fconvite"));
   });
 
-  it.each([
-    ["assistant", "/"],
-    ["broker", "/configuracoes/perfil?etapa=identificacao"],
-  ] as const)("accepts as %s only on click and goes to %s", async (role, path) => {
+  it.each(["assistant", "broker"] as const)("accepts as %s only on click and goes to Início", async (role) => {
     const accepted = vi.fn();
     server.use(
       http.get(url, () => invitation({ role })),
@@ -129,7 +126,7 @@ describe("InvitationPage", () => {
     expect(accepted).not.toHaveBeenCalled();
     await userEvent.click(button);
     await waitFor(() =>
-      expect(replaceDocument).toHaveBeenCalledWith(path, "Agora você participa da conta Corretora Exemplo."),
+      expect(replaceDocument).toHaveBeenCalledWith("/", "Agora você participa da conta Corretora Exemplo."),
     );
     expect(accepted.mock.calls).toEqual([['{"invitation_id":"convite-a"}']]);
   });
@@ -179,7 +176,7 @@ describe("InvitationPage", () => {
     ["with one open", "outra", ["Abrir a conta", "Ficar na conta atual"]],
     ["with none open", null, ["Abrir a conta"]],
   ])("keeps the current account of who has another, %s", async (_, active, buttons) => {
-    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner" } as const;
+    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
     server.use(
       signedIn(active ? { id: active, role: "owner", permissions: [] } : null, [other]),
       accept(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } })),

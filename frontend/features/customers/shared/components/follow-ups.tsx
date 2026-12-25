@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
 import { maybeRegistered } from "@/components/shared/messages";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
@@ -95,10 +97,42 @@ export function FollowUpProvider({
     await source.reload().catch(() => {});
   }
 
-  async function remove({ id }: FollowUp) {
+  // A new follow-up, equal to the one removed: with the same code, trying again never makes two.
+  async function restore(followUp: FollowUp & { assignee: { id: string } }, actionId: string) {
+    const { action, due_on, due_time, assignee, contact, deal } = followUp;
+    giveFocusBack();
+    const values = {
+      action,
+      due_on,
+      due_time: due_time?.slice(0, 5) ?? null,
+      assignee_id: assignee.id,
+      contact_id: contact.id,
+      deal_id: deal?.id ?? null,
+    };
+    try {
+      await source.create(values, actionId);
+      toast.success("O follow-up voltou para a lista.");
+    } catch (error) {
+      if (!(error instanceof Error)) return;
+      const again = { label: "Tentar de novo", onClick: () => void restore(followUp, actionId) };
+      if (isUnconfirmed(error)) {
+        const text = maybeDone(error, "o follow-up voltou", "toque em Tentar de novo: ele não vai repetir");
+        toast.error(text, { ...lastingNotice, action: again, cancel: lastingNotice.action, classNames: twoButtons });
+      } else toast.error(`O follow-up não voltou. ${failureText(error)}`, lastingNotice);
+    }
+  }
+
+  async function remove(followUp: FollowUp) {
+    const { id, assignee } = followUp;
     try {
       await source.remove(id);
-      toast.success("Follow-up removido.");
+      // The API takes no new follow-up without a person in charge.
+      const undo = assignee && {
+        duration: 10_000,
+        action: { label: "Desfazer", onClick: () => void restore({ ...followUp, assignee }, crypto.randomUUID()) },
+        classNames: lastingNotice.classNames,
+      };
+      toast.success("Follow-up removido.", undo || undefined);
     } catch (error) {
       if (!isGone(error)) throw error;
       await reportGone(error);
@@ -170,8 +204,8 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={{ ...step.start, ...fixed }}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
           />
@@ -184,8 +218,8 @@ export function FollowUpProvider({
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
             onSave={(values) => source.update(step.followUp.id, values)}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
             onGone={async (error) => {

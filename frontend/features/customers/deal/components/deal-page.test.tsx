@@ -824,6 +824,9 @@ describe("saving a part", () => {
     await press("Editar Imóvel e valores");
     const dialog = await screen.findByRole("dialog");
     const title = () => within(dialog).getByLabelText("Título do imóvel (opcional)");
+    expect(title()).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     await userEvent.type(title(), " 2");
     await save(dialog);
     const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
@@ -1341,7 +1344,9 @@ describe("checklist", () => {
     await userEvent.click(within(await row("Vistoria final")).getByRole("button", { name: "Remover Vistoria final" }));
     await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Vistoria final" })).not.toBeInTheDocument());
     await waitFor(async () => expect(await row("Certidão")).toHaveFocus());
-    await press("Desfazer");
+    (await screen.findByRole("button", { name: "Desfazer" })).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await row("Certidão")).toHaveFocus();
     expect(await screen.findByRole("checkbox", { name: "Vistoria final" })).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({ text: "Vistoria final", done: false, position: 2 });
     expect(items.map(({ text }) => text)).toEqual(["Matrícula", "Vistoria final", "Certidão"]);

@@ -409,6 +409,9 @@ describe("DealsPage", () => {
     open(`?novo=1&cliente=${id}`);
     const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
     await userEvent.type(await sheet.findByLabelText("Valor em reais (opcional)"), "350.000");
+    expect(sheet.getByLabelText("Imóvel (opcional)")).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
@@ -837,6 +840,67 @@ describe("DealsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
     expect(push).toHaveBeenCalledWith("/negocios/n");
     expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000, action_id: expect.any(String) });
+  });
+
+  describe("with nobody registered yet", () => {
+    let answers: (() => Response)[];
+    const saved = () => HttpResponse.json({ data: { id: "n", version: 1, stage_id: "novo" } }, { status: 201 });
+    const lost = () => HttpResponse.json({ error: { code: "internal", message: "Erro", field: null } }, { status: 500 });
+
+    async function start(matches: object[] = []) {
+      push.mockReset();
+      answers = [saved];
+      server.use(
+        http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches })),
+        http.post("*/api/deals", () => (answers.length > 1 ? answers.shift()! : answers[0]!)()),
+      );
+      const { client } = open();
+      client.setQueryData(["customers", "has-no-contacts"], true);
+      await stageRegion("Novo");
+      return newDeal();
+    }
+    async function newDeal() {
+      await userEvent.click(screen.getAllByRole("button", { name: "Novo negócio" })[0]!);
+      return within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    }
+    async function save(sheet: Awaited<ReturnType<typeof newDeal>>) {
+      await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
+      await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    }
+
+    it("opens the first deal, and only the first", async () => {
+      await save(await start());
+      await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/n"));
+      expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Abrir negócio" })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      const next = await newDeal();
+      expect(next.getByRole("searchbox")).toBeInTheDocument();
+      await userEvent.click(next.getByRole("button", { name: "Cadastrar novo cliente" }));
+      await save(next);
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).toHaveBeenCalledOnce();
+    });
+
+    it("stays on the board after a lost answer", async () => {
+      const sheet = await start();
+      answers = [lost, saved];
+      await save(sheet);
+      await sheet.findByText(/^Não deu para confirmar se o negócio foi criado\./);
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("stays on the board when the person was already registered", async () => {
+      const sheet = await start([{ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] }]);
+      await save(sheet);
+      await userEvent.click(await sheet.findByRole("button", { name: /Usar este cadastro/ }));
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps the filters in the address and never a document", async () => {

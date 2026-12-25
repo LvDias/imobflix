@@ -658,7 +658,7 @@ describe("deals, timeline and removal", () => {
     open(permissions);
     await press("Remover cliente");
     const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
-    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os dados continuam guardados\. /);
+    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os follow-ups deste cliente saem da Agenda\. Os dados continuam guardados\. /);
     expect(question).toHaveAccessibleDescription(how);
   });
 

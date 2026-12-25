@@ -28,6 +28,7 @@ mod agency_rule;
 mod sent_invitations;
 mod several_accounts;
 mod sign_up_switch;
+mod suspended_accounts;
 mod terms;
 mod workspace_kind;
 

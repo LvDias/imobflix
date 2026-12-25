@@ -53,6 +53,7 @@ struct AccountRow {
     kind: Option<String>,
     role: Option<String>,
     finance_granted: Option<bool>,
+    is_suspended: bool,
 }
 
 impl AccountRow {
@@ -195,7 +196,8 @@ impl SessionRepository for PostgresSessionRepository {
         now: OffsetDateTime,
     ) -> Result<Option<ActiveAccount>, UseCaseError> {
         let rows = sqlx::query_as::<_, AccountRow>(
-            "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.kind, m.role, m.finance_granted \
+            "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.kind, m.role, m.finance_granted, \
+             w.suspended_at IS NOT NULL AS is_suspended \
              FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
              LEFT JOIN (auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL) \
              ON m.user_id = s.user_id AND m.deleted_at IS NULL \
@@ -212,13 +214,18 @@ impl SessionRepository for PostgresSessionRepository {
             return Ok(None);
         };
         let recorded = first.active_workspace_id;
+        let suspended: Vec<Uuid> = rows
+            .iter()
+            .filter(|row| row.is_suspended)
+            .filter_map(|row| row.workspace_id)
+            .collect();
         let members = rows
             .into_iter()
             .filter_map(|row| row.member(user.user_id))
             .collect::<Result<Vec<_>, _>>()?;
         let account = ActiveAccount::resolve(recorded, members.clone());
         let (None, ActiveAccount::Chosen(member)) = (recorded, &account) else {
-            return Ok(Some(account));
+            return Ok(Some(account.unless_suspended(&suspended)));
         };
         let recorded: Option<Uuid> = sqlx::query_scalar(
             "UPDATE auth.sessions SET active_workspace_id = coalesce(active_workspace_id, $3) \
@@ -229,7 +236,9 @@ impl SessionRepository for PostgresSessionRepository {
         .bind(member.workspace_id())
         .fetch_optional(&self.pool)
         .await?;
-        Ok(recorded.map(|recorded| ActiveAccount::resolve(Some(recorded), members)))
+        Ok(recorded.map(|recorded| {
+            ActiveAccount::resolve(Some(recorded), members).unless_suspended(&suspended)
+        }))
     }
 
     async fn switch_workspace(

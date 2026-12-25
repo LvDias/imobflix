@@ -528,3 +528,35 @@ async fn only_owner_and_admin_manage_forms_and_never_those_of_another_workspace(
         assert_eq!(status, customers, "{role}");
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_form_of_a_suspended_account_answers_as_one_that_is_off(pool: PgPool) {
+    let router = router(app_role_pool(&pool).await);
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    let form = create_form(&router, &session).await;
+    let key = form["key"].as_str().unwrap();
+    let send = async |method: &'static str| {
+        let visit = Visit {
+            method,
+            ..Visit::new(key, visitor("62900000009"))
+        };
+        visit.send(&router).await.status
+    };
+
+    for (sql, expected) in [
+        (
+            "UPDATE auth.workspaces SET suspended_at = now()",
+            [404, 404, 0],
+        ),
+        (
+            "UPDATE auth.workspaces SET suspended_at = NULL",
+            [204, 202, 1],
+        ),
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+        let answers = [send("OPTIONS").await, send("POST").await];
+        assert_eq!(answers, expected[..2]);
+        assert_eq!(stored(&pool).await, i64::from(expected[2]));
+    }
+}

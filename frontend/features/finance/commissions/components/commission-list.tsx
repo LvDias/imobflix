@@ -13,7 +13,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { shownDate } from "../../shared/periods";
 import { discardCommission, resolveCommission, restoreCommission, type Commission } from "../api/commissions";
-import { cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
+import { closedAgain, cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
 import type { ShowFrom } from "./review-sheet";
 import { useReviewStep } from "./use-review-step";
 
@@ -121,7 +121,7 @@ function Details({ commission }: { commission: Commission }) {
       return (
         <>
           {closedOn && <p className={muted}>{closedOn}</p>}
-          {has_other_issue && <p>Este negócio tem outra comissão com pendência.</p>}
+          {has_other_issue && <p>{closedAgain}</p>}
         </>
       );
     case "issue": {

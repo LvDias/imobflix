@@ -33,7 +33,7 @@ async fn own(
 async fn rows(pool: &PgPool) -> Vec<String> {
     let mut rows = Vec::new();
     for sql in [
-        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days') FROM auth.workspaces w ORDER BY id",
+        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days' - 'suspended_at') FROM auth.workspaces w ORDER BY id",
         "SELECT concat(ctid, xmin, to_jsonb(m) - 'kind') FROM auth.members m ORDER BY id",
     ] {
         rows.extend(
@@ -215,8 +215,8 @@ async fn accounts_with_the_same_name_differ_by_kind_and_role(pool: PgPool) {
     let me = api.get("/me", ana).await.body;
 
     let mut expected = [
-        json!({ "id": own, "name": "Conta Inventada", "kind": "individual", "role": "owner" }),
-        json!({ "id": agency, "name": "Conta Inventada", "kind": "agency", "role": "broker" }),
+        json!({ "id": own, "name": "Conta Inventada", "kind": "individual", "role": "owner", "is_suspended": false }),
+        json!({ "id": agency, "name": "Conta Inventada", "kind": "agency", "role": "broker", "is_suspended": false }),
     ];
     expected.sort_by_key(|account| account["id"].to_string());
     assert_eq!(me["data"]["workspaces"], json!(expected));

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::MonthDesk;
 use crate::application::repositories::traits::RentedProperty;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::entities::{MonthPick, MonthSheet, RentalMonth};
 
@@ -59,7 +60,8 @@ impl ListAccountMonthsUseCase {
         };
         let workspace_id = actor.workspace_id();
         let repository = &self.desk.month_repository;
-        let mut rentals = repository.list_ledgers(workspace_id).await?;
+        let seen = Scope::from(actor).seen(Access::Everything);
+        let mut rentals = repository.list_ledgers(seen).await?;
         let is_by_transfer = pick == MonthPick::TransferNotice;
         if is_by_transfer {
             let stored = rentals.iter_mut().flat_map(|one| {

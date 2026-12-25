@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
+import { giveFocusBack } from "@/components/shared/lasting-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
@@ -52,7 +53,13 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
       focusNext(row, target);
       toast.success("Item removido.", {
         duration: 10_000,
-        action: { label: "Desfazer", onClick: () => void add(removed).catch(reportFailure) },
+        action: {
+          label: "Desfazer",
+          onClick: () => {
+            giveFocusBack();
+            void add(removed).catch(reportFailure);
+          },
+        },
       });
     } catch (error) {
       reportFailure(error);

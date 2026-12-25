@@ -67,6 +67,7 @@ pub struct InMemoryMemberDirectory {
     members: Vec<(Uuid, Member)>,
     public_name: Option<String>,
     accounts_read: AtomicUsize,
+    suspended: Option<Uuid>,
 }
 
 impl InMemoryMemberDirectory {
@@ -78,6 +79,13 @@ impl InMemoryMemberDirectory {
     pub fn known_as(name: Option<&str>) -> Self {
         Self {
             public_name: name.map(String::from),
+            ..Self::default()
+        }
+    }
+
+    pub fn suspended(workspace_id: Uuid) -> Self {
+        Self {
+            suspended: Some(workspace_id),
             ..Self::default()
         }
     }
@@ -97,6 +105,10 @@ impl MemberDirectory for InMemoryMemberDirectory {
             .filter(|(workspace, _)| *workspace == workspace_id)
             .map(|(_, member)| member.clone())
             .collect())
+    }
+
+    async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError> {
+        Ok(self.suspended == Some(workspace_id))
     }
 
     async fn public_name(&self, _workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {

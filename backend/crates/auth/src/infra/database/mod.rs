@@ -79,12 +79,15 @@ async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCa
         .ok_or(UseCaseError::Unauthorized)
 }
 
-async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<(), UseCaseError> {
-    sqlx::query("SELECT 1 FROM auth.workspaces WHERE id = $1 FOR SHARE")
-        .bind(workspace_id)
-        .execute(conn)
-        .await?;
-    Ok(())
+/// Whether the account is open, and it stays so until the end of this transaction.
+async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<bool, UseCaseError> {
+    let is_open: Option<bool> = sqlx::query_scalar(
+        "SELECT suspended_at IS NULL FROM auth.workspaces WHERE id = $1 FOR SHARE",
+    )
+    .bind(workspace_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(is_open.unwrap_or_default())
 }
 
 async fn insert_rule_acceptance(

@@ -478,7 +478,7 @@ mod tests {
         Decided {
             table: "workspaces",
             goes: "deleted_at holder_document holder_document_type kind name",
-            stays: "created_at hold_days id updated_at",
+            stays: "created_at hold_days id suspended_at updated_at",
         },
     ];
 

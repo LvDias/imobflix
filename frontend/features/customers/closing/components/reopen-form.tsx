@@ -12,6 +12,7 @@ import { useStages } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { hasMainLeft } from "@/features/customers/shared/components/restricted-data";
 import { isOpenStage, reopeningForbidden } from "@/features/customers/shared/components/stage-rules";
+import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites } from "../api/use-closing";
 import { reopeningSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
@@ -20,6 +21,8 @@ import { changedByOthers, useEnding } from "./use-ending";
 export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
+  const { data: user } = useCurrentUser();
+  const seesFinances = user?.workspace?.permissions.includes("finance:access");
   const rootRef = useRef<HTMLFormElement>(null);
   const warningId = useId();
   // The card of the board does not say who left.
@@ -40,7 +43,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
 
   const submit = form.handleSubmit(async (values) => {
     const saved = await attempt(
-      () => reopen({ ...values, version: deal.version }),
+      () => reopen({ ...values, version: deal.version }, deal.closed_on),
       (error) => showFieldFailure(form, error),
     );
     if (saved) await finish("Negócio reaberto.");
@@ -66,7 +69,12 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
       {deal.closed_on && (
         <p className="text-sm text-muted-foreground">
           O fechamento de <time dateTime={deal.closed_on}>{formatDay(deal.closed_on)}</time> deixa de valer. Para
-          concluir, será preciso fechar de novo.
+          concluir, será preciso fechar de novo. Ao fechar, confira a data: ela pode vir com o dia de hoje.
+        </p>
+      )}
+      {seesFinances && (
+        <p className="text-sm">
+          Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova.
         </p>
       )}
       {mainLeft && (

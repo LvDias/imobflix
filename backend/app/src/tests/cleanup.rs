@@ -6,6 +6,7 @@ use shared_kernel::Storage;
 use super::*;
 use crate::cleanup::{self, CleanupStorage};
 use crate::property_members::properties_context;
+use crate::routines;
 
 /// From 2023, so no upload is still on its way. One for each cleanup, and nothing points to them.
 const LEFT_BEHIND: [&str; 4] = [
@@ -208,4 +209,39 @@ async fn a_storage_that_does_not_answer_does_not_hold_the_values_kept_for_30_day
     }
     routine.abort();
     assert_eq!(left, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_operator_gets_one_email_a_day_with_the_name_of_a_routine_that_stopped(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let email = Arc::new(InMemoryEmailGateway::default());
+    let auth = auth_context(pool.clone(), email.clone(), Arc::default());
+    let alert = alert(&email, &auth);
+
+    email.refuse(true);
+    assert!(alert.routine_stopped("invented routine").await.is_err());
+    email.refuse(false);
+    let person = "Lia Inventada";
+    let routine = routines::start("invented routine", &alert, person, |person| async move {
+        assert!(person.is_empty(), "{person}");
+    });
+    for _ in 0..500 {
+        if !email.sent().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!routine.is_finished(), "it starts again later");
+    routine.abort();
+    for name in ["invented routine", "another routine"] {
+        alert.routine_stopped(name).await.unwrap();
+    }
+
+    let sent = email.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].to, "alerta@example.com");
+    assert!(sent[0].text.contains("\"invented routine\""));
+    for text in [&sent[0].subject, &sent[0].text] {
+        assert!(!text.contains("Lia"), "{text}");
+    }
 }

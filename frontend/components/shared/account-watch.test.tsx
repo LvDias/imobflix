@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useEffect, useRef, useState } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
 import { useLateSubmit } from "./late-submit";
@@ -71,18 +71,20 @@ async function openPage(sheet?: React.ReactNode, account = "conta-a") {
     const { data } = useCurrentUser();
     if (!data) return null;
     return (
-      <form>
-        <label>
-          Anotação <textarea defaultValue="" />
-        </label>
-        <label>
-          Nome <input defaultValue="Antes" />
-        </label>
-        <a href="https://exemplo.com">Clientes</a>
-        <p data-revealed>529.982.247-25</p>
-        <button type="submit">Salvar</button>
-        <Data />
-      </form>
+      <main>
+        <form>
+          <label>
+            Anotação <textarea defaultValue="" />
+          </label>
+          <label>
+            Nome <input defaultValue="Antes" />
+          </label>
+          <a href="https://exemplo.com">Clientes</a>
+          <p data-revealed>529.982.247-25</p>
+          <button type="submit">Salvar</button>
+          <Data />
+        </form>
+      </main>
     );
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -348,6 +350,44 @@ it("drops the page when another tab switches to an account of who left this one"
   current = at("conta-b", [accounts[1]]);
   announce("account");
   await expectDropped();
+});
+
+describe("the account of the page was suspended, and another tab opened a second one", () => {
+  const suspended = () => at("conta-b", accounts.map((own) => ({ ...own, is_suspended: own.id === "conta-a" })));
+  const cases = [
+    ["with nothing typed", false, "A conta Conta A está suspensa."],
+    ["with typed text", true, "A conta Conta A está suspensa. O que você digitou não foi salvo."],
+  ] as const;
+
+  it.each(cases)("drops the page instead of keeping a still copy, %s", async (_, typed, warning) => {
+    await openPage();
+    if (!typed) await userEvent.clear(screen.getByLabelText("Anotação"));
+    current = suspended();
+    announce("account");
+    await expectDropped();
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning });
+    expect(document.querySelector("[data-account-changed]")).not.toBeInTheDocument();
+  });
+
+  it.each(cases)("drops a copy that was still already when the person comes back to it, %s", async (_, typed, warning) => {
+    await openPage();
+    if (!typed) await userEvent.clear(screen.getByLabelText("Anotação"));
+    current = at("conta-b");
+    announce("account");
+    await notice();
+    current = suspended();
+    fireEvent.focus(window);
+    await expectDropped();
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning });
+  });
+
+  it("sends nothing to any account when a save finds it", async () => {
+    const { write } = await openPage();
+    current = suspended();
+    await expect(write()).rejects.toThrow();
+    await expectDropped();
+    expect(asked.filter(({ method }) => method === "PATCH")).toEqual([]);
+  });
 });
 
 it.each(["read", "write"] as const)("a %s repeated after a 401 keeps the account it was created with", async (kind) => {

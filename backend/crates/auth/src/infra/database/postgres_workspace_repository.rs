@@ -81,8 +81,9 @@ async fn list_owned(
     executor: impl PgExecutor<'_>,
     user_id: Uuid,
 ) -> Result<Vec<OwnedAccount>, UseCaseError> {
-    let rows: Vec<(String, OffsetDateTime, bool)> = sqlx::query_as(
-        "SELECT m.kind, w.created_at, m.deleted_at IS NULL \
+    let rows: Vec<(String, OffsetDateTime, bool, bool)> = sqlx::query_as(
+        "SELECT m.kind, w.created_at, m.deleted_at IS NULL, \
+         m.deleted_at IS NULL AND w.suspended_at IS NOT NULL \
          FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
          WHERE m.user_id = $1 AND m.role = 'owner'",
     )
@@ -90,11 +91,12 @@ async fn list_owned(
     .fetch_all(executor)
     .await?;
     rows.into_iter()
-        .map(|(kind, created_at, is_active)| {
+        .map(|(kind, created_at, is_active, is_suspended)| {
             Ok(OwnedAccount {
                 kind: workspace_kind(&kind)?,
                 created_at,
                 is_active,
+                is_suspended,
             })
         })
         .collect()

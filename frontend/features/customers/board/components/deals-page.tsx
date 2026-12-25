@@ -215,7 +215,11 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         {(!customer.isLoading || customer.errorUpdateCount > 0) && (
           <NewDealForm
             customer={customer.data ?? null}
-            onCreated={() => void setAddress({ novo: null, cliente: null })}
+            onCreated={async ({ id }, isFirst) => {
+              // First the address: going back leads to the board, and not to the form.
+              await setAddress({ novo: null, cliente: null });
+              if (isFirst) router.push(`/negocios/${id}`);
+            }}
             onOpen={(id) => router.push(`/negocios/${id}`)}
             onClose={() => void setAddress({ novo: null, cliente: null })}
           />

@@ -19,7 +19,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::SimilarKind;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
 use crate::infra::http::dto::{
-    LineSituationDto, SimilarKindDto, StatementFormatDto, business_date,
+    EntryStatusDto, LineSituationDto, SimilarKindDto, StatementFormatDto, business_date,
 };
 use crate::infra::http::entry_dto::EntryReferenceDto;
 
@@ -179,6 +179,8 @@ struct SimilarEntryDto {
     description: String,
     amount: i64,
     kind: SimilarKindDto,
+    /// settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled.
+    status: EntryStatusDto,
 }
 
 impl From<&EntryDetails> for SimilarEntryDto {
@@ -190,6 +192,7 @@ impl From<&EntryDetails> for SimilarEntryDto {
             description: data.description.clone(),
             amount: data.amount.cents(),
             kind: SimilarKind::of(&details.entry).into(),
+            status: data.status.into(),
         }
     }
 }
@@ -202,6 +205,7 @@ impl From<&PaidInvoice> for SimilarEntryDto {
             description: invoice.card.clone(),
             amount: invoice.total,
             kind: SimilarKindDto::Invoice,
+            status: EntryStatusDto::Settled,
         }
     }
 }

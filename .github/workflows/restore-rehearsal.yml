@@ -3,7 +3,7 @@ name: Restore rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: ["local/rehearsal-from-main", "local/rehearse-account-closure"]
+    branches: ["local/rehearsal-from-main", "local/rehearse-account-closure", "local/rehearse-account-suspension"]
 permissions:
   contents: read
 concurrency:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenes: [agency, packages, account]
+        scenes: [agency, packages, account, suspension]
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"

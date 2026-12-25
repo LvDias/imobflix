@@ -21,7 +21,7 @@ It is a button and not a checkbox, because it opens a step.
 
 A new one starts in "O que fazer?"; editing starts at the title, so a phone does not open the keyboard over what is there.
 
-A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
+A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo."; for a later day, in São Paulo, "Follow-up salvo. Ele aparece no Início em 26/12/2026." †, and with somebody else responsible, or nobody, "Follow-up salvo para 26/12/2026." †. No name in it.
 
 † A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same. With the form in sight, both say "Não deu para confirmar se foi salvo. Toque de novo em Salvar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †: the same content repeats its code.
 
@@ -29,7 +29,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 **To write and to call** †, in "Para hoje" and in the agenda, right after "Concluir", which stays where it was: "WhatsApp" (read as "Escrever no WhatsApp: {nome} (abre em nova aba)") and "Ligar" ("Ligar: {nome}"). The conversation opens empty, because the text of the follow-up is a note of who made it. Neither completes the follow-up nor records a conversation: the system does not know if anybody answered. They show only when the API gives the number (`contact.whatsapp`): to who has full access, or access through the deal of this follow-up while the customer takes part in it; never of who was removed, anonymized or left with a broker. The screen looks only at the number, never at the access, and does not say why it is missing. Not in the record nor in the deal, which have the same buttons.
 
-**Remover:** `ConfirmDialog` "Remover este follow-up?". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.
+**Remover:** `ConfirmDialog` "Remover este follow-up?", "“{ação}”. Data: {data}. Depois de remover, você tem alguns segundos para desfazer." †. The toast "Follow-up removido." has "Desfazer" for 10 seconds: it registers an open follow-up equal to the one removed, with the same person in charge, and says "O follow-up voltou para a lista." †. Refused: "O follow-up não voltou." † and the reason. No answer: "Não deu para confirmar se o follow-up voltou. …" † with "Tentar de novo", which sends the same `action_id`. Without a person in charge, whom the API asks for, there is no "Desfazer" and the question says "Não dá para desfazer.". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.
 
 ## Agenda (`/agenda`)
 

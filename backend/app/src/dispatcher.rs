@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use audit::AuditRecordedConsumer;
 use billing::WorkspaceCreatedConsumer;
 use customers::CaptorToldConsumer;
 use finance::DealConsumer;
+use futures_util::FutureExt;
 use shared_kernel::{
     AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, PROPERTY_CAPTOR_TOLD, UseCaseError,
     WORKSPACE_CREATED, clock, outbox,
@@ -144,7 +146,11 @@ pub async fn dispatch_once(pool: &PgPool, consumers: &Consumers) -> Result<usize
     let mut delivered = 0;
     for event in &events {
         let result = match consumers.by_type.get(event.event_type.as_str()) {
-            Some(consumer) => consumer.consume(event).await,
+            // A panic is a failure of this event only: it is counted, and the others go on.
+            Some(consumer) => AssertUnwindSafe(consumer.consume(event))
+                .catch_unwind()
+                .await
+                .unwrap_or_else(|_| Err(UseCaseError::Internal("the consumer panicked".into()))),
             None => Err(UseCaseError::Internal("event without a consumer".into())),
         };
         match result {

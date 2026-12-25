@@ -21,6 +21,7 @@ impl MembershipRepository for InMemoryMembershipRepository {
                 member: member.clone(),
                 workspace_name: "Conta Inventada".into(),
                 workspace_kind: WorkspaceKind::Individual,
+                is_suspended: false,
             })
             .collect())
     }

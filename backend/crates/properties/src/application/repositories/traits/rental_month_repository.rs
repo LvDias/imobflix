@@ -4,6 +4,7 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::RentedProperty;
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRefusal, Receipt, Rental,
     RentalMonth,
@@ -71,9 +72,11 @@ pub trait RentalMonthRepository: Send + Sync {
         workspace_id: Uuid,
         rental_id: Uuid,
     ) -> Result<Option<MonthLedger>, UseCaseError>;
-    /// Every rental with the months on that still takes a record. The receipts of a month come added in one,
-    /// at the day of the last: the day of its transfer needs `list_receipts`. Nobody of a transfer comes.
-    async fn list_ledgers(&self, workspace_id: Uuid) -> Result<Vec<RentalLedger>, UseCaseError>;
+    /// Every rental with the months on that still takes a record, only of the properties that the person sees:
+    /// the list, the sums, the counts and the notices of the account all come from here. The receipts of a month
+    /// come added in one, at the day of the last: the day of its transfer needs `list_receipts`. Nobody of a
+    /// transfer comes.
+    async fn list_ledgers(&self, seen: SeenBy) -> Result<Vec<RentalLedger>, UseCaseError>;
     /// One by one, the oldest first, each with its rental and its month.
     async fn list_receipts(
         &self,

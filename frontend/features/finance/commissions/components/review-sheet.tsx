@@ -5,7 +5,7 @@ import { FormSheet } from "@/components/shared/form-sheet";
 import type { Book } from "../../shared/api/use-books";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import type { Commission } from "../api/commissions";
-import { closedOnText, dealName } from "../texts";
+import { closedAgain, closedOnText, dealName } from "../texts";
 import { ReviewForm } from "./review-form";
 
 export type ShowFrom = (trigger: HTMLElement, commission: Commission) => void;
@@ -46,6 +46,7 @@ export function ReviewSheet({
       }}
     >
       {closedOn && <p className="text-sm font-semibold wrap-anywhere">{dealName(commission)}</p>}
+      {commission.has_other_issue && <p className="text-sm">{closedAgain}</p>}
       <ReviewForm key={opening} commission={commission} books={books} headingRef={headingRef} onClose={close} />
     </FormSheet>
   );

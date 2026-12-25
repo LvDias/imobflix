@@ -278,6 +278,9 @@ describe("closing", () => {
     expect(screen.getByRole("button", { name: "Verificando…" })).toHaveAttribute("aria-disabled", "true");
     release();
     await waitFor(() => expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Título atual"));
+    expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     expect(screen.getByLabelText("Valor de venda em reais")).toHaveValue("100.000");
     expect(screen.getByLabelText("Honorários em %")).toHaveValue("2,6");
     expect(screen.getByLabelText("Honorários em reais")).toHaveValue("2.600,00");
@@ -1251,6 +1254,41 @@ describe("losing and reopening", () => {
     } else expect(screen.queryByText(/saiu da imobiliária/)).not.toBeInTheDocument();
   });
 
+  const inTheBook = "Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova.";
+
+  it("tells of the commission that may be in the book only who opens Financeiro", async () => {
+    const { unmount } = open("reopen", "visita", [...everything, "finance:access"]);
+    expect(await screen.findByText(inTheBook)).toBeInTheDocument();
+    unmount();
+    open("reopen", "visita");
+    await screen.findByRole("button", { name: "Reabrir negócio" });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
+    expect(screen.queryByText(/comissão/)).not.toBeInTheDocument();
+  });
+
+  it("closes again with the date of the closing that was undone, and forgets it then", async () => {
+    const help = "Esta data veio do fechamento anterior. Troque se mudou.";
+    const sheet = (ending: Ending, closed_on?: string) => (
+      <EndingSheet key={`${ending}${sent.length}`} ending={ending} deal={{ ...card, closed_on }} stage={stages[1]!} onClose={onClose} />
+    );
+    const { rerender } = renderSignedIn(sheet("reopen", "2026-11-28"), everything);
+    await userEvent.type(await screen.findByLabelText("Motivo"), "Valor errado");
+    await press("Reabrir negócio");
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    rerender(sheet("close"));
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    expect(screen.getByLabelText("Data de fechamento")).toHaveValue("2026-11-28");
+    expect(screen.getByLabelText("Data de fechamento")).toHaveAccessibleDescription(help);
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+    expect(sent.at(-1)).toMatchObject({ path: "close", body: { closed_on: "2026-11-28" } });
+    rerender(sheet("close"));
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    expect(screen.getByLabelText("Data de fechamento")).toHaveValue(businessDate());
+    expect(screen.queryByText(help)).not.toBeInTheDocument();
+  });
+
   it("reopens with a reason, to the stage where the card was dropped", async () => {
     open("reopen", "visita");
     await waitFor(() => expect(screen.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Novo", "Visita"]));
@@ -1275,7 +1313,7 @@ it("leads from the closing to the development, and asks nothing about an owner",
   // The field is there before the deal, which says what is linked.
   await waitFor(() =>
     expect(screen.getByLabelText("Título do imóvel")).toHaveAccessibleDescription(
-      "Escreva o número da unidade na descrição, não no título.",
+      "Escreva o número da unidade na descrição, não no título. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
     ),
   );
   expect(screen.queryByText(/proprietário/)).not.toBeInTheDocument();
