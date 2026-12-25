@@ -1,7 +1,20 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { legalVersions } from "../lib/legal";
-import { webUrl, withTerms } from "./stack";
-import { button, expect, heading, joinAccount, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
+import { newCpf, webUrl, withTerms } from "./stack";
+import {
+  button,
+  expect,
+  get,
+  heading,
+  joinAccount,
+  newPhone,
+  send,
+  shownAccount,
+  signUpAgency,
+  signUpOwner,
+  test,
+  type Schemas,
+} from "./test";
 
 const version = "99.0";
 const change = "Uma mudança inventada.";
@@ -90,5 +103,95 @@ test("new terms close the account of each person until that person accepts, and 
 
     // A page still reading when this API goes away would fail the test.
     for (const each of [context, other]) await each.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
+
+test("who did not accept contests in the account that asks, and nothing else opens there", async ({ context, newContext }) => {
+  const ana = await signUpAgency(context, "Ana");
+  const broker = await newContext();
+  await joinAccount(context, broker, "Bruno", "broker");
+  const customer = await send<Schemas["ContactDto"]>(broker, "POST", "/contacts", {
+    name: "Rui Inventado",
+    whatsapp: newPhone(),
+    ownership: "me",
+  });
+  const asked = await context.request.post(`${webUrl}/api/contacts/${customer.id}/erasure-requests`, {
+    headers: { Origin: webUrl, ...(await shownAccount(context)) },
+    multipart: { reason: "A pessoa pediu", current_password: ana.password },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+  const activeAccount = async () => (await get<Schemas["CurrentUserDto"]>(broker, "/me")).workspace?.id;
+  const agency = await activeAccount();
+  const own = await send<Schemas["WorkspaceDto"]>(broker, "POST", "/workspaces", {
+    name: "Conta do Bruno",
+    document_type: "cpf",
+    document: newCpf(),
+  });
+  await send(broker, "PUT", "/active-workspace", { workspace_id: own.id });
+  expect(await activeAccount()).toBe(own.id);
+  const request = async () => {
+    const [found] = await get<Schemas["ErasureDto"][]>(context, `/erasure-requests?contact_id=${customer.id}`);
+    return found!;
+  };
+
+  await withTerms(`${version}@2026-12-22`, async (apiUrl) => {
+    await publishTerms(broker, apiUrl);
+    const [page, otherTab] = [await broker.newPage(), await broker.newPage()];
+    const contest = button(page, "Contestar: os dados de Rui Inventado");
+    const sheet = page.getByRole("dialog", { name: "Contestar o pedido" });
+    const moves = page.getByText(`Para contestar, você passa para a conta ${ana.account}.`);
+
+    await test.step("the terms lead to what the other account asks, and to no record", async () => {
+      await otherTab.goto("/configuracoes/seguranca");
+      await expect(heading(otherTab, "Segurança")).toBeVisible();
+      await page.goto("/");
+      await expect(page).toHaveURL("/novos-termos");
+      await page.getByRole("link", { name: "Ver pedidos" }).click();
+      await expect(heading(page, "Pedidos de clientes")).toBeVisible();
+      await expect(page.getByText("Motivo do pedido: A pessoa pediu")).toBeVisible();
+      await expect(moves).toBeVisible();
+      await expect(page.locator(`a[href*="${customer.id}"]`)).toHaveCount(0);
+      expect(await activeAccount()).toBe(own.id);
+    });
+
+    await test.step("the account changes first, and the sheet of the same request opens by itself", async () => {
+      await contest.click();
+      await expect(sheet).toBeVisible();
+      await expect(page).toHaveURL("/novos-termos/pedidos");
+      expect(await activeAccount()).toBe(agency);
+      // The change alone answers nothing.
+      expect((await request()).contested_at ?? null).toBeNull();
+      await expect.poll(() => sheet.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(sheet).toBeHidden();
+      await expect(heading(page, "Pedido para apagar os dados de Rui Inventado", 3)).toBeFocused();
+      await expect(moves).toHaveCount(0);
+      // Of the account that is no longer the active one.
+      await expect(otherTab).toHaveURL("/novos-termos");
+    });
+
+    await test.step("in the right account, the sheet opens at once and the contest is recorded", async () => {
+      await contest.press("Enter");
+      await sheet.getByLabel("Motivo da contestação").fill("Ainda atendo");
+      await sheet.getByRole("button", { name: "Enviar contestação" }).click();
+      await expect(page.getByText("Contestação enviada.")).toBeVisible();
+      await expect(page.getByText("Nenhum pedido espera a sua resposta.")).toBeVisible();
+      await expect(heading(page, "Pedidos de clientes")).toBeFocused();
+      const answered = await request();
+      expect(answered.contested_at).toBeTruthy();
+      expect(answered.contest_reason).toBe("Ainda atendo");
+    });
+
+    await test.step("the account stays closed until the acceptance, and then the customer is there", async () => {
+      await page.goto(`/clientes/${customer.id}`);
+      await expect(page).toHaveURL(`/novos-termos?voltar=${encodeURIComponent(`/clientes/${customer.id}`)}`);
+      await expect(button(page, "Aceitar e continuar")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Ver pedidos" })).toHaveCount(0);
+      await accept(page);
+      await expect(page).toHaveURL(`/clientes/${customer.id}`);
+      await expect(heading(page, "Rui Inventado")).toBeVisible();
+    });
+
+    await broker.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
