@@ -155,7 +155,7 @@ it("creates a deal of the property, with its price, and opens it", async () => {
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/novo-negocio"));
   expect(created).toEqual([
-    { contact_id: "bia", intent: "buy", source: null, property_id: flat.id, value_cents: 65_000_000 },
+    { contact_id: "bia", intent: "buy", source: null, property_id: flat.id, value_cents: 65_000_000, action_id: expect.any(String) },
   ]);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
