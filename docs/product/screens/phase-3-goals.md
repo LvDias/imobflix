@@ -11,7 +11,7 @@ Compare each category's spending with its monthly limit, and see how many months
 `FinanceHeader` with month; `h1` "Metas"; `h2` "Metas do mês"; button "Definir meta".
 
 - **Summary:** "Gasto nas categorias com meta: R$ 4.200,00 de R$ 5.000,00."
-- **List**, in the order Estourou, Atenção, Dentro da meta, then by the highest percentage. Each: category, `Meter`, "84,0%", badge, "R$ 840,00 de R$ 1.000,00", "Efetivado: R$ 600,00" and "Restam R$ 160,00" or "R$ 120,00 acima da meta". The status comes from the total, which includes Aguardando; the help under the summary says so: "O que está aguardando já conta."
+- **List**, in the order Estourou, Atenção, Dentro da meta, then by the highest percentage. Each: category, "Restam R$ 160,00" or "R$ 120,00 acima da meta" in evidence, the badge only of Estourou and Atenção, `Meter` and "R$ 840,00 de R$ 1.000,00". Screen readers also hear "84,0%", which the bar draws. What was settled is in Lançamentos. The status comes from the total, which includes Aguardando; the help under the summary says so: "O que está aguardando já conta."
 - Exactly 100% is Atenção with "Restam R$ 0,00".
 - The category links to its entries of the month. "Editar" opens the sheet.
 - **"Sem meta":** categories with spending in the month and no goal, closed behind "Ver gastos sem meta ({N})", each with "Definir meta".
