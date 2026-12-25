@@ -312,6 +312,7 @@ impl Hidden {
             "rental_adjustments",
             "rental_events",
             "rental_files",
+            "rental_months",
             "rental_month_records",
             "history",
         ]
@@ -757,5 +758,27 @@ async fn a_deal_says_of_the_owners_only_to_who_sees_the_whole_property(pool: PgP
         (hidden.person(&ASSISTANT, Uuid::now_v7()), &None),
     ] {
         assert_eq!(&owners(&who).await, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_is_not_offered_in_an_agency_while_none_can_be_registered(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let free = hidden.scene.property("rent", &[hidden.scene.rui]).await;
+    let free: Uuid = free.replace("/properties/", "").parse().unwrap();
+    let offered = async |who: &Actor| {
+        let route = "GET /properties/{id}/rentals";
+        let (status, answer) = hidden.answer(who, route, only(""), Some(free)).await;
+        assert_eq!((status, &answer["data"]), (200, &json!([])), "{answer}");
+        answer["can_register"].clone()
+    };
+    assert_eq!(offered(&hidden.scene.owner).await, true);
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    for who in [
+        hidden.person(&BROKER, captor),
+        hidden.person(&WHOLE, Uuid::now_v7()),
+    ] {
+        assert_eq!(offered(&who).await, false);
     }
 }
