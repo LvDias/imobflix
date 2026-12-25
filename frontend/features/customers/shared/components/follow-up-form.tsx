@@ -24,7 +24,7 @@ import { ContactSearch } from "./contact-search";
 import { isLate, type DueDate } from "./dates";
 import type { DealRef } from "./deal-link";
 import type { FollowUpSource } from "./follow-ups";
-import { isGone } from "./is-gone";
+import { GoneAlert, isGone } from "./is-gone";
 import { LoadFailure } from "./load-failure";
 import { MemberPicker } from "./member-picker";
 import { timeInput } from "./time-value";
@@ -58,6 +58,7 @@ export function FollowUpForm({
   unconfirmed,
   onSave,
   onSaved,
+  onKept,
   onGone,
 }: {
   source: Pick<FollowUpSource, "searchContacts" | "openDeals">;
@@ -69,6 +70,8 @@ export function FollowUpForm({
   unconfirmed?: string;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: (said: string) => void;
+  // As in `CompletionForm`.
+  onKept?: () => Promise<unknown>;
   onGone?: (error: unknown) => Promise<void>;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
@@ -76,6 +79,7 @@ export function FollowUpForm({
   const mayBeVisit = usePropertyAccess().canRead && !fixed?.deal;
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
+  const [gone, setGone] = useState<unknown>();
   const saidLate = useLateFailure(unconfirmed);
   const form = useForm({
     resolver: zodResolver(keepsNobody ? unassignedSchema : followUpSchema),
@@ -119,10 +123,14 @@ export function FollowUpForm({
   const submit = form.handleSubmit(async ({ assignee_id, due_time, deal_id, ...values }) => {
     if (deals.isLoading) return wait();
     setFailure(undefined);
+    setGone(undefined);
     try {
       await onSave({ ...values, assignee_id: assignee_id || null, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
-      if (onGone && isGone(error)) await onGone(error);
+      if (onKept && isDirty && isGone(error)) {
+        void onKept();
+        if (!saidLate(error)) setGone(error);
+      } else if (onGone && isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -133,6 +141,7 @@ export function FollowUpForm({
 
   return (
     <form ref={formRef} noValidate className="space-y-6" onSubmit={submit} {...giveUpProps}>
+      {gone !== undefined && <GoneAlert error={gone} />}
       {failure && <SaveFailure error={failure} unconfirmed={unconfirmed && maybeDone(failure, "foi salvo", sendAgain("Salvar", "não vai repetir"))} />}
       <FormField label="O que fazer?" help={mayBeVisit ? "Em uma visita, escreva qual é o imóvel." : undefined} error={errors.action?.message}>
         {(field) => (
