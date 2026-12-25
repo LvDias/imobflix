@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 26, 50 to 55.
 
 ## Follow-up, in every screen
 
-**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name.
+**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name. In "Para hoje", of Início, there is no "Remover": it cannot be undone, and it stays in the agenda, in the customer and in the deal.
 
 It is a button and not a checkbox, because it opens a step.
 

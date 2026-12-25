@@ -51,6 +51,7 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 | "Endereço" | CEP, street, number, complement, district, city, UF |
 | "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
 
+- "Sobre a pessoa" and "Endereço" without any data say only "Nada informado." †, with the same "Editar". With one field filled, each of the others says "Não informado". The notice of what somebody else changed stays above. "Documentos pessoais" always shows each field, because each has its own state.
 - "Estado civil": "Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)".
 - "Base legal", with help "Por que você pode guardar estes dados (LGPD).": "Consentimento", "Procedimentos para contrato", "Interesse legítimo". Below the value, one line for each submission of the site, newest first, with "Carregar mais":
   - with proof: "Autorização pelo site em {data}, na página {endereço}.", or only the date without a page. The address is text, never a link;

@@ -89,7 +89,7 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(heading(page, house)).toBeVisible();
     await expect(page.getByText("IM-0001", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(ownerFirst).toHaveCount(2);
+    await expect(ownerFirst).toHaveCount(1);
 
     await button(page, "Ir para Proprietários").first().click();
     await button(page, "Adicionar proprietário").click();
@@ -340,6 +340,7 @@ test("the script to see everything works step by step, on the computer and on th
       await expect(question).toBeHidden();
       await expect(remove).toHaveCount(0);
     }
+    await rental.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await rental.getByRole("button", { name: /^Excluir registro/ }).click();
     await question.getByRole("button", { name: "Excluir registro" }).click();
     await said("Registro da locação excluído.");

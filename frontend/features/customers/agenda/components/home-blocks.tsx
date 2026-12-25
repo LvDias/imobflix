@@ -263,7 +263,7 @@ export function TodayBlock() {
       >
         <ul className="divide-y">
           {[...today, ...late].map((followUp) => (
-            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} reach />
+            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} reach removable={false} />
           ))}
         </ul>
       </HomeBlock>

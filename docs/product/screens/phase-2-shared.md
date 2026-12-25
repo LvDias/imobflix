@@ -26,7 +26,7 @@ Party roles: `buyer` "Comprador", `co_buyer` "Outro comprador", `seller` "Vended
 | Date | "22/12/2026", in `<time>`; near dates in lists: "Hoje", "Amanhã", "Ontem" |
 | Date and time | "22/12/2026 14:05", `America/Sao_Paulo` |
 | Brazilian phone | "(62) 99999-0000" with no country code; others: "+351 912 345 678" |
-| Empty value | "Não informado", `text-muted-foreground`, never a dash alone |
+| Empty value | "Não informado", `text-muted-foreground`, never a dash alone. A whole section of the customer without data: `phase-2-contacts.md` |
 
 Names wrap; they are never cut in a page heading. In cards and tables they are cut after 2 lines, and the full text stays available to screen readers.
 

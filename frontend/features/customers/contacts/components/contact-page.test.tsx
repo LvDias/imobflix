@@ -231,6 +231,20 @@ describe("data", () => {
     await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
   });
 
+  it("says once that a section has no data, and still lists every field with only one filled", async () => {
+    const noAddress = { zip_code: null, street: null, number: null, complement: null, district: null, city: null, state: null };
+    contact = { ...bia, ...noAddress, birth_date: null, age: null, marital_status: null };
+    open();
+    const address = within(await section("Endereço"));
+    expect(address.getByText("Nada informado.")).toBeInTheDocument();
+    expect(address.queryByText(/^(CEP|Rua|Não informado)$/)).not.toBeInTheDocument();
+    const about = within(await section("Sobre a pessoa"));
+    expect(about.getByText("Arquiteta")).toBeInTheDocument();
+    expect(about.getAllByText("Não informado")).toHaveLength(2);
+    await press("Editar Endereço");
+    expect(await screen.findByRole("dialog", { name: "Editar Endereço" })).toBeInTheDocument();
+  });
+
   it("goes to the section of the address, as the links of a deal ask", async () => {
     window.location.hash = "#endereco";
     open();
