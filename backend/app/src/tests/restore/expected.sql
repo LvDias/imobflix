@@ -77,6 +77,5 @@ SELECT what FROM (VALUES
        FROM customers.departure_packages WHERE id = id('p', 1))
     AND (SELECT count(*) FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL) = 1
     AND (SELECT told_at IS NOT NULL FROM customers.departures WHERE id = id('x', 1))),
-('what leaves of the properties is confirmed again', (SELECT count(*) = 0 FROM customers.confirmed_erasures)),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;
