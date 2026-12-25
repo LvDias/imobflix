@@ -15,7 +15,7 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 
 - **Notice above the form** when arriving from another flow: session ended (shared copy); password reset: "Senha alterada. Entre com a nova senha."
 - **401:** form alert "E-mail ou senha incorretos." The same text for a wrong password, an unknown e-mail and an e-mail not yet confirmed. The password is cleared and focus goes to it.
-- **Help for whoever stopped halfway**, shown under the alert on every 401: "Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail." It reveals nothing, because it always appears.
+- **Help for whoever stopped halfway**, shown under the alert on every 401: "Não terminou o cadastro? Faça o cadastro de novo com o mesmo e-mail." With the sign-up closed and no invitation open in this browser: "Não terminou o cadastro? Ele está fechado no momento: peça um convite a quem já usa o sistema." † Whether it is closed is asked with the first attempt, whatever its answer, and if that is not known the first text stays. It reveals nothing, because it always appears, and it is the same for any e-mail.
 - **429:** shared copy, the same for any e-mail.
 - **Success, by priority:** phone still to confirm → `/cadastro/verificacao`; two-step on → `/entrar/verificacao`; no workspace → `/criar-conta`, or `/convite` if the person came from it; otherwise the page they wanted, or `/`.
 - The return address (`?voltar=`) accepts only an internal path; anything else goes to `/`.
