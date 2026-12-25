@@ -59,7 +59,7 @@ export function DateField({
   return (
     <div className="space-y-2">
       {time ? (
-        <div className="grid grid-cols-2 items-start gap-3">
+        <div className="grid grid-cols-2 items-start gap-3 large-text:grid-cols-1">
           {date}
           <TimeInput {...time} />
         </div>

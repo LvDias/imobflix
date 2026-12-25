@@ -214,7 +214,7 @@ function FirstUse({ outdated, onSamePage }: { outdated: boolean; onSamePage: () 
       <Link
         href={settingsPath}
         onClick={onSamePage}
-        className="inline-flex h-11 items-center rounded-md text-sm text-primary underline md:h-auto"
+        className="inline-flex min-h-11 items-center rounded-md text-sm text-primary underline md:min-h-0"
       >
         Ler o texto completo
       </Link>

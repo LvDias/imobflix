@@ -70,7 +70,7 @@ export function InvitationList({
         {invitations.map((invitation) => (
           <li key={invitation.id}>
             <Card className="gap-2 p-4">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 large-text:flex-wrap">
                 <p className="font-semibold break-all">{invitation.email}</p>
                 <Badge variant="secondary">{roles[invitation.role].label}</Badge>
               </div>

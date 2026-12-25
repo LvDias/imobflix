@@ -89,7 +89,7 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
     <FollowUpProvider source={source}>
       <div className="max-w-3xl space-y-6">
         <PageHeader title="Agenda" actions={<NewFollowUpButton />} />
-        <nav aria-label="Agenda" className="flex border-b">
+        <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
             Follow-ups
           </ViewLink>

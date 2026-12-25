@@ -70,7 +70,7 @@ function ChargeRows({ charges, show, payable }: RowsProps & { payable?: boolean 
     <ul className="divide-y rounded-xl border bg-card">
       {charges.map((charge) => (
         <li key={charge.id} className="space-y-2 px-4 py-3 text-sm">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 large-text:flex-wrap">
             <NameButton charge={charge} show={show} />
             <Money cents={charge.amount} className="flex min-h-11 items-center text-base md:min-h-9 md:text-sm" />
           </div>

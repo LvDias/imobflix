@@ -159,7 +159,7 @@ function DescriptionForm({
         {(control) => <Textarea {...control} {...form.register("description")} autoFocus className="min-h-32" />}
       </FormField>
       <TermsChanged dirty={isDirty} />
-      <div className="flex gap-2">
+      <div className="flex gap-2 large-text:flex-wrap">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>
           {isSubmitting ? "Salvando…" : "Salvar"}
         </Button>

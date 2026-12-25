@@ -32,7 +32,7 @@ export function ItemOptions({
       </Button>
       <div
         id={id}
-        className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1", !open && "max-md:hidden")}
+        className={cn("max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:py-2 md:flex md:gap-1 large-text:grid-cols-1", !open && "max-md:hidden")}
       >
         {children}
       </div>

@@ -174,7 +174,7 @@ export function EntrySheets({
   );
 }
 
-const rowClass = "flex h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base hover:bg-accent hover:text-accent-foreground";
+const rowClass = "flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base hover:bg-accent hover:text-accent-foreground";
 
 function MoreActions({ book, onChoose }: { book: Book; onChoose: (kind: "transfer" | "personal") => void }) {
   const { href } = useFinanceAddress();
@@ -191,7 +191,7 @@ function MoreActions({ book, onChoose }: { book: Book; onChoose: (kind: "transfe
       {action("transfer", ArrowLeftRight, "Transferência entre livros")}
       {book.kind === "business" && action("personal", Wallet, "Gasto pago com dinheiro pessoal")}
       <li>
-        <Link href={href("/financeiro/importar")} className={cn(rowClass, "h-auto min-h-12 py-1")}>
+        <Link href={href("/financeiro/importar")} className={cn(rowClass, "py-1")}>
           <FileUp className="size-5" aria-hidden />
           <span>
             Importar extrato

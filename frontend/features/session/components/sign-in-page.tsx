@@ -95,7 +95,7 @@ export function SignInPage() {
                 <PasswordField {...field} {...register("password")} value={password} autoComplete="current-password" />
               )}
             </FormField>
-            <Link href="/recuperar-senha" className={`inline-flex h-11 items-center rounded-md text-sm ${linkClass}`}>
+            <Link href="/recuperar-senha" className={`inline-flex min-h-11 items-center rounded-md text-sm ${linkClass}`}>
               Esqueci minha senha
             </Link>
           </div>

@@ -77,8 +77,8 @@ function FilterSheet({ search, filters, catalog, onChange }: BarProps) {
     setOpen(false);
   };
   return (
-    <div className="flex items-end gap-3">
-      <div className="min-w-0 flex-1">{search}</div>
+    <div className="flex items-end gap-3 large-text:flex-wrap">
+      <div className="min-w-0 flex-1 large-text:basis-full">{search}</div>
       <Button ref={buttonRef} variant="outline" className="h-11" onClick={() => setOpen(true)}>
         <SlidersHorizontal aria-hidden />
         {chosen > 0 ? `Filtros (${chosen})` : "Filtros"}

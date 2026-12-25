@@ -180,7 +180,7 @@ function ProfileSteps({
     <>
       <PublishingSummary profile={profile} onOpen={open} />
       <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,42rem)] lg:gap-8">
-        <div className="flex items-center justify-between gap-3 lg:col-start-2">
+        <div className="flex items-center justify-between gap-3 large-text:flex-wrap lg:col-start-2">
           <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
             Etapa {steps.indexOf(shown) + 1} de {steps.length}: {shown.title}
           </h2>
