@@ -328,6 +328,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker tag "$(docker inspect -f '{{.Image}}' <backup container>)" imobflix-restore
    ```
 
+   If the service had been turned off, its variables are empty: write the four of "Test a copy of the backup service" in `service.env`, from the password manager.
+
    On a new server there is no such container. Set `POSTGRES_BACKUP_PASSWORD` before the first Deploy, so that the role `imobflix_backup` exists, and leave `COMPOSE_PROFILES` empty. Then write `service.env` and build `imobflix-restore` as in "Test a copy of the backup service".
 3. Choose the copy, by its ID and its day:
 

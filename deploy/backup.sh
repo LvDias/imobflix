@@ -29,7 +29,7 @@ finish() {
   status=$?
   [ -z "$paused" ] || docker unpause "$rustfs" >/dev/null || true
   rm -rf "$copy"
-  [ $status -eq 0 ] || email 'Imobflix: o backup falhou' 'Veja /var/log/imobflix-backup.log no servidor.' || true
+  [ $status -eq 0 ] || email 'O backup falhou' 'Veja /var/log/imobflix-backup.log no servidor.' || true
   exit $status
 }
 
@@ -72,7 +72,7 @@ fi
 # On Mondays, a summary. If it does not arrive, the backup or the server stopped.
 if [ "$(date +%u)" -eq 1 ]; then
   copies=$(restic snapshots --json | grep -o '"time":"[0-9-]*' | cut -d'"' -f4 | tail -n 7 | tr '\n' ' ')
-  email 'Imobflix: resumo semanal do backup' "Últimas cópias, a mais nova no fim: $copies"
+  email 'Resumo semanal do backup' "Últimas cópias, a mais nova no fim: $copies"
 fi
 # Docker calls a container unhealthy from the pause until the next check, and a Deploy right then stops.
 tries=0
