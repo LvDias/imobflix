@@ -249,7 +249,7 @@ function Privacy({
   const { remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
   const placeOf = useSheetPlace();
-  const saidLate = useLateFailure(undefined, "Remover cliente");
+  const saidLate = useLateFailure(undefined, { name: "Remover cliente" });
   // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
   const leave = useEffectEvent(() => {
     if (isRemoved.current) forget(contact.id);

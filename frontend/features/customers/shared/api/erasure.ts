@@ -4,7 +4,7 @@ import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
-import { textLost } from "./use-lost-participants";
+import { textLost } from "@/components/shared/text-loss";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
 
@@ -64,7 +64,7 @@ export function lostInSheets(sender?: Element | null): LostInSheets {
     (node) => !node.closest("[data-state=closed]") && !done?.contains(node),
   );
   if (typed.length === 0) return "nothing";
-  return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
+  return typed.some((node) => node.matches("[data-pending], [data-unconfirmed]")) ? "sending" : "typed";
 }
 
 // For a new document that takes the sheets of every page away.
@@ -139,4 +139,10 @@ export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reas
     void queryClient.invalidateQueries({ queryKey });
   }
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
+  if (reason !== "departed") return;
+  // Who left is not in the team any more, nor in the list of who may see a book.
+  for (const queryKey of [["workspace-people"], ["finance", "members"]]) {
+    dropLeftBehind(queryClient, queryKey);
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }

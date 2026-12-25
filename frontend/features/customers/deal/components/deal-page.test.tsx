@@ -39,7 +39,9 @@ const open = (
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
-        <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        <main>
+          <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        </main>
       </PageLeftBehind>
       <Toaster />
     </NuqsTestingAdapter>,
@@ -1562,6 +1564,29 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByText(unsaved)).toBeInTheDocument();
     expect(client.getQueryData(elsewhere)).toBeUndefined();
     await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it.each([
+    ["Comentário", 500, "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir."],
+    ["Comentário", 422, unsaved],
+    ["Descrição", 500, "O envio de “Descrição” pode ter sido salvo. Confira antes de repetir."],
+    ["Descrição", 422, unsaved],
+  ])("tells what became of what was typed on the page: %s, %s", async (name, status, said) => {
+    server.use(
+      http.post("*/api/activities", () => refuse(status, "internal")),
+      http.patch("*/api/deals/:id", () => refuse(status, "internal")),
+    );
+    const { client } = open();
+    if (name === "Descrição") await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: name === "Descrição" ? name : "Escreva um comentário" });
+    await userEvent.type(field, "Visita");
+    const form = within(field.closest("form") ?? document.body);
+    await userEvent.click(form.getByRole("button", { name: name === "Descrição" ? "Salvar" : "Comentar" }));
+    await waitFor(() => expect(form.getAllByRole("alert").length).toBeGreaterThan(0));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
   });
 
   it("says nothing about text when none was typed", async () => {

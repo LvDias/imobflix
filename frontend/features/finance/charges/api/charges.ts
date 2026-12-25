@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { answered, answeredBody } from "../../shared/api/answered";
@@ -16,6 +17,7 @@ const recordOf = ({ book_id, id }: Charge) => ({ params: { path: { book_id, id }
 export function useCharges(bookId: string) {
   return useQuery({
     queryKey: [...financeKey(bookId), "charges"],
+    ...keptForReturn,
     queryFn: () =>
       answeredBody(api.GET("/api/finance/books/{book_id}/charges", { params: { path: { book_id: bookId } } })),
   });

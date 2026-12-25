@@ -6,6 +6,7 @@ import { Wallet } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Button } from "@/components/ui/button";
 import { booksKey, useBooks, type Book } from "../../shared/api/use-books";
 import { bookKinds } from "../../shared/components/book-picker";
@@ -29,7 +30,8 @@ export function BooksSection({
   managesBooks: boolean;
   headingRef: HeadingRef;
 }) {
-  const [creating, setCreating] = useQueryState("novo", parseAsString);
+  const [asksNew, setCreating] = useQueryState("novo", parseAsString);
+  const creating = useOwnAddress(asksNew);
   const client = useQueryClient();
   const closeNew = () => void setCreating(null);
   const { livro, setAddress } = useFinanceAddress();

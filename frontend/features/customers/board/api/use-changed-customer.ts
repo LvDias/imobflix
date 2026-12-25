@@ -32,10 +32,10 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
 
   // Opened again, the sheet has another card.
   const isStillOpen = useEffectEvent((before: DealCard) => card === before);
-  const end = useEffectEvent((say: (isTextLost: boolean) => void) => {
-    afterSending(undefined, (isTextLost) => {
+  const end = useEffectEvent((say: (loss?: string) => void) => {
+    afterSending(undefined, (loss) => {
       close();
-      say(isTextLost);
+      say(loss);
     });
   });
 
@@ -43,7 +43,7 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
     if (!now || !isStillOpen(before) || changedHereSince(before.id, at)) return;
     const wasAnonymized = isAnonymized(now) && !isAnonymized(before.customer);
     if (now.contact_id === before.customer.contact_id && !wasAnonymized) return;
-    end((isTextLost) => sayParticipantChanged(before.id, isTextLost));
+    end((loss) => sayParticipantChanged(before.id, loss));
   });
 
   const check = useEffectEvent(async (data: unknown) => {
@@ -69,7 +69,7 @@ export function useChangedCustomer(card: DealCard | undefined, close: () => void
       if (decide()) compare(before, parties.find(({ is_main }) => is_main) ?? parties[0]);
     } catch (error) {
       if (!refusalOf(error) || !decide() || !isStillOpen(before.card)) return;
-      end((isTextLost) => sayDealGone(id, isTextLost));
+      end((loss) => sayDealGone(id, loss));
     }
   });
 

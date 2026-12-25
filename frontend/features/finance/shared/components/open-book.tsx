@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { financeKey, type Book } from "../api/use-books";
+import { SheetPage } from "@/components/shared/form-sheet";
+import { dropBookLeftBehind, dropFinanceLeftBehind } from "../api/forget-finance";
+import { booksKey, financeKey, type Book } from "../api/use-books";
 import { ReportLostBook } from "./finance-block";
 import { useFinanceAddress } from "./use-finance-address";
+import { useLostText } from "./use-lost-text";
 
 export function useOpenBook(books: Book[] | undefined) {
   const client = useQueryClient();
@@ -15,9 +18,28 @@ export function useOpenBook(books: Book[] | undefined) {
     if (lostId) client.removeQueries({ queryKey: financeKey(lostId) });
     setLostId(undefined);
   };
-  return { book: listed?.id === lostId ? undefined : listed, onLost: setLostId, leave };
+  const book = listed?.id === lostId ? undefined : listed;
+  const bookId = book?.id;
+  useLostText(bookId, Boolean(bookId));
+  useForgottenBooks(bookId);
+  return { book, onLost: setLostId, leave };
 }
 
+// What the page on the screen read of its book, or of every one when it is forbidden, goes once the page stops showing it.
+export function useForgottenBooks(shown: string | undefined) {
+  const client = useQueryClient();
+  const last = useRef(shown);
+  useEffect(() => {
+    if (!shown && last.current) {
+      const isRefused = client.getQueryState(booksKey)?.status === "error";
+      if (isRefused) dropFinanceLeftBehind(client);
+      else for (const id of last.current.split(" ")) dropBookLeftBehind(client, id);
+    }
+    last.current = shown;
+  }, [client, shown]);
+}
+
+// `bookId` is of both books in a page of two.
 export function BookContent({
   bookId,
   onLost,
@@ -28,7 +50,11 @@ export function BookContent({
   children: React.ReactNode;
 }) {
   const report = useCallback(() => onLost(bookId), [onLost, bookId]);
-  return <ReportLostBook value={report}>{children}</ReportLostBook>;
+  return (
+    <ReportLostBook value={report}>
+      <SheetPage value={bookId}>{children}</SheetPage>
+    </ReportLostBook>
+  );
 }
 
 export function Showing({ text, bookId }: { text: string; bookId: string }) {

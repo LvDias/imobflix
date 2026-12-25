@@ -1,5 +1,6 @@
 import { parseAsString, useQueryStates } from "nuqs";
 import { z } from "zod";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import type { Period } from "../../shared/periods";
 import type { EntryQuery } from "../api/entries";
 import { accountIn, cardIn, groupFilters, methods, statusFilters } from "../options";
@@ -18,7 +19,8 @@ const known = (options: { slug: string }[] | { value: string }[], chosen: string
   options.some((option) => ("slug" in option ? option.slug : option.value) === chosen) ? chosen : "";
 
 export function useEntryFilters() {
-  const [address, setAddress] = useQueryStates({ ...parsers, pagina: parseAsString });
+  const [read, setAddress] = useQueryStates({ ...parsers, pagina: parseAsString });
+  const address = useOwnAddress(read);
   const categoria = idOrNothing(address.categoria);
   const filters: EntryFilters = {
     busca: address.busca.trim().slice(0, 200),

@@ -11,7 +11,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, SheetPage, useSheetPlace } from "@/components/shared/form-sheet";
+import { FormSheetFooter, SheetPage, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { parseMoney } from "@/components/shared/money";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -80,8 +80,8 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const isRefused = Boolean(useRefusal(deal.id, query));
   const page = useContext(SheetPage);
   useLostParticipants(loaded, query.dataUpdatedAt, () => {
-    afterSending(page, (isTextLost) => {
-      sayParticipantChanged(deal.id, isTextLost);
+    afterSending(page, (loss) => {
+      sayParticipantChanged(deal.id, loss);
       onFinished();
     });
   });
@@ -98,6 +98,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLDivElement>(null);
   const placeOf = useSheetPlace();
+  const refused = useSheetRefused();
   const { failure, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
@@ -152,6 +153,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   function showMissing(answer: Missing) {
     keepMissing(answer);
     const place = placeOf();
+    if (place === "shown") refused();
     if (place !== "shown") toast.error("O negócio não foi fechado: faltam dados.");
     if (place === "closed") return;
     const fields: { name: keyof ClosingValues; message: string }[] = [];

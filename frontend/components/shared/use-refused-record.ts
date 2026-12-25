@@ -2,11 +2,11 @@ import { useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/re
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { shownTitle } from "@/components/shared/shown-element";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { ApiError } from "@/lib/api/client";
 import { dropLeftBehind } from "./drop-left-behind";
-import { onSheetRefused, onTextLossSaid } from "./text-loss";
+import { lossOf, onSheetRefused, onTextLossSaid, textLossWasSaid } from "./text-loss";
 
 // The API does not give this record to this person any more, so the page may not keep showing what it read before.
 // New terms are only a question: after the answer the same page goes on. Without the code of the API, somebody else on the
@@ -43,8 +43,8 @@ export function useErasedRecord(
   const wasEverShown = useRef(false);
   const wasShown = useRef(false);
   const isCleaned = useRef(false);
-  const losesText = useRef(false);
-  const toSay = useRef<{ losesNow: boolean }>(undefined);
+  const loss = useRef<string>(undefined);
+  const toSay = useRef<{ lostNow?: string }>(undefined);
   const feature = queryKey[0];
   const id = queryKey.at(-1);
   const isOfRecord = (key: QueryKey) => queryKey.every((part, index) => key[index] === part);
@@ -55,7 +55,9 @@ export function useErasedRecord(
     // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
     // One that is sending has its own notice of what came of it.
     const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]:not([data-pending])`;
-    losesText.current = document.querySelector(sheet) !== null || hasUnsavedText({ ignoresSending: true });
+    const typed = document.querySelector(sheet);
+    if (typed) loss.current = lossOf(typed);
+    else loss.current = hasUnsavedText({ ignoresSending: true }) ? lossOf(shownElement("form[data-unconfirmed]")) : undefined;
   });
 
   const hear = useEffectEvent((key: QueryKey) => {
@@ -69,7 +71,7 @@ export function useErasedRecord(
   useLayoutEffect(
     () =>
       onTextLossSaid(() => {
-        losesText.current = false;
+        loss.current = undefined;
       }),
     [],
   );
@@ -88,9 +90,9 @@ export function useErasedRecord(
 
   const sayWhatHappened = useEffectEvent(() => {
     if (!toSay.current || isAskingWhy) return;
-    const { losesNow } = toSay.current;
+    const { lostNow } = toSay.current;
     toSay.current = undefined;
-    const said = [reason, losesNow && "O que você digitou não foi salvo."].filter(Boolean).join(" ");
+    const said = [reason, lostNow].filter(Boolean).join(" ");
     if (said) toast.warning(said, lastingNotice);
   });
 
@@ -119,11 +121,12 @@ export function useErasedRecord(
       isCleaned.current = false;
       return;
     }
-    const losesNow = wasShown.current && losesText.current;
+    const lostNow = wasShown.current ? loss.current : undefined;
     if (erased) forgetReadings(erased);
     if (!wasShown.current) return;
     wasShown.current = false;
-    toSay.current = { losesNow };
+    toSay.current = { lostNow };
+    if (lostNow) textLossWasSaid();
     sayWhatHappened();
     if (!erased) return;
     // After the sheets that closed say where they leave the focus.

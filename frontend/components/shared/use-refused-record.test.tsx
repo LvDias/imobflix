@@ -1,6 +1,7 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import userEvent from "@testing-library/user-event";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -16,25 +17,47 @@ const forbidden = new ApiError(new Response(null, { status: 403 }), {
   error: { code: "forbidden", field: null, message: "Você não pode mudar isto." },
 });
 
-const now = { refuse: () => {} };
+const mayBeSaved = (name: string) => `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`;
+
+const now: { refuse: (error?: Error) => void } = { refuse: () => {} };
 
 // Typed in and sending.
 function Form() {
   const [isSending, setIsSending] = useState(true);
   const saidLate = useLateFailure();
   useEffect(() => {
-    now.refuse = () => {
-      if (!saidLate(forbidden)) setIsSending(false);
+    now.refuse = (error = forbidden) => {
+      if (!saidLate(error)) setIsSending(false);
     };
   });
   return <FormSheetFooter dirty pending={isSending} />;
 }
 
-function Page() {
+// The same, straight on the page.
+function Comment() {
+  const [isSending, setIsSending] = useState(true);
+  const formRef = useRef<HTMLFormElement>(null);
+  const saidLate = useLateFailure(undefined, { name: "Comentário", formRef });
+  useEffect(() => {
+    now.refuse = (error = forbidden) => {
+      if (!saidLate(error)) setIsSending(false);
+    };
+  });
+  return (
+    <main>
+      <form ref={formRef} data-sending={isSending || undefined}>
+        <textarea aria-label="Comentário" />
+      </form>
+    </main>
+  );
+}
+
+function Page({ inSheet = true }) {
   const { data } = useQuery({ queryKey, queryFn: () => "seen", staleTime: Infinity });
   const isShown = data === "seen";
   useErasedRecord(queryKey, isShown, data === "lost" ? "gone" : undefined);
   if (!isShown) return <h1>Imóvel</h1>;
+  if (!inSheet) return <Comment />;
   return (
     <SheetPage value="1">
       <FormSheet title="Editar" open onOpenChange={() => {}}>
@@ -75,4 +98,30 @@ it.each([
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getAllByText(said)).toHaveLength(1);
   expect(screen.queryByText(unsaid)).not.toBeInTheDocument();
+});
+
+const orders = [["failure", "reading"], ["reading", "failure"]];
+it.each([
+  ...orders.map((order) => ({ order, inSheet: true, error: new TypeError("Failed to fetch"), said: mayBeSaved("Editar") })),
+  ...orders.map((order) => ({ order, inSheet: false, error: new TypeError("Failed to fetch"), said: mayBeSaved("Comentário") })),
+  ...orders.map((order) => ({ order, inSheet: false, error: forbidden, said: lost })),
+])("says what became of the text in the same turn: $order, in a sheet: $inSheet, $said", async ({ order, inSheet, error, said }) => {
+  const client = createQueryClient();
+  client.setQueryData(queryKey, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page inSheet={inSheet} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  if (!inSheet) await userEvent.type(screen.getByLabelText("Comentário"), "Visita");
+  await act(async () => {
+    for (const answer of order) {
+      if (answer === "failure") now.refuse(error);
+      else client.setQueryData(queryKey, "lost");
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
 });

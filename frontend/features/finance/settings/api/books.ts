@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { Role } from "@/components/shared/role-labels";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { answered } from "../../shared/api/answered";
@@ -25,6 +26,7 @@ export const removeBook = (book_id: string) =>
 export const startingCategories = (kind: Book["kind"]) =>
   queryOptions({
     queryKey: [...financeKey("starting-categories"), kind],
+    ...keptForReturn,
     queryFn: () => answered(api.GET("/api/finance/starting-categories", { params: { query: { kind } } })),
   });
 
@@ -43,6 +45,7 @@ async function readRoles() {
 export function useFinanceMembers() {
   return useQuery({
     queryKey: financeKey("members"),
+    ...keptForReturn,
     queryFn: async () => {
       const [members, roles] = await Promise.all([answered(api.GET("/api/finance/members")), readRoles()]);
       return members.map((member) => ({ ...member, role: roles.get(member.id) }));
