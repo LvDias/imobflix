@@ -1,26 +1,40 @@
 "use client";
 
+import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { usePropertyOwners } from "../api/use-property";
 import type { RentalProperty } from "../api/use-rentals";
 import { useCanChangeRentals } from "./register-rental";
 import { rentalSection } from "./rental-places";
 
-// In the header of a property only for rent, while no rental can be registered there: what is missing, and the way to it.
-export function RentalStep({ property }: { property: RentalProperty }) {
-  const canChange = useCanChangeRentals();
+export function OwnerFirst() {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      {canChange && <MissingOwner property={property} />}
-      <Button variant="outline" className="h-11 w-fit md:h-9" onClick={() => rentalSection()?.focus()}>
-        Ir para Locação
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        Para registrar uma locação, adicione antes um proprietário ao imóvel.
+      </p>
+      <Button variant="outline" className="h-11 md:h-9" onClick={() => shownElement("#proprietarios")?.focus()}>
+        Ir para Proprietários
       </Button>
     </div>
   );
 }
 
-function MissingOwner({ property }: { property: RentalProperty }) {
-  const { data } = usePropertyOwners(property);
-  if (!data || data.owners.some(({ is_removed }) => !is_removed)) return null;
-  return <p className="text-sm text-muted-foreground">Para registrar a locação, adicione antes o proprietário.</p>;
+// In the header of a property only for rent, while no rental can be registered there: what is missing, or the section.
+export function RentalStep({ property }: { property: RentalProperty }) {
+  return useCanChangeRentals() ? <OwnerOrSection property={property} /> : <ToSection />;
+}
+
+function OwnerOrSection({ property }: { property: RentalProperty }) {
+  const { data, isPending } = usePropertyOwners(property);
+  if (isPending) return null;
+  return data && data.owners.every(({ is_removed }) => is_removed) ? <OwnerFirst /> : <ToSection />;
+}
+
+function ToSection() {
+  return (
+    <Button variant="outline" className="h-11 w-fit md:h-9" onClick={() => rentalSection()?.focus()}>
+      Ir para Locação
+    </Button>
+  );
 }

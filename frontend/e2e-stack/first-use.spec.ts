@@ -57,10 +57,10 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the record says that the owner is missing, and leads there", async () => {
-    await expect(page.getByText("Para registrar a locação, adicione antes o proprietário.")).toBeVisible();
-    await button(page, "Ir para Locação").click();
-    await expect(heading(page, "Locação", 2)).toBeFocused();
-    await section.getByRole("button", { name: "Ir para Proprietários" }).click();
+    const missing = page.getByText("Para registrar uma locação, adicione antes um proprietário ao imóvel.");
+    // In the header and in Locação.
+    await expect(missing).toHaveCount(2);
+    await button(page, "Ir para Proprietários").first().click();
     await expect(heading(page, "Proprietários", 2)).toBeFocused();
     await button(page, "Adicionar proprietário").click();
     const form = dialog("Adicionar proprietário");
@@ -70,7 +70,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Proprietário adicionado.").first()).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(page.getByText("Para registrar a locação, adicione antes o proprietário.")).toHaveCount(0);
+    await expect(missing).toHaveCount(0);
   });
 
   await test.step("the rental is not registered before saying whether she manages it", async () => {

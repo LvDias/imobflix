@@ -1167,25 +1167,30 @@ describe("the step in the header", () => {
         <h2 id="locacao" tabIndex={-1}>
           Locação
         </h2>
+        <h2 id="proprietarios" tabIndex={-1}>
+          Proprietários
+        </h2>
       </>,
       permissions,
       "individual",
       true,
     );
-  const ownerFirst = "Para registrar a locação, adicione antes o proprietário.";
+  const ownerFirst = "Para registrar uma locação, adicione antes um proprietário ao imóvel.";
 
-  it("asks for the owner that is missing, and leads to the section", async () => {
+  it("asks for the owner that is missing, and leads there", async () => {
     owners = [];
     header();
     expect(await screen.findByText(ownerFirst)).toBeInTheDocument();
-    await press("Ir para Locação");
-    expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus();
+    await press("Ir para Proprietários");
+    expect(screen.getByRole("heading", { name: "Proprietários" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Ir para Locação" })).not.toBeInTheDocument();
   });
 
   it("only leads to the section with a rental in force, or without the permission", async () => {
     rentals = [rental];
     const { unmount } = header();
-    expect(await screen.findByRole("button", { name: "Ir para Locação" })).toBeInTheDocument();
+    await press("Ir para Locação");
+    expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus();
     expect(screen.queryByText(ownerFirst)).not.toBeInTheDocument();
     unmount();
     owners = [];
