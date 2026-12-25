@@ -236,6 +236,17 @@ describe("what the person reads when it is wrong", () => {
       ['=SOMASE({l}.Parte;"<150%";{l}.Valor)', 100_000],
     ])("still calculates %s", (text, expected) => expect(units(one(text, "number", cards))).toBe(expected));
 
+    it.each([
+      ["=SE(({r}-{d})/{r}>30;1;0)", ["Para comparar com 30%, escreva 30%."]],
+      ["=SE(30<ARRED({d}/{r};2);1;0)", ["Para comparar com 30%, escreva 30%."]],
+      ["=SE({r}/{d}-1>=2;1;0)", ["Para comparar com 2%, escreva 2%."]],
+      ["=SE({d}/{r}>30%;1;0)", []],
+      ["=SE({d}/{r}>1;1;0)", []],
+      ["=SE({d}/{r}*100>30;1;0)", []],
+      ["=SE({r}/{n}>30;1;0)", []],
+      ["=SE({n}/{n}>30;1;0)", []],
+    ])("only warns of money divided by money: %s", (text, notes) => expect(one(text, "number", cards)).toMatchObject({ state: "ready", notes }));
+
     it("is not judged before it is read", () => {
       const loading: Card[] = [...sources, { id: "x", title: "x", source: { state: "loading" } }];
       expect(toSaved("=[x]-10%", "f", [...loading, formula("f", "=1")])).toEqual({ saved: "={x}-10%" });

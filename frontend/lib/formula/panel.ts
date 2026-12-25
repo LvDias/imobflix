@@ -282,8 +282,8 @@ export function calculate(cards: Card[]): Map<string, Result> {
     const cited = citations.get(card.id)!;
     const stopped = stopping(cited);
     if (stopped) return { result: stopped };
-    refuseLoosePercent(tree, byId, names);
     const notes = new Set<string>();
+    refuseLoosePercent(tree, byId, names, notes);
     // Of the whole formula, also the part of SE that is not used now.
     tokens.forEach(({ type, value }, index) => {
       if (type === "number" && tokens[index + 1].value !== "%") noteThousands(value, notes);
