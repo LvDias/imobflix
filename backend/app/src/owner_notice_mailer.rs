@@ -82,7 +82,8 @@ impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
                 "Na conta {account}, pediram para apagar dados de um cliente que você trouxe.\n\n\
                  Você pode contestar até o fim do dia {until}. Se não contestar, os dados são \
                  apagados depois dessa data, quando nada mais obrigar a guardá-los, e não dá para desfazer.\n\n\
-                 Veja em:\n{link}\n"
+                 Veja em:\n{link}\n\n\
+                 Responder a este e-mail não vale como contestação. Responda só pelo link.\n"
             )
         })
         .await

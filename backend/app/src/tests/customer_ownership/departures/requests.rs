@@ -341,6 +341,10 @@ async fn an_erasure_waits_for_the_copy_and_applies_on_the_eleventh_day(pool: PgP
     let told = &sent[0].text;
     assert!(told.contains("Responda até o fim do dia"), "{told}");
     assert!(told.contains("Sem resposta até lá"), "{told}");
+    assert!(
+        told.contains("Responder a este e-mail não vale como resposta ao pedido."),
+        "{told}"
+    );
     assert!(sent[0].subject.starts_with("Responda até "));
     assert!(!told.contains("Cliente"), "{told}");
     assert!(told.contains("nunca pede sua senha"), "{told}");

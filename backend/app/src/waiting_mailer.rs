@@ -122,7 +122,8 @@ impl WaitingMailer for EmailWaitingMailer {
             subject,
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
-                 {}/configuracoes/seguranca/saidas/{}\n{again}{NEVER_ASKS}",
+                 {}/configuracoes/seguranca/saidas/{}\n\n\
+                 Responder a este e-mail não vale como resposta ao pedido. Responda só pelo link.\n{again}{NEVER_ASKS}",
                 self.web_url, email.departure_id
             ),
         };
