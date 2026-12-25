@@ -566,6 +566,33 @@ describe("exporting", () => {
     expect(notice.closest("[tabindex]")).toHaveFocus();
   });
 
+  it("says in which rentals a text was left out of the file, and nothing when there is none", async () => {
+    const rental = (property_code: string, has_ending_reason: boolean, has_adjustment_index: boolean) => ({
+      property_code,
+      has_ending_reason,
+      has_adjustment_index,
+    });
+    let rentals = [
+      rental("IM-0042", true, false),
+      rental("IM-0042", false, true),
+      rental("IM-0050", false, true),
+      rental("IM-0061", false, false),
+    ];
+    server.use(
+      http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 1, rentals } })),
+    );
+    open();
+    await press("Exportar dados");
+    await press("Baixar arquivo");
+    const notice = await screen.findByText(/Confira em IM-0042 e IM-0050 e entregue à parte o que for desta pessoa\.$/);
+    expect(notice.closest("[tabindex]")).toHaveFocus();
+    expect(notice.closest("[tabindex]")).toHaveTextContent("1 arquivo de negócio removido");
+    rentals = [rental("IM-0061", false, false)];
+    await press("Baixar arquivo");
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/entregue à parte/)).not.toBeInTheDocument();
+  });
+
   it("has its own text for the limit of the hour", async () => {
     server.use(
       http.post("*/api/contacts/:id/exports", () => refuse(429, { code: "rate_limited" }, { "Retry-After": "600" })),

@@ -87,6 +87,8 @@ function ExportForm({
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [unopenable, setUnopenable] = useState(0);
+  // The codes of the properties whose rental has a text that the file leaves out.
+  const [unread, setUnread] = useState<string[]>([]);
 
   useEffect(
     () => () => {
@@ -104,12 +106,15 @@ function ExportForm({
     setPending(true);
     setFailure(undefined);
     setUnopenable(0);
+    setUnread([]);
     try {
       const content = await exportContact(contactId, attempt.signal);
       if (!attempt.signal.aborted) {
         download(content);
         toast.success("Arquivo baixado.");
         setUnopenable(content.files_of_removed_deals);
+        const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index);
+        setUnread([...new Set(rentals?.map(({ property_code }) => property_code))]);
       }
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
@@ -133,17 +138,29 @@ function ExportForm({
           <FormAlert>{failure}</FormAlert>
         </div>
       )}
-      {unopenable > 0 && (
-        <div ref={focusOnMount} tabIndex={-1}>
-          <Alert role="note">
-            <TriangleAlert className="text-warning!" aria-hidden />
-            <AlertDescription className="text-foreground">
-              {unopenable === 1
-                ? "1 arquivo de negócio removido não pode ser aberto aqui."
-                : `${unopenable} arquivos de negócios removidos não podem ser abertos aqui.`}{" "}
-              Fale com o suporte.
-            </AlertDescription>
-          </Alert>
+      {(unopenable > 0 || unread.length > 0) && (
+        <div ref={focusOnMount} tabIndex={-1} className="space-y-3">
+          {unopenable > 0 && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">
+                {unopenable === 1
+                  ? "1 arquivo de negócio removido não pode ser aberto aqui."
+                  : `${unopenable} arquivos de negócios removidos não podem ser abertos aqui.`}{" "}
+                Fale com o suporte.
+              </AlertDescription>
+            </Alert>
+          )}
+          {unread.length > 0 && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">
+                O índice de reajuste e o motivo do encerramento das locações não vão no arquivo, porque podem falar de
+                outra pessoa. Confira em {new Intl.ListFormat("pt-BR").format(unread)} e entregue à parte o que for desta
+                pessoa.
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
       )}
       <div className="space-y-2 text-sm">
