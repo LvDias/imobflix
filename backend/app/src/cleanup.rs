@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::photo_space::OperatorAlert;
+use crate::routines;
 
 /// The storage of the cleanups. The database already says that these files were erased, so this tells the operation of
 /// what fails twice in a row. A round tries each path once, and the next one is an hour later for the files of
@@ -124,9 +125,17 @@ pub fn start(
         ..properties.clone()
     };
     [
-        tokio::spawn(auth::clean_up(auth)),
-        tokio::spawn(customers::clean_up(customers)),
-        tokio::spawn(properties::clean_up_photos(properties.clone())),
-        tokio::spawn(properties::clean_up_documents(properties)),
+        routines::start("cleanup of profiles", auth, auth::clean_up),
+        routines::start("cleanup of customers", customers, customers::clean_up),
+        routines::start(
+            "cleanup of photos",
+            properties.clone(),
+            properties::clean_up_photos,
+        ),
+        routines::start(
+            "cleanup of files of properties",
+            properties,
+            properties::clean_up_documents,
+        ),
     ]
 }

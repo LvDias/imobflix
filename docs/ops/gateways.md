@@ -89,7 +89,9 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
-**Known limit:** nobody watches the cleanups themselves. If a defect of the code ends one of them, it stays stopped until the API starts again, with no e-mail. The log then has a line with `panicked at`.
+**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again in a minute`, with its name in `routine`. Send both to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
+
+**Known limit:** no e-mail tells of it. If the same file, customer or event ends the routine every time, the two lines repeat every minute and what comes after it waits. Only the queue of events has an alert, "a fila de eventos está parada", after an hour.
 
 ## What to watch in the logs
 
@@ -98,6 +100,7 @@ No line has an address, phone, code or key. A line of a request has its `method`
 | Log | Level | Do |
 |---|---|---|
 | `request failed` | error | read `route` and `error`. `external service failed` is a file or a message: for a file, `status` and the code are what the storage answered, and `dispatch failure` means that it was not reached |
+| `the code panicked` | error | a defect of the code: send `file`, `line` and, inside a request, its `route` to whoever fixes it |
 | `Resend accepted the e-mail` | info | not proof that it arrived. Search its `id` in the panel of Resend: a full mailbox, a wrong address and spam are only there |
 | `Resend refused the e-mail` | error | read `status` and `name` (section 2.3): key, domain or quota |
 | `Resend failed for now` | warn | nothing if isolated; the API tries up to 3 times with the same key |

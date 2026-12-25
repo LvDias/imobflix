@@ -1,5 +1,6 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use shared_kernel::{Actor, AuditAction, AuditChanges, OutboxEvent, UseCaseError, clock};
+use tracing::Span;
 use uuid::Uuid;
 
 use super::{PhotoDesk, PhotoView, erase_files};
@@ -41,7 +42,16 @@ impl SendPhotoUseCase {
         let writer = self.desk.writer(actor, request.owner).await?;
         let kind = request.owner.kind();
         let file = PhotoFile::parse(request.bytes, kind)?;
-        if self.desk.photo_limits.is_too_large(&file) {
+        let limits = self.desk.photo_limits.clone();
+        let span = Span::current();
+        // A decoder may panic with a damaged file, and that must not take the connection with it.
+        let looked = tokio::task::spawn_blocking(move || {
+            span.in_scope(|| (limits.is_too_large(&file), file))
+        });
+        let Ok((is_too_large, file)) = looked.await else {
+            return Err(PhotoFile::unreadable(kind));
+        };
+        if is_too_large {
             return Err(PhotoFile::too_many_pixels(kind));
         }
         let mut sha256 = [0; 32];
