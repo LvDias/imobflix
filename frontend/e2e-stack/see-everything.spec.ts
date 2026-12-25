@@ -84,7 +84,7 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
     await form.getByRole("radio", { name: "Casa", exact: true }).click();
     await form.getByRole("button", { name: "Continuar" }).click();
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
     await form.getByRole("button", { name: "Continuar" }).click();
@@ -248,7 +248,7 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByLabel("Nome do empreendimento").fill(launch);
     await form.getByLabel("Construtora").fill("Construtora Exemplo");
     await form.getByLabel("Categoria principal").selectOption("Apartamento");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();

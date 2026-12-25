@@ -532,7 +532,7 @@ describe("registering", () => {
     await userEvent.click(within(dialog).getByRole("radio", { name: purpose }));
     await userEvent.click(within(dialog).getByRole("radio", { name: category }));
     await next(dialog, where);
-    await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
+    await userEvent.type(within(dialog).getByLabelText("Estado (UF)"), "GO");
     await userEvent.type(within(dialog).getByLabelText("Cidade"), "Goiânia");
     await userEvent.type(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
   }
@@ -852,7 +852,10 @@ describe("registering", () => {
       serveOne(new Promise((resolve) => (arrive = resolve)));
       const { client } = open("?novo=1");
       const dialog = await sheet();
-      await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "SP");
+      await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
+      await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+      await next(dialog, where);
+      await userEvent.type(within(dialog).getByLabelText("Estado (UF)"), "SP");
       arrive();
       await waitFor(() => expect(client.isFetching()).toBe(0));
       expect(within(dialog).getByLabelText("Estado (UF)")).toHaveValue("SP");
@@ -870,9 +873,13 @@ describe("registering", () => {
     await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: "Casa" }));
     await next(dialog, where);
-    await waitFor(() => expect(options("Cidade")).toEqual(["Goiânia", "São Paulo"]));
-    await userEvent.selectOptions(within(dialog).getByLabelText("Estado (UF)"), "GO");
-    expect(options("Cidade")).toEqual(["Goiânia"]);
+    const city = within(dialog).getByLabelText("Cidade");
+    const cities = () => within(dialog).queryAllByRole("option").map((option) => option.getAttribute("aria-label"));
+    await userEvent.click(city);
+    await waitFor(() => expect(cities()).toEqual(["Goiânia, GO", "São Paulo, SP"]));
+    await userEvent.type(within(dialog).getByLabelText("Estado (UF)"), "GO");
+    await userEvent.click(city);
+    await waitFor(() => expect(cities().slice(0, 2)).toEqual(["Goiânia", "Abadia de Goiás"]));
     await userEvent.type(within(dialog).getByLabelText("Cidade"), "goiania");
     expect(options("Bairro")).toEqual(["Centro", "Setor Bueno"]);
   });

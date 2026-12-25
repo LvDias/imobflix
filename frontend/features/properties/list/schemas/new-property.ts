@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { invalidMoney, parseMoney } from "@/components/shared/money";
+import { isState, notAState } from "@/lib/states";
 import type { NewProperty } from "../../shared/api/use-properties";
 import { checkDetails, emptyDetails, reportTo, toDetailsBody, type Details } from "../../shared/details";
 import { hasRent, hasSale, type Category, type Purpose } from "../../shared/options";
@@ -37,6 +38,7 @@ export const newPropertySchema = z.custom<NewPropertyValues>().superRefine((valu
   if (!purpose) report("purpose", "Escolha a finalidade.");
   if (!category) report("category", "Escolha a categoria.");
   if (!state) report("state", "Escolha o estado.");
+  else if (!isState(state)) report("state", notAState);
   report("city", city.trim() ? tooLong(city, 120) : "Informe a cidade.");
   report("district", district.trim() ? tooLong(district, 120) : "Informe o bairro.");
   for (const [field, applies] of [

@@ -237,6 +237,7 @@ None. Dates use the native `input type="date"`, menus are sheets, upload progres
 | `MoneyField` | amount in reais, sent in cents | `screens/phase-2-shared.md` |
 | `DateField` | native date, optional time and shortcuts | `screens/phase-2-shared.md` |
 | `InternationalPhoneField` | country + number | `screens/phase-2-shared.md` |
+| `Combobox`, `StateField`, `CityField` | text field with a list to choose from; state and city of Brazil | `screens/phase-2-shared.md` |
 | `ContactSearch`, `PossibleMatches` | find a customer, avoid registering twice | `screens/phase-2-shared.md` |
 | `LabelBadge`, `LabelPicker` | labels, always color and name | `screens/phase-2-shared.md` |
 | `MemberPicker` | one or several members | `screens/phase-2-shared.md` |

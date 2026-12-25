@@ -32,7 +32,7 @@ test("a development goes from the registration to a price list, removed and rest
     await form.getByLabel("Nome do empreendimento").fill(name);
     await form.getByLabel("Construtora").fill("Construtora Exemplo");
     await form.getByLabel("Categoria principal").selectOption("Apartamento");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();

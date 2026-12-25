@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isState, notAState } from "@/lib/states";
 import { tooLong } from "../../shared/text";
 import type { Category } from "../../shared/options";
 import { formatMonth, type Works } from "../format";
@@ -42,7 +43,10 @@ const names = {
 
 export const newDevelopmentSchema = z.object({
   ...names,
-  state: required("Escolha o estado.", 2),
+  state: z.string().superRefine((state, context) => {
+    const problem = !state ? "Escolha o estado." : isState(state) ? undefined : notAState;
+    if (problem) context.addIssue({ code: "custom", message: problem });
+  }),
   city: required("Informe a cidade.", 120),
   district: required("Informe o bairro.", 120),
 });

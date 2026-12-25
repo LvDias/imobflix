@@ -55,7 +55,7 @@ describe("identity and address fields", () => {
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
     await userEvent.type(screen.getByLabelText("RG"), "12.345-x");
     await userEvent.type(screen.getByLabelText("CEP"), "74000000");
-    await userEvent.selectOptions(screen.getByLabelText("Estado (UF)"), "GO");
+    await userEvent.type(screen.getByLabelText("Estado (UF)"), "GO");
     await save();
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(onSave.mock.calls[0][0]).toMatchObject({

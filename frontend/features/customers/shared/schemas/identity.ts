@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { invalidDocument, isValidDocument, type DocumentType } from "@/components/shared/document-number";
+import { isState, notAState } from "@/lib/states";
 import { text } from "./text";
 
 const shortText = text(120);
@@ -33,7 +34,7 @@ export const addressSchema = z.object({
   complement: shortText,
   district: shortText,
   city: shortText,
-  state: z.string(),
+  state: z.string().refine((state) => !state || isState(state), notAState),
 });
 
 export type AddressValues = z.input<typeof addressSchema>;

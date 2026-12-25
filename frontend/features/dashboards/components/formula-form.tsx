@@ -1,5 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
+import { Combobox } from "@/components/shared/combobox";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
@@ -53,12 +54,8 @@ export function FormulaForm({
   const [chosen, setChosen] = useState<Unit | undefined>(start.format ?? undefined);
   const [isTried, setTried] = useState(false);
   const [suggested, setSuggested] = useState<ReturnType<typeof suggestionsFor>>();
-  const [place, setPlace] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const caret = useRef<number>(undefined);
-  const listId = useId();
-  const found = suggested?.found ?? [];
-  const isOpen = found.length > 0;
 
   useEffect(() => {
     if (!isNew) return;
@@ -75,18 +72,6 @@ export function FormulaForm({
     input.current?.setSelectionRange(caret.current, caret.current);
     caret.current = undefined;
   }, [typed]);
-  useEffect(() => {
-    if (!isOpen) return;
-    // The sheet listens on the document and would close: the first Escape is of the list.
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      setSuggested(undefined);
-    };
-    window.addEventListener("keydown", close, true);
-    return () => window.removeEventListener("keydown", close, true);
-  }, [isOpen]);
 
   const outcome = useMemo(() => toSaved(settled, id, all), [settled, id, all]);
   const saved = "saved" in outcome ? outcome.saved : undefined;
@@ -109,20 +94,6 @@ export function FormulaForm({
     write(next.text, next.caret);
   }
 
-  function suggest(field: HTMLInputElement) {
-    setSuggested(suggestionsFor(field.value.slice(0, field.selectionStart ?? field.value.length), others));
-    setPlace(0);
-  }
-
-  function onKeyDown(event: React.KeyboardEvent) {
-    if (!suggested || !isOpen) return;
-    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-    if (step) setPlace((place + step + found.length) % found.length);
-    else if (event.key === "Enter") insert(found[place].text, suggested.typed);
-    else return;
-    event.preventDefault();
-  }
-
   function submit(event: React.FormEvent) {
     event.preventDefault();
     setTried(true);
@@ -140,60 +111,23 @@ export function FormulaForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      <div className="relative">
-        <FormField label="Fórmula" error={message}>
-          {(control) => (
-            <Input
-              {...control}
-              ref={input}
-              role="combobox"
-              aria-expanded={isOpen}
-              aria-controls={isOpen ? listId : undefined}
-              aria-autocomplete="list"
-              aria-activedescendant={isOpen ? `${listId}-${place}` : undefined}
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              className="font-mono"
-              value={typed}
-              onChange={(event) => {
-                write(event.target.value);
-                suggest(event.target);
-              }}
-              onKeyDown={onKeyDown}
-              onBlur={() => setSuggested(undefined)}
-            />
-          )}
-        </FormField>
-        {isOpen && (
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label="Sugestões"
-            className="absolute inset-x-0 z-10 mt-1 max-h-60 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-          >
-            {found.map(({ name, about, text }, index) => (
-              <li
-                key={text}
-                id={`${listId}-${index}`}
-                ref={index === place ? (item) => item?.scrollIntoView?.({ block: "nearest" }) : undefined}
-                role="option"
-                aria-label={`${name}, ${about}`}
-                aria-selected={index === place}
-                className={cn("flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 rounded-sm px-2 py-1 text-sm md:min-h-9", index === place && "bg-accent text-accent-foreground")}
-                // The field keeps the focus, and the cursor its place.
-                onPointerDown={(event) => event.preventDefault()}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => insert(text, suggested?.typed)}
-              >
-                <span className="min-w-0 font-medium wrap-anywhere">{name}</span>
-                <span className="text-xs">{about}</span>
-              </li>
-            ))}
-          </ul>
+      <FormField label="Fórmula" error={message}>
+        {(control) => (
+          <Combobox
+            {...control}
+            ref={input}
+            autoCapitalize="none"
+            className="font-mono"
+            value={typed}
+            options={(suggested?.found ?? []).map((one) => ({ ...one, key: one.text }))}
+            onType={(text, field) => {
+              write(text);
+              setSuggested(suggestionsFor(text.slice(0, field.selectionStart ?? text.length), others));
+            }}
+            onPick={({ text }) => insert(text, suggested?.typed)}
+          />
         )}
-      </div>
+      </FormField>
       <section aria-label="Como vai ficar" className="space-y-1 rounded-lg border p-3">
         <h3 className="text-sm font-medium">Como vai ficar</h3>
         <div role="status">
