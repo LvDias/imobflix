@@ -7122,7 +7122,7 @@ export interface components {
         };
         ErasureToConfirmListResponse: {
             data: components["schemas"]["ErasureToConfirmDto"][];
-            /** @description Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list once that copy is made, never because the property arrived. */
+            /** @description Requests recorded after they left, which wait by themselves: the agency keeps the only copy of a property that left with the broker and names the person. Never which property. One leaves the list only when the routine runs: once that copy is made, never because the property arrived, or once the agency loses its own copy. Who a closed deal keeps is never here. */
             waits_for_property_copy: components["schemas"]["ErasureToConfirmDto"][];
         };
         ErrorBody: {
