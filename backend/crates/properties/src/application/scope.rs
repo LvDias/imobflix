@@ -98,7 +98,7 @@ impl Scope {
 
     /// The ones whose `access` is at least this.
     pub fn seen(&self, at_least: Access) -> SeenBy {
-        let captor = self.agency_member_id.filter(|_| self.can_be_captor);
+        let captor = self.captor_id();
         let reach = match (self.agency_member_id, at_least) {
             (None, _) => Reach::Account,
             (Some(_), _) if !self.can_read => Reach::Nothing,
@@ -111,7 +111,7 @@ impl Scope {
 
     /// The ones that `can_remove` allows.
     pub fn removable(&self, member_id: Uuid) -> SeenBy {
-        let captor = self.agency_member_id.filter(|_| self.can_be_captor);
+        let captor = self.captor_id();
         match self.agency_member_id {
             _ if !self.can_write => self.reading(Reach::Nothing, None),
             None if self.is_manager => self.reading(Reach::Account, None),
@@ -130,10 +130,18 @@ impl Scope {
         }
     }
 
+    /// Who the person is as a captor. `None` for who cannot be one.
+    pub fn captor_id(&self) -> Option<Uuid> {
+        self.agency_member_id.filter(|_| self.can_be_captor)
+    }
+
+    /// The routes that write are closed to the agencies, so what an answer says that the person may do is no.
+    pub fn has_open_writes(&self) -> bool {
+        self.agency_member_id.is_none()
+    }
+
     pub fn is_captor(&self, listing: &Listing) -> bool {
-        self.can_be_captor
-            && self.agency_member_id.is_some()
-            && listing.captor_member_id == self.agency_member_id
+        self.captor_id().is_some() && listing.captor_member_id == self.captor_id()
     }
 
     /// `member_id` counts only in an individual account, where who registered it also removes it.

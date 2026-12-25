@@ -123,6 +123,8 @@ fn everything() -> PropertyFilter {
         bedrooms_from: None,
         without_anonymized: false,
         authorization: None,
+        belongs_to: None,
+        captor_member_ids: vec![],
         sort: PropertySort::Updated,
     }
 }
@@ -319,6 +321,41 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
                 .filter(|it| expected.contains(&it.record().id));
             let shown: Vec<_> = shown.map(|it| it.data().district.clone()).collect();
             assert_eq!(districts, shown, "{who}");
+
+            let captors = scene.repository.list_captors(scope.seen(level)).await;
+            let mut captors = captors.unwrap();
+            captors.sort_unstable();
+            let captor_of = |it: &Property| {
+                let listing = it.record().listing.as_ref()?;
+                listing.captor_member_id
+            };
+            let seen = || {
+                stored
+                    .iter()
+                    .filter(|it| expected.contains(&it.record().id))
+            };
+            let mut of_them: Vec<_> = seen().filter_map(captor_of).collect();
+            of_them.sort_unstable();
+            of_them.dedup();
+            assert_eq!(captors, of_them, "{who}");
+
+            for side in BelongsTo::ALL {
+                for captor in [vec![], vec![colleague], vec![me, colleague]] {
+                    let filter = PropertyFilter {
+                        belongs_to: Some(*side),
+                        captor_member_ids: captor.clone(),
+                        ..everything()
+                    };
+                    let listed = scene.repository.list(scope.seen(level), &filter, page);
+                    let is_kept = |it: &&Property| {
+                        let listing = it.record().listing.as_ref();
+                        listing.is_some_and(|listing| listing.belongs_to == *side)
+                            && captor.iter().all(|id| captor_of(it) == Some(*id))
+                    };
+                    let kept = seen().filter(is_kept).count() as u64;
+                    assert_eq!(listed.await.unwrap().1, kept, "{who} {side:?} {captor:?}");
+                }
+            }
         }
     }
 

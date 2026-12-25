@@ -284,6 +284,13 @@ impl Hidden {
         moved.execute(&self.scene.api.pool).await.unwrap();
     }
 
+    /// As one of the members of the account, whose name the answers have.
+    async fn member(&self) -> Uuid {
+        let context = &self.scene.api.context;
+        let members = context.members.list_active(self.scene.owner.workspace_id());
+        members.await.unwrap()[0].id
+    }
+
     fn person(&self, permissions: &[&str], member_id: Uuid) -> Actor {
         let account = self.scene.owner.workspace_id();
         self.scene
@@ -361,7 +368,8 @@ const MONTHS: [&str; 3] = [
 ];
 const REMOVED: &str = "/properties/removed";
 /// Whole, without pages.
-const WITHOUT_TOTAL: [&str; 3] = [
+const WITHOUT_TOTAL: [&str; 4] = [
+    "GET /properties/captors",
     "GET /properties/places",
     "POST /properties/matches",
     "POST /properties/matches/registry-number",
@@ -411,7 +419,7 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
 #[sqlx::test(migrations = false)]
 async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
     let hidden = Hidden::new(&pool).await;
-    let captor = Uuid::now_v7();
+    let captor = hidden.member().await;
     let owner = hidden.person(&WHOLE, Uuid::now_v7());
     let colleague = hidden.person(&BROKER, Uuid::now_v7());
     let of_captor = hidden.person(&BROKER, captor);
@@ -423,7 +431,11 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
     for belongs_to in ["captor", "agency"] {
         hidden.belongs(belongs_to, captor).await;
         for route in routes.iter().filter(|route| *route != "POST /properties") {
-            let of_the_team = ["GET /properties", "GET /properties/places"];
+            let of_the_team = [
+                "GET /properties",
+                "GET /properties/captors",
+                "GET /properties/places",
+            ];
             let is_seen = belongs_to == "agency" && of_the_team.contains(&route.as_str());
             for (who, expected) in [
                 (&owner, 1),
@@ -570,6 +582,17 @@ async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: 
     }
 }
 
+/// Whether a field anywhere says that the person can do something.
+fn promises(answer: &Value) -> bool {
+    match answer {
+        Value::Object(fields) => fields.iter().any(|(name, value)| {
+            (name.starts_with("can_") && *value == json!(true)) || promises(value)
+        }),
+        Value::Array(rows) => rows.iter().any(promises),
+        _ => false,
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) {
     let mut hidden = Hidden::new(&pool).await;
@@ -605,10 +628,62 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                 let (status, answer) = hidden.answer(person, route, sample, None).await;
                 let expected = if is_open { 200 } else { 404 };
                 assert_eq!(status, expected, "{route} {answer}");
+                // No button for what the closed routes would refuse.
+                assert!(!promises(&answer), "{route} {answer}");
             }
         }
         // The four that reveal something are audited, once for each person, and nothing else is recorded.
         let revealed = if agency_properties_enabled { 8 } else { 0 };
         assert_eq!(hidden.trace().await, (before.0 + revealed, before.1));
+    }
+}
+
+/// Rui owns it, rents it out and signed, and is the customer of another broker.
+#[sqlx::test(migrations = false)]
+async fn who_captures_reads_the_people_of_others_by_name_and_never_by_id(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    let captor = hidden.person(&BROKER, captor);
+    let (rui, lia) = (hidden.scene.rui, hidden.scene.lia);
+    let read = async |route: &str| {
+        let (status, answer) = hidden.answer(&captor, route, only(""), None).await;
+        assert_eq!(status, 200, "{route} {answer}");
+        answer["data"].clone()
+    };
+    for is_seen in [true, false] {
+        let reference = (!is_seen).then(|| hidden.scene.api.owners.hide(rui));
+        let owners = read("GET /properties/{id}/owners").await;
+        let authorizations = read("GET /properties/{id}/authorizations").await;
+        let rentals = read("GET /properties/{id}/rentals").await;
+        let whatsapp = "+5562900000001";
+        let mut owner = json!({ "contact_id": is_seen.then_some(rui), "name": "Rui Inventado",
+            "whatsapp": whatsapp, "is_removed": false });
+        if let Some(reference) = reference {
+            owner["reference"] = json!(reference);
+        }
+        assert_eq!(owners["owners"], json!([owner]));
+        // Beside a customer of the captor these stay as they were.
+        let mut person = owner.clone();
+        if is_seen {
+            person.as_object_mut().unwrap().remove("whatsapp");
+        }
+        assert_eq!(authorizations[0]["signers"], json!([person]));
+        assert_eq!(rentals[0]["landlords"], json!([person]));
+        let tenant = json!({ "contact_id": lia, "name": "Lia Vizinha", "is_removed": false });
+        assert_eq!(rentals[0]["tenants"], json!([tenant]));
+        for answer in [&owners, &authorizations, &rentals] {
+            let has_id = answer.to_string().contains(&rui.to_string());
+            assert_eq!(has_id, is_seen, "{answer}");
+        }
+    }
+    for list in ["of-owner", "rentals-of"] {
+        let of = async |id: Uuid| {
+            let route = format!("GET /properties/{list}/{id}");
+            hidden.answer(&captor, &route, only(""), None).await
+        };
+        let hidden_one = of(rui).await;
+        assert_eq!(hidden_one.0, 404, "{}", hidden_one.1);
+        assert_eq!(hidden_one, of(Uuid::now_v7()).await, "{list}");
     }
 }

@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
-use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+use crate::enterprise::value_objects::{
+    BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredProperty {
@@ -58,6 +60,9 @@ pub struct PropertyFilter {
     pub bedrooms_from: Option<i16>,
     pub without_anonymized: bool,
     pub authorization: Option<AuthorizationFilter>,
+    pub belongs_to: Option<BelongsTo>,
+    /// Each of these has to be the captor, so two different ones find nothing.
+    pub captor_member_ids: Vec<Uuid>,
     pub sort: PropertySort,
 }
 
@@ -162,6 +167,9 @@ pub trait PropertyRepository: Send + Sync {
         seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError>;
+
+    /// Each one once, in no order.
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError>;
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError>;
 

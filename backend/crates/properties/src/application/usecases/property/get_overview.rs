@@ -61,17 +61,16 @@ mod tests {
         for (side, overview) in [(BelongsTo::Agency, None), (BelongsTo::Captor, Some(404))] {
             let created = scene.register_for(&captor, Some(side)).await.unwrap();
             let id = created.stored.property.record().id;
-            for (reader, is_captor, can_change_captor) in [
-                (&captor, true, false),
-                (&owner, false, side == BelongsTo::Agency),
-            ] {
+            for (reader, is_captor) in [(&captor, true), (&owner, false)] {
                 let listing = scene.get(reader, id).await.unwrap().listing.unwrap();
                 let expected = ListingDetails {
                     belongs_to: side,
                     captor: Some("Captadora".into()),
                     is_captor,
-                    can_edit: true,
-                    can_change_captor,
+                    sees_everything: true,
+                    // Until the routes that write open.
+                    can_edit: false,
+                    can_change_captor: false,
                 };
                 assert_eq!(listing, expected);
                 assert_eq!(scene.overview(reader, id).await.unwrap().listing, expected);
@@ -87,7 +86,8 @@ mod tests {
                     None => {
                         let listing = read.unwrap().listing;
                         assert_eq!(listing.captor.as_deref(), Some("Captadora"));
-                        assert!(!listing.is_captor && !listing.can_edit);
+                        assert!(!listing.is_captor && !listing.sees_everything);
+                        assert!(!listing.can_edit);
                         assert!(!listing.can_change_captor);
                     }
                 }

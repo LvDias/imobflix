@@ -2,6 +2,7 @@ use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use super::RentalFileDesk;
+use crate::application::scope::Scope;
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::entities::RentalFile;
 
@@ -44,7 +45,7 @@ impl ListRentalFilesUseCase {
             let name = names.get(&file.record().sent_by_member_id).cloned();
             (file, name)
         };
-        let can_remove = actor.require(WRITE).is_ok();
+        let can_remove = Scope::from(actor).has_open_writes() && actor.require(WRITE).is_ok();
         Ok(ListRentalFilesResponse {
             data: files.into_iter().map(named).collect(),
             can_send: can_remove

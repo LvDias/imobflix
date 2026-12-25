@@ -143,6 +143,18 @@ fn keeps(property: &Property, filter: &PropertyFilter) -> bool {
         && filter
             .category
             .is_none_or(|category| category == data.category)
+        && is_of(property.record().listing.as_ref(), filter)
+}
+
+fn is_of(listing: Option<&Listing>, filter: &PropertyFilter) -> bool {
+    let captor = listing.and_then(|listing| listing.captor_member_id);
+    filter
+        .belongs_to
+        .is_none_or(|side| listing.is_some_and(|listing| listing.belongs_to == side))
+        && filter
+            .captor_member_ids
+            .iter()
+            .all(|id| captor == Some(*id))
 }
 
 #[async_trait]
@@ -282,6 +294,17 @@ impl PropertyRepository for InMemoryPropertyRepository {
             })
         };
         Ok(paged(self.read_seen(seen, true, removed), page))
+    }
+
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {
+        let captor = |row: &Row| {
+            let listing = row.stored.property.record().listing.as_ref()?;
+            listing.captor_member_id
+        };
+        let mut captors = self.read_seen(seen, false, captor);
+        captors.sort_unstable();
+        captors.dedup();
+        Ok(captors)
     }
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
