@@ -20,7 +20,7 @@ import { changedNumbers, commissionOf, counted, doneText, noChoices, withTicks, 
 import { suggestedColumns, type ColumnValues } from "../schemas/import";
 
 type Sent = { file: File; account: string; table?: StatementColumns };
-export type Picked = { filter: "sem-categoria" | "mesma-comissao" | "mudaram"; label: string; numbers: ReadonlySet<number> };
+export type Picked = { filter: "sem-categoria" | "mesma-comissao" | "mudaram"; label: string; numbers: ReadonlySet<number>; isRefused?: boolean };
 export type ImportResult = {
   id: string;
   account: string;
@@ -165,7 +165,7 @@ export function useImportFlow(book: Book) {
       const numbers = new Set([...changed, ...again.map(({ line }) => line.number)]);
       change({
         changed: again.length > 0 ? failure.detail?.message : situationsChanged(changed.length),
-        picked: numbers.size > 0 ? { filter: "mudaram", label: "Mudaram", numbers } : undefined,
+        picked: numbers.size > 0 ? { filter: "mudaram", label: "Mudaram", numbers, isRefused: again.length > 0 } : undefined,
       });
       show(numbers.size > 0 ? "mudaram" : null);
     } catch (reading) {
