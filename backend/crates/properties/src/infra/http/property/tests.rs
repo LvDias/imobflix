@@ -182,6 +182,10 @@ async fn a_property_is_registered_completed_repriced_sold_removed_and_restored(p
         ("status=all&state=go&city=goiania&district=setor%20bueno", 1),
         ("status=all&state=&city=&district=", 1),
         ("status=all&state=sp", 0),
+        ("status=all&text=GOIANIA", 1),
+        ("status=all&text=bueno%20goi%C3%A2nia", 1),
+        ("status=all&text=anapolis", 0),
+        ("status=all&text=74000", 0),
     ] {
         assert_eq!(listed(query).await, total, "{query}");
     }

@@ -737,10 +737,81 @@ async fn with_the_rent_paid_to_the_landlord_only_the_fee_is_received(pool: PgPoo
         (&json!(0), &json!(12_500))
     );
     assert_eq!(shown["landlords"], json!([]));
+    let old = months.get(&format!("months/{}", month_in(-2))).await;
+    assert_eq!(
+        (&old["situation"], &old["late_tenants"]),
+        (&json!("late"), &Value::Null)
+    );
     let lines = months.get(&format!("months/{month}/changes")).await;
     assert_eq!(lines[0]["content"]["fee_kind"], "administration");
     assert_eq!(lines[1]["content"]["fee_kind"], "brokerage");
     assert_eq!(lines[1]["content"]["reason"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_a_late_month_paid_to_the_broker_says_how_to_write_to_the_tenant(pool: PgPool) {
+    const WHATSAPP: &str = "+5562900000001";
+    let months = Months::on(&pool).await;
+    let owners = &months.scene.api.owners;
+    let (account, lia) = (months.scene.owner.workspace_id(), months.scene.lia);
+    let caio = owners.add(account, "Caio Inquilino");
+    let add = "INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role) \
+               VALUES ($1, $2, $3, 'tenant')";
+    let add = sqlx::query(add).bind(account).bind(months.id).bind(caio);
+    add.execute(&pool).await.unwrap();
+    let late = format!("months/{}", month_in(-2));
+    let tenants = async || months.get(&late).await["late_tenants"].clone();
+    let shown =
+        |id: Uuid, name: &str| json!({ "contact_id": id, "name": name, "whatsapp": WHATSAPP });
+    let both = json!([shown(caio, "Caio Inquilino"), shown(lia, "Lia Vizinha")]);
+    assert_eq!(tenants().await, both);
+
+    // In no other reading, and never in what is kept.
+    let read = async |uri: &str| months.scene.read(&months.scene.owner, uri).await;
+    for uri in [
+        format!("{}/months", months.uri),
+        format!("{}/{late}/changes", months.uri),
+        "/properties/rental-months?filter=late".into(),
+        "/properties/rental-months/summary".into(),
+        "/properties/rental-month-notices".into(),
+        format!("{}/rentals", months.scene.flat),
+    ] {
+        let answer = read(&uri).await.to_string();
+        assert!(!answer.contains(WHATSAPP), "{uri} {answer}");
+    }
+    let half = json!({ "kind": "receipt", "amount_cents": 125_000 });
+    let paid = months.add(month_in(-2), 0, half).await;
+    assert_eq!(paid.1["data"]["late_tenants"], both, "{}", paid.1);
+    let kept: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM kernel.outbox")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(!kept.is_empty() && !kept.iter().any(|one| one.contains(WHATSAPP)));
+
+    owners.remove(caio);
+    assert_eq!(tenants().await, json!([shown(lia, "Lia Vizinha")]));
+    owners.hide(lia);
+    assert_eq!(tenants().await, Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_month_that_is_not_late_does_not_say_how_to_write_to_the_tenant(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let late = month_in(-2);
+    let tenants = async |month: RentalMonth| {
+        let shown = months.get(&format!("months/{month}")).await;
+        shown["late_tenants"].is_null()
+    };
+    assert!(!tenants(late).await);
+    let next = month_in(1);
+    let advance = json!({ "kind": "receipt", "amount_cents": 1 });
+    let early = months.add(next, 0, advance).await;
+    assert_eq!(early.1["data"]["situation"], "due", "{}", early.1);
+    assert!(tenants(next).await);
+    let whole = json!({ "kind": "receipt", "amount_cents": 250_000 });
+    let paid = months.add(late, 0, whole).await;
+    assert_eq!(paid.1["data"]["situation"], "paid", "{}", paid.1);
+    assert!(tenants(late).await);
 }
 
 #[sqlx::test(migrations = false)]
