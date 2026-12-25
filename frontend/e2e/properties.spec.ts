@@ -26,6 +26,7 @@ const summary = (index: number, more: Partial<Summary> = {}): Summary => ({
   bedrooms: 3,
   parking_spaces: 2,
   updated_at: "2026-12-20T15:00:00Z",
+  is_new_arrival: false,
   ...more,
 });
 

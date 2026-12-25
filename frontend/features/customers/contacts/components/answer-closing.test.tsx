@@ -44,6 +44,7 @@ const waiting: ErasureRequest = {
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: true,
+  waits_for_property_copy: false,
   waiting_since: "2026-12-30T17:10:00Z",
 };
 const over = { contest_until: "2026-12-31", attach_needs_password: true };

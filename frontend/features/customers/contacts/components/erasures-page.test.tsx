@@ -33,6 +33,7 @@ const row = (id: string, over: Partial<ErasureRequest> = {}): ErasureRequest => 
   is_late: false,
   nobody_can_answer: false,
   waits_for_answer: false,
+  waits_for_property_copy: false,
   ...over,
 });
 const closed = { closed_at: "2027-01-05T15:00:00Z" };

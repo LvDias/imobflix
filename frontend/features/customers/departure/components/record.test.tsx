@@ -30,6 +30,12 @@ const mine: MyDeparture = {
   commissions_to_answer: 1,
   open_requests: 0,
   without_commission: 0,
+  customers_arrived: 0,
+  customers_waiting: 0,
+  documents_until_customers: 0,
+  properties_arrived: 0,
+  properties_total: 0,
+  is_late: false,
 };
 const theirs: MemberDeparture = {
   id: "saida",
