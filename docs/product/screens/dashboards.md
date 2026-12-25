@@ -111,7 +111,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
 - **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
-- **Erased in another place** (404): "Pronto" makes the panel again. When another one was already made there, it is the case above, so that there are never two.
+- **Erased in another place** (404): "Pronto" makes the panel again. When another one was already made there, it is the case above. Limit: two devices that save at the same instant may make two, and the page shows one.
 - **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
 - **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
 - **After a lost answer,** "Pronto" sends even when everything is back to how it began, and "Cancelar" reads the panel again and says "O último envio pode ter sido salvo." †
