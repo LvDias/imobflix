@@ -1,8 +1,10 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, is_heic};
 
 use super::ProfileFile;
 
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const HEIC_REFUSED: &str =
+    "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.";
 
 pub struct ImageFile {
     bytes: Vec<u8>,
@@ -33,11 +35,12 @@ impl ImageFile {
                 b'P',
                 ..,
             ] => ("webp", "image/webp"),
-            _ => {
-                return Err(UseCaseError::validation(
-                    file.as_str(),
-                    "Este arquivo não é uma imagem JPG, PNG ou WebP.",
-                ));
+            bytes => {
+                let message = match is_heic(bytes) {
+                    true => HEIC_REFUSED,
+                    false => "Este arquivo não é uma imagem JPG, PNG ou WebP.",
+                };
+                return Err(UseCaseError::validation(file.as_str(), message));
             }
         };
         Ok(Self {
@@ -82,9 +85,10 @@ mod tests {
             assert_eq!(image.extension(), extension);
             assert_eq!(image.content_type(), content_type);
         }
+        let error = ImageFile::parse(ProfileFile::CreciCard, HEIC.to_vec());
+        assert_eq!(error.err().unwrap().body().error.message, HEIC_REFUSED);
         for bytes in [
-            HEIC,
-            b"",
+            b"".as_slice(),
             b"GIF89a",
             b"%PDF-1.7",
             b"<svg xmlns='http://www.w3.org/2000/svg'/>",

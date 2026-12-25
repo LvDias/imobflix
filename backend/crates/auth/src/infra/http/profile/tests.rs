@@ -446,7 +446,10 @@ async fn wrong_files_return_422_and_ten_megabytes_pass(pool: PgPool) {
         ("/profile/creci-card", "creci_card"),
     ] {
         for (bytes, message) in [
-            (HEIC, "Este arquivo não é uma imagem JPG, PNG ou WebP."),
+            (
+                HEIC,
+                "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.",
+            ),
             (
                 b"".as_slice(),
                 "Este arquivo não é uma imagem JPG, PNG ou WebP.",
