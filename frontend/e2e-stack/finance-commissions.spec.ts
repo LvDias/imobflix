@@ -157,6 +157,11 @@ test("a value corrected after the payment closes again on the same day, with one
   expect(await commissions(context, "confirmed")).toEqual([]);
   const entries = await get<Entry[]>(context, `/finance/books/${company.id}/entries?year=2026&text=Casa&per_page=100`);
   expect(entries.map(({ status, amount }) => `${status} ${amount}`)).toEqual(["settled 1000000"]);
+
+  // The money is still in the book, so the warning is too.
+  await send(context, "POST", `/finance/commissions/${first}/resolution`, {});
+  expect(await commissions(context, "issues")).toEqual([]);
+  await openList(page, "a-revisar", again);
   await button(page, `Revisar ${deal}`).click();
   await expect(dialog(page, "Revisar comissão").getByText(again)).toBeVisible();
 });

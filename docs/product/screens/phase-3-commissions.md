@@ -46,7 +46,7 @@ A deal reopened **after some of the commission was already received, or with an 
 - With `transfer`, nothing was received, so "Já recebido" is not shown: `CircleAlert` "Negócio reaberto com parcela ligada a uma transferência", deal name, "Ainda aguardando: R$ 8.000,00". Text: "Nada foi alterado, porque uma parcela está ligada a uma transferência. Desfaça a ligação, decida o que fazer com os lançamentos e marque como resolvida." Never the name, the amount or the book of the other side.
 - "Ver lançamentos" opens the entries of this commission, where each can be cancelled or changed.
 - "Marcar como resolvida": `ConfirmDialog` (not destructive) "Marcar como resolvida?", "Os lançamentos ficam como estão agora.", "Marcar como resolvida". Toast "Pendência resolvida."
-- The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Pendências e confirme aqui só o que falta receber." †, on the card and again in the sheet "Revisar comissão". Limit: after "Marcar como resolvida" the API does not send it any more, and the sentence goes, with the entries still in the book.
+- The same deal closed again shows a new commission in A revisar, even while this one is pending: "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber." †, on the card and again in the sheet "Revisar comissão". It goes on after "Marcar como resolvida", while a settled entry of that commission is in the book: so it points to Lançamentos, and not to Pendências.
 
 ## Confirmed
 
