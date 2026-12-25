@@ -656,7 +656,7 @@ class Agency:
         self.give(self.handed_over, self.caio)
         self.expect_opens(self.handed_over, [True, False, True], "Bia gave a property to Caio, and does not open it any more")
         self.dora.ok("POST", f"{self.asked}/side-requests/{self.request}/accept")
-        self.ask(self.bia, self.taken)
+        self.late_request = self.ask(self.bia, self.taken)
 
     def let_bia_leave(self):
         version = self.bia.ok("GET", "/departure-preview")["version"]
@@ -665,8 +665,7 @@ class Agency:
         fates = psql("SELECT count(*) FILTER (WHERE transferred_at IS NOT NULL), count(*) FILTER (WHERE transferred_at IS NULL), "
                      "(SELECT count(*) FROM properties.side_requests WHERE status = 'open') "
                      "FROM properties.properties WHERE leaving_since IS NOT NULL")
-        # The one that Caio asked is open again since the plain restore.
-        expect(fates, "1|1|1", "one property left with Bia, another waits for a held deal, and the request of Bia ended")
+        expect(fates, "1|1|0", "one property left with Bia, another waits for a held deal, and the request of Bia ended")
         self.expect_bia_is_out("before any restore")
 
     def expect_bia_is_out(self, when):
@@ -810,7 +809,7 @@ def go_back_after_a_departure(terminal, account, agency, copy):
     when = "after going back with Bia out"
     agency.expect_state(terminal, wanted, f"{when}, what left, what waits and every request are as they were")
     agency.expect_bia_is_out(when)
-    agency.expect_request("open", when)
+    agency.expect_request("accepted", when)
     agency.give(agency.without_captor, agency.caio)
     agency.expect_opens(agency.without_captor, [True, False, True], f"{when}, Dora chooses who looks after what Bia left")
     account.expect_no_trace_of_rui(when)
@@ -861,7 +860,7 @@ def restore_the_copy(terminal, account, copy, copied_at):
 
     hidden = put_the_copy_in_place(terminal, copy)
     expect(hidden, [f"{account.ana.workspace}|{account.rui}", "CHECKED"], "step 4 hid only Rui, and ended with `CHECKED`")
-    expect(terminal.run(PLAIN, RESTORE, "for database in imobflix_before imobflix").split(), ["t|t", "t|t"], "both versions have properties and photos")
+    expect(terminal.run(PLAIN, RESTORE, "for database in imobflix_before imobflix").split(), ["t|t|t", "t|t|t"], "both versions have properties, photos and what an agency has")
     expect(terminal.run(PLAIN, RESTORE, "> departures.sql").split(), ["CHECKED"], "nobody left an agency")
     terminal.run(PLAIN, RESTORE, "> terms-acceptances-")
     [proof] = [name for name in os.listdir(terminal.folder) if name.startswith("terms-acceptances-")]
@@ -918,7 +917,6 @@ def main():
     deploy()
     account, agency = Account(), Agency()
     account.fill()
-    copied = agency.state()
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
     use_this_copy(copy)
@@ -936,11 +934,11 @@ def main():
     restore_the_copy(terminal, account, copy, copied_at)
     when = "after the plain restore"
     agency.sign_in()
-    agency.expect_state(terminal, copied, f"{when}, whose each property is and every request are as in the copy")
-    agency.expect_opens(agency.handed_over, [True, True, False], f"{when}, Bia opens the property again, as the guide says")
-    agency.expect_request("open", when)
-    agency.give(agency.handed_over, agency.caio)
-    agency.expect_opens(agency.handed_over, [True, False, True], f"{when}, Dora corrects who looks after it")
+    kept = [line for line in changed if agency.late_request not in line]
+    expect(len(kept), len(changed) - 1, "one request was made after the copy")
+    agency.expect_state(terminal, kept, f"{when}, whose each property is and every answer are as they were, and only the later request is lost")
+    agency.expect_opens(agency.handed_over, [True, False, True], f"{when}, Caio still looks after the property, and Bia does not open it")
+    agency.expect_request("accepted", when)
 
     agency.ask(agency.bia, agency.taken)
     agency.let_bia_leave()

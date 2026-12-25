@@ -1144,6 +1144,9 @@ async fn an_individual_account_writes_without_the_locks_of_an_agency(pool: PgPoo
         }
         assert!((200..300).contains(&status), "{route} {status} {answer}");
     }
+    let told = "SELECT count(*) FROM kernel.outbox WHERE event_type = 'property.captor_told'";
+    let told: i64 = sqlx::query_scalar(told).fetch_one(&pool).await.unwrap();
+    assert_eq!(told, 0);
 }
 
 /// Changes the captor when the file is in the storage and is not recorded yet.
