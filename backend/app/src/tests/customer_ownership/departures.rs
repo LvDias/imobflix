@@ -1768,10 +1768,19 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(deals.len(), 5);
+    let mut dated = Vec::new();
     for (deal, content) in &deals {
         let context_of = format!("customers.departure_package_deal:{departure}:{deal}");
-        whole += &encryption.decrypt(&context_of, content).unwrap();
+        let content = encryption.decrypt(&context_of, content).unwrap();
+        let read: Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(read["lost_on"].is_null(), read["loss_reason"].is_null());
+        if !read["lost_on"].is_null() {
+            dated.push(read["property_title"].as_str().unwrap().to_string());
+        }
+        whole += &content;
     }
+    dated.sort();
+    assert_eq!(dated, ["Casa-Dois", "Casa-Quatro"]);
     for goes in [
         "Cliente que vai",
         "Profissao-Bia",
