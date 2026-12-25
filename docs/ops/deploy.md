@@ -278,6 +278,16 @@ Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this ord
 
 If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
 
+## Before turning on the properties of agencies
+
+This version refuses `AGENCY_PROPERTIES_ENABLED=true` outside development. When one accepts it, before setting it, and again after any restore, count the properties on the wrong kind of account: one of an agency that does not say whose it is, or one of an individual account that does. Removed ones count too:
+
+```
+docker exec <postgres container> psql -U imobflix -d imobflix -v ON_ERROR_STOP=1 -At -c "SELECT count(*) FROM properties.properties p JOIN auth.workspaces w ON w.id = p.workspace_id WHERE (w.kind = 'agency') <> (p.belongs_to IS NOT NULL)"
+```
+
+It must answer `0`. Any other number: do not turn it on, and ask for help. Nobody sees those properties, not even the owner of the account, and choosing whose they are is up to the agency, never a guess.
+
 ## The database roles
 
 | Role | Who uses it | What it can do |
