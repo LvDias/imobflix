@@ -98,6 +98,8 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 - Each switch is `on` or `off`. The ones of Imóveis already count what they depend on: `developments`, `rental_months` and `agency_properties` are `off` while `properties` is. The ones of the departure of a broker show each its own variable.
 - `person_events_kept_days`: `all`, or the days. `photos_gb_per_account` and `photos_gb_total`: the limits of the photos.
 
+- What the API sees of the server, for the checks of section 4: `database_role`, `database_role_is_superuser`, `database_role_rewrites_audit`, `database_log`, `visitor_addresses` and `open_files`. If the database does not answer this question, the first five are missing and the line before says so. The API starts all the same.
+
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
 
 Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
@@ -126,7 +128,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 1. `/entrar`: 200, `strict-transport-security`, and a `content-security-policy` with a `nonce-` that changes on each call and with `https://files.example.com`.
 2. `/api/health`: 200 and `default-src 'none'; frame-ancestors 'none'`.
 3. The webhook: 404. The bucket: 403. The RustFS administration: 404.
-4. The database and storage protections are on:
+4. The protections of the database are on. In the line `settings in force` (section 3): `database_role` is `imobflix_app`, `database_role_is_superuser` and `database_role_rewrites_audit` are `false`, and `database_log` is `terse`. This says the same from the server, and also who else is connected:
 
    ```
    docker exec <postgres container> psql -U imobflix -c "SELECT rolname, rolsuper, has_table_privilege(rolname, 'audit.records', 'UPDATE, DELETE') AS rewrites_audit FROM pg_roles WHERE rolname = 'imobflix_app'" -c "SELECT DISTINCT usename FROM pg_stat_activity WHERE client_addr IS NOT NULL" -c "SHOW log_error_verbosity"
@@ -134,8 +136,8 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
-7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Enter once with a wrong password from two networks (home and mobile data), and within a day restart the API. In the line `settings in force`, `visitor_addresses` must be 2 or more. It is only a number: how many different addresses the limits of the last two days have seen, of who signs up, enters with a wrong password, recovers a password or sends a form. If it is 1, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. The one of the API is `open_files`, in the line `settings in force`. The site and Caddy are other containers, and the API does not see theirs. This only reads the three:
 
    ```
    for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done

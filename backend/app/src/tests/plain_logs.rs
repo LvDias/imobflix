@@ -168,8 +168,16 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 #[tokio::test]
 async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_chat| {
-        let (_, logs) =
-            logs_of(async { settings::log(&auth, departures, &roomy(), has_chat) }).await;
+        let (_, logs) = logs_of(async {
+            settings::log(
+                &auth,
+                departures,
+                &roomy(),
+                has_chat,
+                &settings::Server::default(),
+            )
+        })
+        .await;
         logs
     };
     let secret = Uuid::now_v7().simple().to_string();
@@ -235,6 +243,55 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         }
         assert!(!logs.contains(&secret), "{logs}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_came(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    // The same two people in two limits, where each address has another hash.
+    sqlx::query(
+        "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES \
+         ('failed_sign_ins_per_ip', 'hash-a', '{}'), ('failed_sign_ins_per_ip', 'hash-b', '{}'), \
+         ('codes_per_ip', 'hash-c', '{}'), ('codes_per_ip', 'hash-d', '{}'), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-e', '{}'), ('failed_sign_ins_per_email_and_ip', 'hash-f', '{}'), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-g', '{}')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let line = async |pool: &PgPool| {
+        let server = settings::Server::read(pool).await;
+        let departures = DepartureSwitches::default();
+        let (_, logs) =
+            logs_of(async { settings::log(&auth_config(), departures, &roomy(), false, &server) })
+                .await;
+        logs
+    };
+
+    let logs = line(&app).await;
+    for part in [
+        r#"database_role="imobflix_app""#,
+        "database_role_is_superuser=false",
+        "database_role_rewrites_audit=false",
+        "database_log=",
+        "visitor_addresses=2",
+    ] {
+        assert!(logs.contains(part), "{part}: {logs}");
+    }
+    assert!(!logs.contains("hash-"), "{logs}");
+
+    let logs = line(&pool).await;
+    for part in [
+        "database_role_is_superuser=true",
+        "database_role_rewrites_audit=true",
+    ] {
+        assert!(logs.contains(part), "{part}: {logs}");
+    }
+
+    app.close().await;
+    let logs = line(&app).await;
+    assert!(logs.contains("settings in force"), "{logs}");
+    assert!(!logs.contains("visitor_addresses"), "{logs}");
 }
 
 /// What a request does here has the text of a person in its panic.
