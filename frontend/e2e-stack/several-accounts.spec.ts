@@ -625,6 +625,8 @@ const ofTheTeam = "/api/properties/{id}/overview";
 
 function statusOf(template: string, { kind }: Account) {
   if (ofTheChat.includes(template)) return 404;
+  // Only a property of an agency has a captor who follows its deals.
+  if (kind === "individual" && template === "/api/properties/{id}/followed-deals") return 404;
   if (kind === "agency" ? closedToAgencies.test(template) : template === ofTheTeam) return 404;
   return ofADeparture.includes(template) || (kind === "individual" && ofAnAgency.includes(template)) ? 403 : 200;
 }
