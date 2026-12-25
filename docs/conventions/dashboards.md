@@ -15,5 +15,6 @@
 - A card that this version does not read, stored by a newer one, comes as `unknown`, and the others open.
 - `version` guards the saving: 409 when the dashboard changed since the page read it.
 - **Not audited,** and titles and formulas, which are free text, never go to the log, the outbox or an error.
-- They go in "Baixar meus dados", also the ones of an account that the person left, while they exist.
+- Limit: the title of a card, a category and a stage are free text. The anonymization of a customer does not reach a name written there, and the file of a card takes them as they were written.
+- They go in "Baixar meus dados", where a formula names the cards by their titles, also the ones of an account that the person left, while they exist.
 - The cleanup erases them 60 days after the membership ends: a closed account may come back within 30. `erase-account.sql` erases them at once.

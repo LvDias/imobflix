@@ -62,7 +62,7 @@ impl OwnDashboards for AuthDashboardMembers {
                 .cloned()
                 .unwrap_or_default(),
             name: dashboard.name,
-            cards: dashboard.cards.iter().map(words_of).collect(),
+            cards: words_of(&dashboard.cards),
             created_at: dashboard.created_at,
             updated_at: dashboard.updated_at,
         });
@@ -70,15 +70,58 @@ impl OwnDashboards for AuthDashboardMembers {
     }
 }
 
-/// What the person wrote in a card.
-fn words_of(card: &StoredCard) -> String {
-    let (title, formula) = match card {
-        StoredCard::Known(card) => (card.data().title.as_deref(), card.formula()),
-        StoredCard::Unknown { title, .. } => (title.as_deref(), None),
+/// What the person wrote in each card. A formula names the cards by their titles, as on the screen.
+fn words_of(cards: &[StoredCard]) -> Vec<String> {
+    let title_of = |card: &StoredCard| {
+        let title = match card {
+            StoredCard::Known(card) => card.data().title.clone(),
+            StoredCard::Unknown { title, .. } => title.clone(),
+        };
+        title.unwrap_or_else(|| "Cartão sem título".into())
     };
-    let title = title.unwrap_or("Cartão sem título");
-    match formula {
-        Some(formula) => format!("{title}: {formula}"),
-        None => title.to_string(),
+    let titles: HashMap<&str, String> = cards
+        .iter()
+        .map(|card| {
+            let id = match card {
+                StoredCard::Known(card) => &card.data().id,
+                StoredCard::Unknown { id, .. } => id,
+            };
+            (id.as_str(), title_of(card))
+        })
+        .collect();
+    let words = |card: &StoredCard| match card {
+        StoredCard::Known(known) => match known.formula() {
+            Some(formula) => format!("{}: {}", title_of(card), with_titles(formula, &titles)),
+            None => title_of(card),
+        },
+        StoredCard::Unknown { .. } => title_of(card),
+    };
+    cards.iter().map(words).collect()
+}
+
+/// In one pass, so that a title is never read as part of the formula.
+fn with_titles(formula: &str, titles: &HashMap<&str, String>) -> String {
+    let mut parts = formula.split('{');
+    let mut text = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (id, rest) = part.split_once('}').unwrap_or((part, ""));
+        let title = titles.get(id).map_or(id, String::as_str);
+        text.push_str(&format!("[{title}]{rest}"));
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_formula_names_the_cards_by_their_titles() {
+        let titles = HashMap::from([("a", "Receitas {b}".to_string()), ("b", "Gastos".into())]);
+        assert_eq!(
+            with_titles("={a}-{b}*2", &titles),
+            "=[Receitas {b}]-[Gastos]*2"
+        );
+        assert_eq!(with_titles("=1+1", &titles), "=1+1");
     }
 }
