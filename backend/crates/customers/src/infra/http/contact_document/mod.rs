@@ -142,7 +142,7 @@ async fn list_contact_documents(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without customer:document, or no workspace yet", body = ErrorBody),
         (status = 404, description = "The contact or deal is not in this workspace", body = ErrorBody),
-        (status = 409, description = "refused: everybody in the deal was anonymized", body = ErrorBody),
+        (status = 409, description = "refused: everybody in the deal was anonymized. server_full, with the message to show: the disk is almost full", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large or already 50 files. Field deal_id: the contact is not in the deal", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),

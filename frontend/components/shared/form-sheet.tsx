@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { failureText, isTermsOutdated } from "./failure-text";
+import { failureText, isStale, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
@@ -30,8 +30,7 @@ export function useLeavingSheet() {
 }
 
 export function lateText(error: Error) {
-  const stale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
-  return stale ? changeNotSaved : failureText(error);
+  return isStale(error) ? changeNotSaved : failureText(error);
 }
 
 // The request may have been done: the answer was lost.
