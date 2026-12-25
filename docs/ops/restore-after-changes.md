@@ -80,6 +80,8 @@ It runs in one transaction. **It worked only if it ends with the two lists below
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
 ```
 
+**Then compare with the list of closed accounts,** kept outside the database: "After a restore", in `erase-account.md`. The script keeps the ones the current database knew, so normally there is nothing to repeat.
+
 **If the restore of step 5 or step 6 fails, or the connection is cut before `APPLIED`**, nothing was lost: put the current database back, with the site still closed, and ask for help. If the connection was cut, the script may still be writing: wait until the query of step 5 shows no connection to `imobflix`. If one stays `idle in transaction` for 5 minutes, nothing else is coming. End it with this command, with the `pid` the query shows, which undoes what it had not committed:
 
 ```
@@ -115,6 +117,7 @@ What the script copies from the current database:
 | E-mail, phone, password, two-step verification, consent, bank data | as they are now |
 | Links and codes in progress, sessions | cancelled; everyone signs in again |
 | Roles, who left, invitations, deadline and rules accepted | as they are now |
+| Accounts closed at the request of the owner | as they are now, with the same day to be erased. A version from before `auth.account_closures` keeps them closed and has no place for the rest: it is only in the list kept outside the database |
 | Versions of the terms: accepted, notices seen, e-mails | as they are now, and no e-mail already sent goes out again. A version from before `auth.terms_acceptances` has no place for them: the proof is only in the copy of step 4 |
 | Copies of the own data in the record of the person, and the previous e-mails that hear about them | as they are now. A version from before `auth.previous_emails` has no place for them, and they are lost |
 | Finance access | what was taken away stays away; what was given after the backup does not come |
@@ -264,6 +267,8 @@ docker exec -i <postgres> pg_restore -U imobflix -d postgres --create --exit-on-
 ```
 
 Then follow from step 6. What happened after the newest backup is lost.
+
+**After step 6 and before step 7, close again the accounts of the list of closed accounts,** as above: here the list is the only one that knows what was closed after the newest backup.
 
 **After step 6 and before step 7, cancel every open request to erase a person.** The answers given after the newest backup are lost, and without this the API would erase a customer whose broker had contested. Whoever asked asks again, and the broker gets the whole term again. On the page of a broker who left, the ones that were open there end too, and the ones the agency recorded after the departure have 10 new days: a contest made after the backup is lost. The routine of these requests starts only after this. A request that had been contested counts as contested and cancelled, so the new one about that customer takes the written request of the person from the start. The same command ends the decisions to go on without a file, because one undone since would come back: decide them again. It also empties the conversations of the chat, because one erased since would come back, and turns the chat off in every account until its owner turns it on again:
 

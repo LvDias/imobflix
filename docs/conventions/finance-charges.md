@@ -28,7 +28,7 @@ Under `/finance/books/{book_id}/charges`:
 - A book has at most 500 open charges; ended ones do not count. One more is 409 `refused`.
 - `paid_until` cannot go behind the last recorded payment (422): undo the payment first.
 - `external_reference` is accepted only on creation and is kept on a change.
-- `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner.
+- `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner. When that person closed their own account they are still the one shown, and only the e-mail goes to the owner; an owner who closed it gets none.
 - A payment creates an expense with the charge as origin: `pending` on a credit card, `settled` otherwise. The expense is changed or removed only here (`is_linked` in `finance-entries.md`).
 - 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice or paired with another book, dates changed after the payment).
 - A charge is never removed, only ended, so its book cannot be removed and its category does not change group.

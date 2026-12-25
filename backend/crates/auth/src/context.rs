@@ -58,6 +58,7 @@ pub struct MemberSummary {
     pub user_id: Uuid,
     pub name: String,
     pub is_owner: bool,
+    pub is_person_removed: bool,
 }
 
 #[derive(Clone)]
@@ -161,6 +162,7 @@ impl AuthContext {
                 user_id: profile.member.user_id(),
                 name: profile.name,
                 is_owner: profile.member.role() == Role::Owner,
+                is_person_removed: profile.is_person_removed,
             })
             .collect())
     }

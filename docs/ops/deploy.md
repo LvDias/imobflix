@@ -202,7 +202,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 19 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 20 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -217,6 +217,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | A request to erase that waits to be confirmed again | `20261228171000` | `customers/migrations/20261228171000_customers_erasure_items.sql` |
 | The same, for a customer who left with a broker | `20261228172000` | `customers/migrations/20261228172000_customers_departure_items.sql` |
 | The files of an account erased whole | `20261229100000` | `customers/migrations/20261229100000_customers_erased_accounts.sql` |
+| An account closed at the request of its owner | `20261229110000` | `auth/migrations/20261229110000_account_closures.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

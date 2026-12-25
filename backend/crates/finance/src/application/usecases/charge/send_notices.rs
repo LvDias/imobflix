@@ -88,7 +88,10 @@ impl SendChargeNoticesUseCase {
     ) -> Result<BTreeMap<Uuid, Vec<RecurringCharge>>, UseCaseError> {
         let today = clock::business_date(now);
         let people = self.desk.people(workspace_id).await?;
-        let Some(owner) = people.iter().find(|person| person.member.is_owner) else {
+        let Some(owner) = people
+            .iter()
+            .find(|person| person.member.is_owner && !person.member.is_person_removed)
+        else {
             return Ok(BTreeMap::new());
         };
         let book_ids: Vec<Uuid> = owner.book_ids.iter().copied().collect();
@@ -101,7 +104,9 @@ impl SendChargeNoticesUseCase {
         charges.sort_by_key(|charge| (charge.data().next_due_date(), charge.id()));
         let mut by_person: BTreeMap<Uuid, Vec<RecurringCharge>> = BTreeMap::new();
         for charge in charges {
-            let recipient = responsible(&people, &charge).unwrap_or(&owner.member);
+            let recipient = responsible(&people, &charge)
+                .filter(|member| !member.is_person_removed)
+                .unwrap_or(&owner.member);
             by_person.entry(recipient.user_id).or_default().push(charge);
         }
         Ok(by_person)
@@ -117,7 +122,7 @@ mod tests {
     use time::macros::{date, datetime};
 
     use super::*;
-    use crate::application::ports::InMemoryChargeMailer;
+    use crate::application::ports::{FinanceMember, InMemoryChargeMailer};
     use crate::application::usecases::charge::scene::Scene;
     use crate::enterprise::entities::ChargeData;
 
@@ -250,6 +255,27 @@ mod tests {
         job.mailer.refuse(vec![]);
         let sent = job.run(EIGHT + Duration::HOUR).await;
         assert_eq!(sent, [(titular, vec!["Aluguel".to_string()])]);
+    }
+
+    #[tokio::test]
+    async fn the_charges_of_who_closed_their_account_go_to_the_owner_unless_it_is_the_owner() {
+        let job = Job::new();
+        job.late("Aluguel", date!(2025 - 12 - 10));
+        let (titular, member) = (job.scene.titular.clone(), job.scene.member.clone());
+        let closed = |person: &FinanceMember| FinanceMember {
+            is_person_removed: true,
+            ..person.clone()
+        };
+        let workspace_id = job.scene.owner.workspace_id();
+
+        let people = vec![titular.clone(), closed(&member)];
+        job.scene.members.set(workspace_id, people);
+        let sent = job.run(EIGHT).await;
+        assert_eq!(sent, [(titular.user_id, vec!["Aluguel".to_string()])]);
+
+        let people = vec![closed(&titular), closed(&member)];
+        job.scene.members.set(workspace_id, people);
+        assert_eq!(job.run(EIGHT + Duration::DAY).await, []);
     }
 
     #[tokio::test]

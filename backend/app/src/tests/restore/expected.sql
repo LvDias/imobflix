@@ -78,5 +78,6 @@ SELECT what FROM (VALUES
     AND (SELECT count(*) FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL) = 1
     AND (SELECT told_at IS NOT NULL FROM customers.departures WHERE id = id('x', 1))),
 ('the files of an account erased since are still looked for', (SELECT array_agg(workspace_id) FROM customers.erased_accounts) = ARRAY[id('a', 9)]),
+('an account closed since goes on waiting', (SELECT array_agg(concat_ws(' ', user_id, member_ids, erase_from - asked_at)) FROM auth.account_closures) = ARRAY[concat_ws(' ', id('u', 9), ARRAY[id('m', 8)], interval '30 days')]),
 ('nothing sent goes out again', (SELECT bool_and(processed_at IS NOT NULL) FROM kernel.outbox) AND (SELECT bool_and(sent_at IS NOT NULL) FROM finance.charge_emails))
 ) checks (what, ok) WHERE ok IS NOT TRUE;

@@ -48,6 +48,7 @@ impl AccountState {
             member: member.clone(),
             name: user.name().to_string(),
             email: user.email().clone(),
+            is_person_removed: false,
         })
     }
 

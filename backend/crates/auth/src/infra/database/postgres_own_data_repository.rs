@@ -373,7 +373,13 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 20] = [
+    const DECIDED: [Decided; 21] = [
+        // Written by whoever answers the request to leave, for a person who no longer signs in.
+        Decided {
+            table: "account_closures",
+            goes: "",
+            stays: "asked_at erase_from erased_at form_ids id member_ids user_id withdrawn_at workspace_id",
+        },
         Decided {
             table: "broker_profiles",
             goes: "agency bank_account bank_account_type bank_branch bank_name cities city complement creci_card_key creci_number creci_state creci_status creci_type district document document_type experience full_name languages neighborhoods phones photo_key pix_key pix_key_type position presentation professional_name social_links specialties state street street_number website zip_code",
