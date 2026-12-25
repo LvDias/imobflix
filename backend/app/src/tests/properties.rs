@@ -179,7 +179,24 @@ async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool:
     let session = owner.sign_in(&router).await;
     let (_, created) = call(&router, &session, "POST", "/api/properties", body()).await;
     let id = created["data"]["id"].as_str().unwrap();
-    let photos = format!("/api/properties/{id}/photos");
+    let new = json!({ "action_id": Uuid::now_v7(), "name": "Residencial Inventado",
+        "developer_name": "Construtora Exemplo", "category": "apartment", "state": "GO",
+        "city": "Goiânia", "district": "Setor Bueno" });
+    let (status, created) = call(&router, &session, "POST", "/api/developments", new).await;
+    assert_eq!(status, 201, "{created}");
+    let development = created["data"]["id"].as_str().unwrap();
+    let development = format!("/api/developments/{development}");
+    let plans = format!("{development}/floor-plans");
+    let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": "2 quartos",
+        "category": "apartment", "availability": "available" } });
+    let (status, added) = call(&router, &session, "POST", &plans, plan).await;
+    assert_eq!(status, 201, "{added}");
+    let plan = added["data"]["id"].as_str().unwrap();
+    let albums = [
+        format!("/api/properties/{id}/photos"),
+        format!("{development}/photos"),
+        format!("{plans}/{plan}/photos"),
+    ];
     sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
         .bind(owner.workspace_id)
         .bind(bia.user_id)
@@ -204,47 +221,49 @@ async fn each_role_changes_the_photos_as_the_matrix_says_with_the_api_role(pool:
                 .unwrap();
         }
         let doer = if as_bia { &bia_session } else { &session };
-        let send = async |session: &str| {
-            let key = Uuid::now_v7();
-            let route = format!("{photos}?action_id={key}&batch_id={key}&place=1");
-            let bytes = [JPG, key.as_bytes()].concat();
-            upload(&router, session, ("POST", &route), bytes).await.0
-        };
-        assert_eq!(send(&session).await, 201);
-        let (_, album) = get_as(&router, &session, &photos).await;
-        let photo = album["data"][0]["id"].as_str().unwrap();
-        let uri = format!("{photos}/{photo}");
-        let order = json!({ "version": album["meta"]["version"], "photo_ids": [photo] });
-        let answers = [
-            get_as(&router, doer, &photos).await.0.as_u16(),
-            call(&router, doer, "PUT", &format!("{photos}/order"), order)
+        for photos in &albums {
+            let send = async |session: &str| {
+                let key = Uuid::now_v7();
+                let route = format!("{photos}?action_id={key}&batch_id={key}&place=1");
+                let bytes = [JPG, key.as_bytes()].concat();
+                upload(&router, session, ("POST", &route), bytes).await.0
+            };
+            assert_eq!(send(&session).await, 201);
+            let (_, album) = get_as(&router, &session, photos).await;
+            let photo = album["data"][0]["id"].as_str().unwrap();
+            let uri = format!("{photos}/{photo}");
+            let order = json!({ "version": album["meta"]["version"], "photo_ids": [photo] });
+            let answers = [
+                get_as(&router, doer, photos).await.0.as_u16(),
+                call(&router, doer, "PUT", &format!("{photos}/order"), order)
+                    .await
+                    .0,
+                call(&router, doer, "PATCH", &uri, json!({ "caption": "Sala" }))
+                    .await
+                    .0,
+                call(
+                    &router,
+                    doer,
+                    "POST",
+                    &format!("{uri}/preparation"),
+                    Value::Null,
+                )
                 .await
                 .0,
-            call(&router, doer, "PATCH", &uri, json!({ "caption": "Sala" }))
+                call(&router, doer, "DELETE", &uri, Value::Null).await.0,
+                send(doer).await,
+            ];
+            let expected = if writes {
+                [200, 200, 200, 200, 204, 201]
+            } else {
+                [403; 6]
+            };
+            assert_eq!(answers, expected, "{role} {photos}");
+            sqlx::query("DELETE FROM properties.photos")
+                .execute(&pool)
                 .await
-                .0,
-            call(
-                &router,
-                doer,
-                "POST",
-                &format!("{uri}/preparation"),
-                Value::Null,
-            )
-            .await
-            .0,
-            call(&router, doer, "DELETE", &uri, Value::Null).await.0,
-            send(doer).await,
-        ];
-        let expected = if writes {
-            [200, 200, 200, 200, 204, 201]
-        } else {
-            [403; 6]
-        };
-        assert_eq!(answers, expected, "{role}");
-        sqlx::query("DELETE FROM properties.photos")
-            .execute(&pool)
-            .await
-            .unwrap();
+                .unwrap();
+        }
     }
     app.close().await;
 }

@@ -174,7 +174,12 @@ impl DevelopmentData {
                 .is_some_and(|delivery| month(delivery) < month(today))
     }
 
-    pub fn missing(&self, has_floor_plans: bool, has_price_list: bool) -> Vec<DevelopmentMissing> {
+    pub fn missing(
+        &self,
+        has_floor_plans: bool,
+        has_price_list: bool,
+        has_photos: bool,
+    ) -> Vec<DevelopmentMissing> {
         [
             (DevelopmentMissing::FloorPlans, !has_floor_plans),
             (DevelopmentMissing::PriceList, !has_price_list),
@@ -188,8 +193,7 @@ impl DevelopmentData {
                 DevelopmentMissing::Address,
                 self.zip_code.is_none() || self.number.is_none(),
             ),
-            // shortcut: there are no photos yet, their slice brings the count here
-            (DevelopmentMissing::Photos, true),
+            (DevelopmentMissing::Photos, !has_photos),
             (DevelopmentMissing::Description, self.description.is_none()),
         ]
         .into_iter()

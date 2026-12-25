@@ -46,15 +46,19 @@ impl OpenApi for ApiDoc {
     }
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
-    let photos = PhotoDesk {
+fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
+    PhotoDesk {
         property_desk: property::desk(context),
         photo_repository: Arc::new(PostgresPhotoRepository::new(
             context.pool.clone(),
             context.photo_space.clone(),
         )),
         storage: context.storage.clone(),
-    };
+    }
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let photos = photo_desk(context);
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
     let routes = property::router(context, covers.clone())
         .merge(photo::router(photos))
@@ -70,10 +74,12 @@ pub fn router(context: &PropertiesContext) -> Router {
 /// Apart from the properties, because `DEVELOPMENTS_ENABLED` turns it on alone.
 pub fn developments_router(context: &PropertiesContext) -> Router {
     let desk = development::desk(context);
-    development::router(desk.clone())
-        .merge(floor_plan::router(desk.clone()))
+    let photos = photo_desk(context);
+    let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
+    development::router(desk.clone(), covers.clone())
+        .merge(floor_plan::router(desk.clone(), covers))
         .merge(price_list::router(desk))
-        .merge(development_photo::router())
+        .merge(development_photo::router(photos))
         .layer(middleware::from_fn(hide_from_agencies))
 }
 

@@ -49,6 +49,7 @@ use crate::application::usecases::property::update::{
     UpdatePropertyRequest, UpdatePropertyUseCase,
 };
 use crate::context::PropertiesContext;
+use crate::enterprise::value_objects::PhotoKind;
 use crate::infra::database::PostgresPropertyRepository;
 
 #[derive(OpenApi)]
@@ -176,9 +177,10 @@ pub async fn with_covers(
     actor: &Actor,
     properties: Vec<StoredProperty>,
 ) -> Result<Vec<WithCover>, UseCaseError> {
-    let property_ids = properties.iter().map(|row| row.property.record().id);
+    let ids = properties.iter().map(|row| row.property.record().id);
     let request = ListCoversRequest {
-        property_ids: property_ids.collect(),
+        kind: PhotoKind::Property,
+        ids: ids.collect(),
     };
     let mut covers = list_covers.handle(actor, request).await?.data;
     let rows = properties.into_iter().map(|row| {

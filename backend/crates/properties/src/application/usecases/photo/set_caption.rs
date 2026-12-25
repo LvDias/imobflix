@@ -5,9 +5,10 @@ use super::{PhotoDesk, PhotoView};
 use crate::application::audit::photo_event;
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::entities::Photo;
+use crate::enterprise::value_objects::PhotoOwner;
 
 pub struct SetPhotoCaptionRequest {
-    pub property_id: Uuid,
+    pub owner: PhotoOwner,
     pub id: Uuid,
     pub caption: Option<String>,
 }
@@ -33,7 +34,7 @@ impl SetPhotoCaptionUseCase {
         actor.require(WRITE)?;
 
         let caption = Photo::caption(request.caption)?;
-        let shown = self.desk.photo(actor, request.property_id, request.id);
+        let shown = self.desk.photo(actor, request.owner, request.id);
         let photo = shown.await?.photo;
         if photo.record().caption != caption {
             let changes = AuditChanges::new().changed("caption");
@@ -43,10 +44,7 @@ impl SetPhotoCaptionUseCase {
                 .set_caption(&photo, caption, audit)
                 .await?;
         }
-        let data = self
-            .desk
-            .photo(actor, request.property_id, request.id)
-            .await?;
+        let data = self.desk.photo(actor, request.owner, request.id).await?;
         Ok(SetPhotoCaptionResponse { data })
     }
 }

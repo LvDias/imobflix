@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::application::audit::floor_plan_event;
 use crate::application::repositories::traits::FloorPlanChange;
 use crate::application::usecases::development::{DevelopmentDesk, can_manage};
+use crate::application::usecases::photo::erase_files;
 use crate::application::usecases::property::WRITE;
 use crate::enterprise::value_objects::DevelopmentEventKind;
 
@@ -44,6 +45,10 @@ impl RemoveFloorPlanUseCase {
             before,
             after,
         };
-        self.desk.floor_plan_repository.save(change).await
+        let photos = self.desk.floor_plan_repository.save(change).await?;
+        for photo in &photos {
+            erase_files(self.desk.storage.as_ref(), photo).await;
+        }
+        Ok(())
     }
 }

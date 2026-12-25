@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, PageRequest, UseCaseError};
+use shared_kernel::{Actor, InMemoryStorage, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::changes::DevelopmentChanges;
@@ -75,6 +75,7 @@ impl Scene {
             development_repository: self.developments.clone(),
             floor_plan_repository: self.developments.clone(),
             price_list_repository: self.developments.clone(),
+            storage: Arc::new(InMemoryStorage::default()),
         }
     }
 

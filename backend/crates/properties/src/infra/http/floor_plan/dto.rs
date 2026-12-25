@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::application::usecases::floor_plan::add::AddFloorPlanRequest;
 use crate::application::usecases::floor_plan::set_availability::SetFloorPlanAvailabilityRequest;
 use crate::application::usecases::floor_plan::update::UpdateFloorPlanRequest;
+use crate::application::usecases::photo::PhotoView;
 use crate::enterprise::entities::{FloorPlanData, PlanPrice, PricedPlan};
 use crate::infra::http::options::{
     FloorPlanAvailabilityDto, PropertyAreaUnitDto, PropertyCategoryDto,
@@ -160,8 +161,8 @@ pub struct FloorPlanDto {
     photos_count: i64,
 }
 
-impl From<PricedPlan> for FloorPlanDto {
-    fn from(plan: PricedPlan) -> Self {
+impl FloorPlanDto {
+    pub fn new(plan: PricedPlan, cover: Option<PhotoView>) -> Self {
         let record = plan.floor_plan.record().clone();
         let data = record.data;
         Self {
@@ -182,9 +183,8 @@ impl From<PricedPlan> for FloorPlanDto {
             availability: data.availability.into(),
             checked_on: record.checked_on.to_string(),
             price: plan.price.map(Into::into),
-            // shortcut: there are no photos yet, their slice fills these two
-            cover: None,
-            photos_count: 0,
+            cover: cover.map(Into::into),
+            photos_count: plan.photos_count,
         }
     }
 }
@@ -194,8 +194,10 @@ pub struct FloorPlanResponse {
     data: FloorPlanDto,
 }
 
-impl From<PricedPlan> for FloorPlanResponse {
-    fn from(plan: PricedPlan) -> Self {
-        Self { data: plan.into() }
+impl FloorPlanResponse {
+    pub fn new(plan: PricedPlan, cover: Option<PhotoView>) -> Self {
+        Self {
+            data: FloorPlanDto::new(plan, cover),
+        }
     }
 }

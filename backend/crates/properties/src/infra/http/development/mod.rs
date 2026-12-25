@@ -2,6 +2,7 @@ pub mod dto;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -47,12 +48,18 @@ use crate::application::usecases::development::restore::{
     RestoreDevelopmentRequest, RestoreDevelopmentUseCase,
 };
 use crate::application::usecases::development::update::UpdateDevelopmentUseCase;
-use crate::application::usecases::development::{DevelopmentAttempt, DevelopmentDesk};
+use crate::application::usecases::development::{
+    DevelopmentAttempt, DevelopmentDesk, DevelopmentDetails,
+};
+use crate::application::usecases::photo::PhotoView;
+use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
 use crate::application::usecases::price_list::list_notices::{
     ListPriceListNoticesRequest, ListPriceListNoticesUseCase,
 };
 use crate::application::usecases::property::{READ, WRITE};
 use crate::context::PropertiesContext;
+use crate::enterprise::entities::PricedPlan;
+use crate::enterprise::value_objects::PhotoKind;
 use crate::infra::database::{
     PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
 };
@@ -88,6 +95,51 @@ struct DevelopmentState {
     list_history: Arc<ListDevelopmentHistoryUseCase>,
     list_developers: Arc<ListDevelopersUseCase>,
     rename_developer: Arc<RenameDeveloperUseCase>,
+    list_covers: Arc<ListCoversUseCase>,
+}
+
+impl DevelopmentState {
+    async fn shown(
+        &self,
+        actor: &Actor,
+        details: DevelopmentDetails,
+    ) -> Result<Json<DevelopmentResponse>, UseCaseError> {
+        let plans = &details.stored.floor_plans;
+        let covers = floor_plan_covers(&self.list_covers, actor, plans).await?;
+        Ok(Json(DevelopmentResponse::new(details, covers)))
+    }
+
+    async fn answered(
+        &self,
+        actor: &Actor,
+        status: StatusCode,
+        attempt: DevelopmentAttempt,
+    ) -> Result<Response, UseCaseError> {
+        Ok(match attempt {
+            DevelopmentAttempt::Saved(details) => {
+                (status, self.shown(actor, *details).await?).into_response()
+            }
+            DevelopmentAttempt::SameName(same) => {
+                let body = DevelopmentErrorBody::from(same);
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+        })
+    }
+}
+
+pub async fn floor_plan_covers(
+    list_covers: &ListCoversUseCase,
+    actor: &Actor,
+    plans: &[PricedPlan],
+) -> Result<HashMap<Uuid, PhotoView>, UseCaseError> {
+    let with_photos = plans.iter().filter(|plan| plan.photos_count > 0);
+    let request = ListCoversRequest {
+        kind: PhotoKind::FloorPlan,
+        ids: with_photos
+            .map(|plan| plan.floor_plan.record().id)
+            .collect(),
+    };
+    Ok(list_covers.handle(actor, request).await?.data)
 }
 
 pub fn desk(context: &PropertiesContext) -> DevelopmentDesk {
@@ -97,10 +149,11 @@ pub fn desk(context: &PropertiesContext) -> DevelopmentDesk {
         development_repository: Arc::new(PostgresDevelopmentRepository::new(pool.clone())),
         floor_plan_repository: Arc::new(PostgresFloorPlanRepository::new(pool.clone())),
         price_list_repository: Arc::new(PostgresPriceListRepository::new(pool.clone())),
+        storage: context.storage.clone(),
     }
 }
 
-pub fn router(desk: DevelopmentDesk) -> Router {
+pub fn router(desk: DevelopmentDesk, list_covers: Arc<ListCoversUseCase>) -> Router {
     let state = DevelopmentState {
         list: Arc::new(ListDevelopmentsUseCase::new(desk.clone())),
         register: Arc::new(RegisterDevelopmentUseCase::new(desk.clone())),
@@ -114,6 +167,7 @@ pub fn router(desk: DevelopmentDesk) -> Router {
         list_history: Arc::new(ListDevelopmentHistoryUseCase::new(desk.clone())),
         list_developers: Arc::new(ListDevelopersUseCase::new(desk.clone())),
         rename_developer: Arc::new(RenameDeveloperUseCase::new(desk)),
+        list_covers,
     };
     Router::new()
         .route(
@@ -144,23 +198,6 @@ pub fn found<T>(ids: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> 
         .map_err(|_| UseCaseError::NotFound("development"))
 }
 
-fn answered(status: StatusCode, attempt: DevelopmentAttempt) -> Response {
-    match attempt {
-        DevelopmentAttempt::Saved(details) => {
-            (status, Json(DevelopmentResponse::from(*details))).into_response()
-        }
-        DevelopmentAttempt::SameName(same) => {
-            let body = DevelopmentErrorBody::from(same);
-            (StatusCode::CONFLICT, Json(body)).into_response()
-        }
-    }
-}
-
-/// Until the photos have their rules.
-pub fn not_yet<T>() -> Result<T, UseCaseError> {
-    Err(UseCaseError::NotFound("development"))
-}
-
 #[utoipa::path(
     get,
     path = "/developments",
@@ -186,7 +223,13 @@ async fn list_developments(
     let filter = query.into();
     let request = ListDevelopmentsRequest { page, filter };
     let found = state.list.handle(&actor, request).await?;
-    let response = DevelopmentListResponse::new(found.data, found.today, found.meta);
+    let ids = found.data.iter().map(|one| one.development.record().id);
+    let request = ListCoversRequest {
+        kind: PhotoKind::Development,
+        ids: ids.collect(),
+    };
+    let covers = state.list_covers.handle(&actor, request).await?.data;
+    let response = DevelopmentListResponse::new(found.data, covers, found.today, found.meta);
     Ok(Json(response))
 }
 
@@ -213,7 +256,9 @@ async fn register_development(
     actor.require(WRITE)?;
     let Json(body) = body?;
     let saved = state.register.handle(&actor, body.into()).await?;
-    Ok(answered(StatusCode::CREATED, saved.data))
+    state
+        .answered(&actor, StatusCode::CREATED, saved.data)
+        .await
 }
 
 #[utoipa::path(
@@ -311,7 +356,7 @@ async fn get_development(
     let id = found(ids)?;
     let request = GetDevelopmentRequest { id };
     let development = state.get.handle(&actor, request).await?;
-    Ok(Json(development.data.into()))
+    state.shown(&actor, development.data).await
 }
 
 #[utoipa::path(
@@ -340,7 +385,7 @@ async fn update_development(
     let id = found(ids)?;
     let Json(body) = body?;
     let saved = state.update.handle(&actor, body.request(id)?).await?;
-    Ok(answered(StatusCode::OK, saved.data))
+    state.answered(&actor, StatusCode::OK, saved.data).await
 }
 
 #[utoipa::path(
@@ -394,7 +439,7 @@ async fn restore_development(
     let id = found(ids)?;
     let request = RestoreDevelopmentRequest { id };
     let restored = state.restore.handle(&actor, request).await?;
-    Ok(Json(restored.data.into()))
+    state.shown(&actor, restored.data).await
 }
 
 #[utoipa::path(

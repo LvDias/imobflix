@@ -15,7 +15,7 @@ use self::dto::{
     AddFloorPlanBody, FloorPlanResponse, SetFloorPlanAvailabilityBody, UpdateFloorPlanBody,
 };
 use super::development::dto::DevelopmentVersionQuery;
-use super::development::found;
+use super::development::{floor_plan_covers, found};
 use crate::application::usecases::development::DevelopmentDesk;
 use crate::application::usecases::floor_plan::add::AddFloorPlanUseCase;
 use crate::application::usecases::floor_plan::remove::{
@@ -23,7 +23,9 @@ use crate::application::usecases::floor_plan::remove::{
 };
 use crate::application::usecases::floor_plan::set_availability::SetFloorPlanAvailabilityUseCase;
 use crate::application::usecases::floor_plan::update::UpdateFloorPlanUseCase;
+use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::application::usecases::property::WRITE;
+use crate::enterprise::entities::PricedPlan;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -40,14 +42,29 @@ struct FloorPlanState {
     update: Arc<UpdateFloorPlanUseCase>,
     remove: Arc<RemoveFloorPlanUseCase>,
     set_availability: Arc<SetFloorPlanAvailabilityUseCase>,
+    list_covers: Arc<ListCoversUseCase>,
 }
 
-pub fn router(desk: DevelopmentDesk) -> Router {
+impl FloorPlanState {
+    async fn shown(
+        &self,
+        actor: &Actor,
+        plan: PricedPlan,
+    ) -> Result<Json<FloorPlanResponse>, UseCaseError> {
+        let id = plan.floor_plan.record().id;
+        let plans = std::slice::from_ref(&plan);
+        let mut covers = floor_plan_covers(&self.list_covers, actor, plans).await?;
+        Ok(Json(FloorPlanResponse::new(plan, covers.remove(&id))))
+    }
+}
+
+pub fn router(desk: DevelopmentDesk, list_covers: Arc<ListCoversUseCase>) -> Router {
     let state = FloorPlanState {
         add: Arc::new(AddFloorPlanUseCase::new(desk.clone())),
         update: Arc::new(UpdateFloorPlanUseCase::new(desk.clone())),
         remove: Arc::new(RemoveFloorPlanUseCase::new(desk.clone())),
         set_availability: Arc::new(SetFloorPlanAvailabilityUseCase::new(desk)),
+        list_covers,
     };
     Router::new()
         .route("/developments/{id}/floor-plans", post(add_floor_plan))
@@ -88,7 +105,8 @@ async fn add_floor_plan(
     let id = found(ids)?;
     let Json(body) = body?;
     let added = state.add.handle(&actor, body.request(id)?).await?;
-    Ok((StatusCode::CREATED, Json(added.data.into())))
+    let shown = state.shown(&actor, added.data).await?;
+    Ok((StatusCode::CREATED, shown))
 }
 
 #[utoipa::path(
@@ -117,7 +135,7 @@ async fn update_floor_plan(
     let ids = found(ids)?;
     let Json(body) = body?;
     let saved = state.update.handle(&actor, body.request(ids)?).await?;
-    Ok(Json(saved.data.into()))
+    state.shown(&actor, saved.data).await
 }
 
 #[utoipa::path(
@@ -175,5 +193,5 @@ async fn set_floor_plan_availability(
     let ids = found(ids)?;
     let Json(body) = body?;
     let saved = state.set_availability.handle(&actor, body.request(ids));
-    Ok(Json(saved.await?.data.into()))
+    state.shown(&actor, saved.await?.data).await
 }

@@ -12,5 +12,7 @@ pub use options::{
     PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
     RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
 };
-pub use photo::{CAPTION, MAX_PHOTO_BYTES, MAX_PHOTOS, PhotoFile, PhotoType, PhotoVersion};
+pub use photo::{
+    CAPTION, MAX_PHOTO_BYTES, PhotoFile, PhotoKind, PhotoOwner, PhotoType, PhotoVersion,
+};
 pub use registry_number::RegistryNumber;

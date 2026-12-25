@@ -17,7 +17,7 @@ pub mod scene;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use shared_kernel::{Actor, UseCaseError, clock};
+use shared_kernel::{Actor, Storage, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
@@ -50,6 +50,7 @@ pub struct DevelopmentDesk {
     pub development_repository: Arc<dyn DevelopmentRepository>,
     pub floor_plan_repository: Arc<dyn FloorPlanRepository>,
     pub price_list_repository: Arc<dyn PriceListRepository>,
+    pub storage: Arc<dyn Storage>,
 }
 
 impl DevelopmentDesk {

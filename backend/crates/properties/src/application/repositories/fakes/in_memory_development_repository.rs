@@ -12,7 +12,7 @@ use crate::application::repositories::traits::{
     PriceListWrite, RemovedDevelopment, SameName, StatePlaces, StoredDevelopment, StoredPriceList,
 };
 use crate::enterprise::entities::{
-    Corrections, Developer, Development, DevelopmentRecord, FloorPlan, PlanPrice, PriceList,
+    Corrections, Developer, Development, DevelopmentRecord, FloorPlan, Photo, PlanPrice, PriceList,
     PriceListContent, PriceListState, PricedPlan, current_and_next, first_day_taken,
 };
 use crate::enterprise::value_objects::{Availability, DevelopmentEventKind};
@@ -182,10 +182,12 @@ impl State {
             price_list,
             next_price_list,
             price_lists_count: row.lists.len() as i64,
+            photos_count: 0,
             floor_plans: plans
                 .map(|plan| PricedPlan {
                     floor_plan: plan.floor_plan.clone(),
                     price: price(plan.floor_plan.record().id),
+                    photos_count: 0,
                 })
                 .collect(),
             created_at: row.at,
@@ -494,7 +496,7 @@ impl FloorPlanRepository for InMemoryDevelopmentRepository {
         Ok(record.id)
     }
 
-    async fn save(&self, change: FloorPlanChange) -> Result<(), UseCaseError> {
+    async fn save(&self, change: FloorPlanChange) -> Result<Vec<Photo>, UseCaseError> {
         let mut state = self.state.lock().unwrap();
         let after = change.after.record();
         let is_removed = change.kind == DevelopmentEventKind::FloorPlanRemoved;
@@ -514,7 +516,7 @@ impl FloorPlanRepository for InMemoryDevelopmentRepository {
             row.history.last_mut().unwrap().1 = Some(after.id);
         }
         state.events.push(change.audit);
-        Ok(())
+        Ok(Vec::new())
     }
 }
 
