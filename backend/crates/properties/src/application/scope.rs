@@ -130,6 +130,12 @@ impl Scope {
         }
     }
 
+    /// Who saves one that may be repeated is never told, because the other may be hidden from them. These
+    /// see all of an agency, and read it later.
+    pub fn sees_repeated(&self) -> bool {
+        self.agency_member_id.is_some() && self.can_read && self.is_manager
+    }
+
     /// Who the person is as a captor. `None` for who cannot be one.
     pub fn captor_id(&self) -> Option<Uuid> {
         self.agency_member_id.filter(|_| self.can_be_captor)

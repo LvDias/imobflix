@@ -610,6 +610,10 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
         assert_eq!(seen["retained_until"].is_string(), has_date, "{seen}");
         let kept_by = ["rental_in_force", "ended_rental"][usize::from(has_date)];
         assert_eq!(seen["kept_by"], kept_by);
+        // The property is hidden from the broker who brought the customer, who reads only the date.
+        let of_broker = closing_questions::read(&router, &of_bia).await;
+        assert_eq!(of_broker["retained_until"], seen["retained_until"]);
+        assert_eq!(of_broker["kept_by"], Value::Null, "{years:?}");
     }
     sqlx::query("DELETE FROM properties.rentals")
         .execute(&pool)

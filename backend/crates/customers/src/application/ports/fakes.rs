@@ -276,7 +276,9 @@ impl PropertyLock for InMemoryPropertyDirectory {
             .properties
             .iter()
             .find(|(of, property)| *of == workspace_id && property.id == id);
-        Ok(found.map_or_else(Vec::new, |(_, property)| property.owner_ids.clone()))
+        Ok(found.map_or_else(Vec::new, |(_, property)| {
+            property.owner_ids.clone().unwrap_or_default()
+        }))
     }
 
     async fn hold_owners(

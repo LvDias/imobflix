@@ -63,6 +63,7 @@ pub struct PropertyFilter {
     pub belongs_to: Option<BelongsTo>,
     /// Each of these has to be the captor, so two different ones find nothing.
     pub captor_member_ids: Vec<Uuid>,
+    pub may_be_repeated: bool,
     pub sort: PropertySort,
 }
 
@@ -167,6 +168,13 @@ pub trait PropertyRepository: Send + Sync {
         seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError>;
+
+    /// Of each of `ids`, the others with the same whole address or the same registry number, a few of each.
+    async fn list_repeated(
+        &self,
+        seen: SeenBy,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError>;
 
     /// Each one once, in no order.
     async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError>;

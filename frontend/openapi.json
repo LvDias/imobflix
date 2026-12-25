@@ -22032,6 +22032,15 @@
             }
           },
           {
+            "name": "may_be_repeated",
+            "in": "query",
+            "description": "Only for the owner and the admins of an agency. Another person finds nothing with true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -37906,7 +37915,7 @@
       },
       "ErasureDto": {
         "type": "object",
-        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer",
+        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer",
         "required": [
           "id",
           "contact_id",
@@ -38079,7 +38088,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/KeptByDto",
-                "description": "Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until or, before it exists, kept_anyway_until, and then only for who can answer."
+                "description": "Only for the owner and the admins, and only while open: null says nothing to the others. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until or, before it exists, kept_anyway_until, and then only for who can answer."
               },
               {
                 "type": "null"
@@ -41382,8 +41391,7 @@
         "required": [
           "id",
           "code",
-          "is_removed",
-          "lacks_owner_in_deal"
+          "is_removed"
         ],
         "properties": {
           "code": {
@@ -41398,8 +41406,11 @@
             "type": "boolean"
           },
           "lacks_owner_in_deal": {
-            "type": "boolean",
-            "description": "The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning."
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any."
           }
         }
       },
@@ -44827,6 +44838,16 @@
               }
             ]
           },
+          "may_be_repeated_of": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RepeatedPropertyDto"
+            },
+            "description": "Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them."
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -47746,6 +47767,13 @@
               }
             ]
           },
+          "may_be_repeated": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Another property has the same whole address or registry number. Only for the owner and the admins of an agency."
+          },
           "monthly_total_cents": {
             "type": [
               "integer",
@@ -49801,6 +49829,31 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "RepeatedPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "district"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0017"
+          },
+          "district": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

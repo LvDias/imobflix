@@ -312,6 +312,7 @@ impl Hidden {
             "rental_adjustments",
             "rental_events",
             "rental_files",
+            "rental_months",
             "rental_month_records",
             "history",
         ]
@@ -685,5 +686,99 @@ async fn who_captures_reads_the_people_of_others_by_name_and_never_by_id(pool: P
         let hidden_one = of(rui).await;
         assert_eq!(hidden_one.0, 404, "{}", hidden_one.1);
         assert_eq!(hidden_one, of(Uuid::now_v7()).await, "{list}");
+    }
+}
+
+/// Every answer that the captor reads is the same before and after another broker has the same property.
+#[sqlx::test(migrations = false)]
+async fn a_repeated_property_is_told_only_to_who_manages_the_agency(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let captor = hidden.member().await;
+    let twin = hidden.scene.property("rent", &[]).await;
+    let number = twin.replace("/properties/", "");
+    hidden.belongs("agency", captor).await;
+    let of_another = "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = $1, \
+                      zip_code = $2, street_number = '10' WHERE id = $1::uuid";
+    let twin = async |zip_code: &str| {
+        let changed = sqlx::query(of_another).bind(number.parse::<Uuid>().unwrap());
+        changed.bind(zip_code).execute(&pool).await.unwrap();
+    };
+    let captor = hidden.person(&BROKER, captor);
+    let manager = hidden.person(&WHOLE, Uuid::now_v7());
+    let read = async |who: &Actor| {
+        let mut answers = Vec::new();
+        for (route, query) in [
+            ("GET /properties", ""),
+            ("GET /properties", "?may_be_repeated=true"),
+            ("GET /properties/{id}", ""),
+            ("GET /properties/{id}/overview", ""),
+        ] {
+            let (status, answer) = hidden.answer(who, route, only(query), None).await;
+            assert_eq!(status, 200, "{route} {answer}");
+            answers.push(answer);
+        }
+        answers
+    };
+    twin("75000000").await;
+    let (alone, managed_alone) = (read(&captor).await, read(&manager).await);
+    twin("74000000").await;
+    let (repeated, managed) = (read(&captor).await, read(&manager).await);
+    assert_eq!(alone, repeated);
+    assert!(
+        !alone
+            .iter()
+            .any(|answer| answer.to_string().contains("repeated"))
+    );
+
+    assert_eq!(managed_alone[1]["meta"]["total"], 0);
+    assert_eq!(managed_alone[2]["data"]["may_be_repeated_of"], json!([]));
+    assert_eq!(managed[1]["meta"]["total"], 2);
+    assert_eq!(managed[2]["data"]["may_be_repeated_of"][0]["id"], number);
+    for (answers, expected) in [(&managed_alone, false), (&managed, true)] {
+        for line in answers[0]["data"].as_array().unwrap() {
+            assert_eq!(line["may_be_repeated"], expected);
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_says_of_the_owners_only_to_who_sees_the_whole_property(pool: PgPool) {
+    use crate::infra::database::deal_copy;
+    let hidden = Hidden::new(&pool).await;
+    let id: Uuid = hidden.id("id").parse().unwrap();
+    let owners = async |who: &Actor| deal_copy(&pool, who, id).await.unwrap().unwrap().owner_ids;
+    let rui = Some(vec![hidden.scene.rui]);
+    assert_eq!(owners(&hidden.scene.owner).await, rui);
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    for (who, expected) in [
+        (hidden.person(&BROKER, captor), &rui),
+        (hidden.person(&WHOLE, Uuid::now_v7()), &rui),
+        (hidden.person(&BROKER, Uuid::now_v7()), &None),
+        (hidden.person(&ASSISTANT, Uuid::now_v7()), &None),
+    ] {
+        assert_eq!(&owners(&who).await, expected);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_is_not_offered_in_an_agency_while_none_can_be_registered(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    let free = hidden.scene.property("rent", &[hidden.scene.rui]).await;
+    let free: Uuid = free.replace("/properties/", "").parse().unwrap();
+    let offered = async |who: &Actor| {
+        let route = "GET /properties/{id}/rentals";
+        let (status, answer) = hidden.answer(who, route, only(""), Some(free)).await;
+        assert_eq!((status, &answer["data"]), (200, &json!([])), "{answer}");
+        answer["can_register"].clone()
+    };
+    assert_eq!(offered(&hidden.scene.owner).await, true);
+    let captor = Uuid::now_v7();
+    hidden.belongs("agency", captor).await;
+    for who in [
+        hidden.person(&BROKER, captor),
+        hidden.person(&WHOLE, Uuid::now_v7()),
+    ] {
+        assert_eq!(offered(&who).await, false);
     }
 }
