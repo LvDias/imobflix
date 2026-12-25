@@ -526,7 +526,7 @@ test.describe("the page left behind", () => {
       answer.resolve();
       await leaving;
       const failure = sheet(page).getByRole("alert");
-      await expect(failure).toContainText("Não foi possível concluir");
+      await expect(failure).toContainText("Não deu para confirmar se o negócio foi movido");
       expect(await failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
     });
   }
