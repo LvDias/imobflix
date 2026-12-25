@@ -913,7 +913,7 @@ async fn a_search_by_place_finds_only_what_the_person_sees(pool: PgPool) {
         assert_eq!(status, 200, "{listed}");
         listed["meta"]["total"].as_u64().unwrap()
     };
-    let place = "UPDATE properties.properties SET title = 'Refúgio', city = 'Anápolis', \
+    let place = "UPDATE properties.properties SET title = 'Refúgio 100%', city = 'Anápolis', \
                  district = 'Bairro Inventado', street = 'Rua do Segredo'";
     sqlx::query(place).execute(&pool).await.unwrap();
     for (belongs, found) in [("agency", 1), ("captor", 0)] {
@@ -924,6 +924,11 @@ async fn a_search_by_place_finds_only_what_the_person_sees(pool: PgPool) {
         }
         for who in [&captor, &other] {
             assert_eq!(total(who, "segredo").await, 0, "{belongs}");
+        }
+        // The signs of a pattern are read as they were typed.
+        assert_eq!(total(&captor, "100%25").await, 1, "{belongs}");
+        for text in ["_", "an_polis", "an%25polis", "bairro%25", "1%250"] {
+            assert_eq!(total(&captor, text).await, 0, "{belongs} {text}");
         }
     }
 }

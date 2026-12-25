@@ -102,6 +102,7 @@ impl InMemoryOwnerDirectory {
             id: Uuid::now_v7(),
             name: name.into(),
             whatsapp: "+5562900000001".into(),
+            is_company: false,
             is_removed: false,
             reference: None,
         };
@@ -131,6 +132,12 @@ impl InMemoryOwnerDirectory {
             .iter()
             .find(|(one, _)| *one == id)
             .map(|(_, member_id)| *member_id)
+    }
+
+    pub fn make_company(&self, id: Uuid) {
+        for (_, contact) in self.contacts.lock().unwrap().iter_mut() {
+            contact.is_company |= contact.id == id;
+        }
     }
 
     pub fn remove(&self, id: Uuid) {
