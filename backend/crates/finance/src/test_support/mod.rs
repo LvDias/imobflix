@@ -36,6 +36,7 @@ pub fn member(user_id: Uuid) -> FinanceMember {
         user_id,
         name: "Pessoa Inventada".into(),
         is_owner: false,
+        is_person_removed: false,
     }
 }
 

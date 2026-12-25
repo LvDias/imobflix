@@ -10,6 +10,8 @@ pub struct MemberProfile {
     pub member: Member,
     pub name: String,
     pub email: Email,
+    /// The person closed their own account, and is still a member of this one.
+    pub is_person_removed: bool,
 }
 
 #[async_trait]
