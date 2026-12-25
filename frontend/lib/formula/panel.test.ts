@@ -154,6 +154,33 @@ describe("what the person reads when it is wrong", () => {
     ["=[f]", "Esta fórmula depende dela mesma: f → f."],
   ])("%s", (text, expected) => expect(typed(text)).toBe(expected));
 
+  it.each([
+    ["=[Receitas]-10%", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=[Receitas] + 12,5 %", "Para somar 12,5%, escreva [Receitas]*(1+12,5%)."],
+    ["=10%+[Receitas]", "Para somar 10%, escreva [Receitas]*(1+10%)."],
+    ["=[Receitas]-(10%)", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=10%+-[Receitas]", "Para somar 10%, escreva (a conta)*(1+10%)."],
+    ["=[Receitas]+-10%", "Para tirar 10%, escreva [Receitas]*(1-10%)."],
+    ["=[Receitas]-[Despesas]-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+    ["=[Receitas]/2-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+    ["=SE(1=1; 0; [Receitas]-5%)", "Para tirar 5%, escreva [Receitas]*(1-5%)."],
+    ["=SOMA([Por categoria])-10%", "Para tirar 10%, escreva (a conta)*(1-10%)."],
+  ])("a percentage alone beside money: %s", (text, expected) => expect(typed(text)).toBe(expected));
+
+  it("takes a percentage from another one, and from a number that is typed", () => {
+    const cards = [...sources, formula("Margem", "={d}/{r}", "percent")];
+    expect(toSaved("=[Margem]-10%", "f", [...cards, formula("f", "=1")])).toEqual({ saved: "={Margem}-10%" });
+    expect(units(one("={Margem}-10%", "percent", cards))).toBe(3_000);
+    expect(units(one("={d}/{r}-10%", "percent"))).toBe(3_000);
+    expect(units(one("={r}*(1-10%)", "money"))).toBe(900_000);
+    expect(units(one("={r}-{r}*10%", "money"))).toBe(900_000);
+  });
+
+  it("says it in the card too, when a percentage that was cited is now money", () => {
+    expect(units(one("={x}-10%", "money", [formula("x", "=1", "percent")]))).toBe(90);
+    expect(message(one("={x}-10%", "money", [formula("x", "=1", "money")]))).toBe("Para tirar 10%, escreva [x]*(1-10%).");
+  });
+
   it("does not take an empty list for zero, except to add or count", () => {
     const empty: Card[] = [{ id: "l", title: "l", source: expenses([]) }];
     for (const name of ["MÉDIA", "MÍNIMO", "MÁXIMO"]) expect(message(one(`=${name}({l})`, "number", empty))).toBe("Não há números para calcular.");
