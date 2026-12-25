@@ -128,6 +128,10 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
             <AlertDescription>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
+                  Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em
+                  Lançamentos, toque em Marcar como efetivado no que já está lá.
+                </li>
+                <li>
                   Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes.
                 </li>
                 <li>

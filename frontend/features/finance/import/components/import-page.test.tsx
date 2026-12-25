@@ -280,6 +280,15 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
+test("says that what already waits in the book is not imported", async () => {
+  openPreview();
+  await row(1);
+  const items = within(screen.getByRole("note")).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent(
+    "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
+  );
+});
+
 test("a category for many lines spares the ones that already have it", async () => {
   scene.lines = [line(1), line(3), line(5), line(2)];
   openPreview();
