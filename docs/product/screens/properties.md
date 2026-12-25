@@ -281,7 +281,7 @@ After "Matrícula", only with `customer:document`; sending and removing also nee
 
 ### Possible duplicate
 
-On saving "Localização" with the same CEP, street, number and complement (a street that only one of them has does not tell them apart), or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
+On saving "Localização" with the same CEP, number and complement (and, under a CEP that ends in 000, the single one of a town, the same street, unless only one of them has it: elsewhere, changing only the street asks nothing), or "Matrícula" with the same number (P1b), as another property of the account (†): nothing is saved at the first press. `Alert` between the fields and the buttons, focus on it: "**Este imóvel já está cadastrado?**", each as a link in a new tab: "IM-0031, Apartamento de 3 quartos, Setor Bueno. Mesmo endereço." or "Mesma matrícula." The button becomes "Salvar mesmo assim". Changing one of those fields starts again. The same way as `PossibleMatches`.
 
 ### "Proprietários"
 
