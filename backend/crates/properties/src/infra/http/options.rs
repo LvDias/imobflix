@@ -1,12 +1,17 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
-use crate::application::repositories::traits::{AuthorizationFilter, PropertySort};
-use crate::enterprise::entities::{Missing, RentalNoticeKind, RentalState, Standing};
+use crate::application::repositories::traits::{
+    AuthorizationFilter, DevelopmentSort, PropertySort,
+};
+use crate::enterprise::entities::{
+    DevelopmentMissing, Missing, PriceListState, RentalNoticeKind, RentalState, Standing,
+};
 use crate::enterprise::value_objects::{
-    AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
-    PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
-    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
+    AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, Category,
+    DevelopmentEventKind, DevelopmentSection, DocumentKind, Guarantee, PhotoStatus, PriceKind,
+    Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
+    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
 };
 
 macro_rules! option_dtos {
@@ -76,6 +81,17 @@ option_dtos! {
     impl shown PropertyRentalFieldDto = RentalField { Kind, Landlords, Tenants, Guarantors, Start, End, Rent, CondominiumFee, PropertyTax, DueDay, Guarantee, GuaranteeEnd, AdjustmentIndex, NextAdjustment, Management, Brokerage, EndedOn }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
+    /// `planned`: Na planta. `under_construction`: Em obras. `ready`: Pronto.
+    impl both DevelopmentWorksDto = Works { Planned, UnderConstruction, Ready }
+    impl both FloorPlanAvailabilityDto = Availability { Available, FewUnits, Unavailable }
+    /// `address`: the zip code or the number.
+    impl shown DevelopmentMissingDto = DevelopmentMissing { FloorPlans, PriceList, Registration, Works, Delivery, Address, Photos, Description }
+    impl shown DevelopmentHistoryKindDto = DevelopmentEventKind { Registered, Updated, Removed, Restored, FloorPlanAdded, FloorPlanChanged, FloorPlanRemoved, PriceListAdded, PriceListCorrected, PriceListRemoved }
+    impl shown DevelopmentSectionDto = DevelopmentSection { Data, Location, Description, PrivateNotes }
+    /// By calendar days in `America/Sao_Paulo`. `in_force` and `expired` are of the last one that started; the ones before it
+    /// are `earlier` and never come back.
+    impl shown PriceListStateDto = PriceListState { Waiting, InForce, Expired, Earlier }
+    impl chosen DevelopmentSortDto = DevelopmentSort { Updated, PriceAsc, DeliveryAsc }
     impl chosen PropertySortDto = PropertySort { Updated, PriceAsc, PriceDesc, AreaAsc, AreaDesc }
 }
 

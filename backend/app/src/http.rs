@@ -157,7 +157,7 @@ fn routes(
         false => Router::new(),
     };
     let developments = match auth.developments_enabled() {
-        true => properties::developments_router(),
+        true => properties::developments_router(&properties_context),
         false => Router::new(),
     };
     Router::new()

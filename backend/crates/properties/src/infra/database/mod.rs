@@ -2,6 +2,7 @@ mod deal_copies;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;
+mod postgres_development_repository;
 mod postgres_document_repository;
 mod postgres_owner_repository;
 mod postgres_photo_repository;
@@ -13,6 +14,9 @@ mod property_row;
 
 pub use deal_copies::{DealCopy, deal_copy, hold_property, hold_property_owners, property_owners};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
+pub use postgres_development_repository::{
+    PostgresDevelopmentRepository, PostgresFloorPlanRepository,
+};
 pub use postgres_document_repository::PostgresDocumentRepository;
 pub use postgres_owner_repository::{OwnerLock, PostgresOwnerRepository};
 pub use postgres_photo_repository::PostgresPhotoRepository;

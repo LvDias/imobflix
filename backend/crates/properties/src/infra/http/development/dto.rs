@@ -1,36 +1,42 @@
 use serde::{Deserialize, Serialize};
-use shared_kernel::PageMeta;
-use time::OffsetDateTime;
+use shared_kernel::{PageMeta, UseCaseError};
+use time::macros::format_description;
+use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::repositories::traits::{
+    DevelopmentEvent, DevelopmentFilter, DevelopmentSort, RemovedDevelopment, SameName,
+    StoredDevelopment,
+};
+use crate::application::usecases::development::DevelopmentDetails;
+use crate::application::usecases::development::changes::DevelopmentChanges;
+use crate::application::usecases::development::register::RegisterDevelopmentRequest;
+use crate::application::usecases::development::rename_developer::RenameDeveloperRequest;
+use crate::application::usecases::development::update::UpdateDevelopmentRequest;
+use crate::enterprise::entities::{AreaRange, Developer, DevelopmentData, Overview, PriceList};
+use crate::enterprise::value_objects::DevelopmentEventKind;
 use crate::infra::http::floor_plan::dto::FloorPlanDto;
-use crate::infra::http::options::{PropertyAreaUnitDto, PropertyCategoryDto, sent};
+use crate::infra::http::options::{
+    DevelopmentHistoryKindDto, DevelopmentMissingDto, DevelopmentSectionDto, DevelopmentSortDto,
+    DevelopmentWorksDto, PriceListStateDto, PropertyAreaUnitDto, PropertyCategoryDto, sent,
+};
 use crate::infra::http::photo::dto::PropertyPhotoDto;
-use crate::infra::http::price_list::dto::{PriceListDto, PriceListStateDto};
-use crate::infra::http::property::dto::PropertyAuthorDto;
+use crate::infra::http::price_list::dto::PriceListDto;
+use crate::infra::http::property::dto::{PropertyAuthorDto, parsed, shown_area};
 
-/// `planned`: Na planta. `under_construction`: Em obras. `ready`: Pronto.
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum DevelopmentWorksDto {
-    Planned,
-    UnderConstruction,
-    Ready,
+fn month(value: String) -> Result<Date, UseCaseError> {
+    let first_day = format!("{value}-01");
+    Date::parse(&first_day, format_description!("[year]-[month]-[day]"))
+        .map_err(|_| UseCaseError::validation("delivery_month", "Informe um mês válido."))
 }
 
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum DevelopmentMissingDto {
-    FloorPlans,
-    PriceList,
-    Registration,
-    Works,
-    Delivery,
-    /// The zip code or the number.
-    Address,
-    Photos,
-    Description,
+fn shown_month(day: Option<Date>) -> Option<String> {
+    day.map(|day| format!("{:04}-{:02}", day.year(), u8::from(day.month())))
+}
+
+fn author(name: Option<String>) -> Option<PropertyAuthorDto> {
+    name.map(|name| PropertyAuthorDto { name })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -51,6 +57,18 @@ pub struct RegisterDevelopmentBody {
     /// Send true after the answer 409 with the code `same_name`, to register it anyway.
     #[serde(default)]
     accepts_same_name: bool,
+}
+
+impl From<RegisterDevelopmentBody> for RegisterDevelopmentRequest {
+    fn from(body: RegisterDevelopmentBody) -> Self {
+        let place = [body.state, body.city, body.district];
+        let category = body.category.into();
+        Self {
+            action_id: body.action_id,
+            data: DevelopmentData::new(body.name, body.developer_name, category, place),
+            accepts_same_name: body.accepts_same_name,
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -108,18 +126,39 @@ pub struct UpdateDevelopmentBody {
     private_notes: Option<Option<String>>,
 }
 
+impl UpdateDevelopmentBody {
+    pub fn request(self, id: Uuid) -> Result<UpdateDevelopmentRequest, UseCaseError> {
+        Ok(UpdateDevelopmentRequest {
+            id,
+            version: self.version,
+            accepts_same_name: self.accepts_same_name,
+            changes: DevelopmentChanges {
+                name: self.name,
+                developer_name: self.developer_name,
+                category: self.category.map(Into::into),
+                works: self.works.map(|works| works.map(Into::into)),
+                delivery_month: parsed(self.delivery_month, month)?,
+                registration_number: self.registration_number,
+                differentials: self.differentials.map(Option::unwrap_or_default),
+                state: self.state,
+                city: self.city,
+                district: self.district,
+                zip_code: self.zip_code,
+                street: self.street,
+                number: self.number,
+                complement: self.complement,
+                reference_points: self.reference_points.map(Option::unwrap_or_default),
+                description: self.description,
+                private_notes: self.private_notes,
+            },
+        })
+    }
+}
+
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DevelopmentVersionQuery {
     pub version: i64,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum DevelopmentSortDto {
-    Updated,
-    PriceAsc,
-    DeliveryAsc,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -143,13 +182,29 @@ pub struct ListDevelopmentsQuery {
     sort: Option<DevelopmentSortDto>,
 }
 
+impl From<ListDevelopmentsQuery> for DevelopmentFilter {
+    fn from(query: ListDevelopmentsQuery) -> Self {
+        Self {
+            text: query.text,
+            state: query.state,
+            city: query.city,
+            district: query.district,
+            works: query.works.map(Into::into),
+            bedrooms_from: query.bedrooms_from,
+            price_from: query.price_from,
+            price_to: query.price_to,
+            sort: query.sort.map_or(DevelopmentSort::Updated, Into::into),
+        }
+    }
+}
+
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListDevelopersQuery {
     pub page: Option<u32>,
     pub per_page: Option<u32>,
     #[param(max_length = 120)]
-    text: Option<String>,
+    pub text: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -157,6 +212,16 @@ pub struct RenameDeveloperBody {
     version: i64,
     #[schema(max_length = 120)]
     name: String,
+}
+
+impl RenameDeveloperBody {
+    pub fn request(self, id: Uuid) -> RenameDeveloperRequest {
+        RenameDeveloperRequest {
+            id,
+            version: self.version,
+            name: self.name,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -168,15 +233,43 @@ struct DeveloperDto {
     developments_count: i64,
 }
 
+impl From<Developer> for DeveloperDto {
+    fn from(developer: Developer) -> Self {
+        Self {
+            id: developer.id,
+            version: developer.version,
+            name: developer.name,
+            developments_count: developer.developments_count,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct DeveloperResponse {
     data: DeveloperDto,
+}
+
+impl From<Developer> for DeveloperResponse {
+    fn from(developer: Developer) -> Self {
+        Self {
+            data: developer.into(),
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
 pub struct DeveloperListResponse {
     data: Vec<DeveloperDto>,
     meta: PageMeta,
+}
+
+impl DeveloperListResponse {
+    pub fn new(items: Vec<Developer>, meta: PageMeta) -> Self {
+        Self {
+            data: items.into_iter().map(Into::into).collect(),
+            meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -191,10 +284,27 @@ struct DevelopmentAreaRangeDto {
     unit: PropertyAreaUnitDto,
 }
 
+impl From<AreaRange> for DevelopmentAreaRangeDto {
+    fn from(range: AreaRange) -> Self {
+        let text = |area| shown_area(Some(area)).unwrap_or_default();
+        Self {
+            from: text(range.from),
+            to: text(range.to),
+            unit: range.unit.into(),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 struct DevelopmentBedroomsRangeDto {
     from: i16,
     to: i16,
+}
+
+impl From<(i16, i16)> for DevelopmentBedroomsRangeDto {
+    fn from((from, to): (i16, i16)) -> Self {
+        Self { from, to }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -245,9 +355,68 @@ struct DevelopmentDto {
     updated_at: OffsetDateTime,
 }
 
+impl From<DevelopmentDetails> for DevelopmentDto {
+    fn from(details: DevelopmentDetails) -> Self {
+        let stored = details.stored;
+        let current_id = stored.price_list.as_ref().map(|list| list.id);
+        let shown = |list: PriceList| {
+            let state = list.state(current_id, details.today);
+            let saved_by = details.names.get(&list.saved_by_member_id).cloned();
+            PriceListDto::new(list, state, saved_by)
+        };
+        let overview = Overview::of(&stored.floor_plans);
+        let record = stored.development.record().clone();
+        let data = record.data;
+        let missing = data.missing(!stored.floor_plans.is_empty(), current_id.is_some());
+        Self {
+            id: record.id,
+            version: record.version,
+            catalog_version: record.catalog_version,
+            is_delivery_overdue: data.is_delivery_overdue(details.today),
+            name: data.name,
+            developer: stored.developer.into(),
+            category: data.category.into(),
+            works: data.works.map(Into::into),
+            delivery_month: shown_month(data.delivery_month),
+            registration_number: data.registration_number,
+            differentials: data.differentials,
+            state: data.state,
+            city: data.city,
+            district: data.district,
+            zip_code: data.zip_code,
+            street: data.street,
+            number: data.number,
+            complement: data.complement,
+            reference_points: data.reference_points,
+            description: data.description,
+            private_notes: details.shows_private_notes.then_some(data.private_notes),
+            missing: missing.into_iter().map(Into::into).collect(),
+            can_manage: details.can_manage,
+            lowest_price_cents: overview.lowest_price_cents,
+            has_only_unavailable_plans: overview.has_only_unavailable_plans,
+            area_range: overview.area_range.map(Into::into),
+            bedrooms_range: overview.bedrooms_range.map(Into::into),
+            price_list: stored.price_list.map(&shown),
+            next_price_list: stored.next_price_list.map(&shown),
+            price_lists_count: stored.price_lists_count,
+            floor_plans: stored.floor_plans.into_iter().map(Into::into).collect(),
+            created_at: stored.created_at,
+            updated_at: stored.updated_at,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct DevelopmentResponse {
     data: DevelopmentDto,
+}
+
+impl From<DevelopmentDetails> for DevelopmentResponse {
+    fn from(details: DevelopmentDetails) -> Self {
+        Self {
+            data: details.into(),
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -276,10 +445,50 @@ struct DevelopmentSummaryDto {
     updated_at: OffsetDateTime,
 }
 
+impl DevelopmentSummaryDto {
+    fn new(stored: StoredDevelopment, today: Date) -> Self {
+        let overview = Overview::of(&stored.floor_plans);
+        let record = stored.development.record().clone();
+        let data = record.data;
+        let state = |list: PriceList| list.state(Some(list.id), today).into();
+        Self {
+            // shortcut: there are no photos yet, their slice fills it
+            cover: None,
+            id: record.id,
+            name: data.name,
+            developer_name: data.developer_name,
+            category: data.category.into(),
+            works: data.works.map(Into::into),
+            delivery_month: shown_month(data.delivery_month),
+            state: data.state,
+            city: data.city,
+            district: data.district,
+            lowest_price_cents: overview.lowest_price_cents,
+            has_only_unavailable_plans: overview.has_only_unavailable_plans,
+            price_list_state: stored.price_list.map(state),
+            area_range: overview.area_range.map(Into::into),
+            bedrooms_range: overview.bedrooms_range.map(Into::into),
+            updated_at: stored.updated_at,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct DevelopmentListResponse {
     data: Vec<DevelopmentSummaryDto>,
     meta: PageMeta,
+}
+
+impl DevelopmentListResponse {
+    pub fn new(items: Vec<StoredDevelopment>, today: Date, meta: PageMeta) -> Self {
+        let items = items.into_iter();
+        Self {
+            data: items
+                .map(|stored| DevelopmentSummaryDto::new(stored, today))
+                .collect(),
+            meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -295,12 +504,37 @@ struct RemovedDevelopmentDto {
     removed_by: Option<PropertyAuthorDto>,
 }
 
+impl From<(RemovedDevelopment, Option<String>)> for RemovedDevelopmentDto {
+    fn from((removed, removed_by): (RemovedDevelopment, Option<String>)) -> Self {
+        Self {
+            id: removed.id,
+            name: removed.name,
+            developer_name: removed.developer_name,
+            district: removed.district,
+            city: removed.city,
+            removed_at: removed.removed_at,
+            removed_by: author(removed_by),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RemovedDevelopmentListResponse {
     data: Vec<RemovedDevelopmentDto>,
     meta: PageMeta,
 }
 
+impl RemovedDevelopmentListResponse {
+    pub fn new(items: Vec<(RemovedDevelopment, Option<String>)>, meta: PageMeta) -> Self {
+        Self {
+            data: items.into_iter().map(Into::into).collect(),
+            meta,
+        }
+    }
+}
+
+// shortcut: only the contract, the slice of the price lists takes this out
+#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 struct PriceListNoticeDto {
     development_id: Uuid,
@@ -310,34 +544,12 @@ struct PriceListNoticeDto {
     state: PriceListStateDto,
 }
 
+// shortcut: only the contract, the slice of the price lists takes this out
+#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 pub struct PriceListNoticeListResponse {
     data: Vec<PriceListNoticeDto>,
     meta: PageMeta,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum DevelopmentHistoryKindDto {
-    Registered,
-    Updated,
-    Removed,
-    Restored,
-    FloorPlanAdded,
-    FloorPlanChanged,
-    FloorPlanRemoved,
-    PriceListAdded,
-    PriceListCorrected,
-    PriceListRemoved,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-enum DevelopmentSectionDto {
-    Data,
-    Location,
-    Description,
-    PrivateNotes,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -358,10 +570,34 @@ struct DevelopmentHistoryDto {
     changed_at: OffsetDateTime,
 }
 
+impl From<(DevelopmentEvent, Option<String>)> for DevelopmentHistoryDto {
+    fn from((event, changed_by): (DevelopmentEvent, Option<String>)) -> Self {
+        let sections = event.sections.into_iter().map(Into::into).collect();
+        let starts_on = event.price_list_starts_on;
+        Self {
+            kind: event.kind.into(),
+            sections: (event.kind == DevelopmentEventKind::Updated).then_some(sections),
+            floor_plan_name: event.floor_plan_name,
+            price_list_starts_on: starts_on.map(|day| day.to_string()),
+            changed_by: author(changed_by),
+            changed_at: event.changed_at,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct DevelopmentHistoryListResponse {
     data: Vec<DevelopmentHistoryDto>,
     meta: PageMeta,
+}
+
+impl DevelopmentHistoryListResponse {
+    pub fn new(items: Vec<(DevelopmentEvent, Option<String>)>, meta: PageMeta) -> Self {
+        Self {
+            data: items.into_iter().map(Into::into).collect(),
+            meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -388,4 +624,22 @@ struct DevelopmentErrorDetail {
 )]
 pub struct DevelopmentErrorBody {
     error: DevelopmentErrorDetail,
+}
+
+impl From<SameName> for DevelopmentErrorBody {
+    fn from(same: SameName) -> Self {
+        Self {
+            error: DevelopmentErrorDetail {
+                code: "same_name",
+                message: "Já existe um empreendimento com este nome nesta cidade.".into(),
+                field: Some("name".into()),
+                development: Some(SameNameDevelopmentDto {
+                    id: same.id,
+                    name: same.name,
+                    developer_name: same.developer_name,
+                    district: same.district,
+                }),
+            },
+        }
+    }
 }
