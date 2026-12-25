@@ -46,6 +46,8 @@ At once, in the list of suspended accounts, kept outside the database with the l
 
 Then write to the owner from the support address: that the account is suspended, the reason in one sentence, that nothing was erased, and how to answer. If the suspension comes from an order that may forbid telling the reason, ask for help before writing.
 
+Who takes part in the account without being its owner also reads that it is suspended, and may write to the support address. **Only the owner is told the reason.** Tell the others only that the account is suspended, and to talk to the owner.
+
 ## Lift
 
 Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list and tell the owner. The account comes back as it was: the invitations still in their term and the forms work again. The reminders of the days in between are not sent.
@@ -58,4 +60,4 @@ Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list 
 
 After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended, with `an account is suspended`: follow "An account is suspended", in that guide.
 
-After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the copy has no `auth.workspaces.suspended_at`, the script fails. When the version going on the air has it, follow items 4 and 5 of "An account is suspended", in `restore-after-changes.md`, at the Deploy. When it does not, the account opens with the site: only Luan decides that, and it is suspended again as soon as a version that has it is on the air.
+After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the copy has no `auth.workspaces.suspended_at`, the script fails. When the version going on the air has it, follow items 4 and 5 of "An account is suspended", in `restore-after-changes.md`. Where they say step 7, here it is right before the Deploy that opens the site. When it does not, the account opens with the site: only Luan decides that, and it is suspended again as soon as a version that has it is on the air.
