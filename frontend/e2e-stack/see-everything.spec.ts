@@ -5,7 +5,6 @@ import { choose, photosOf } from "./files";
 import { button, expect, get, heading, region, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 300_000 });
-test.use({ viewport: { width: 360, height: 800 } });
 
 const today = businessDate();
 const [year, month] = today.split("-").map(Number);
@@ -28,8 +27,9 @@ const spreadsheet = {
   buffer: readFileSync("e2e-stack/ver-tudo-tabela.xlsx"),
 };
 
-// The script that shows properties, rents and developments to a person: the same order, the same data, on a phone.
-test("the script to see everything works step by step on a phone, and leaves nothing in the lists", async ({ page, context }) => {
+// The script that shows properties, rents and developments to a person: the same order and data, each part on the device
+// that it asks for.
+test("the script to see everything works step by step, on the computer and on the phone, and leaves nothing in the lists", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
   await page.emulateMedia({ reducedMotion: "reduce" });
   const [photo] = await photosOf(context, "teal");
@@ -38,8 +38,20 @@ test("the script to see everything works step by step on a phone, and leaves not
   const question = page.getByRole("alertdialog");
   const said = (message: string | RegExp) =>
     expect(page.getByText(message, { exact: true }).filter({ visible: true }).first()).toBeVisible();
-  const goTo = (area: string) =>
-    page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: area }).click();
+  const menu = page.getByRole("navigation", { name: "Principal" });
+  const goTo = (area: string) => menu.getByRole("link", { name: area }).click();
+  /** The other device opens the site anew, and has a menu of its own. */
+  async function take(device: "computer" | "phone") {
+    const isWide = device === "computer";
+    await page.setViewportSize({ width: isWide ? 1280 : 360, height: 800 });
+    await page.goto("/");
+    await expect(menu.getByRole("link", { name: "Configurações" })).toHaveCount(isWide ? 1 : 0);
+    await expect(menu.getByRole("button", { name: "Mais" })).toHaveCount(isWide ? 0 : 1);
+    await expect(menu.getByRole("link", { name: "Imóveis" })).toBeVisible();
+  }
+  /** On the computer a list is a table, and not cards. */
+  const rowOf = (table: string | RegExp, name: string) =>
+    page.getByRole("table", { name: table, exact: true }).getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const parts = page.getByRole("navigation", { name: "Partes de Imóveis" });
   const link = (name: string) => page.getByRole("link", { name, exact: true });
 
@@ -59,7 +71,7 @@ test("the script to see everything works step by step on a phone, and leaves not
   const plan = (name: string) => plans.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
 
   await test.step("before: the three parts are there", async () => {
-    await page.goto("/");
+    await take("computer");
     await goTo("Imóveis");
     await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Empreendimentos", "Aluguéis do mês"]);
   });
@@ -108,9 +120,19 @@ test("the script to see everything works step by step on a phone, and leaves not
 
   await test.step("1. the owner is in Clientes too", async () => {
     await goTo("Clientes");
-    await expect(link(olga)).toBeVisible();
+    await expect(rowOf(/^Clientes, página 1/, olga)).toContainText("90000-0001");
     await goTo("Imóveis");
-    await link(house).click();
+    await expect(page.getByRole("table", { name: "Imóveis", exact: true }).getByRole("columnheader")).toHaveText([
+      "Imóvel",
+      "Bairro",
+      "Preço",
+      "Características",
+      "Situação",
+    ]);
+    for (const text of ["IM-0001", "Centro", "R$ 2.500,00", "Disponível"]) {
+      await expect(rowOf("Imóveis", house)).toContainText(text);
+    }
+    await rowOf("Imóveis", house).getByRole("link").click();
     await expect(heading(page, house)).toBeVisible();
   });
 
@@ -162,7 +184,7 @@ test("the script to see everything works step by step on a phone, and leaves not
   }
 
   await test.step("3. from Início to the late month, received in two parts", async () => {
-    await goTo("Início");
+    await take("phone");
     // The month of today may be late too, with the same house.
     const late = region(page, /^Aluguéis em atraso/).getByRole("listitem").filter({ hasText: house });
     await expect(late).toHaveCount(isThisMonthLate ? 2 : 1);
@@ -208,6 +230,7 @@ test("the script to see everything works step by step on a phone, and leaves not
   });
 
   await test.step("4. a development with two floor plans", async () => {
+    await take("computer");
     await goTo("Imóveis");
     await parts.getByRole("link", { name: "Empreendimentos" }).click();
     await button(page, "Cadastrar empreendimento").first().click();
@@ -305,7 +328,10 @@ test("the script to see everything works step by step on a phone, and leaves not
     // The list starts with what is on the market, and the house is rented.
     await said("Nenhum imóvel no mercado");
     await button(page, "Ver todos").click();
-    await link(house).click();
+    // Beside the search only on the computer: on the phone it is inside Filtros.
+    await expect(page.getByLabel("Situação", { exact: true }).filter({ visible: true }).locator("option:checked")).toHaveText("Todas");
+    await expect(rowOf("Imóveis", house)).toContainText("Alugado");
+    await rowOf("Imóveis", house).getByRole("link").click();
     if ((await paid.getAttribute("aria-expanded")) === "false") await paid.click();
     for (const record of ["este repasse, R$ 2.250,00", "este recebimento, R$ 1.000,00", "este recebimento, R$ 1.500,00"]) {
       const remove = lastMonth.getByRole("button", { name: `Remover ${record}` });
@@ -344,7 +370,7 @@ test("the script to see everything works step by step on a phone, and leaves not
 
     for (const name of [olga, tomas, carla]) {
       await goTo("Clientes");
-      await link(name).click();
+      await rowOf(/^Clientes, página 1/, name).getByRole("link").click();
       await expect(heading(page, name)).toBeVisible();
       await button(page, "Remover cliente").click();
       await question.getByRole("button", { name: "Remover", exact: true }).click();
@@ -357,7 +383,9 @@ test("the script to see everything works step by step on a phone, and leaves not
     const kept = (text: string) => expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
     await link("Clientes removidos").click();
     await expect(heading(page, "Clientes removidos")).toBeVisible();
-    for (const name of [olga, tomas, carla]) await kept(name);
+    for (const name of [olga, tomas, carla]) {
+      await expect(page.getByRole("table", { name: "Clientes removidos" }).getByRole("row").filter({ hasText: name })).toBeVisible();
+    }
     await goTo("Imóveis");
     await link("Imóveis removidos").click();
     await expect(heading(page, "Imóveis removidos")).toBeVisible();
