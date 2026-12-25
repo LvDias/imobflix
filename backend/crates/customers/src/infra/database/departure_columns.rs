@@ -317,7 +317,7 @@ const ERASED_READS: [(&str, usize, &str); 21] = [
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
         "departure_hold.rs",
-        2,
+        3,
         "who is held was not erased by the term",
     ),
     (

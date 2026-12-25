@@ -829,14 +829,13 @@ async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: 
     }
 }
 
-/// Whether a field anywhere offers what is still closed to the agencies.
-fn promises_what_is_closed(answer: &Value) -> bool {
+/// Whether a field anywhere offers something that `is_closed`, by its name.
+fn promises(answer: &Value, is_closed: fn(&str) -> bool) -> bool {
     match answer {
         Value::Object(fields) => fields.iter().any(|(name, value)| {
-            let is_closed = name == "can_change";
-            (is_closed && *value == json!(true)) || promises_what_is_closed(value)
+            (is_closed(name) && *value == json!(true)) || promises(value, is_closed)
         }),
-        Value::Array(rows) => rows.iter().any(promises_what_is_closed),
+        Value::Array(rows) => rows.iter().any(|row| promises(row, is_closed)),
         _ => false,
     }
 }
@@ -886,7 +885,10 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
                 let expected = if is_open { 200 } else { 404 };
                 assert_eq!(status, expected, "{route} {answer}");
                 // No button for what the closed routes would refuse.
-                assert!(!promises_what_is_closed(&answer), "{route} {answer}");
+                assert!(
+                    !promises(&answer, |name| name == "can_change"),
+                    "{route} {answer}"
+                );
             }
         }
         // The four that reveal something are audited, once for each person, and nothing else is recorded.
@@ -1401,7 +1403,10 @@ async fn a_property_that_waits_to_leave_is_read_by_who_manages_and_written_by_no
             .answer(&owner, route, hidden.sample(route), None)
             .await;
         assert!(status != 404 && status < 500, "{route} {status} {answer}");
-        assert!(!promises(&answer, &[]), "{route} {answer}");
+        assert!(
+            !promises(&answer, |name| name.starts_with("can_")),
+            "{route} {answer}"
+        );
     }
 
     // Until it leaves, who brought its people does not change.
