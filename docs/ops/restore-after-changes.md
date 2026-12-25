@@ -108,6 +108,8 @@ Go on only if it worked, or if it said that `imobflix` **does not exist**, becau
 docker exec <postgres> psql -U imobflix -d postgres -v ON_ERROR_STOP=1 -c 'ALTER DATABASE imobflix_before RENAME TO imobflix' -c 'GRANT CONNECT ON DATABASE imobflix TO imobflix_app'
 ```
 
+**If `NOLOGIN` of "An account is suspended", below, was already run,** the site only opens after its `LOGIN`: suspend the accounts again in this database, and then run item 5.
+
 Then list the databases again: `imobflix` must be there and `imobflix_before` must not. The failed one waits for step 7.
 
 What the script copies from the current database:
@@ -266,6 +268,16 @@ To go on, always with the site closed:
    ```
 
    It enters by itself in up to a minute. If the Deploy had ended in an error, press it again.
+
+   **`NOLOGIN` lasts until `LOGIN`, whatever database is put in place and however many times Deploy is pressed.** If you give up, run the command with `LOGIN` too, after suspending the accounts again in the database that stays.
+
+   If the site does not open, ask whether the API may enter:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d postgres -Atc "SELECT rolcanlogin FROM pg_roles WHERE rolname = 'imobflix_app'"
+   ```
+
+   It must answer `t`. With `f`, the log of the API says `is not permitted to log in`: `LOGIN` was forgotten.
 
 ## 7. Open again
 
