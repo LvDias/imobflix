@@ -3,7 +3,7 @@ name: Restore rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: ["local/rehearsal-from-main"]
+    branches: ["ci/publish-rehearsal"]
 permissions:
   contents: read
 concurrency:
