@@ -196,7 +196,7 @@ describe("record", () => {
     );
     open();
     expect(await screen.findByRole("button", { name: "Histórico Não carregou" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Fotos 1 foto com problema · 2 fotos" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fotos 1 de 2 fotos com problema" })).toBeInTheDocument();
   });
 
   it("shows the first photos at the top, which lead to all of them", async () => {

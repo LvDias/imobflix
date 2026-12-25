@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { useSearchParams } from "next/navigation";
 import { Activity } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { RecordRows } from "@/components/shared/record-rows";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -182,6 +183,31 @@ const open = (permissions = everything, isOn = true) =>
   );
 const heading = () => screen.findByRole("heading", { name: /^Meses/ });
 const rows = () => screen.queryAllByRole("button", { name: /vence em 10\/02\/2027/ });
+
+it.each([
+  [14, "2 ou mais meses em atraso"],
+  [12, "2 meses em atraso"],
+])("says in the closed row that there may be more months late than the ones read: %i months", async (count, text) => {
+  list = names.slice(0, count);
+  server.use(
+    http.get(months, ({ request }) => {
+      const size = Number(new URL(request.url).searchParams.get("per_page"));
+      const data = list.slice(0, size).map((month, index) => ({ ...monthOf(month), situation: index < 2 ? "late" : "due" }));
+      return HttpResponse.json({ data, meta: { page: 1, per_page: size, total: list.length } });
+    }),
+  );
+  renderSignedIn(
+    <RecordRows>
+      <RentalSection id="locacao" title="Locação" property={property} />
+    </RecordRows>,
+    everything,
+    "individual",
+    true,
+    false,
+    true,
+  );
+  expect(await screen.findByRole("button", { name: new RegExp(`^Locação ${text} · `), expanded: false })).toBeInTheDocument();
+});
 
 it("reads and shows nothing while the control is off for the account", async () => {
   open(everything, false);
