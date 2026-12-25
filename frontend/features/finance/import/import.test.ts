@@ -139,7 +139,7 @@ test("an empty or large file is refused before it is sent", () => {
   const sized = (size: number) => Object.defineProperty(new File([], "extrato.ofx"), "size", { value: size });
   const message = (file: File | null) => fileSchema.safeParse({ account: "a", file }).error?.issues[0].message;
   expect(message(null)).toBe("Escolha um arquivo.");
-  expect(message(sized(0))).toBe("O arquivo não tem lançamentos.");
+  expect(message(sized(0))).toBe("Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.");
   expect(message(sized(5 * 1024 * 1024 + 1))).toBe("O arquivo passa de 5 MB. Baixe um período menor.");
   expect(message(sized(5 * 1024 * 1024))).toBeUndefined();
 });

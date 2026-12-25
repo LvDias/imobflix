@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,10 +28,12 @@ export function CompletionForm({
 }: {
   onComplete: (result: FollowUpResult | null) => Promise<unknown>;
   onCompleted: (another: boolean) => void;
-  onGone: (error: unknown) => Promise<void>;
+  // `opensNext`: an earlier try may have completed it, and the person asked for the next one.
+  onGone: (error: unknown, opensNext: boolean) => Promise<void>;
 }) {
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const [mayBeDone, setMayBeDone] = useState(false);
+  const saidLate = useLateFailure("Não deu para confirmar se o follow-up foi concluído. Confira na lista antes de repetir.");
   const form = useForm<CompletionValues>({
     resolver: zodResolver(completionSchema),
     defaultValues: { text: "", kind: "note", another: false },
@@ -43,7 +46,8 @@ export function CompletionForm({
     try {
       await onComplete(text ? { kind, text } : null);
     } catch (error) {
-      if (isGone(error)) await onGone(error);
+      if (error instanceof Error && isUnconfirmed(error)) setMayBeDone(true);
+      if (isGone(error)) await onGone(error, another && mayBeDone);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -52,7 +56,12 @@ export function CompletionForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={maybeDone(failure, "o follow-up foi concluído", sendAgain("Concluir", "não vai repetir"))}
+        />
+      )}
       <FormField label="Como foi? (opcional)" error={formState.errors.text?.message}>
         {(field) => <Textarea {...field} {...register("text")} />}
       </FormField>

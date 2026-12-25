@@ -16,7 +16,7 @@ import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites } from "../api/use-closing";
 import { reopeningSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
-import { changedByOthers, useEnding } from "./use-ending";
+import { changedElsewhere, useEnding } from "./use-ending";
 
 export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
   const { data: stages = [stage] } = useStages();
@@ -51,7 +51,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
 
   return (
     <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
       <FormField label="Motivo" error={errors.reason?.message}>
         {(field) => <Textarea {...field} {...register("reason")} />}
       </FormField>

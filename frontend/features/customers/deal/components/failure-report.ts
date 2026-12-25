@@ -3,7 +3,7 @@ import { failureText } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites } from "../api/use-deal";
 
-const changedByOthers = "Este negócio foi alterado por outra pessoa. A página já mostra a versão atual.";
+const changedElsewhere = "Este negócio mudou em outro lugar. A página já mostra a versão atual.";
 
 export const isRefused = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.status === 409 && error.detail?.code === "refused";
@@ -17,7 +17,7 @@ export function useFailureReport(dealId: string) {
       return undefined;
     }
     const current = await reload().catch(() => undefined);
-    if (error.status === 409) toast.error((isRefused(error) && error.detail?.message) || changedByOthers);
+    if (error.status === 409) toast.error((isRefused(error) && error.detail?.message) || changedElsewhere);
     return current;
   };
 }

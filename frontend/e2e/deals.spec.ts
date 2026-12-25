@@ -328,7 +328,7 @@ test("a card goes to another column by keyboard and brings the focus", async ({ 
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Space");
-  await expect(page.getByText(/alterado por outra pessoa/)).toBeVisible();
+  await expect(page.getByText(/mudou em outro lugar/)).toBeVisible();
   await expect(stage(page, "Em contato").getByRole("link", { name: "Cliente Inventado 2", exact: true })).toBeVisible();
   await expect(handle(page, 2)).toBeFocused();
 });

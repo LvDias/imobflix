@@ -994,7 +994,7 @@ test.describe("the page left behind", () => {
         await goTo(page, "/configuracoes/perfil");
         state.isAway = true;
         await page.goBack();
-        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+        await expect(page.getByText("Este negócio mudou em outro lugar. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
         expect(sent).toHaveLength(0);
       });
@@ -1063,7 +1063,7 @@ test.describe("the page left behind", () => {
         answer.resolve();
         await expect(page.getByText(ending === "close" ? /^Negócio fechado\./ : /^Negócio marcado como perdido\./)).toBeVisible();
         await expect(sheet(page)).toHaveCount(0);
-        await expect(page.getByText("alterado por outra pessoa")).toHaveCount(0);
+        await expect(page.getByText("mudou em outro lugar")).toHaveCount(0);
         expect(sent).toBe(1);
       });
 
@@ -1144,7 +1144,7 @@ test.describe("the page left behind", () => {
           answer.resolve();
           if (what === "somebody ended the deal") {
             const name = ending === "close" ? "Fechar negócio" : "Marcar negócio como perdido";
-            await expect(page.getByText(`alterado por outra pessoa. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
+            await expect(page.getByText(`mudou em outro lugar. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
             await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
             await expect(sheet(page)).toHaveCount(0);
             return;

@@ -12,7 +12,7 @@ import { useClosingWrites, type Deal } from "../api/use-closing";
 import { CloseForm } from "./close-form";
 import { LoseForm } from "./lose-form";
 import { ReopenForm } from "./reopen-form";
-import { changedByOthers, hasEnded } from "./use-ending";
+import { changedElsewhere, hasEnded } from "./use-ending";
 
 type EndingDeal = Deal | components["schemas"]["DealCardDto"];
 export type EndingFormProps = {
@@ -73,7 +73,7 @@ export function EndingSheet({
     }
     await refresh();
     const loss = isClosed.current ? undefined : openSheet(page)?.loss;
-    const notice = `${changedByOthers} A página já mostra a versão atual.`;
+    const notice = `${changedElsewhere} A página já mostra a versão atual.`;
     if (loss) toast.error(`${notice} ${loss}`, lastingNotice);
     else toast.error(notice);
     if (!isClosed.current) onOpenChange(false);

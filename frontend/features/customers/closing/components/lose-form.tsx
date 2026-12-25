@@ -21,7 +21,7 @@ import { useRefusedDeal } from "../api/use-refused-deal";
 import { lossSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { ChangedOnReturn, changedOnReturn, UnreadOnReturn } from "./unread-on-return";
-import { changedByOthers, hasEnded, useEnding } from "./use-ending";
+import { changedElsewhere, hasEnded, useEnding } from "./use-ending";
 
 const reasons = Object.entries(lossReasonLabels).map(([value, label]) => ({ value, label }));
 
@@ -129,7 +129,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         void submit();
       }}
     >
-      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       <Controller
         control={control}
