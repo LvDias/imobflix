@@ -78,7 +78,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | State | Content |
 |---|---|
 | Loading | 10 rows |
-| Empty | icon `Building2`, "Nenhum imóvel ainda", "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios.", "Cadastrar imóvel" |
+| Empty | icon `Building2`, "Nenhum imóvel ainda", "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio." †, "Cadastrar imóvel" |
 | Only the default filter hides them | "Nenhum imóvel no mercado", "Os vendidos, alugados e fora do mercado continuam guardados.", "Ver todos" |
 | Filters | "Nada encontrado com estes filtros", "Limpar filtros" |
 | Error | "Não foi possível carregar seus imóveis." + "Tentar novamente" |

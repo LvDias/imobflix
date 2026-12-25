@@ -131,7 +131,7 @@ export function PropertiesPage() {
             <EmptyState
               icon={Building2}
               title="Nenhum imóvel ainda"
-              description="Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios."
+              description="Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio."
               action={canWrite && <NewButton variant="outline" onClick={openNew} />}
             />
           )}
