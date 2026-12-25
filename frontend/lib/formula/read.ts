@@ -1,7 +1,8 @@
 import { decimal, FormulaError, type Fraction } from "./number";
 
 export const LIMITS = { characters: 1_000, depth: 20, references: 30, items: 30 };
-// Card names count as one character, so renaming a card never breaks a formula. This one is only against a huge paste.
+// Each card counts as one character, here and in the server: neither a title nor an id changes what fits. This one is only
+// against a huge paste.
 const MAX_PASTED = 10_000;
 
 export type Comparison = "=" | "<>" | "<" | "<=" | ">" | ">=";
@@ -87,7 +88,6 @@ export function tokensOf(text: string, writing: Writing): Token[] {
   };
   skipSpaces();
   if (text[at] === "=") at++;
-  const first = at;
   for (skipSpaces(); at < text.length; skipSpaces()) {
     const start = at;
     const char = text[at];
@@ -134,7 +134,7 @@ export function tokensOf(text: string, writing: Writing): Token[] {
   }
   const references = tokens.filter(({ type }) => type === "reference");
   const inNames = references.reduce((sum, { value }) => sum + value.length + 1, 0);
-  if (text.length - first - inNames > LIMITS.characters) tooLong();
+  if (text.length - inNames > LIMITS.characters) tooLong();
   if (references.length > LIMITS.references) throw new FormulaError("Fórmula com partes demais. Divida em dois cartões.");
   tokens.push({ type: "end", value: "", start: at, end: at });
   return tokens;

@@ -66,17 +66,18 @@ type Calculated = { result: Result; value?: Value };
 const denied = "Você não tem mais acesso a estes dados.";
 const mismatch = "Compare texto com texto e número com número.";
 
+function freeName(base: string, taken: Set<string>) {
+  let name = base;
+  for (let number = 2; taken.has(plain(name)); number++) name = `${base} (${number})`;
+  taken.add(plain(name));
+  return name;
+}
+
 /** The name of each card in a formula: its title, with a number when another card has the same one. */
 export function namesOf(cards: Pick<Card, "id" | "title">[]) {
   const taken = new Set<string>();
   return new Map(
-    cards.map(({ id, title }) => {
-      const base = title.normalize("NFC").replace(/\[/g, "(").replace(/\]/g, ")").trim();
-      let name = base;
-      for (let number = 2; taken.has(plain(name)); number++) name = `${base} (${number})`;
-      taken.add(plain(name));
-      return [id, name];
-    }),
+    cards.map(({ id, title }) => [id, freeName(title.normalize("NFC").replace(/\[/g, "(").replace(/\]/g, ")").trim(), taken)]),
   );
 }
 
@@ -95,7 +96,8 @@ function rewritten(text: string, from: Writing, write: (card: string) => string)
 /** What the person edits, from what is saved. A card that was removed becomes a name that no card has. */
 export function toTyped(saved: string, cards: Card[]) {
   const names = namesOf(cards);
-  return rewritten(saved, "saved", (id) => `[${names.get(id) ?? "cartão removido"}]`);
+  const removed = freeName("cartão removido", new Set([...names.values()].map(plain)));
+  return rewritten(saved, "saved", (id) => `[${names.get(id) ?? removed}]`);
 }
 
 /** What to save for the card `id`, or what is wrong with it. */
@@ -182,9 +184,14 @@ function holds(sign: Comparison, order: number) {
 
 function matches(sign: Comparison, left: Value, right: Value) {
   if (typeof left !== "string" && typeof right !== "string") return holds(sign, compare(left, right));
-  const isEquality = sign === "=" || sign === "<>";
-  if (typeof left !== "string" || typeof right !== "string" || !isEquality) throw new FormulaError(mismatch);
-  return holds(sign, Number(sameText(left) !== sameText(right)));
+  if (typeof left !== "string" || typeof right !== "string") throw new FormulaError(mismatch);
+  return holdsText(sign, sameText(left), sameText(right));
+}
+
+/** Of two texts that already went through `sameText`. */
+function holdsText(sign: Comparison, left: string, right: string) {
+  if (sign !== "=" && sign !== "<>") throw new FormulaError(mismatch);
+  return holds(sign, Number(left !== right));
 }
 
 /** The criterion of SOMASE: a number, a text, or either after a sign, as ">100". */
@@ -207,6 +214,8 @@ export function calculate(cards: Card[]): Map<string, Result> {
   const byId = new Map(cards.map((card) => [card.id, card]));
   const done = new Map<string, Calculated>();
   const formulas = cards.filter((card) => "formula" in card);
+  // The texts of a column, ready to compare: thirty formulas over the same list prepare them once.
+  const texts = new Map<List, Map<number, string[]>>();
   let steps = 0;
 
   function spend(count: number) {
@@ -299,6 +308,14 @@ export function calculate(cards: Card[]): Map<string, Result> {
     return { list, index, unit: list.columns[index].unit, name };
   }
 
+  function textsOf(list: List, index: number) {
+    const ofList = texts.get(list) ?? new Map<number, string[]>();
+    texts.set(list, ofList);
+    const ready = ofList.get(index) ?? list.rows.map((row) => sameText(String(row[index])));
+    ofList.set(index, ready);
+    return ready;
+  }
+
   function single(node: Node, notes: Set<string>): Value {
     spend(1);
     switch (node.type) {
@@ -377,13 +394,17 @@ export function calculate(cards: Card[]): Map<string, Result> {
     if (summed.unit === "text") throw new FormulaError("Aqui precisa ser um número.");
     const wanted = criterionOf(single(criterion, notes), tested.unit === "text");
     spend(tested.list.rows.length);
+    const labels = tested.unit === "text" ? textsOf(tested.list, tested.index) : undefined;
+    const wantedText = typeof wanted.value === "string" ? sameText(wanted.value) : "";
     let total = zero;
     let found = 0;
-    for (const row of tested.list.rows) {
+    for (const [place, row] of tested.list.rows.entries()) {
       const [cell, amount] = [row[tested.index], row[summed.index]];
       if (cell === null) continue;
-      const value = tested.unit === "text" ? String(cell) : amountOf(cell, tested.unit, tested.name);
-      if (!matches(wanted.sign, value, wanted.value)) continue;
+      const isMatch = labels
+        ? holdsText(wanted.sign, labels[place], wantedText)
+        : matches(wanted.sign, amountOf(cell, tested.unit as Unit, tested.name), wanted.value);
+      if (!isMatch) continue;
       found++;
       if (amount !== null) total = add(total, amountOf(amount, summed.unit, summed.name));
     }

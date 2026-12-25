@@ -252,6 +252,13 @@ describe("the names of the cards", () => {
     expect(toTyped("={gone}", cards)).toBe("=[cartão removido]");
   });
 
+  it("never links a card that was removed to one that has that title", () => {
+    const named = [...cards, { id: "9", title: "Cartão removido", source: money(9) }];
+    const text = toTyped("={gone}+{9}", named);
+    expect(text).toBe("=[cartão removido (2)]+[Cartão removido]");
+    expect(toSaved(text, "f", named)).toEqual({ message: 'Não há um cartão chamado "cartão removido (2)" neste painel.' });
+  });
+
   it("keeps an unknown text as text", () => {
     expect(one('=SE(1=1;"<script>";"")')).toMatchObject({ value: { text: "<script>" } });
   });
@@ -262,12 +269,17 @@ describe("the limits", () => {
   const parts = "Fórmula com partes demais. Divida em dois cartões.";
   const repeated = (text: string, count: number, separator = "") => Array(count).fill(text).join(separator);
 
-  it("1,000 characters, without the names of the cards", () => {
-    expect(units(one(`=${"1".padStart(60, "0")}${repeated("+1", 470)}`))).toBe(47_100);
-    expect(typed(`=${repeated(" ", 999)}1`)).not.toBe(long);
-    expect(typed(`=1${repeated("+", 499)}${repeated("1", 501)}`)).toBe(long);
-    const named: Card[] = [{ id: "x", title: repeated("a", 60), source: count(1) }];
-    expect(typed(`=${repeated(`[${repeated("a", 60)}]`, 30, "+")}`, named)).not.toBe(long);
+  // The server has the same test: "=", 30 cards, 29 signs and 940 spaces are 1,000.
+  it("1,000 characters, each card counting as one, typed or saved", () => {
+    const id = repeated("i", 36);
+    const named: Card[] = [{ id, title: repeated("a", 60), source: count(1) }];
+    const text = (card: string, spaces: number) => `=${repeated(" ", spaces)}${repeated(card, 30, "+")}`;
+    const typedCard = `[${repeated("a", 60)}]`;
+    const cards = [...named, formula("f", "=1")];
+    expect(toSaved(text(typedCard, 940), "f", cards)).toEqual({ saved: text(`{${id}}`, 940) });
+    expect(units(one(text(`{${id}}`, 940), "number", named))).toBe(3_000);
+    expect(toSaved(text(typedCard, 941), "f", cards)).toEqual({ message: long });
+    expect(message(one(text(`{${id}}`, 941), "number", named))).toBe(long);
   });
 
   it("20 levels", () => {
@@ -322,6 +334,8 @@ describe("the time of the worst panels", () => {
   const thirty = (text: (index: number) => string) => Array.from({ length: MAX_FORMULAS }, (_, index) => formula(`f${index}`, text(index)));
   const rows = Array.from({ length: MAX_ROWS }, (_, index) => [`Categoria ${index}`, 99_999_999_999 - index, "33.3333333333", ""]);
   const full: Card = { id: "l", title: "l", source: expenses(rows) };
+  const accented = "ã".repeat(900);
+  const wide: Card = { id: "w", title: "w", source: expenses(rows.map(([, ...rest], index) => [`${"Ção".repeat(66)}${index}`, ...rest])) };
   const prime = "1000000000000000000000000000057";
   const panels: Record<string, Card[]> = {
     "long fractions": thirty(() => `=1/${prime}${"+1/7-1/7".repeat(110)}`),
@@ -331,6 +345,8 @@ describe("the time of the worst panels", () => {
     "sums of lists": [full, ...thirty(() => `=SOMA(${Array(30).fill("{l}").join(";")})`)],
     "averages with a long fraction": [full, ...thirty(() => `=MÉDIA(1/${prime};${Array(29).fill("{l}.Parte").join(";")})`)],
     "texts of lists": [full, ...thirty((index) => `=${Array(14).fill(`SOMASE({l}.Categoria;"Categoria ${index}";{l})`).join("+")}`)],
+    "long criteria": [full, ...thirty((index) => `=SOMASE({l}.Categoria;"${accented}${index}";{l})`)],
+    "long labels": [wide, ...thirty((index) => `=SOMASE({w}.Categoria;"${"Ção".repeat(66)}${index}";{w})`)],
     "smallest of lists": [full, ...thirty(() => `=MÍNIMO(${Array(30).fill("{l}").join(";")})`)],
     "every formula citing the others": thirty((index) => `=${Array.from({ length: index }, (_, other) => `{f${other}}`).join("+") || "1"}`),
     "every formula in a way back": thirty((index) => `=${Array.from({ length: 30 }, (_, other) => `{f${(index + other) % 30}}`).join("+")}`),
