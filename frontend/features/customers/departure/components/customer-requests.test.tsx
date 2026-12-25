@@ -90,7 +90,7 @@ describe("the requests of customers who left", () => {
     open();
     await press("Apagar dados: os dados de Bia I.");
     const form = await sheet("Apagar os dados de Bia I.?");
-    expect(form.getByText(/^Eles não vão chegar à sua conta\./)).toHaveTextContent("Não dá para desfazer.");
+    expect(form.getByText(/^Os dados deste cliente não vão chegar à sua conta\./)).toHaveTextContent("Não dá para desfazer.");
     respond = () => refused("validation", "Senha incorreta.", 422, "current_password");
     const password = form.getByLabelText("Senha atual");
     await userEvent.type(password, "errada");
@@ -120,9 +120,9 @@ describe("the requests of customers who left", () => {
     open();
     await press(/^Apagar dados: /);
     const form = within(await screen.findByRole("dialog"));
-    expect(form.queryAllByText(/^Se esta pessoa é a única proprietária de um imóvel que ainda espera por você/)).toHaveLength(times);
+    expect(form.queryAllByText(/^Se esta pessoa é a única proprietária de um imóvel que ainda não chegou à sua conta/)).toHaveLength(times);
     const button = form.getByRole("button", { name: "Apagar dados" });
-    if (times) expect(button).toHaveAccessibleDescription(/Não dá para desfazer\. Se esta pessoa é a única proprietária/);
+    if (times) expect(button).toHaveAccessibleDescription(/Não dá para desfazer\. Se esta pessoa é a única proprietária.* Se houver locação em um destes imóveis, os dados podem ficar guardados por até 5 anos/);
   });
 
   it("contests what waits without telling the agency", async () => {
@@ -208,8 +208,8 @@ describe("the requests of customers who left", () => {
     says(4, "Encerrado em 23/12/2026. Nada foi apagado por este pedido.");
     says(5, "Encerrado em 23/12/2026, sem uma resposta sua. Os dados foram apagados.");
     says(6, "Você contestou em 23/12/2026.Ainda atendo.A imobiliária já apagou estes dados.");
-    says(7, "A imobiliária apaga em seguida, menos o que um negócio fechado exige.");
-    says(8, "Os dados serão apagados em breve, menos o que um negócio fechado exige.");
+    says(7, "A imobiliária apaga em seguida, menos os dados que ficam guardados por causa de um negócio fechado.");
+    says(8, "Os dados serão apagados em breve, menos os dados que ficam guardados por causa de um negócio fechado.");
     for (const index of [2, 3, 4, 5, 6, 7, 8]) {
       expect(within(items[index] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     }

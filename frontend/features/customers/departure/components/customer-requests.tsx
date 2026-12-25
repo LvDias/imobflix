@@ -127,7 +127,7 @@ function Answered({ request }: { request: CustomerRequest }) {
       {answer === "done" && isErasure && !has_arrived && isInAgency(request) && (
         <p>
           Você mandou apagar{on}.
-          {!was_applied && " A imobiliária apaga em seguida, menos o que um negócio fechado exige."}
+          {!was_applied && " A imobiliária apaga em seguida, menos os dados que ficam guardados por causa de um negócio fechado."}
         </p>
       )}
       {answer === "contested" && <p>Você contestou{on}.</p>}
@@ -173,7 +173,7 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
     return (
       <p>
         O prazo terminou. Os dados serão apagados em breve
-        {isInAgency(request) && ", menos o que um negócio fechado exige"}.
+        {isInAgency(request) && ", menos os dados que ficam guardados por causa de um negócio fechado"}.
       </p>
     );
   }

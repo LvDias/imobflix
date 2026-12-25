@@ -60,7 +60,7 @@ describe("status of a request to erase", () => {
   it("waits for the copy of a property that left, and promises no day", async () => {
     const waits = { waits_for_property_copy: true };
     const text =
-      "Este pedido espera. A imobiliária guarda a única cópia de um imóvel que saiu com um corretor. Os dados são apagados depois que a cópia para o corretor for feita. Pode demorar se o imóvel tiver uma locação em vigor.";
+      "Este pedido espera. Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados são apagados depois disso. Pode demorar se o imóvel tiver uma locação em vigor.";
     const nothingToDo = `${text} Você não precisa fazer nada.`;
     expect(await shows({ ...waits, contest_until: "2027-01-01" }, false, nothingToDo)).not.toHaveTextContent("em breve");
     const early = await shows(waits, false, `${nothingToDo}Caio Teste pode contestar até o fim do dia 03/01/2027.`);

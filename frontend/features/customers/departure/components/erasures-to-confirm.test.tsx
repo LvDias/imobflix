@@ -72,7 +72,7 @@ async function confirm(dialog: Awaited<ReturnType<typeof sheet>>) {
 
 it.each([
   ["with the copy still there", "bia", /^Conferir: Bia Inventada, que saiu com Caio Teste em 20\/12\/2026/, /^Pedido para apagar os dados de Bia Inventada, que saiu com Caio Teste em 20\/12\/2026\./, /a cópia que ficou na imobiliária é apagada/],
-  ["after the term, by the broker and the day", "outro", /^Conferir: um cliente, que saiu com Caio Teste em 20\/12\/2026/, /^Pedido para apagar os dados de um cliente, que saiu com Caio Teste em 20\/12\/2026\./, /já foi apagada pelo prazo.*sai também dos imóveis/],
+  ["after the term, by the broker and the day", "outro", /^Conferir: um cliente, que saiu com Caio Teste em 20\/12\/2026/, /^Pedido para apagar os dados de um cliente, que saiu com Caio Teste em 20\/12\/2026\./, /já foi apagado, porque o prazo acabou.*O imóvel que é só dele perde os dados, as fotos e os arquivos\./],
 ])("confirms what leaves of the properties %s, and the row goes away", async (_, id, button, who, effect) => {
   open();
   const dialog = await sheet(button);

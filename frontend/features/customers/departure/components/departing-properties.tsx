@@ -13,6 +13,9 @@ export function PropertiesTotal({ total, suffix = "" }: { total: number; suffix?
 // `who`: the name of the person who is being removed; without it, the reader is the one who leaves.
 export function DepartingProperties({ properties, who }: { properties: Properties; who?: string }) {
   const { goes, held, stays, removed, leaves_private_notes } = properties;
+  // The copy leaves out a property that is rented.
+  const rentedText = (code: string) =>
+    `${code} tem uma locação em vigor. Por enquanto, ele não chega ${who ? "à conta do corretor" : "à sua conta"}`;
   return (
     <>
       {goes.total > 0 && (
@@ -20,7 +23,7 @@ export function DepartingProperties({ properties, who }: { properties: Propertie
           <p className="text-sm">Vão com fotos, arquivos, autorização e histórico de preços.</p>
           <PropertyList
             list={goes}
-            rentalText={(code) => `A locação em vigor de ${code} sai com o imóvel. A imobiliária deixa de vê-la.`}
+            rentalText={(code) => `${rentedText(code)}. A imobiliária deixa de ver a locação.`}
           />
         </Section>
       )}
@@ -33,7 +36,7 @@ export function DepartingProperties({ properties, who }: { properties: Propertie
           </p>
           <PropertyList
             list={held}
-            rentalText={(code) => `A locação em vigor de ${code} sai junto, quando o imóvel sair.`}
+            rentalText={(code) => `${rentedText(code)}, mesmo depois da retenção.`}
           />
         </Section>
       )}

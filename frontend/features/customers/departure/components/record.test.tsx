@@ -148,7 +148,7 @@ describe("the properties of a departure", () => {
     none.unmount();
     properties = both;
     openMine();
-    expect(await lines("Seus imóveis")).toEqual(["IM-0002: ainda não chegou", "IM-0003: espera o fim de uma retenção"]);
+    expect(await lines("Seus imóveis")).toEqual(["IM-0002: ainda não chegou", "IM-0003: espera um negócio retido terminar"]);
   });
 
   it.each([
@@ -158,7 +158,7 @@ describe("the properties of a departure", () => {
   ])("lead %s to the ones without a captor", async (_, permissions, isOn, links) => {
     properties = both;
     renderSignedIn(<MemberDeparturePage id="saida" />, permissions, "agency", isOn);
-    expect(await lines("Imóveis")).toEqual(["IM-0002: saiu da imobiliária", "IM-0003: espera o fim de uma retenção"]);
+    expect(await lines("Imóveis")).toEqual(["IM-0002: saiu da imobiliária", "IM-0003: espera um negócio retido terminar"]);
     // The same words with one that waits and one that left.
     expect(screen.getByText(/^Quando um imóvel sai da imobiliária, ele some das telas\./)).toBeInTheDocument();
     const found = screen.queryAllByRole("link", { name: "Ver imóveis sem captador" });

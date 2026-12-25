@@ -113,7 +113,7 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     if (path === "members") return list([ana, caio].map((one) => ({ ...one, is_current_user: one === reader })));
     if (path === "erasure-requests") {
       if (url.searchParams.has("answerable")) {
-        const waiting = requests.filter((one) => one.can_contest || (one.can_attach && one.contested_at) || one.waits_for_answer);
+        const waiting = requests.filter((one) => one.can_contest || (one.can_attach && one.contested_at) || one.waits_for_answer || one.items_waiting_since);
         return list(waiting.slice(0, 5), waiting.length && 12);
       }
       const status = url.searchParams.get("status");

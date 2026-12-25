@@ -20,7 +20,7 @@ export function ConfirmItemsForm({ request, isOver, formId, finish }: Props) {
       intro={
         <>
           Pedido para apagar todos os dados do cliente{request.contact_name && `, ${request.contact_name}`}, feito em{" "}
-          {formatDay(localDateTime(request.created_at).date)}. Desde então, mudou o que sai dos imóveis junto com ele.
+          {formatDay(localDateTime(request.created_at).date)}. Desde então, mudou a lista do que será apagado nos imóveis.
         </>
       }
       effect={

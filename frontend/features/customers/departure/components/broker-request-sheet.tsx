@@ -88,8 +88,8 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
     <>
       {" "}
       <strong className="font-semibold">
-        Se você concordar, o pedido espera: a imobiliária guarda a única cópia de um imóvel que saiu com um
-        corretor, e os dados só são apagados depois que a cópia para o corretor for feita.
+        Se você concordar, os dados não são apagados na hora: antes, um imóvel que saiu com um corretor precisa ser
+        copiado para ele.
       </strong>{" "}
       {copyMayTake}
     </>
@@ -98,7 +98,7 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
     return (
       <>
         {copyErased} O imóvel que é só dela perde os dados, as fotos e os arquivos, e a autorização que só ela deu é
-        apagada. Se um negócio fechado ainda exige os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}{waits}
+        apagada. Se um negócio fechado ainda guarda os dados, isso acontece no fim do prazo dele. Os dados que foram com {broker} não mudam. {final}{waits}
       </>
     );
   }
@@ -108,14 +108,14 @@ function Effect({ action, request }: Pick<Props, "action" | "request">) {
   if (request.place === "left") {
     return (
       <>
-        A cópia que ficou na imobiliária é apagada, menos o que um negócio fechado exige. {properties}Os dados que foram com{" "}
+        A cópia que ficou na imobiliária é apagada, menos os dados que ficam guardados por causa de um negócio fechado. {properties}Os dados que foram com{" "}
         {broker} não mudam. {final}{waits}
       </>
     );
   }
   return (
     <>
-      Todos os dados do cliente são apagados, menos o que um negócio fechado exige, e não vão para {broker} no fim da
+      Todos os dados do cliente são apagados, menos os dados que ficam guardados por causa de um negócio fechado, e não vão para {broker} no fim da
       retenção. {properties}Não há prazo para contestar. Até o pedido ser aplicado, dá para cancelar em Pedidos para apagar dados.{" "}
       <strong className="font-semibold">Depois, não dá para desfazer.</strong>
       {waits}

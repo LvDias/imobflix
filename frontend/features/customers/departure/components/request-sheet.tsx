@@ -56,12 +56,12 @@ export function RequestSheet({
 
 function eraseEffect(request: CustomerRequest) {
   if (request.has_arrived) return "Isto só registra a resposta: nada é apagado por aqui.";
-  if (request.was_removed) return "A imobiliária apaga estes dados, menos o que um negócio fechado exige.";
+  if (request.was_removed) return "A imobiliária apaga estes dados, menos os dados que ficam guardados por causa de um negócio fechado.";
   if (request.is_held) {
-    return "A imobiliária também apaga estes dados, menos o que um negócio fechado exige, e eles não vão para a sua conta.";
+    return "A imobiliária também apaga estes dados, menos os dados que ficam guardados por causa de um negócio fechado, e eles não vão para a sua conta.";
   }
   if (isOneItem(request)) return "Este dado não vai chegar à sua conta. O resto do cliente continua esperando por você.";
-  return "Eles não vão chegar à sua conta.";
+  return "Os dados deste cliente não vão chegar à sua conta.";
 }
 
 function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone }: EraseProps) {
@@ -139,11 +139,18 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
           {eraseEffect(request)} <strong className="font-semibold">Não dá para desfazer.</strong>
         </p>
         {hasProperties && !isOneItem(request) && (
-          <p>
-            Se esta pessoa é a única proprietária de um imóvel que ainda espera por você, o imóvel, as fotos e os
-            arquivos também são apagados. Nos outros casos, sai só ela, a autorização que só ela deu e os
-            arquivos das locações em que ela está.
-          </p>
+          <>
+            <p>
+              Se esta pessoa é a única proprietária de um imóvel que ainda não chegou à sua conta, o imóvel, as fotos
+              e os arquivos também são apagados. Se o imóvel tem outro dono, ele continua. São apagados só os dados desta
+              pessoa, a autorização que só ela deu e os arquivos das locações em que ela está.
+            </p>
+            {/* Always, like the one above: no property of this customer may be told apart here. */}
+            <p>
+              Se houver locação em um destes imóveis, os dados podem ficar guardados por até 5 anos depois que ela
+              acabar, e o imóvel espera até lá, mesmo que tenha outro dono.
+            </p>
+          </>
         )}
       </div>
       <FormField label="Senha atual" error={errors.current_password?.message}>
