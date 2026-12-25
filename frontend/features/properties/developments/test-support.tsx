@@ -1,4 +1,4 @@
-import type { Development, DevelopmentSummary } from "./api/use-developments";
+import type { Development, DevelopmentSummary, FloorPlan } from "./api/use-developments";
 
 export const inventado: Development = {
   id: "0193e0a0-0000-7000-8000-0000000000e1",
@@ -54,3 +54,21 @@ export const developmentSummary = (more: Partial<DevelopmentSummary> = {}): Deve
   updated_at: inventado.updated_at,
   ...more,
 });
+
+export const twoBedrooms: FloorPlan = {
+  id: "0193e0a0-0000-7000-8000-0000000000a1",
+  version: 5,
+  name: "2 quartos com suíte",
+  category: "apartment",
+  availability: "available",
+  checked_on: "2026-12-20",
+  private_area: "65",
+  total_area: null,
+  total_area_unit: "square_meter",
+  bedrooms: 2,
+  suites: 1,
+  bathrooms: 2,
+  parking_spaces: 1,
+  photos_count: 0,
+  price: { price_cents: 59_600_000, down_payment_cents: 6_000_000, installment_cents: 250_000 },
+};

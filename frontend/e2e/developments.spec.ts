@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
-import { developmentSummary, inventado } from "../features/properties/developments/test-support";
+import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -13,7 +13,11 @@ const record: Schemas["DevelopmentDto"] = {
   name: longName,
   registration_number: null,
   is_delivery_overdue: true,
-  missing: ["floor_plans", "price_list", "registration", "address", "photos", "description"],
+  floor_plans: [
+    { ...twoBedrooms, name: "2 quartos com suíte, varanda gourmet e lavabo" },
+    { ...twoBedrooms, id: "0193e0a0-0000-7000-8000-0000000000a2", name: "Loja", category: "store", availability: "few_units", price: null },
+  ],
+  missing: ["price_list", "registration", "address", "photos", "description"],
 };
 const list = [
   developmentSummary({ name: longName, price_list_state: "expired" }),
@@ -86,6 +90,13 @@ for (const width of [320, 360, 1280]) {
       const data = page.getByRole("dialog", { name: "Editar Dados do empreendimento" });
       await data.getByLabel("Construtora").fill("Construtora Modelo");
       await expect(data.getByRole("button", { name: "Mudar o nome em todos" })).toBeVisible();
+      await expectAccessible(page, width);
+
+      await data.getByRole("button", { name: "Cancelar" }).click();
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(data).toBeHidden();
+      await page.getByRole("button", { name: "Editar Loja" }).click();
+      await expect(page.getByRole("dialog", { name: "Editar planta" }).getByLabel("Salas")).toBeVisible();
       await expectAccessible(page, width);
 
       await page.goto("/imoveis/empreendimentos/removidos");

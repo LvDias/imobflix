@@ -22,7 +22,7 @@ export const emptyDevelopment: NewDevelopmentValues = {
   district: "",
 };
 
-const required = (message: string, max: number) =>
+export const required = (message: string, max: number) =>
   z.string().superRefine((text, context) => {
     const problem = text.trim() ? tooLong(text, max) : message;
     if (problem) context.addIssue({ code: "custom", message: problem });
@@ -32,7 +32,7 @@ const optional = (max: number) =>
     const problem = tooLong(text, max);
     if (problem) context.addIssue({ code: "custom", message: problem });
   });
-const chosen = <Values extends string>(message: string) => z.custom<Values>().refine(Boolean, message);
+export const chosen = <Values extends string>(message: string) => z.custom<Values>().refine(Boolean, message);
 
 const names = {
   name: required("Informe o nome.", 200),

@@ -20,6 +20,7 @@ import { formatPlace } from "../../shared/format";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
 import { lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
+import { FloorPlansSection, usePlanEditor } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
 import { RemovalSection } from "./removal-section";
@@ -27,6 +28,7 @@ import { DescriptionSection, NotesSection } from "./text-sections";
 
 const sections = {
   missing: { id: "falta-preencher", title: "Falta preencher" },
+  plans: { id: "plantas", title: "Plantas e preços" },
   data: { id: "dados", title: "Dados do empreendimento" },
   location: { id: "localizacao", title: "Localização" },
   description: { id: "descricao", title: "Descrição" },
@@ -37,6 +39,7 @@ const sections = {
 type SectionName = keyof typeof sections;
 type MissingField = Development["missing"][number];
 
+// "Plantas" opens a sheet of its own.
 const missingFields: Partial<Record<MissingField, { label: string; section: SectionName; field: string }>> = {
   registration: { label: "Registro de incorporação", section: "data", field: "registration_number" },
   works: { label: "Obra", section: "data", field: "works" },
@@ -110,6 +113,8 @@ function Sections({ development }: { development: Development }) {
   const editorOf = useEditors();
   const { can_manage, id, is_delivery_overdue, missing: fields, zip_code } = development;
 
+  const planEditor = usePlanEditor(sections.plans.id);
+
   function fill(name: MissingField, opener: HTMLElement) {
     const place = missingFields[name];
     if (!place) return;
@@ -120,9 +125,12 @@ function Sections({ development }: { development: Development }) {
     const label = missingFields[name]?.label;
     return label && fields.includes(name) ? [{ name, label, solve: (opener: HTMLElement) => fill(name, opener) }] : [];
   });
+  if (fields.includes("floor_plans")) {
+    missing.unshift({ name: "floor_plans", label: "Plantas", solve: (opener) => planEditor.show(opener) });
+  }
   const hasMissing = canWrite && missing.length > 0;
   const editable = (name: SectionName) => ({ ...sections[name], development, editor: editorOf(sections[name].id) });
-  const shown = (["data", "location", "description", "notes", "history", "removal"] as const).filter(
+  const shown = (["plans", "data", "location", "description", "notes", "history", "removal"] as const).filter(
     (name) => (name !== "notes" || canWrite) && (name !== "removal" || can_manage),
   );
 
@@ -140,6 +148,7 @@ function Sections({ development }: { development: Development }) {
       )}
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
+      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />

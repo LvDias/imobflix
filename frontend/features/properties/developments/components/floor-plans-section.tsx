@@ -1,0 +1,275 @@
+"use client";
+
+import { CircleCheck, CircleOff, Clock, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatDay } from "@/components/shared/dates";
+import { failureText } from "@/components/shared/failure-text";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { changeNotSaved } from "@/components/shared/messages";
+import { formatMoney } from "@/components/shared/money";
+import { RecordSection } from "@/components/shared/record-section";
+import { shownElement } from "@/components/shared/shown-element";
+import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+import { RecordSheet } from "../../record/components/record-form";
+import type { Editor } from "../../record/components/use-editors";
+import { usePropertyPermissions } from "../../shared/api/use-properties";
+import { mainFeatures } from "../../shared/format";
+import { useDevelopmentWrites, useFloorPlanWrites, type Development, type FloorPlan } from "../api/use-developments";
+import type { Availability } from "../schemas/floor-plan";
+import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
+
+const availabilityStatus: Record<Availability, Status> = {
+  available: { label: availabilityLabels.available, icon: CircleCheck, tone: "success" },
+  few_units: { label: availabilityLabels.few_units, icon: Clock, tone: "warning" },
+  unavailable: { label: availabilityLabels.unavailable, icon: CircleOff, tone: "muted" },
+};
+
+const isStale = (error: unknown) => error instanceof ApiError && error.detail?.code === "conflict";
+const headingId = (planId: string) => `planta-${planId}`;
+
+type PlanEditor = {
+  plan: FloorPlan | undefined;
+  show: (opener: HTMLElement, plan?: FloorPlan) => void;
+  onPlanSaved: (planId: string) => void;
+  editor: Editor;
+};
+
+// "Falta preencher" opens it too. After a plan is saved the focus goes to its heading; without saving, back to the button.
+export function usePlanEditor(sectionId: string): PlanEditor {
+  const [{ open, plan }, setEditing] = useState<{ open: boolean; plan?: FloorPlan }>({ open: false });
+  const opener = useRef<HTMLElement>(null);
+  const savedId = useRef<string>(undefined);
+  function show(button: HTMLElement, chosen?: FloorPlan) {
+    opener.current = button;
+    savedId.current = undefined;
+    setEditing({ open: true, plan: chosen });
+  }
+  return {
+    plan,
+    show,
+    onPlanSaved(planId) {
+      savedId.current = planId;
+    },
+    editor: {
+      field: undefined,
+      show: (button) => show(button),
+      sheet: {
+        open,
+        // The plan stays while the sheet closes, or its title would change on the way out.
+        onOpenChange: (next) => setEditing({ open: next, plan }),
+        onCloseAutoFocus(event) {
+          event.preventDefault();
+          const saved = savedId.current && shownElement(`#${headingId(savedId.current)}`);
+          const button = opener.current?.isConnected ? opener.current : null;
+          (saved || button || shownElement(`#${sectionId}`))?.focus();
+        },
+      },
+    },
+  };
+}
+
+export function FloorPlansSection({
+  development,
+  editor: { editor, onPlanSaved, plan: editing, show },
+  ...section
+}: {
+  id: string;
+  title: string;
+  development: Development;
+  editor: PlanEditor;
+}) {
+  const { canWrite } = usePropertyPermissions();
+  const { reload } = useDevelopmentWrites();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { can_manage, category, floor_plans: plans, id } = development;
+  const record: PlanRecord = { id, plan: editing, category };
+
+  return (
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      action={
+        canWrite && (
+          <Button variant="outline" className="h-11 md:h-9" onClick={(event) => show(event.currentTarget)}>
+            <Plus aria-hidden />
+            Adicionar planta
+          </Button>
+        )
+      }
+    >
+      {plans.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma planta ainda.</p>}
+      {plans.length > 0 && (
+        <ul className="divide-y">
+          {plans.map((plan) => (
+            <PlanRow
+              key={plan.id}
+              developmentId={id}
+              plan={plan}
+              canRemove={canWrite && can_manage}
+              onEdit={canWrite ? (opener) => show(opener, plan) : undefined}
+              sectionRef={headingRef}
+            />
+          ))}
+        </ul>
+      )}
+      {canWrite && (
+        <RecordSheet
+          title={editing ? "Editar planta" : "Adicionar planta"}
+          record={record}
+          reload={async () => {
+            const current = await reload(id);
+            const plan = current?.floor_plans.find((other) => other.id === editing?.id);
+            return plan && { ...record, plan };
+          }}
+          editor={editor}
+        >
+          {(props) => <FloorPlanForm {...props} onPlanSaved={onPlanSaved} />}
+        </RecordSheet>
+      )}
+    </RecordSection>
+  );
+}
+
+function PlanRow({
+  developmentId,
+  plan,
+  canRemove,
+  onEdit,
+  sectionRef,
+}: {
+  developmentId: string;
+  plan: FloorPlan;
+  canRemove: boolean;
+  onEdit: ((opener: HTMLElement) => void) | undefined;
+  sectionRef: React.RefObject<HTMLElement | null>;
+}) {
+  const { refresh } = useDevelopmentWrites();
+  const { check, remove } = useFloorPlanWrites(developmentId);
+  const [pending, setPending] = useState<"checking" | "removing">();
+  const rowRef = useRef<HTMLLIElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { availability, checked_on, name } = plan;
+  const features = mainFeatures(plan);
+  const ofPlan = <span className="sr-only"> {name}</span>;
+
+  async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string) {
+    setPending(kind);
+    try {
+      await call();
+      toast.success(done);
+      return true;
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined;
+      if (status === 404 || status === 409) await refresh(developmentId);
+      if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
+      return false;
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  async function confirmRemoval() {
+    const row = rowRef.current;
+    const next = row && rowAfter(row)?.querySelector("h3");
+    // The row leaves with the answer, and the focus with it.
+    const removed = await run("removing", () => remove(plan), "Planta removida.");
+    if (removed && row) setTimeout(() => focusNext(row, next?.isConnected ? next : sectionRef.current));
+  }
+
+  const buttonProps = {
+    type: "button",
+    variant: "outline",
+    className: "h-11 aria-disabled:opacity-50 md:h-9",
+    "aria-disabled": pending !== undefined,
+  } as const;
+
+  return (
+    <li ref={rowRef} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row">
+      <Cover plan={plan} />
+      <div className="min-w-0 flex-1 space-y-2 text-sm">
+        <h3
+          ref={headingRef}
+          id={headingId(plan.id)}
+          tabIndex={-1}
+          className="scroll-mt-20 text-base font-semibold wrap-anywhere"
+        >
+          {name}
+        </h3>
+        {features && <p className="tabular-nums">{features}</p>}
+        <Price plan={plan} />
+        <p className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={availabilityStatus[availability]} />
+          <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
+        </p>
+        {onEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              {...buttonProps}
+              onClick={() => {
+                if (!pending) void run("checking", () => check(plan), "Conferência de hoje anotada.");
+              }}
+            >
+              {pending === "checking" ? "Salvando…" : "Conferi agora"}
+              {ofPlan}
+            </Button>
+            <Button
+              {...buttonProps}
+              onClick={(event) => {
+                if (!pending) onEdit(event.currentTarget);
+              }}
+            >
+              Editar{ofPlan}
+            </Button>
+            {canRemove && (
+              <ConfirmDialog
+                trigger={
+                  <Button
+                    {...buttonProps}
+                    onClick={(event) => {
+                      if (pending) event.preventDefault();
+                    }}
+                  >
+                    {pending === "removing" ? "Removendo…" : "Remover"}
+                    {ofPlan}
+                  </Button>
+                }
+                title={`Remover a planta ${name}?`}
+                description="Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar."
+                confirmLabel="Remover"
+                onConfirm={() => void confirmRemoval()}
+                headingRef={headingRef}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Price({ plan: { price } }: { plan: FloorPlan }) {
+  if (!price) return <p>Preço não informado</p>;
+  const { down_payment_cents: down, installment_cents: installment, price_cents } = price;
+  const terms = [
+    typeof down === "number" && `Entrada R$ ${formatMoney(down)}`,
+    typeof installment === "number" && `Parcela R$ ${formatMoney(installment)} por mês`,
+  ].filter(Boolean);
+  return (
+    <div className="tabular-nums">
+      <p className="text-base font-semibold">R$ {formatMoney(price_cents)}</p>
+      {terms.length > 0 && <p className="text-muted-foreground">{terms.join(" · ")}</p>}
+    </div>
+  );
+}
+
+function Cover({ plan: { cover } }: { plan: FloorPlan }) {
+  const image = cover?.versions[0];
+  if (!image) return null;
+  // The browser asks the storage directly: the image cache of Next would keep a copy.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={image.url} alt="" loading="lazy" className="h-24 w-32 shrink-0 rounded-md border object-contain" />;
+}

@@ -18,6 +18,8 @@ export type DevelopmentChange = Omit<Schemas["UpdateDevelopmentBody"], "version"
 export type RemovedDevelopment = Schemas["RemovedDevelopmentDto"];
 export type SameDevelopment = Schemas["SameNameDevelopmentDto"];
 export type Developer = Schemas["DeveloperDto"];
+export type FloorPlan = Schemas["FloorPlanDto"];
+export type FloorPlanTerms = Schemas["FloorPlanTerms"];
 export type DevelopmentHistoryEntry = Schemas["DevelopmentHistoryDto"];
 
 export const developmentsPerPage = 20;
@@ -117,7 +119,23 @@ export function useDevelopmentWrites() {
     return development;
   }
 
+  async function reload(id: string) {
+    const queryKey = developmentKey(id);
+    await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
+    return queryClient.getQueryData<Development>(queryKey);
+  }
+
+  // The ranges, the lowest price and what is missing come with the record. What was saved stays saved if it does not come.
+  async function refresh(id: string) {
+    void queryClient.invalidateQueries({
+      queryKey: developmentsKey,
+      predicate: ({ queryKey }) => queryKey.join() !== developmentKey(id).join(),
+    });
+    await reload(id).catch(() => {});
+  }
+
   return {
+    refresh,
     register: async (body: NewDevelopment) => keep(await answer(api.POST("/api/developments", { body }))),
     update: async ({ id, version }: Pick<Development, "id" | "version">, change: DevelopmentChange) =>
       keep(await answer(api.PATCH("/api/developments/{id}", { params: { path: { id } }, body: { ...change, version } }))),
@@ -146,10 +164,54 @@ export function useDevelopmentWrites() {
         await queryClient.invalidateQueries({ queryKey: developmentsKey });
       }
     },
-    async reload(id: string) {
-      const queryKey = developmentKey(id);
-      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Development>(queryKey);
+    reload,
+  };
+}
+
+export function useFloorPlanWrites(developmentId: string) {
+  const { refresh } = useDevelopmentWrites();
+  const pathOf = ({ id }: FloorPlan) => ({ id: developmentId, floor_plan_id: id });
+
+  async function thenRefresh(call: Promise<FloorPlan>) {
+    const plan = await call;
+    await refresh(developmentId);
+    return plan;
+  }
+
+  return {
+    add: (action_id: string, floor_plan: FloorPlanTerms) =>
+      thenRefresh(
+        answer(
+          api.POST("/api/developments/{id}/floor-plans", {
+            params: { path: { id: developmentId } },
+            body: { action_id, floor_plan },
+          }),
+        ),
+      ),
+    update: (plan: FloorPlan, floor_plan: FloorPlanTerms) =>
+      thenRefresh(
+        answer(
+          api.PUT("/api/developments/{id}/floor-plans/{floor_plan_id}", {
+            params: { path: pathOf(plan) },
+            body: { version: plan.version, floor_plan },
+          }),
+        ),
+      ),
+    check: (plan: FloorPlan) =>
+      thenRefresh(
+        answer(
+          api.PUT("/api/developments/{id}/floor-plans/{floor_plan_id}/availability", {
+            params: { path: pathOf(plan) },
+            body: { version: plan.version, availability: plan.availability },
+          }),
+        ),
+      ),
+    async remove(plan: FloorPlan) {
+      const { error, response } = await api.DELETE("/api/developments/{id}/floor-plans/{floor_plan_id}", {
+        params: { path: pathOf(plan), query: { version: plan.version } },
+      });
+      if (!response.ok) throw new ApiError(response, error);
+      await refresh(developmentId);
     },
   };
 }

@@ -1,0 +1,187 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { toast } from "sonner";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { server } from "@/test/server";
+import { broker, list, refuse, renderSignedIn } from "../../shared/test-support";
+import type { Development, FloorPlan } from "../api/use-developments";
+import { inventado, twoBedrooms } from "../test-support";
+import { DevelopmentPage } from "./development-page";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }) }));
+
+const store: FloorPlan = {
+  ...twoBedrooms,
+  id: "0193e0a0-0000-7000-8000-0000000000a2",
+  name: "Loja",
+  category: "store",
+  availability: "unavailable",
+  bedrooms: null,
+  suites: null,
+  price: null,
+};
+const at = `*/api/developments/${inventado.id}`;
+let saved: Development;
+let sent: { path: string; body: unknown }[];
+
+const record = async (request: Request) => {
+  const { pathname } = new URL(request.url);
+  sent.push({ path: `${request.method} ${pathname.split(inventado.id)[1]}`, body: await request.json() });
+};
+
+function open(development: Partial<Development> = {}, permissions = broker) {
+  saved = { ...inventado, floor_plans: [twoBedrooms, store], ...development };
+  return renderSignedIn(
+    <>
+      <DevelopmentPage id={inventado.id} />
+      <Toaster />
+    </>,
+    permissions,
+    true,
+    true,
+  );
+}
+const section = () => screen.findByRole("region", { name: "Plantas e preços" });
+const button = async (name: string) => within(await section()).findByRole("button", { name });
+
+afterEach(() => {
+  toast.dismiss();
+});
+
+beforeEach(() => {
+  sent = [];
+  server.use(
+    http.get("*/api/developments/places", () => HttpResponse.json({ data: [] })),
+    http.get("*/api/developers", () => list([])),
+    http.get(at, () => HttpResponse.json({ data: saved })),
+    http.get(`${at}/history`, () => list([])),
+  );
+});
+
+it("shows each floor plan with its price, its availability and the day of the check", async () => {
+  open({}, ["property:read"]);
+  const [first, second] = within(await section()).getAllByRole("listitem");
+  for (const text of [
+    "65 m² · 2 quartos · 1 vaga",
+    "R$ 596.000,00",
+    "Entrada R$ 60.000,00 · Parcela R$ 2.500,00 por mês",
+    "Disponível",
+    "Conferido em 20/12/2026",
+  ]) {
+    expect(within(first).getByText(text)).toBeInTheDocument();
+  }
+  expect(within(second).getByText("Preço não informado")).toBeInTheDocument();
+  expect(within(second).getByText("Indisponível")).toBeInTheDocument();
+  expect(within(await section()).queryByRole("button")).not.toBeInTheDocument();
+});
+
+it("adds a floor plan with the fields of its category only, and goes to it", async () => {
+  server.use(
+    http.post(`${at}/floor-plans`, async ({ request }) => {
+      await record(request);
+      const plan = { ...twoBedrooms, name: "Sala comercial" };
+      saved = { ...saved, missing: [], floor_plans: [plan] };
+      return HttpResponse.json({ data: plan }, { status: 201 });
+    }),
+  );
+  open({ floor_plans: [], missing: ["floor_plans"] });
+  expect(await screen.findByText("Nenhuma planta ainda.")).toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole("region", { name: "Falta preencher" })).getByRole("button", { name: /Plantas/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Adicionar planta" });
+  await userEvent.type(within(dialog).getByLabelText("Quartos"), "2");
+  await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Sala");
+  expect(within(dialog).queryByLabelText("Quartos")).not.toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  expect(await within(dialog).findByText("Informe o nome da planta.")).toBeInTheDocument();
+  await userEvent.type(within(dialog).getByLabelText("Nome da planta"), "Sala comercial");
+  await userEvent.type(within(dialog).getByLabelText("Área privativa (m²)"), "40,5");
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Poucas unidades" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", { level: 3, name: "Sala comercial" })).toHaveFocus();
+  expect(sent).toEqual([
+    {
+      path: "POST /floor-plans",
+      body: {
+        action_id: expect.any(String),
+        floor_plan: {
+          name: "Sala comercial",
+          category: "office",
+          availability: "few_units",
+          private_area: "40.5",
+          total_area: null,
+          bathrooms: null,
+          private_bathroom: null,
+          rooms: null,
+          floors: null,
+          parking_spaces: null,
+        },
+      },
+    },
+  ]);
+});
+
+it("keeps the sheet open with the refusal of a repeated name", async () => {
+  server.use(
+    http.put(`${at}/floor-plans/${store.id}`, () => refuse(422, "Já existe uma planta com este nome.", "name", "validation_error")),
+  );
+  open();
+  await userEvent.click(await button("Editar Loja"));
+  const dialog = await screen.findByRole("dialog", { name: "Editar planta" });
+  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  expect(await within(dialog).findByText("Já existe uma planta com este nome.")).toBeInTheDocument();
+  await waitFor(() => expect(within(dialog).getByLabelText("Nome da planta")).toHaveFocus());
+});
+
+it("notes the check of today at once, and says when somebody else saved first", async () => {
+  let answers = 0;
+  server.use(
+    http.put(`${at}/floor-plans/${twoBedrooms.id}/availability`, async ({ request }) => {
+      await record(request);
+      answers += 1;
+      if (answers === 2) return refuse(409, "Conflito", null, "conflict");
+      const plan = { ...twoBedrooms, version: 6, checked_on: "2026-12-25" };
+      saved = { ...saved, floor_plans: [plan, store] };
+      return HttpResponse.json({ data: plan });
+    }),
+  );
+  open();
+  const check = await button(`Conferi agora ${twoBedrooms.name}`);
+  await userEvent.click(check);
+  expect(await screen.findByText("Conferência de hoje anotada.")).toBeInTheDocument();
+  expect(await screen.findByText("Conferido em 25/12/2026")).toBeInTheDocument();
+  expect(check).toHaveFocus();
+  await userEvent.click(check);
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent.map(({ body }) => body)).toEqual([
+    { version: 5, availability: "available" },
+    { version: 6, availability: "available" },
+  ]);
+  expect(await screen.findByText(/não foi salva/i)).toBeInTheDocument();
+});
+
+it("removes for good, and goes to the next one", async () => {
+  server.use(
+    http.delete(`${at}/floor-plans/${twoBedrooms.id}`, ({ request }) => {
+      expect(new URL(request.url).searchParams.get("version")).toBe("5");
+      saved = { ...saved, floor_plans: [store] };
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  open();
+  await userEvent.click(await button(`Remover ${twoBedrooms.name}`));
+  const question = await screen.findByRole("alertdialog", { name: `Remover a planta ${twoBedrooms.name}?` });
+  expect(question).toHaveTextContent("Não é possível restaurar.");
+  await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
+  expect(await screen.findByText("Planta removida.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Loja" })).toHaveFocus());
+  expect(screen.queryByRole("heading", { level: 3, name: twoBedrooms.name })).not.toBeInTheDocument();
+});
+
+it("does not offer to remove to who did not register the development", async () => {
+  open({ can_manage: false });
+  await button("Editar Loja");
+  expect(screen.queryByRole("button", { name: "Remover Loja" })).not.toBeInTheDocument();
+});
