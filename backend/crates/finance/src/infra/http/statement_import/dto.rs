@@ -169,7 +169,7 @@ enum DirectionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+    description = "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
 )]
 struct SimilarEntryDto {
     id: Uuid,
@@ -321,12 +321,13 @@ impl From<RegisteredStatement> for RegisteredStatementResponse {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out"
+    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own"
 )]
 struct ChosenLineBody {
     number: usize,
     situation: LineSituationDto,
     category: Option<Uuid>,
+    settles_entry_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -351,6 +352,7 @@ impl ConfirmStatementImportBody {
                     number: line.number,
                     situation: line.situation.into(),
                     category_id: line.category,
+                    settles: line.settles_entry_id,
                 })
                 .collect(),
             now,
@@ -360,10 +362,11 @@ impl ConfirmStatementImportBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "entries is how many were created, and newest_on the date of the newest one"
+    description = "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all"
 )]
 struct ConfirmedStatementDto {
     entries: usize,
+    settled_entries: usize,
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     newest_on: Date,
@@ -379,6 +382,7 @@ impl From<ConfirmedStatement> for ConfirmedStatementResponse {
         Self {
             data: ConfirmedStatementDto {
                 entries: confirmed.entries,
+                settled_entries: confirmed.settled,
                 newest_on: confirmed.newest_on,
             },
         }

@@ -10,18 +10,18 @@ Under `/finance/books/{book_id}/statement-imports`:
 |---|---|
 | `POST ?account=` | raw bytes of the file. 201 with `import`, the preview. A CSV file without columns gives 200 with `columns` and keeps nothing |
 | `GET /{id}` | the preview, with the situations of now |
-| `POST /{id}/confirmation` | the chosen lines become entries, all or none |
+| `POST /{id}/confirmation` | the chosen lines become entries, or settle the commission they are, all or none |
 
 ## Flow
 
 1. Send the file with `account`. An OFX file is already the preview.
 2. For CSV, `columns.rows` has the first 5 lines. Each cell says how the system reads it as a `date` and as an `amount`, null when it cannot: that is the live example. `suggestion` has the columns recognized by name. Send the same file again with `date_column`, `description_column`, `amount_column` (or `credit_column` and `debit_column`) and `has_header`. Columns count from 0.
 3. The preview has every line, at most 5.000, without pages. `amount` is positive, in cents, and `direction` is `in` or `out`. `reason` explains an `error`; `similar` is the entry it looks like.
-4. Confirm with `number`, `category` and `situation` of each ticked line. `situation` is the one on the screen.
+4. Confirm with `number`, `category` and `situation` of each ticked line. `situation` is the one on the screen. When the line is the `awaited_commission` in `similar`, send its id in `settles_entry_id` and no `category`. The answer counts `entries`, the ones created, and `settled_entries`; `newest_on` is the newest date of both.
 
 ## Answers
 
-- 422 on `file`: show the message. On `lines[i].category`, `i` is the position in the request, from 0. On `account`, when confirming: the account was removed after the preview, so nothing can be imported into it.
+- 422 on `file`: show the message. On `lines[i].category`, `i` is the position in the request, from 0; it also refuses a category sent with `settles_entry_id`. On `account`, when confirming: the account was removed after the preview, so nothing can be imported into it.
 - 409, `refused` or `conflict`: nothing was saved. Read the preview again and compare the situations.
 - 404: expired after 24 hours, confirmed, or created by someone else. Send the file again.
 - Repeating a confirmation gives the first answer and creates nothing, even with other lines.
@@ -41,7 +41,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
   | `invoice` | payment of a card invoice, already recorded, by this account | 3 (`SIMILAR_DAYS`) |
   | `other` | any other entry, also a commission already settled, or one linked to a transfer, which Lançamentos does not settle | 3 |
 
-- **An awaited commission:** it already counts in the total of the month, and importing the line too would count it twice. The screen asks for the commission to be settled with the day of the line. The 60 days are a choice, with no measure behind it.
+- **An awaited commission:** it already counts in the total of the month, and importing the line too would count it twice. So the line can settle it: the installment becomes Efetivado with the date of the line and the account of the statement, and keeps everything else; its previous date stays in the audit. The commission is never taken from the request: `settles_entry_id` only counts when it is the one suggested for that line in the reading of that moment. Another id, of another book, invented, or the same installment in two lines, gives the same 409 as a line that changed, without saying which. The 60 days are a choice, with no measure behind it.
 - **A payment of a charge or of a loan** is often recorded days after it was made. The limit is 10 days and not more, because the one of the next month has the same amount.
 - **An invoice** is not an entry: `similar.id` is the payment, `description` the name of the card and `amount` the sum of its purchases, which already count. An undone payment, or one by another account, is not read.
 - **A purchase on a card is never `similar`.** It leaves the account only with its invoice, so a line of the account with the same amount is something else.
@@ -57,7 +57,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 
 ## Confirmation
 
-`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
+`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). A commission settled by a line is part of the same transaction. A deal reopened meanwhile either comes first, and the import stops with 409, or finds the installment settled, and leaves a pending matter (criterion 84). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
 
 Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
 
@@ -65,4 +65,4 @@ Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 
 
 - The readers are in `enterprise/entities/statement/`: `file.rs` (size, encoding, format), `ofx.rs`, `csv.rs`, `reading.rs` (dates and amounts). No file is opened and no address is read. Every `<!` in an OFX file is refused, and so is a CSV cell or an OFX value over 2 KB (`VALUE_MAX`). A file is read in `calculation::away_from_requests`, so a hostile one does not hold the other requests.
 - The file is never stored. `finance.statement_imports` has the lines for 24 hours; `finance::clean_up` deletes only expired rows of that table, every 5 minutes.
-- Nothing of the file goes to a log. The audit has one record per entry and one of the import, with the number of entries.
+- Nothing of the file goes to a log. The audit has one record per entry and one of the import, with the number of entries created and of commissions settled.

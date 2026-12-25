@@ -136,10 +136,9 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
         if self.history(statement).await? != *confirmation.known_history {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
-        let ids = self
-            .entries
-            .create(confirmation.batch, confirmation.action)
-            .await?;
+        self.entries.save(confirmation.batch).await?;
+        let ids = confirmation.batch.saved_ids();
+        self.entries.record_action(confirmation.action, ids.clone());
         let mut statements = self.statements.lock().unwrap();
         statements.retain(|stored| stored.id != statement.id);
         let imported = confirmation.imported.iter().cloned();
