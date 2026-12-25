@@ -18,7 +18,9 @@ pub async fn items_to_erase(
     let owned = properties
         .list(&mut *conn, workspace_id, contact_id)
         .await?;
-    let mut in_properties = properties.preview(conn, workspace_id, contact_id).await?;
+    let mut in_properties = properties
+        .preview(conn, workspace_id, contact_id, &[])
+        .await?;
     in_properties.rental_files.retain(|file| {
         let from = file.ended_on.map(retention::may_erase_from);
         from.is_some_and(|from| from <= today)

@@ -12,8 +12,8 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    AnswerCustomerRequestBody, CustomerRequestListResponse, FoundCustomerListResponse,
-    RecordCustomerRequestBody, SearchDepartedCustomerBody,
+    AnswerCustomerRequestBody, AnsweredCustomerRequestResponse, CustomerRequestListResponse,
+    FoundCustomerListResponse, RecordCustomerRequestBody, SearchDepartedCustomerBody,
 };
 use crate::application::repositories::traits::{CustomerRequestKey, ShownToErase};
 use crate::application::usecases::departure::request::{
@@ -155,7 +155,7 @@ async fn list_customer_requests(
     params(("id" = Uuid, Path), ("request_id" = Uuid, Path)),
     request_body = AnswerCustomerRequestBody,
     responses(
-        (status = 204, description = "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase; it cannot be undone"),
+        (status = 200, description = "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone", body = AnsweredCustomerRequestResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 404, description = "Not a departure of this person, or not a request of it", body = ErrorBody),
         (status = 409, description = "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request, or the customer in the account of this person, arrived after the page was read", body = ErrorBody),
@@ -169,7 +169,7 @@ async fn answer_customer_request(
     client_ip: ClientIp,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<AnswerCustomerRequestBody>, JsonRejection>,
-) -> Result<StatusCode, UseCaseError> {
+) -> Result<Json<AnsweredCustomerRequestResponse>, UseCaseError> {
     let not_found = |_| UseCaseError::NotFound("customer request");
     let Path((departure_id, request_id)) = ids.map_err(not_found)?;
     let Json(body) = body?;
@@ -184,6 +184,5 @@ async fn answer_customer_request(
         current_password,
         ip_subject: client_ip.limit_subject(),
     };
-    requests.answer(request).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(requests.answer(request).await?.into()))
 }

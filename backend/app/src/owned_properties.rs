@@ -1,19 +1,19 @@
 use async_trait::async_trait;
 use customers::{
-    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
-    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
-    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
-    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
-    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
-    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
+    ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
+    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
+    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
+    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
     PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
     RentalLink,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// Also with `PROPERTIES_ENABLED` off: what was already stored is still exported and erased.
@@ -28,6 +28,14 @@ impl PropertiesOfCustomers {
         self.photo_space
             .as_ref()
             .ok_or_else(|| UseCaseError::Internal("the copies need the space of the disk".into()))
+    }
+}
+
+fn on_the_way(departed: Departed) -> properties::PersonOnTheWay {
+    properties::PersonOnTheWay {
+        workspace_id: departed.workspace_id,
+        departure_id: departed.departure_id,
+        contact_id: departed.contact_id,
     }
 }
 
@@ -216,8 +224,9 @@ impl OwnedProperties for PropertiesOfCustomers {
         &self,
         conn: &mut PgConnection,
         departure_ids: &[Uuid],
+        kept: &[Uuid],
     ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError> {
-        let counted = properties::on_the_way(conn, departure_ids).await?;
+        let counted = properties::on_the_way(conn, departure_ids, kept).await?;
         let counted = counted.into_iter();
         Ok(counted
             .map(|(departure_id, total, arrived, waiting_since)| {
@@ -415,6 +424,25 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::erase_package(conn, package_id, now).await
     }
 
+    async fn last_rental_on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+    ) -> Result<Option<Date>, UseCaseError> {
+        properties::last_rental_on_the_way(conn, on_the_way(departed)).await
+    }
+
+    async fn erase_from_packages(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+        keeps_theirs: bool,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let person = on_the_way(departed);
+        properties::erase_from_packages(conn, &self.encryption, person, keeps_theirs, now).await
+    }
+
     async fn photos_to_arrive(
         &self,
         conn: &mut PgConnection,
@@ -604,7 +632,10 @@ impl OwnedProperties for PropertiesOfCustomers {
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
+        left_as: &[Uuid],
     ) -> Result<PropertiesPreview, UseCaseError> {
+        let erases_waiting_files =
+            properties::has_files_on_the_way(conn, workspace_id, contact_id, left_as).await?;
         let files = properties::list_kept_files(conn, workspace_id, contact_id).await?;
         let photos = properties::count_kept_photos(conn, workspace_id, contact_id).await?;
         let given = properties::count_given(conn, workspace_id, contact_id).await?;
@@ -649,6 +680,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             erased_authorizations: given.erased.into_iter().map(authorizations).collect(),
             rental_files: rental_files.collect(),
             pending_rentals: pending.collect(),
+            erases_waiting_files,
         })
     }
 

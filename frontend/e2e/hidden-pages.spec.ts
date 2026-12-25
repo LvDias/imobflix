@@ -1231,6 +1231,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await expect(title(page, "Bia Teste")).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${list}$`));
+      // The address changes a little before the page is hidden, and only a page that was hidden is read again.
+      await expect(title(page, "Bia Teste")).toHaveCount(0);
       await context.setOffline(true);
       await page.goForward();
       const notice = page.getByRole("alert").filter({ hasText: "Sem conexão. Os dados são atualizados quando a internet voltar." });

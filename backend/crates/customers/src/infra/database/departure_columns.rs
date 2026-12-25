@@ -319,7 +319,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 22] = [
+const ERASED_READS: [(&str, usize, &str); 24] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -342,7 +342,11 @@ const ERASED_READS: [(&str, usize, &str); 22] = [
         1,
         "the agency has no copy to erase",
     ),
-    ("departure_requests.rs", 1, "who is leaving now"),
+    (
+        "departure_requests.rs",
+        2,
+        "who is leaving now; and without a package, and the term needs one",
+    ),
     (
         "erasure.rs",
         4,
@@ -356,8 +360,8 @@ const ERASED_READS: [(&str, usize, &str); 22] = [
     ("leads.rs", 1, "hides, and who left is hidden anyway"),
     (
         "postgres_broker_request_repository.rs",
-        1,
-        "the agency has no copy to erase",
+        2,
+        "the agency has no copy to erase, and hides only the name of who waits in the list",
     ),
     (
         "postgres_contact_repository.rs",
@@ -376,8 +380,8 @@ const ERASED_READS: [(&str, usize, &str); 22] = [
     ),
     (
         "postgres_departure_record_repository.rs",
-        1,
-        "hides the name",
+        2,
+        "hides the name; and without a package, and the term needs one",
     ),
     (
         "postgres_departure_repository.rs",
@@ -408,6 +412,16 @@ const ERASED_READS: [(&str, usize, &str); 22] = [
         "postgres_privacy_repository.rs",
         1,
         "hides another record of the person",
+    ),
+    (
+        "postgres_property_arrival_repository.rs",
+        2,
+        "without a package, and the term needs one; and erased in the account where they arrived",
+    ),
+    (
+        "postgres_property_copy_repository.rs",
+        1,
+        "the term erases nobody that a property names, so it was not the term",
     ),
     ("record_access.rs", 2, "ends a conversation of the chat"),
 ];

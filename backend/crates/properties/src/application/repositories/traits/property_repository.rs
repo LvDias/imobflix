@@ -153,7 +153,8 @@ pub struct ArrivalToReview {
     pub arrived_at: OffsetDateTime,
     pub reviewed_at: Option<OffsetDateTime>,
     pub authorization: Option<ArrivedAuthorization>,
-    pub missing_files_count: i64,
+    /// The kind of each one: never its name.
+    pub missing_files: Vec<String>,
     pub has_rental_without_party: bool,
 }
 

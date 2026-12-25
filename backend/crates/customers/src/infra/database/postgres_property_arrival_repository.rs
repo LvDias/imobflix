@@ -7,11 +7,12 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::departure_package::request::kept_until;
 use super::owned_properties::{OwnedProperties, PropertyArrival};
 use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,
-    PropertyFileArriving,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
+    PropertyArrivalRepository, PropertyFileArriving,
 };
 
 pub struct PostgresPropertyArrivalRepository {
@@ -68,7 +69,8 @@ impl ThereRow {
     }
 }
 
-/// Who is erased in the agency keeps the package they left with, and what counts is that one.
+/// Who is erased in the agency keeps the package they left with, and what counts is that one. Who a rental still keeps
+/// has none yet, or one with everything: only of who was lost in a restore the answer is what says it.
 async fn where_are(
     conn: &mut PgConnection,
     property: &ArrivingProperty,
@@ -80,9 +82,9 @@ async fn where_are(
          k.arrived_at IS NOT NULL AS has_arrived, \
          EXISTS (SELECT FROM customers.arrivals any_account WHERE any_account.package_id = k.id) AS has_arrival, \
          CASE WHEN k.id IS NOT NULL THEN k.erased_at IS NOT NULL ELSE c.anonymized_at IS NOT NULL \
-         OR EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = $1 \
+         OR (c.id IS NULL AND EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = $1 \
          AND r.departure_id = $2 AND r.contact_id = person.id AND r.kind = 'erasure' AND r.block IS NULL \
-         AND r.document_id IS NULL AND r.answer = 'done') END AS was_erased, \
+         AND r.document_id IS NULL AND r.answer = 'done')) END AS was_erased, \
          kept.id AS record_id, kept.anonymized_at IS NOT NULL AS is_anonymized, kept.deleted_at IS NOT NULL AS is_removed \
          FROM unnest($3::uuid[]) AS person (id) \
          LEFT JOIN customers.contacts c ON c.workspace_id = $1 AND c.id = person.id \
@@ -157,8 +159,10 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
         if was_erased_with(&people, &there) {
             return Ok(Some(Vec::new()));
         }
+        // It waits, and who was erased does not wait with it.
         if there.iter().any(|(_, there)| *there == There::OnTheWay) {
-            return Ok(None);
+            let has_erased = there.iter().any(|(_, there)| *there == There::Erased);
+            return Ok(has_erased.then(Vec::new));
         }
         self.properties.open_account(&mut tx, workspace_id).await?;
         let papers = self
@@ -228,10 +232,31 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
             let unused = papers.iter().map(|file| file.new_key.clone()).collect();
             return Ok(ArrivedPropertyFiles { unused, delivered });
         }
+        if there.iter().any(|(_, there)| *there == There::OnTheWay) {
+            let mut delivered = Vec::new();
+            for (contact_id, _) in there.iter().filter(|(_, there)| *there == There::Erased) {
+                let departed = Departed {
+                    workspace_id: property.workspace_id,
+                    departure_id: property.departure_id,
+                    contact_id: *contact_id,
+                };
+                let properties = self.properties.as_ref();
+                if kept_until(&mut tx, properties, departed, now)
+                    .await?
+                    .is_none()
+                {
+                    let files = properties.erase_from_packages(&mut tx, departed, true, now);
+                    delivered.extend(files.await?);
+                }
+            }
+            tx.commit().await?;
+            let unused = papers.iter().map(|file| file.new_key.clone()).collect();
+            return Ok(ArrivedPropertyFiles { unused, delivered });
+        }
         let mut linked = Vec::new();
         for (id, there) in &there {
             match there {
-                There::OnTheWay => return Err(changed()),
+                There::OnTheWay => {}
                 There::Linked(record) if !records.contains(record) => return Err(changed()),
                 There::Linked(record) => linked.push((*id, *record)),
                 There::Removed | There::Erased => {}

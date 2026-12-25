@@ -246,6 +246,8 @@ services:
         condition: service_healthy
     environment:
       EASYPANEL_PROXY: ${EASYPANEL_PROXY:-private_ranges}
+      # A deploy only creates the container again when something here changes, and never because of what is in a file.
+      CADDYFILE_SHA256: 236212a88b9d3bf6353079465252a1af1cc0c52c9fd36a4db7f7032ff5a016ef
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:

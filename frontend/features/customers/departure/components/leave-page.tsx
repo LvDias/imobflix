@@ -29,6 +29,7 @@ import {
   unseenDeal,
 } from "./departure-texts";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
+import { useOwnAccount } from "./my-arrivals";
 
 const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
 
@@ -176,9 +177,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
 }
 
 function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until } }: { preview: DeparturePreview }) {
-  const { data: user } = useCurrentUser();
-  // The person may also help in the individual account of somebody else.
-  const own = user?.workspaces?.find(({ kind, role }) => kind === "individual" && role === "owner");
+  const { own } = useOwnAccount();
   return (
     <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
       <li>

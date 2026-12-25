@@ -64,7 +64,7 @@ export function InvoiceView({
       <div>
         <Link
           href={href("/financeiro/cartoes")}
-          className="inline-flex h-11 items-center gap-1 rounded-md text-sm text-primary underline"
+          className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm text-primary underline"
         >
           <ArrowLeft className="size-4" aria-hidden />
           Todos os cartões
@@ -88,7 +88,7 @@ export function InvoiceView({
         <FinanceBlock query={query} errorText="Não foi possível carregar a fatura." skeleton={<InvoiceSkeleton />}>
           {(data) => (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-2 md:flex">
+              <div className="grid grid-cols-2 gap-2 md:flex large-text:grid-cols-1">
                 <Button variant="outline" className="h-11 md:h-9" onClick={() => open(data.previous.closing_on)}>
                   <ChevronLeft aria-hidden />
                   Fatura anterior
@@ -97,7 +97,7 @@ export function InvoiceView({
                   Próxima fatura
                   <ChevronRight aria-hidden />
                 </Button>
-                <Button asChild variant="outline" className="col-span-2 h-11 md:ml-auto md:h-9">
+                <Button asChild variant="outline" className="col-span-2 h-11 large-text:col-span-1 md:ml-auto md:h-9">
                   <Link href={href("/financeiro/lancamentos", { origem: `cartao-${card.id}`, novo: "1" })}>Lançar no cartão</Link>
                 </Button>
               </div>

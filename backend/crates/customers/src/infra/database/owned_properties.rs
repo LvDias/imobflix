@@ -1,12 +1,12 @@
 use async_trait::async_trait;
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed, DepartedProperty,
     DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
     ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
     PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
@@ -120,11 +120,12 @@ pub trait OwnedProperties: Send + Sync {
         departure_id: Uuid,
     ) -> Result<Vec<DepartedProperty>, UseCaseError>;
 
-    /// Of each departure that has some.
+    /// Of each departure that has some. One with somebody of `kept` in it is not late.
     async fn on_the_way(
         &self,
         conn: &mut PgConnection,
         departure_ids: &[Uuid],
+        kept: &[Uuid],
     ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError>;
 
     /// Whether the person is in a property of a broker who left, which has no copy outside yet.
@@ -220,6 +221,23 @@ pub trait OwnedProperties: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
 
+    /// When the last rental of theirs ended, in the properties of this departure that did not arrive.
+    async fn last_rental_on_the_way(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+    ) -> Result<Option<Date>, UseCaseError>;
+
+    /// Out of every copy of a property that did not arrive. The one they owned alone goes whole, unless
+    /// `keeps_theirs`. The caller holds the person. Answers the files, to erase in the folder of the departure.
+    async fn erase_from_packages(
+        &self,
+        conn: &mut PgConnection,
+        departed: Departed,
+        keeps_theirs: bool,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
     async fn photos_to_arrive(
         &self,
         conn: &mut PgConnection,
@@ -309,11 +327,13 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<OwnedProperty>, UseCaseError>;
 
+    /// `left_as`: who they were in the accounts that a broker left with them.
     async fn preview(
         &self,
         conn: &mut PgConnection,
         workspace_id: Uuid,
         contact_id: Uuid,
+        left_as: &[Uuid],
     ) -> Result<PropertiesPreview, UseCaseError>;
 
     async fn export_authorizations(

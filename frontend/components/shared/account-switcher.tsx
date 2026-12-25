@@ -37,7 +37,7 @@ export function AccountSwitcher({
   if (!active) return null;
   const { name } = active;
   const kind = kindLabels[active.kind];
-  const kindLine = <span className="block truncate text-xs">{kind}</span>;
+  const kindLine = <span className="block truncate text-xs large-text:hidden">{kind}</span>;
   const single = accounts.length === 1;
   const [title, action] = single ? ["Suas contas", "Ver suas contas"] : ["Trocar de conta", "Trocar de conta"];
   // Open, it stays: the other account was lost while switching, and the list says so.

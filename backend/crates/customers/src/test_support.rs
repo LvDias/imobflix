@@ -2,13 +2,13 @@ use std::sync::Arc;
 
 use shared_kernel::{Actor, Channel, Document, DocumentType, Encryption, UseCaseError, clock};
 use sqlx::{PgConnection, PgPool};
-use time::OffsetDateTime;
 use time::macros::date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed, DepartedProperty,
     DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
     ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesOnTheWay,
     PropertiesPreview, PropertyFile, PropertyFileArriving, PropertyToCopy,
@@ -286,6 +286,24 @@ impl OwnedProperties for NoProperties {
         Ok(Vec::new())
     }
 
+    async fn last_rental_on_the_way(
+        &self,
+        _: &mut PgConnection,
+        _: Departed,
+    ) -> Result<Option<Date>, UseCaseError> {
+        Ok(None)
+    }
+
+    async fn erase_from_packages(
+        &self,
+        _: &mut PgConnection,
+        _: Departed,
+        _: bool,
+        _: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn photos_to_arrive(
         &self,
         _: &mut PgConnection,
@@ -520,6 +538,7 @@ impl OwnedProperties for NoProperties {
         _: &mut PgConnection,
         _: Uuid,
         _: Uuid,
+        _: &[Uuid],
     ) -> Result<PropertiesPreview, UseCaseError> {
         Ok(PropertiesPreview::default())
     }

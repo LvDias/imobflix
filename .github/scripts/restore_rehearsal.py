@@ -940,8 +940,9 @@ def go_back_after_a_departure(terminal, account, agency, copy):
     marked = psql("UPDATE customers.departure_contacts SET items_told_on = current_date "
                   f"WHERE contact_id = '{agency.saulo}' AND left_at IS NOT NULL")
     expect(marked, "UPDATE 1", "Saulo left with Bia, and waits to be confirmed again")
-    since = agency.zilda_waits()
-    expect((agency.confirmed(), since), (1, None), "the new request about Zilda has what was confirmed, and does not wait")
+    # In the database: the site is still closed by the way back before this one.
+    waits = f"SELECT status, items_since IS NULL AND items_told_on IS NULL FROM customers.erasure_requests WHERE id = '{agency.erasure}'"
+    expect((agency.confirmed(), psql(waits)), (1, "open|t"), "the new request about Zilda has what was confirmed, and does not wait")
     restore_beside(terminal, copy, "step-4-departure")
     expect_that("of a broker who left, " not in keep(terminal), "nothing of who left was lost")
     expect(agency.confirmed(), 0, "nothing is confirmed any more")

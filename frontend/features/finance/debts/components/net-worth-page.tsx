@@ -64,7 +64,7 @@ function Statement({ bookId }: { bookId: string }) {
           <div className="space-y-2 text-sm">
             <dl>
               {lines.map(({ label, part, sign, href: path }) => (
-                <div key={label} className="flex items-center justify-between gap-4">
+                <div key={label} className="flex items-center justify-between gap-4 large-text:flex-wrap">
                   <dt className="min-w-0">
                     <Link
                       href={path}
@@ -73,7 +73,7 @@ function Statement({ bookId }: { bookId: string }) {
                       {label}
                     </Link>
                   </dt>
-                  <dd className="shrink-0">
+                  <dd className="shrink-0 large-text:shrink">
                     <Money cents={parts[part]} sign={sign} />
                   </dd>
                 </div>

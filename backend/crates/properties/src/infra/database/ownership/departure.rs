@@ -327,18 +327,23 @@ pub async fn list_departed(
         .collect())
 }
 
-/// Of each departure: how many there are, how many arrived, and since when the oldest copy waits.
+/// Of each departure: how many there are, how many arrived, and since when the oldest copy waits. One with somebody of
+/// `kept` in it is not late: it waits for them.
 pub async fn on_the_way(
     conn: &mut PgConnection,
     departure_ids: &[Uuid],
+    kept: &[Uuid],
 ) -> Result<Vec<(Uuid, i64, i64, Option<OffsetDateTime>)>, UseCaseError> {
     Ok(sqlx::query_as(
-        "SELECT d.departure_id, count(*), count(k.arrived_at), min(k.checked_at) FILTER (WHERE k.content IS NOT NULL) \
+        "SELECT d.departure_id, count(*), count(k.arrived_at), min(k.checked_at) FILTER (WHERE k.content IS NOT NULL \
+         AND NOT EXISTS (SELECT FROM properties.departure_package_people q \
+         WHERE q.package_id = k.id AND q.contact_id = ANY ($2))) \
          FROM properties.departure_properties d LEFT JOIN properties.departure_packages k \
          ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
          WHERE d.departure_id = ANY ($1) GROUP BY d.departure_id",
     )
     .bind(departure_ids)
+    .bind(kept)
     .fetch_all(conn)
     .await?)
 }

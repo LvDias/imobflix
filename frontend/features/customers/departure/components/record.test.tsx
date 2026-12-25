@@ -148,7 +148,7 @@ describe("the properties of a departure", () => {
     none.unmount();
     properties = both;
     openMine();
-    expect(await lines("Seus imóveis")).toEqual(["IM-0002: saiu com você", "IM-0003: espera o fim de uma retenção"]);
+    expect(await lines("Seus imóveis")).toEqual(["IM-0002: ainda não chegou", "IM-0003: espera o fim de uma retenção"]);
   });
 
   it.each([

@@ -32,9 +32,10 @@ async fn who_goes(
 ) -> Result<Option<Vec<Uuid>>, UseCaseError> {
     let ids: Vec<Uuid> = people.iter().map(|(id, _)| *id).collect();
     let listed: Vec<(Uuid, bool, bool)> = sqlx::query_as(
-        "SELECT l.contact_id, c.anonymized_at IS NOT NULL OR coalesce('done' = ANY (asked.answers), false), \
-         coalesce('expired' = ANY (asked.answers), false) FROM customers.departure_contacts l \
+        "SELECT l.contact_id, c.anonymized_at IS NOT NULL OR (k.erased_at IS NOT NULL AND coalesce('done' = ANY (asked.answers), false)), \
+         k.erased_at IS NOT NULL AND coalesce('expired' = ANY (asked.answers), false) FROM customers.departure_contacts l \
          JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+         LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id \
          CROSS JOIN LATERAL (SELECT array_agg(r.answer) AS answers FROM customers.departure_requests r \
          WHERE r.workspace_id = l.workspace_id AND r.departure_id = l.departure_id AND r.contact_id = l.contact_id \
          AND r.kind = 'erasure' AND r.block IS NULL AND r.document_id IS NULL) AS asked \

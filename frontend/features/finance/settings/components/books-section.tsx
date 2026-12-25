@@ -66,7 +66,7 @@ export function BooksSection({
       {books.length > 0 && (
         <Rows>
           {books.map((book) => (
-            <li key={book.id} className="flex items-center justify-between gap-3 px-4 py-2">
+            <li key={book.id} className="flex items-center justify-between gap-3 px-4 py-2 large-text:flex-wrap">
               <div className="min-w-0 py-1 text-sm">
                 <p className="text-base font-semibold wrap-anywhere md:text-sm">{book.name}</p>
                 <p className="text-muted-foreground">

@@ -69,7 +69,7 @@ async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) 
 }
 
 /// Each one says why it can go without the lock of a membership (ADR 0003).
-const WITHOUT_THE_LOCK: [(&str, &str); 26] = [
+const WITHOUT_THE_LOCK: [(&str, &str); 33] = [
     // The person is no longer a member.
     (
         "postgres_departure_record_repository.rs",
@@ -85,8 +85,11 @@ const WITHOUT_THE_LOCK: [(&str, &str); 26] = [
     ("postgres_broker_request_repository.rs", "settle"),
     ("postgres_departure_package_repository.rs", "files"),
     ("postgres_departure_package_repository.rs", "store"),
+    ("postgres_departure_request_repository.rs", "erase_kept"),
     ("postgres_departure_request_repository.rs", "settle"),
     ("postgres_erasure_request_repository.rs", "email_sent"),
+    ("postgres_erasure_request_repository.rs", "settle"),
+    // A savepoint of the same transaction, which takes the erasure back when something in it was not confirmed.
     ("postgres_erasure_request_repository.rs", "settle"),
     ("postgres_hold_repository.rs", "expire"),
     ("postgres_lost_file_repository.rs", "accept"),
@@ -94,6 +97,10 @@ const WITHOUT_THE_LOCK: [(&str, &str); 26] = [
     ("postgres_original_term_repository.rs", "erase"),
     ("postgres_original_term_repository.rs", "erase_shared_files"),
     ("postgres_owner_notice_repository.rs", "email_sent"),
+    ("postgres_property_arrival_repository.rs", "arrive"),
+    ("postgres_property_arrival_repository.rs", "arrive_photo"),
+    ("postgres_property_arrival_repository.rs", "papers"),
+    ("postgres_property_copy_repository.rs", "store"),
     ("postgres_site_lead_repository.rs", "receive"),
     ("postgres_waiting_term_repository.rs", "erase_documents"),
     // Creates the stages of a new account.
@@ -101,6 +108,7 @@ const WITHOUT_THE_LOCK: [(&str, &str); 26] = [
     // One snapshot, and the customer locked in it.
     ("postgres_privacy_repository.rs", "export"),
     // Read only.
+    ("postgres_property_arrival_repository.rs", "photo"),
     ("postgres_departure_repository.rs", "snapshot"),
     ("postgres_departure_repository.rs", "contact"),
     ("membership.rs", "begin"),

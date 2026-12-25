@@ -178,7 +178,7 @@ function Group({
             aria-expanded={open}
             aria-controls={id}
             onClick={() => setOpen(!open)}
-            className="flex h-11 w-full items-center justify-between rounded-md text-left text-base"
+            className="flex min-h-11 w-full items-center justify-between rounded-md text-left text-base"
           >
             {title} ({count})
             <ChevronDown className={cn("size-5 text-muted-foreground", open && "rotate-180")} aria-hidden />

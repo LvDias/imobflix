@@ -655,7 +655,7 @@ async fn the_page_of_the_agency_stays_the_same_after_the_answer_of_who_left(pool
 
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(bia, done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     assert_eq!(asked.copies().await, "agency true, waits 0");
     let (_, after) = get_as(&asked.router, &asked.of_ana, &page).await;
     assert_eq!(after, before);

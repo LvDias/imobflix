@@ -679,7 +679,7 @@ async fn who_left_and_erases_too_lets_go_of_the_only_copy(pool: PgPool) {
     let asked = with_the_only_copy(pool, false).await;
     let done = json!({ "answer": "done", "current_password": PASSWORD });
     let (status, answer) = asked.answer(&asked.people[1], done).await;
-    assert_eq!(status, 204, "{answer}");
+    assert_eq!(status, 200, "{answer}");
     asked.settle(0).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);

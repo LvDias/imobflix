@@ -1,12 +1,14 @@
 use shared_kernel::{Actor, Channel, UseCaseError, clock, outbox};
 use sqlx::{Connection, PgConnection};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::hold_people;
 use crate::application::audit::contact_anonymized;
 use crate::application::ports::AccountPeople;
-use crate::application::repositories::traits::{Departed, Erased, ShownToErase};
+use crate::application::repositories::traits::{
+    CustomerRequestAnswer, Departed, Erased, ShownToErase,
+};
 use crate::enterprise::entities::{ErasureTarget, OwnerNoticeKind, reminds_questions_told_until};
 use crate::enterprise::value_objects::retention;
 use crate::infra::database::OwnedProperties;
@@ -384,13 +386,34 @@ pub async fn erase_item_that_waits(
     Ok(())
 }
 
-/// What waits for the broker is erased, and the customer never arrives: without a package yet, an empty
-/// one takes its place, so that no copy is made any more. The caller called `hold`.
-pub async fn erase_what_waits(
+/// The first day when a rental that ended less than 5 years ago no longer keeps the customer in what waits for the
+/// broker. The same term as in the agency, and it did not begin again.
+pub async fn kept_until(
     conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
     departed: Departed,
     now: OffsetDateTime,
-) -> Result<(), UseCaseError> {
+) -> Result<Option<Date>, UseCaseError> {
+    let ended_on = properties.last_rental_on_the_way(conn, departed).await?;
+    let until = ended_on.map(retention::may_erase_from);
+    Ok(until.filter(|until| clock::business_date(now) < *until))
+}
+
+/// What waits for the broker is erased, also from the properties that wait, and the customer never arrives: without a
+/// package yet, an empty one takes its place, so that no copy is made any more. Nothing is erased while a rental keeps
+/// it, until the day in the answer, and the routine comes back. Its files go with the cleanup of the packages. The
+/// caller called `hold`.
+pub async fn erase_what_waits(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    departed: Departed,
+    answer: CustomerRequestAnswer,
+    now: OffsetDateTime,
+) -> Result<Option<Date>, UseCaseError> {
+    let kept = kept_until(conn, properties, departed, now).await?;
+    if kept.is_some() {
+        return Ok(kept);
+    }
     sqlx::query(
         "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, erased_at) \
          VALUES ($1, $2, $3, $4, $5, $5) ON CONFLICT (departure_id, contact_id) DO NOTHING",
@@ -402,5 +425,11 @@ pub async fn erase_what_waits(
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    erase_package(conn, departed.workspace_id, departed.contact_id, now).await
+    erase_package(conn, departed.workspace_id, departed.contact_id, now).await?;
+    // Nobody said yes about the only owner: what becomes of the property is not decided [to confirm].
+    let keeps_theirs = answer != CustomerRequestAnswer::Done;
+    properties
+        .erase_from_packages(conn, departed, keeps_theirs, now)
+        .await?;
+    Ok(None)
 }

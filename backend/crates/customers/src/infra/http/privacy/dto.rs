@@ -422,6 +422,8 @@ struct AnonymizationPreviewDto {
     kept_property_authorizations: Vec<PropertyAuthorizationCountDto>,
     /// The authorizations that only the person gave, by property, also of the ones they do not own any more. They are erased, with the signed files.
     erased_property_authorizations: Vec<ErasedPropertyAuthorizationsDto>,
+    /// Photos or files of a property that only the person owns are still on the way from the agency this person left, and are erased too.
+    erases_waiting_files: bool,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -494,6 +496,7 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                     .into_iter()
                     .map(Into::into)
                     .collect(),
+                erases_waiting_files: preview.in_properties.erases_waiting_files,
                 contest_until: preview.contest_until,
                 arrived_from: arrived_from.collect(),
             },

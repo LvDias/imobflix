@@ -193,12 +193,18 @@ impl CustomerRequestUseCase {
         user_id: Uuid,
         departure_id: Uuid,
     ) -> Result<Vec<CustomerRequest>, UseCaseError> {
-        let today = clock::business_date(clock::now());
-        let requests = self.requests.list(user_id, departure_id, today).await?;
+        let requests = self
+            .requests
+            .list(user_id, departure_id, clock::now())
+            .await?;
         requests.ok_or(UseCaseError::NotFound("departure"))
     }
 
-    pub async fn answer(&self, request: AnswerCustomerRequest) -> Result<(), UseCaseError> {
+    /// The day when what waits is erased, if a rental still keeps it.
+    pub async fn answer(
+        &self,
+        request: AnswerCustomerRequest,
+    ) -> Result<Option<Date>, UseCaseError> {
         let AnswerCustomerRequest {
             user_id,
             key,

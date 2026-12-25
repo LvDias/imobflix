@@ -95,6 +95,10 @@ struct CustomerRequestDto {
     #[serde(with = "iso_date::option")]
     #[schema(value_type = Option<String>, format = Date)]
     answered_on: Option<Date>,
+    /// done or expired, and not erased yet: a rental that ended less than 5 years ago keeps the customer, who is erased on this day and does not arrive. Null in every other case.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    kept_until: Option<Date>,
     contest_reason: Option<String>,
     /// Only this data. Without block and document_kind, the whole customer.
     block: Option<DataBlockDto>,
@@ -136,6 +140,7 @@ impl From<CustomerRequest> for CustomerRequestDto {
             arrived_contact_id: request.arrived_contact_id,
             answer: answer.map(Into::into),
             answered_on: answered_at.map(clock::business_date),
+            kept_until: request.kept_until,
             contest_reason: request.contest_reason,
             block: request.block.map(Into::into),
             document_kind: request.document_kind.map(Into::into),
@@ -145,6 +150,27 @@ impl From<CustomerRequest> for CustomerRequestDto {
             is_attached: request.is_attached,
             contested_before: request.contested_before,
             has_own_erasure_request: request.has_own_erasure_request,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct AnsweredCustomerRequestDto {
+    /// The day when what waits is erased: a rental that ended less than 5 years ago still keeps it. Null when it was erased now, or when the answer erases nothing.
+    #[serde(with = "iso_date::option")]
+    #[schema(value_type = Option<String>, format = Date)]
+    kept_until: Option<Date>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AnsweredCustomerRequestResponse {
+    data: AnsweredCustomerRequestDto,
+}
+
+impl From<Option<Date>> for AnsweredCustomerRequestResponse {
+    fn from(kept_until: Option<Date>) -> Self {
+        Self {
+            data: AnsweredCustomerRequestDto { kept_until },
         }
     }
 }
