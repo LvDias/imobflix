@@ -99,11 +99,11 @@ pub use privacy_repository::{
     ErasureAudit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedLandlordMonth, ExportedLandlordTerms,
     ExportedOwnershipRequest, ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, ItemsToErase,
-    KeptPropertyFile, KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental,
-    PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations,
-    RemovedContact, RentalLink, SamePerson, SharedDeal, ShownToErase,
+    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalFile,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt,
+    ItemsToErase, KeptPropertyFile, KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty,
+    PendingRental, PersonRental, PersonRentalFile, PrivacyRepository, PropertiesPreview,
+    PropertyAuthorizations, RemovedContact, RentalLink, SamePerson, SharedDeal, ShownToErase,
 };
 pub use property_arrival_repository::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,

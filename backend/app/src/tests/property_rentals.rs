@@ -407,6 +407,64 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
     app.close().await;
 }
 
+/// Nobody knows whose each file is, and its name is free: a contract is often named after the other party.
+#[sqlx::test(migrations = false)]
+async fn each_party_exports_the_kind_and_the_day_of_the_files_and_never_their_names(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000006" });
+    let bia = contact(&router, &session, person("Bia Inventada")).await;
+    let caio = contact(&router, &session, person("Caio Inventado")).await;
+    let changes = json!({ "guarantee": "guarantor", "guarantor_ids": [&bia] });
+    let (one, _) = registered(&router, &session, &ready, changes).await;
+    for kind in ["contract", "inspection"] {
+        let uri = format!("{one}/files?kind={kind}");
+        let sent = upload(&router, &session, ("POST", &uri), JPG.to_vec()).await;
+        assert_eq!(sent.0, 201);
+    }
+    let named = "UPDATE properties.rental_files SET file_name = 'Contrato Rui Lia Bia.pdf'";
+    let named = sqlx::query(named).execute(&pool).await.unwrap();
+    assert_eq!(named.rows_affected(), 2);
+    let sent = read(&router, &session, &format!("{one}/files")).await;
+    assert_eq!(sent["data"][0]["file_name"], "Contrato Rui Lia Bia.pdf");
+
+    let export = async |id: &str| {
+        let uri = format!("/api/contacts/{id}/exports");
+        let (status, export) = call(&router, &session, "POST", &uri, Value::Null).await;
+        assert_eq!(status, 200, "{export}");
+        export["data"].clone()
+    };
+    for (id, role, others) in [
+        (&ready.rui, "landlord", ["Lia", "Bia"]),
+        (&ready.lia, "tenant", ["Rui", "Bia"]),
+        (&bia, "guarantor", ["Rui", "Lia"]),
+    ] {
+        let export = export(id).await;
+        let rental = &export["rentals"][0];
+        assert_eq!(rental["roles"], json!([role]));
+        let files = rental["files"].as_array().unwrap();
+        let mut kinds: Vec<_> = files.iter().map(|file| file["kind"].clone()).collect();
+        kinds.sort_by_key(Value::to_string);
+        assert_eq!(kinds, [json!("contract"), json!("inspection")], "{role}");
+        for file in files {
+            assert_eq!(file.as_object().unwrap().len(), 2, "{file}");
+            assert!(file["sent_at"].is_string(), "{file}");
+        }
+        for hidden in ["Contrato", ".pdf", "file_name", others[0], others[1]] {
+            assert!(
+                !export.to_string().contains(hidden),
+                "{role}, {hidden}: {export}"
+            );
+        }
+    }
+    let of_caio = export(&caio).await;
+    assert_eq!(of_caio.get("rentals"), None);
+    assert!(!of_caio.to_string().contains("inspection"), "{of_caio}");
+    app.close().await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_rental_registered_by_mistake_does_not_hold_its_people(pool: PgPool) {
     let app = app_role_pool(&pool).await;

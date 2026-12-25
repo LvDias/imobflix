@@ -162,6 +162,7 @@ const DECIDED: [(&str, &[Decision]); 23] = [
             ("has_pending_money", 2, "of a removal, which refuses it"),
             ("list_pending_rentals", 4, REACHES),
             ("list_party_rental_files", 2, REACHES),
+            ("export_party_rentals", 1, REACHES),
             ("export_rental_transfers", 3, REACHES),
             ("refuse_both_sides", 4, HIDES),
             ("move_party", 4, REACHES),
