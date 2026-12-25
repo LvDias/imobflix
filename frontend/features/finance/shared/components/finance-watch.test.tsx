@@ -1,0 +1,87 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { ApiError } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
+import { booksKey, type Book } from "../api/use-books";
+import { FinanceWatch } from "./finance-watch";
+
+type User = components["schemas"]["CurrentUserDto"];
+type Workspace = NonNullable<User["workspace"]>;
+
+const company = { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1 } as Book;
+const personal = { id: "pessoal", name: "Pessoal", kind: "personal", version: 1 } as Book;
+const ofCompany = ["finance", "empresa", "charges"];
+const ofPersonal = ["finance", "pessoal", "charges"];
+const members = ["finance", "members"];
+const contact = ["customers", "contact", "bia"];
+const permissions = ["finance:access", "customer:read"];
+const later = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+async function open() {
+  const client = createQueryClient();
+  client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
+  client.setQueryData(currentUserKey, { id: "ana", workspace: { id: "conta", role: "admin", permissions } } as unknown as User);
+  const { rerender } = render(<FinanceWatch />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  client.setQueryData(booksKey, [company, personal]);
+  for (const key of [ofCompany, ofPersonal, members, contact]) client.setQueryData(key, "read before");
+  await later();
+  const left = () => [booksKey, ofCompany, ofPersonal, members, contact].filter((key) => client.getQueryData(key) !== undefined);
+  const change = async (to: Partial<Workspace>) => {
+    client.setQueryData<User>(currentUserKey, (user) =>
+      user?.workspace ? { ...user, workspace: { ...user.workspace, ...to } } : undefined,
+    );
+    await later();
+  };
+  const fail = async (queryKey: string[], status: number, code: string) => {
+    const error = new ApiError(new Response(null, { status }), { error: { code, field: null, message: "Erro" } });
+    await client.fetchQuery({ queryKey, queryFn: () => Promise.reject(error), retry: false, staleTime: 0 }).catch(() => {});
+    await later();
+  };
+  return { client, change, fail, left, leave: () => rerender(<></>) };
+}
+
+it("forgets Financeiro, and only it, with a permission or the role", async () => {
+  const lost = await open();
+  await lost.change({ permissions: ["customer:read"] as Workspace["permissions"] });
+  expect(lost.left()).toEqual([contact]);
+  const moved = await open();
+  await moved.change({ role: "broker" });
+  expect(moved.left()).toEqual([contact]);
+});
+
+it("forgets it when the account is gone from the tab", async () => {
+  const { leave, left } = await open();
+  leave();
+  await later();
+  expect(left()).toEqual([contact]);
+});
+
+it("keeps it with the same access, or with more", async () => {
+  const { change, left } = await open();
+  await change({ permissions: [...permissions, "finance:manage"] as Workspace["permissions"] });
+  expect(left()).toHaveLength(5);
+});
+
+it("forgets all of it once one reading is forbidden, and not for terms or a failure", async () => {
+  const { fail, left } = await open();
+  await fail(["finance", "empresa", "loans"], 403, "terms_outdated");
+  await fail(["finance", "empresa", "loans"], 500, "internal");
+  expect(left()).toHaveLength(5);
+  await fail(["finance", "empresa", "loans"], 403, "forbidden");
+  expect(left()).toEqual([contact]);
+});
+
+it("forgets a book that is not found, and one that the new list does not bring", async () => {
+  const notFound = await open();
+  await notFound.fail(["finance", "empresa", "loans"], 404, "not_found");
+  expect(notFound.left()).toEqual([booksKey, ofPersonal, members, contact]);
+  const unlisted = await open();
+  unlisted.client.setQueryData(booksKey, [personal]);
+  await later();
+  expect(unlisted.left()).toEqual([booksKey, ofPersonal, members, contact]);
+});

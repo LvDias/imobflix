@@ -139,4 +139,9 @@ export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reas
     void queryClient.invalidateQueries({ queryKey });
   }
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
+  if (reason !== "departed") return;
+  // Who left is not in the list of who may see a book any more.
+  const members = ["finance", "members"];
+  dropLeftBehind(queryClient, members);
+  void queryClient.invalidateQueries({ queryKey: members });
 }

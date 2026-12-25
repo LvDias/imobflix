@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CircleAlert, CreditCard } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { isValidDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusNext } from "@/components/shared/focus-next";
@@ -44,7 +45,7 @@ export function CardsPage() {
 }
 
 function CardsContent({ book }: { book: Book }) {
-  const [{ cartao, fatura }] = useQueryStates({ cartao: parseAsString, fatura: parseAsString });
+  const { cartao, fatura } = useOwnAddress(useQueryStates({ cartao: parseAsString, fatura: parseAsString })[0]);
   const place = `${cartao} ${fatura}`;
   const [firstPlace, setFirstPlace] = useState<string | null>(place);
   const moved = firstPlace === null;

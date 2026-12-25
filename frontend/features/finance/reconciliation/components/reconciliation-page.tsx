@@ -7,6 +7,7 @@ import { Scale } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
@@ -15,9 +16,10 @@ import { BookPicker } from "../../shared/components/book-picker";
 import { BookNotFound, NoBooks } from "../../shared/components/book-states";
 import { BlockSkeleton } from "../../shared/components/finance-block";
 import { FinanceHeader } from "../../shared/components/finance-header";
-import { BookContent, Showing } from "../../shared/components/open-book";
+import { BookContent, Showing, useForgottenBooks } from "../../shared/components/open-book";
 import { PeriodPicker } from "../../shared/components/period-picker";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { useLostText } from "../../shared/components/use-lost-text";
 import { readPeriod } from "../../shared/periods";
 import { CardsSkeleton, ReconciliationList } from "./reconciliation-list";
 
@@ -38,7 +40,7 @@ export function ReconciliationPage() {
   const query = useBooks();
   const client = useQueryClient();
   const { livro, pessoal, ano, setAddress } = useFinanceAddress();
-  const [ver] = useQueryState("ver", parseAsStringLiteral(["pareados"]));
+  const ver = useOwnAddress(useQueryState("ver", parseAsStringLiteral(["pareados"]))[0]);
   const [lost, setLost] = useState<string>();
   const contentRef = useRef<HTMLDivElement>(null);
   const { period, yearValid } = readPeriod("year", ano, null);
@@ -46,6 +48,9 @@ export function ReconciliationPage() {
   const paired = ver === "pareados";
 
   const bothIds = company && personal && `${company.id} ${personal.id}`;
+  const shownIds = bothIds === lost ? undefined : bothIds;
+  useLostText(shownIds, Boolean(shownIds));
+  useForgottenBooks(shownIds);
   const companyToOpen = company?.id === livro ? undefined : company?.id;
   const personalToOpen = personal?.id === pessoal ? undefined : personal?.id;
   useEffect(() => {

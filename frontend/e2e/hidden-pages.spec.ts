@@ -1932,6 +1932,74 @@ test.describe("a property left behind", () => {
   });
 });
 
+test.describe("Financeiro left behind", () => {
+  const books = [
+    { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1, member_ids: [] },
+    { id: "pessoal", name: "Pessoal", kind: "personal", version: 1, member_ids: [] },
+  ];
+  const none = { charges: 0, amount: 0 };
+
+  // The sheet is of the second book: a page that read the address of another one would go to the first.
+  async function leaveTyping(page: Page) {
+    const now = { books, isDown: false };
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: (path, method) => {
+        if (method !== "GET" || !path.startsWith("finance/")) return;
+        if (path === "finance/books") return { json: { data: now.books } };
+        if (now.isDown) return { status: 400, json: { error: { code: "error", field: null, message: "Erro" } } };
+        if (path.endsWith("/catalog")) {
+          return { json: { data: { accounts: [], cards: [], categories: [], subcategories: [], ids_with_entries: [] } } };
+        }
+        if (path.endsWith("/charges")) {
+          return { json: { data: [], totals: { late: none, late_deactivated: none }, responsibles: [] } };
+        }
+        if (path === "finance/charge-notices") return { json: { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] } };
+        if (path === "finance/commissions") {
+          return { json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: { to_review: 0, issues: 0 } } };
+        }
+        return { status: 400, json: { error: { code: "error", field: null, message: "Erro" } } };
+      },
+    });
+    await page.goto("/clientes");
+    await expect(title(page, "Clientes")).toBeVisible();
+    await page.getByRole("link", { name: "Financeiro" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Cobranças" }).filter({ visible: true }).first().click();
+    await expect(title(page, "Cobranças")).toBeVisible();
+    await page.getByRole("combobox", { name: "Livro" }).filter({ visible: true }).selectOption("pessoal");
+    await expect(page).toHaveURL(/livro=pessoal/);
+    await page.getByRole("button", { name: "Nova cobrança" }).filter({ visible: true }).first().click();
+    const box = page.getByRole("dialog").filter({ visible: true }).getByRole("textbox", { name: "Cobrança" });
+    await box.fill("Texto digitado");
+    await page.evaluate(() => history.go(-3));
+    await expect(title(page, "Clientes")).toBeVisible();
+    const comeBack = () => page.evaluate(() => history.go(3));
+    return { now, box, comeBack };
+  }
+
+  test("what was typed in a book is there after more minutes than the cache keeps", async ({ page }) => {
+    const { box, comeBack } = await leaveTyping(page);
+    await page.clock.runFor(6 * 60_000);
+    await comeBack();
+    await expect(box).toHaveValue("Texto digitado");
+    await page.clock.runFor(1_000);
+    await expect(box).toHaveValue("Texto digitado");
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+  });
+
+  test("a book lost meanwhile takes the text away and says so, also when its readings fail", async ({ page }) => {
+    const { now, box, comeBack } = await leaveTyping(page);
+    now.books = books.slice(0, 1);
+    now.isDown = true;
+    await comeBack();
+    await page.clock.runFor(1_000);
+    await expect(page.getByText("Livro não encontrado")).toBeVisible();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(box).toHaveCount(0);
+  });
+});
+
 for (const failure of ["is still loading", "fails"]) {
   test(`a label chosen before leaving is saved when the list ${failure} on the way back`, async ({ page }) => {
     const vip = { id: uuid("e1"), name: "VIP", color: "blue", version: 1 };

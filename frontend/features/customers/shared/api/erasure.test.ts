@@ -8,6 +8,16 @@ const personal = [
   ["finance", "commissions", "all", 1],
 ];
 
+it.each<[Erasure["reason"], boolean]>([["departed", true], ["anonymized", false]])(
+  "forgets who may see a book only when a member leaves (%s)",
+  (reason, isForgotten) => {
+    const client = new QueryClient();
+    client.setQueryData(["finance", "members"], [{ name: "Caio Inventado" }]);
+    dropPersonalData(client, reason);
+    expect(client.getQueryData(["finance", "members"]) === undefined).toBe(isForgotten);
+  },
+);
+
 describe.each<Erasure["reason"]>(["merged", "anonymized", "delivered", "departed"])("after an erasure (%s)", (reason) => {
   it.each(personal)("forgets what no page shows: %s", (...queryKey) => {
     const client = new QueryClient();
