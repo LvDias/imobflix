@@ -69,7 +69,7 @@ describe("DocumentUpload", () => {
 
   it.each([
     [new File(["GIF"], "foto.gif", { type: "image/gif" }), "Este arquivo não é PDF, JPG, PNG ou WebP."],
-    [new File(["HEIC"], "IMG_1.HEIC"), "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print."],
+    [new File(["HEIC"], "IMG_1.HEIC"), "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF."],
     [sized(20 * 1024 * 1024 + 1), "O arquivo passa de 20 MB."],
   ])("refuses %o before sending", async (file, problem) => {
     const upload = vi.fn();

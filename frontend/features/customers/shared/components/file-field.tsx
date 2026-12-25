@@ -32,7 +32,8 @@ export function FileField({
   }
 
   return (
-    <FormField label={label} help={help} error={refused ?? error}>
+    // The refusal comes without a submit to take the focus to it, so it is announced.
+    <FormField label={label} help={help} error={refused ? <span role="alert">{refused}</span> : error}>
       {({ id, "aria-describedby": describedBy }) => (
         <>
           <input

@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 import { failureText } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
-import { heicRefused, isHeic } from "@/components/shared/heic";
+import { heicDocumentRefused, isHeic } from "@/components/shared/heic";
 import { OptionSelect } from "@/components/shared/option-select";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -36,7 +36,7 @@ export function sizeText(bytes: number) {
 }
 
 export function fileProblem(file: File) {
-  if (isHeic(file)) return heicRefused();
+  if (isHeic(file)) return heicDocumentRefused;
   if (file.type && !fileTypes.includes(file.type)) return "Este arquivo não é PDF, JPG, PNG ou WebP.";
   if (file.size > maxBytes) return "O arquivo passa de 20 MB.";
 }
