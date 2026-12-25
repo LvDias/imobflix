@@ -428,9 +428,11 @@ describe("registering", () => {
     const dialog = await sheet();
     await fillRequired(dialog);
     await save(dialog);
-    await within(dialog).findByRole("alert");
+    const check = "Confira em Imóveis antes de salvar de novo.";
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(check);
     await save(dialog);
     expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(check)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
   });
 
