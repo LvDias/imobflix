@@ -1,6 +1,7 @@
 use shared_kernel::{Actor, UseCaseError, clock};
 
 use super::MonthDesk;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::entities::{MonthSums, RentalMonth};
 
@@ -31,7 +32,7 @@ impl SumAccountMonthsUseCase {
         let rentals = self
             .desk
             .month_repository
-            .list_ledgers(actor.workspace_id())
+            .list_ledgers(Scope::from(actor).seen(Access::Everything))
             .await?;
         let sheets = rentals
             .iter()

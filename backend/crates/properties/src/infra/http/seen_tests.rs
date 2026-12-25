@@ -658,7 +658,7 @@ fn routes_of(is_theirs: impl Fn(&str) -> bool) -> Vec<String> {
     routes
 }
 
-/// They stay closed to the agencies, and still read only by the account.
+/// They stay closed to the agencies. Who sees what in them is in the tests of the months.
 const MONTHS: [&str; 3] = [
     "/properties/rental-months",
     "/properties/rental-months/summary",
