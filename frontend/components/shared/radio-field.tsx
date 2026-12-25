@@ -19,7 +19,7 @@ export function RadioField({
   const id = useId();
   return (
     <FieldSet className="gap-2">
-      <FieldLegend id={`${id}-legend`} variant="label" className="mb-1">
+      <FieldLegend id={`${id}-legend`} variant="label" className="mb-1 wrap-anywhere">
         {legend}
       </FieldLegend>
       {help && (
