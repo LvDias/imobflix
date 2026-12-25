@@ -76,6 +76,8 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
         "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
     ),
     // These write, each one by `WriteDoor`.
+    ("POST", "/properties"),
+    ("PUT", "/properties/{id}/captor"),
     ("PATCH", "/properties/{id}"),
     ("PUT", "/properties/{id}/status"),
     ("PUT", "/properties/{id}/registry-number"),

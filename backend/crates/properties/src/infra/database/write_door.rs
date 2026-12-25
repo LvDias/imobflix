@@ -6,13 +6,20 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::property_row::listing;
-use crate::application::scope::Writer;
+use crate::application::scope::{Scope, Writer};
 
 /// Who writes in an agency, who are members in another module.
 #[async_trait]
 pub trait MemberLock: Send + Sync {
-    /// Shares the lock of the membership (ADR 0003). Refuses who left, and who lost a permission of the actor.
-    async fn hold(&self, conn: &mut PgConnection, actor: &Actor) -> Result<(), UseCaseError>;
+    /// Shares the lock of the membership (ADR 0003), and the one of who receives something, by id. Refuses who
+    /// left, and who lost a permission of the actor. Answers what `receiver` may do now, or nothing when they
+    /// are not in the account.
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        receiver: Option<Uuid>,
+    ) -> Result<Option<Actor>, UseCaseError>;
 }
 
 /// Where a write of a person starts (ADR 0004). In an individual account it only starts a transaction.
@@ -44,7 +51,17 @@ impl WriteDoor {
         &self,
         actor: &Actor,
     ) -> Result<Transaction<'static, Postgres>, UseCaseError> {
+        Ok(self.open_to(actor, None).await?.0)
+    }
+
+    /// The same, for what `receiver` receives.
+    pub async fn open_to(
+        &self,
+        actor: &Actor,
+        receiver: Option<Uuid>,
+    ) -> Result<(Transaction<'static, Postgres>, Option<Actor>), UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        let mut receiving = None;
         if actor.agency_member_id().is_some() {
             let Some(member_lock) = &self.member_lock else {
                 let message = "an agency wrote without the lock of its members";
@@ -53,9 +70,38 @@ impl WriteDoor {
             sqlx::query("SET LOCAL lock_timeout = '5s'")
                 .execute(&mut *tx)
                 .await?;
-            member_lock.hold(&mut tx, actor).await?;
+            receiving = member_lock.hold(&mut tx, actor, receiver).await?;
         }
-        Ok(tx)
+        Ok((tx, receiving))
+    }
+}
+
+const STILL_CAPTURES: &str = "Esta pessoa ainda cuida de imóveis próprios nesta conta. Ela precisa passá-los \
+     para a imobiliária ou removê-los antes de mudar de função.";
+
+/// Nobody else could remove these or give them to another one. The caller holds the membership alone, so none
+/// is being registered. A removed one stays removed until the person captures again.
+pub async fn refuse_own_properties(
+    conn: &mut PgConnection,
+    after: &Actor,
+) -> Result<(), UseCaseError> {
+    let Some(member_id) = after.agency_member_id() else {
+        return Ok(());
+    };
+    if Scope::from(after).captor_id().is_some() {
+        return Ok(());
+    }
+    let captures: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.properties WHERE workspace_id = $1 \
+         AND belongs_to = 'captor' AND captor_member_id = $2 AND deleted_at IS NULL)",
+    )
+    .bind(after.workspace_id())
+    .bind(member_id)
+    .fetch_one(conn)
+    .await?;
+    match captures {
+        true => Err(UseCaseError::Refused(STILL_CAPTURES.into())),
+        false => Ok(()),
     }
 }
 

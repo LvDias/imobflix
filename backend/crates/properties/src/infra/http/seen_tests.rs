@@ -24,7 +24,8 @@ const JSON: &str = "application/json";
 const RESTORATION: &str = "POST /properties/{id}/restoration";
 
 /// Only who manages the account does it, whatever the property is.
-const ASKS_TO_MANAGE: [&str; 1] = ["DELETE /properties/{id}/rentals/{rental_id}"];
+const CAPTOR: &str = "PUT /properties/{id}/captor";
+const ASKS_TO_MANAGE: [&str; 2] = [CAPTOR, "DELETE /properties/{id}/rentals/{rental_id}"];
 
 struct Sent {
     query: String,
@@ -69,7 +70,7 @@ fn writes() -> Vec<String> {
         let reads = method == "GET" || is_read;
         !reads && OPEN_TO_AGENCIES.contains(&(method, path))
     });
-    assert_eq!(routes.len(), 28);
+    assert_eq!(routes.len(), 29);
     routes
 }
 
@@ -263,6 +264,7 @@ impl Hidden {
             }
             ("PATCH", "") => with(json!({ "version": 1 })),
             ("PUT", "/status") => with(json!({ "version": 1, "status": "reserved" })),
+            ("PUT", "/captor") => with(json!({ "version": 1, "member_id": key })),
             ("PUT", "/owners") => with(json!({ "version": 1, "contact_ids": [scene.rui] })),
             ("PUT", "/registry-number") => {
                 with(json!({ "version": 1, "registry_number": "54321" }))
@@ -404,6 +406,7 @@ impl Hidden {
                 sent(&query, JSON, jpg(width, 10))
             }
             ("POST", "/documents") => sent("?kind=other", JSON, PDF.into()),
+            ("PUT", "/captor") => with(json!({ "version": version, "member_id": key })),
             ("PUT", "/owners") => {
                 let owners = [self.scene.rui, self.scene.lia];
                 with(json!({ "version": version, "contact_ids": owners }))
@@ -819,10 +822,9 @@ async fn an_emptied_property_leaves_the_list_and_the_overview_of_the_team(pool: 
 
 /// Whether a field anywhere offers what is still closed to the agencies.
 fn promises_what_is_closed(answer: &Value) -> bool {
-    const CLOSED: [&str; 2] = ["can_change_captor", "can_change"];
     match answer {
         Value::Object(fields) => fields.iter().any(|(name, value)| {
-            let is_closed = CLOSED.contains(&name.as_str());
+            let is_closed = name == "can_change";
             (is_closed && *value == json!(true)) || promises_what_is_closed(value)
         }),
         Value::Array(rows) => rows.iter().any(promises_what_is_closed),
@@ -853,12 +855,15 @@ async fn with_their_key_an_agency_reaches_only_the_written_routes(pool: PgPool) 
         };
         hidden.open = crate::router(&context).merge(crate::rental_months_router(&context));
         let before = hidden.trace().await;
-        // The ones that write have the next tests.
-        let writes = if agency_properties_enabled {
+        // The ones that write have the next tests, and the registration has its own.
+        let mut writes = if agency_properties_enabled {
             writes()
         } else {
             vec![]
         };
+        if agency_properties_enabled {
+            writes.push("POST /properties".into());
+        }
         for route in routes.iter().filter(|route| !writes.contains(route)) {
             let is_open = agency_properties_enabled && is_open(route);
             for person in &people {
@@ -981,6 +986,10 @@ async fn an_individual_account_writes_without_the_locks_of_an_agency(pool: PgPoo
     for route in writes() {
         let (sent, to) = hidden.valid(&route, twin).await;
         let (status, answer) = hidden.answer(&hidden.scene.owner, &route, sent, to).await;
+        if route == CAPTOR {
+            assert_eq!(status, 403, "{answer}");
+            continue;
+        }
         assert!((200..300).contains(&status), "{route} {status} {answer}");
     }
 }
@@ -1243,7 +1252,7 @@ async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: Pg
         assert_eq!(answer.1["error"]["field"], field);
         assert_eq!(answer.1["error"]["message"], message);
     };
-    const RENTAL: &str = "Este cliente é da imobiliária. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+    const RENTAL: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
     let before = hidden.trace().await;
     refused(
         rent(json!({ "tenant_ids": [otto] })).await,
@@ -1266,7 +1275,7 @@ async fn the_own_property_of_a_broker_takes_only_customers_they_brought(pool: Pg
     refused(
         hidden.answer(&manager, route, sent, None).await,
         "signer_ids",
-        "Este cliente é da imobiliária. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.",
+        "Este cliente não foi trazido pelo corretor deste imóvel. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.",
     );
     assert_eq!(hidden.trace().await, before);
 

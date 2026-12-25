@@ -82,6 +82,7 @@ options!(Section {
     PrivateNotes = "private_notes",
     Owners = "owners",
     RegistryNumber = "registry_number",
+    Captor = "captor",
 });
 
 options!(DocumentKind {

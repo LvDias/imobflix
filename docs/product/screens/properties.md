@@ -373,7 +373,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **The property after it.** `h1` is the automatic title, "Apartamento, Goiânia"; `Alert`, neutral: "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado." Only prices, deals and history show. No "Editar", "Mudar situação", "Criar negócio", photo or file; "Falta preencher" is not rendered. "Remover imóvel" stays. In the search of a deal it does not appear.
 
-**Locação (P4a)** †, for landlord, tenant and guarantor, in "Anonimizar", before the name is asked (not in "Pedir para apagar"), in the form of "Ainda não é possível anonimizar" and never with the name of the other parties:
+**Locação (P4a)** †, for landlord, tenant and guarantor, in "Anonimizar", before the name is asked ("Pedir para apagar", in an agency, is refused with "Encerre a locação antes." while a rental is in force), in the form of "Ainda não é possível anonimizar" and never with the name of the other parties:
 
 - **In force:** "Esta pessoa está na locação em vigor do imóvel IM-0042. Encerre a locação antes." + "Ver imóvel".
 - **End date passed, without an answer:** "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou." + "Ver imóvel".

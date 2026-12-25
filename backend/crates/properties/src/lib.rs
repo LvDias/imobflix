@@ -23,7 +23,7 @@ pub use infra::database::ownership::{
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, OwnerLock,
     deal_copy, developer_names, development_copy, hold_development, hold_property,
-    hold_property_owners, linked_floor_plans, property_owners,
+    hold_property_owners, linked_floor_plans, property_owners, refuse_own_properties,
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};

@@ -40,20 +40,28 @@ pub struct MembersOfAgency;
 
 #[async_trait]
 impl MemberLock for MembersOfAgency {
-    async fn hold(&self, conn: &mut PgConnection, actor: &Actor) -> Result<(), UseCaseError> {
+    async fn hold(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        receiver: Option<Uuid>,
+    ) -> Result<Option<Actor>, UseCaseError> {
         let Some(member_id) = actor.agency_member_id() else {
-            return Ok(());
+            return Ok(None);
         };
         let workspace_id = actor.workspace_id();
-        customers::hold_for_write(conn, workspace_id, member_id).await?;
+        customers::hold_for_write(conn, workspace_id, member_id, receiver.as_slice()).await?;
         let now = auth::current_actor(conn, workspace_id, member_id).await?;
         let now = now.ok_or(UseCaseError::Forbidden)?;
-        match actor.still_holds(&now) {
-            true => Ok(()),
-            false => Err(UseCaseError::Refused(
+        if !actor.still_holds(&now) {
+            return Err(UseCaseError::Refused(
                 "O que você pode fazer nesta conta mudou. Copie o que digitou e recarregue a página."
                     .into(),
-            )),
+            ));
+        }
+        match receiver {
+            Some(receiver) => auth::current_actor(conn, workspace_id, receiver).await,
+            None => Ok(None),
         }
     }
 }

@@ -65,7 +65,7 @@ option_dtos! {
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber }
+    RegistryNumber, Captor }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }

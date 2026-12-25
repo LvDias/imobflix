@@ -616,6 +616,20 @@ impl Property {
         Ok(Self(PropertyRecord { status, ..next.0 }))
     }
 
+    /// Only of one that has a side, in an agency.
+    pub fn with_captor(
+        &self,
+        expected_version: i64,
+        member_id: Uuid,
+    ) -> Result<Self, UseCaseError> {
+        let next = self.touched(expected_version)?;
+        let listing = self.0.listing.as_ref().map(|listing| Listing {
+            belongs_to: listing.belongs_to,
+            captor_member_id: Some(member_id),
+        });
+        Ok(Self(PropertyRecord { listing, ..next.0 }))
+    }
+
     /// A sold property stays sold, whatever happens to its rental.
     pub fn with_rental(&self, expected_version: i64, status: Status) -> Result<Self, UseCaseError> {
         let next = self.touched(expected_version)?;

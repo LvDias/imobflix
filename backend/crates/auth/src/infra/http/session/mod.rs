@@ -486,12 +486,12 @@ async fn get_current_user(
         true => state.properties_enabled,
         false => state.agency_properties_enabled && actor.is_some(),
     };
-    // An agency only reads them for now.
+    // In an agency who registers becomes the captor, who reads the documents.
     let can_register_properties = has_properties
-        && is_individual
-        && actor
-            .as_ref()
-            .is_some_and(|Extension(actor)| actor.require("property:write").is_ok());
+        && actor.as_ref().is_some_and(|Extension(actor)| {
+            actor.require("property:write").is_ok()
+                && (is_individual || actor.require("customer:document").is_ok())
+        });
     let request = GetCurrentUserRequest {
         active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
     };
