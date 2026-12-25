@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod seen_tests;
+
 mod authorization;
 mod development;
 mod development_photo;
@@ -60,17 +63,20 @@ fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
+    routes(context).layer(middleware::from_fn(hide_from_agencies))
+}
+
+fn routes(context: &PropertiesContext) -> Router {
     let photos = photo_desk(context);
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
-    let routes = property::router(context, covers.clone())
+    property::router(context, covers.clone())
         .merge(photo::router(photos))
         .merge(document::router(context))
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))
         .merge(registry_number::router(context))
         .merge(rental::router(context))
-        .merge(rental_file::router(context));
-    routes.layer(middleware::from_fn(hide_from_agencies))
+        .merge(rental_file::router(context))
 }
 
 /// Apart from the properties, because `DEVELOPMENTS_ENABLED` also has to be on.

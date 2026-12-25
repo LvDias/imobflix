@@ -12,6 +12,43 @@ pub enum Access {
     Everything,
 }
 
+/// Which properties a query reads: the same as `Scope::access` and `Scope::can_remove`, for the database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenBy {
+    pub workspace_id: Uuid,
+    pub reach: Reach,
+    /// Who the captor, or who registered it, has to be.
+    pub member_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// All of an individual account.
+    Account,
+    /// Of an individual account, only the ones that the member registered.
+    Registered,
+    /// All of an agency.
+    Agency,
+    /// The agency's ones and the ones of the captor.
+    Team,
+    /// Only the ones of the captor.
+    Captor,
+    Nothing,
+}
+
+impl Reach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Account => "account",
+            Self::Registered => "registered",
+            Self::Agency => "agency",
+            Self::Team => "team",
+            Self::Captor => "captor",
+            Self::Nothing => "nothing",
+        }
+    }
+}
+
 /// The one rule of who sees a property. `None` is answered as a property that does not exist.
 pub struct Scope {
     workspace_id: Uuid,
@@ -53,6 +90,40 @@ impl Scope {
             }
             // A property without a side in an agency, or with one in an individual account, is a mistake: hidden.
             _ => None,
+        }
+    }
+
+    /// The ones whose `access` is at least this.
+    pub fn seen(&self, at_least: Access) -> SeenBy {
+        let captor = self.agency_member_id.filter(|_| self.can_be_captor);
+        let reach = match (self.agency_member_id, at_least) {
+            (None, _) => Reach::Account,
+            (Some(_), _) if !self.can_read => Reach::Nothing,
+            (Some(_), _) if self.is_manager => Reach::Agency,
+            (Some(_), Access::Overview) => Reach::Team,
+            (Some(_), Access::Everything) => Reach::Captor,
+        };
+        self.reading(reach, captor)
+    }
+
+    /// The ones that `can_remove` allows.
+    pub fn removable(&self, member_id: Uuid) -> SeenBy {
+        let captor = self.agency_member_id.filter(|_| self.can_be_captor);
+        match self.agency_member_id {
+            _ if !self.can_write => self.reading(Reach::Nothing, None),
+            None if self.is_manager => self.reading(Reach::Account, None),
+            None => self.reading(Reach::Registered, Some(member_id)),
+            Some(_) if !self.can_read => self.reading(Reach::Nothing, None),
+            Some(_) if self.is_manager => self.reading(Reach::Team, captor),
+            Some(_) => self.reading(Reach::Captor, captor),
+        }
+    }
+
+    fn reading(&self, reach: Reach, member_id: Option<Uuid>) -> SeenBy {
+        SeenBy {
+            workspace_id: self.workspace_id,
+            reach,
+            member_id,
         }
     }
 
@@ -110,6 +181,8 @@ mod tests {
     const OWNER: &[&str] = &[READ, WRITE, MANAGE, READ_DOCUMENTS];
     const BROKER: &[&str] = &[READ, WRITE, READ_DOCUMENTS];
     const ASSISTANT: &[&str] = &[READ, WRITE];
+    /// No role has it today.
+    const READING_MANAGER: &[&str] = &[READ, MANAGE, READ_DOCUMENTS];
     const FINANCE: &[&str] = &[READ_DOCUMENTS];
 
     fn property(workspace_id: Uuid, member_id: Uuid, listing: Option<Listing>) -> PropertyRecord {
@@ -139,6 +212,7 @@ mod tests {
                 [all, all, all, all, all],
                 [true, true, true, true, false],
             ),
+            ("reading manager", READING_MANAGER, [all; 5], [false; 5]),
             (
                 "broker",
                 BROKER,
@@ -172,7 +246,8 @@ mod tests {
             let may = properties.each_ref().map(|it| scope.can_remove(me, it));
             assert_eq!(may, removes, "{role}");
             let edits = properties.each_ref().map(|it| scope.can_edit(it));
-            assert_eq!(edits, sees.map(|access| access == all), "{role}");
+            let writes = permissions.contains(&WRITE);
+            assert_eq!(edits, sees.map(|it| writes && it == all), "{role}");
             let change = properties
                 .each_ref()
                 .map(|it| scope.can_change_captor(it.listing.as_ref().unwrap()));

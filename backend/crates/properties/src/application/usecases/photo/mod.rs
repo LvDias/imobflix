@@ -42,7 +42,16 @@ pub struct PhotoDesk {
 }
 
 impl PhotoDesk {
+    /// The developments are only of an individual account, where everybody sees them.
+    async fn allow(&self, actor: &Actor, owner: PhotoOwner) -> Result<(), UseCaseError> {
+        match owner {
+            PhotoOwner::Property(id) => self.property_desk.allow(actor, id).await,
+            PhotoOwner::Development(_) | PhotoOwner::FloorPlan { .. } => Ok(()),
+        }
+    }
+
     async fn album(&self, actor: &Actor, owner: PhotoOwner) -> Result<AlbumView, UseCaseError> {
+        self.allow(actor, owner).await?;
         let album = self.photo_repository.album(actor.workspace_id(), owner);
         let PhotoAlbum { version, photos } = album.await?;
         let is_ready = |photo: &Photo| photo.record().status == PhotoStatus::Ready;

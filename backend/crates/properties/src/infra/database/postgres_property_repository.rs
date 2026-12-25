@@ -7,11 +7,13 @@ use uuid::Uuid;
 use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
     PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
     StoredProperty,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
@@ -252,7 +254,8 @@ fn filtered() -> String {
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
          AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
          AND ($13::text IS NULL OR {AUTHORIZED}) \
-         AND NOT ($16 AND p.anonymized_at IS NOT NULL)"
+         AND NOT ($16 AND p.anonymized_at IS NOT NULL) AND {}",
+        seen_by("p", 17)
     )
 }
 
@@ -268,10 +271,10 @@ fn order(sort: PropertySort) -> String {
 }
 
 macro_rules! bind_filter {
-    ($query:expr, $workspace_id:expr, $filter:expr) => {{
+    ($query:expr, $seen:expr, $filter:expr) => {{
         let today = clock::business_date(clock::now());
         $query
-            .bind($workspace_id)
+            .bind($seen.workspace_id)
             .bind(&$filter.text)
             .bind($filter.purpose.map(PriceKind::as_str))
             .bind($filter.code_number)
@@ -293,34 +296,31 @@ macro_rules! bind_filter {
             .bind(today)
             .bind(noticed_until(today))
             .bind($filter.without_anonymized)
+            .bind($seen.reach.as_str())
+            .bind($seen.member_id)
     }};
 }
 
 /// `table` has the state, the city and the district.
-pub(super) async fn places_of(
-    pool: &PgPool,
-    table: &'static str,
-    workspace_id: Uuid,
-) -> Result<Vec<StatePlaces>, UseCaseError> {
-    let rows: Vec<(String, String, Vec<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+pub(super) fn places_sql(table: &str, condition: &str) -> String {
+    format!(
         "SELECT state, min(city), array_agg(district ORDER BY district_key) \
-             FROM (SELECT state, properties.search_key(city) AS city_key, min(city) AS city, \
-                   properties.search_key(district) AS district_key, min(district) AS district \
-                   FROM {table} WHERE workspace_id = $1 AND deleted_at IS NULL \
-                   GROUP BY state, city_key, district_key) AS place \
-             GROUP BY state, city_key ORDER BY state, city_key"
-    )))
-    .bind(workspace_id)
-    .fetch_all(pool)
-    .await?;
-    let places = rows
-        .into_iter()
+         FROM (SELECT state, properties.search_key(city) AS city_key, min(city) AS city, \
+               properties.search_key(district) AS district_key, min(district) AS district \
+               FROM {table} WHERE workspace_id = $1 AND deleted_at IS NULL AND {condition} \
+               GROUP BY state, city_key, district_key) AS place \
+         GROUP BY state, city_key ORDER BY state, city_key"
+    )
+}
+
+pub(super) fn places(rows: Vec<(String, String, Vec<String>)>) -> Vec<StatePlaces> {
+    rows.into_iter()
         .map(|(state, city, districts)| StatePlaces {
             state,
             city,
             districts,
-        });
-    Ok(places.collect())
+        })
+        .collect()
 }
 
 #[async_trait]
@@ -460,23 +460,23 @@ impl PropertyRepository for PostgresPropertyRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
         let filtered = filtered();
         let sql = format!("SELECT count(*) {filtered}");
         let query = sqlx::query_scalar(AssertSqlSafe(sql));
-        let total: i64 = bind_filter!(query, workspace_id, filter)
+        let total: i64 = bind_filter!(query, seen, filter)
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $17 OFFSET $18",
+            "SELECT {} {filtered} {} LIMIT $19 OFFSET $20",
             columns(),
             order(filter.sort)
         );
         let query = sqlx::query_as(AssertSqlSafe(sql));
-        let rows: Vec<PropertyRow> = bind_filter!(query, workspace_id, filter)
+        let rows: Vec<PropertyRow> = bind_filter!(query, seen, filter)
             .bind(page.limit())
             .bind(page.offset())
             .fetch_all(&self.pool)
@@ -487,29 +487,28 @@ impl PropertyRepository for PostgresPropertyRepository {
 
     async fn list_removed(
         &self,
-        workspace_id: Uuid,
-        only_registered_by: Option<Uuid>,
+        seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
-        const REMOVED: &str = "FROM properties.properties WHERE workspace_id = $1 \
-             AND deleted_at IS NOT NULL AND anonymized_at IS NULL \
-             AND ($2::uuid IS NULL OR registered_by_member_id = $2)";
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {REMOVED}")))
-            .bind(workspace_id)
-            .bind(only_registered_by)
-            .fetch_one(&self.pool)
-            .await?;
+        let removed = format!(
+            "FROM properties.properties p WHERE p.workspace_id = $1 \
+             AND p.deleted_at IS NOT NULL AND p.anonymized_at IS NULL AND {}",
+            seen_by("p", 2)
+        );
+        let total = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {removed}")))
+            .bind(seen.workspace_id);
+        let total: i64 = bind_seen!(total, seen).fetch_one(&self.pool).await?;
+        let rows = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT id, code_number, title, city, district, deleted_at, removed_by_member_id \
+             {removed} ORDER BY deleted_at DESC, id DESC LIMIT $4 OFFSET $5"
+        )))
+        .bind(seen.workspace_id);
         let rows: Vec<(Uuid, i32, String, String, String, OffsetDateTime, Uuid)> =
-            sqlx::query_as(AssertSqlSafe(format!(
-                "SELECT id, code_number, title, city, district, deleted_at, removed_by_member_id \
-                 {REMOVED} ORDER BY deleted_at DESC, id DESC LIMIT $3 OFFSET $4"
-            )))
-            .bind(workspace_id)
-            .bind(only_registered_by)
-            .bind(page.limit())
-            .bind(page.offset())
-            .fetch_all(&self.pool)
-            .await?;
+            bind_seen!(rows, seen)
+                .bind(page.limit())
+                .bind(page.offset())
+                .fetch_all(&self.pool)
+                .await?;
         let removed = rows.into_iter().map(
             |(id, code_number, title, city, district, removed_at, removed_by_member_id)| {
                 RemovedProperty {
@@ -526,13 +525,15 @@ impl PropertyRepository for PostgresPropertyRepository {
         Ok((removed.collect(), total.unsigned_abs()))
     }
 
-    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
-        places_of(&self.pool, "properties.properties", workspace_id).await
+    async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
+        let rows = places_sql("properties.properties p", &seen_by("p", 2));
+        let rows = sqlx::query_as(AssertSqlSafe(rows)).bind(seen.workspace_id);
+        Ok(places(bind_seen!(rows, seen).fetch_all(&self.pool).await?))
     }
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
@@ -543,26 +544,27 @@ impl PropertyRepository for PostgresPropertyRepository {
             )
         };
         let sql = format!(
-            "SELECT id, code_number, title, district FROM properties.properties \
+            "SELECT id, code_number, title, district FROM properties.properties p \
              WHERE workspace_id = $1 AND deleted_at IS NULL AND zip_code = $2 \
              AND id IS DISTINCT FROM $3 AND properties.search_key(street_number) = properties.search_key($4) \
              AND properties.search_key(coalesce(complement, '')) \
-                 = properties.search_key(coalesce($5::text, '')) AND {} AND {} \
+                 = properties.search_key(coalesce($5::text, '')) AND {} AND {} AND {} \
              ORDER BY updated_at DESC, id DESC LIMIT $8",
             same_when_both_have("block", 6),
-            same_when_both_have("unit", 7)
+            same_when_both_have("unit", 7),
+            seen_by("p", 9)
         );
-        let rows: Vec<(Uuid, i32, String, String)> = sqlx::query_as(AssertSqlSafe(sql))
-            .bind(workspace_id)
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
             .bind(&address.zip_code)
             .bind(except_id)
             .bind(&address.number)
             .bind(&address.complement)
             .bind(&address.block)
             .bind(&address.unit)
-            .bind(MATCH_LIMIT)
-            .fetch_all(&self.pool)
-            .await?;
+            .bind(MATCH_LIMIT);
+        let rows: Vec<(Uuid, i32, String, String)> =
+            bind_seen!(rows, seen).fetch_all(&self.pool).await?;
         let matches = rows
             .into_iter()
             .map(|(id, code_number, title, district)| AddressMatch {

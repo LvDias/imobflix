@@ -4,6 +4,7 @@ use shared_kernel::{Actor, UseCaseError};
 use uuid::Uuid;
 
 use super::{PhotoDesk, PhotoView, addresses};
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::READ;
 use crate::enterprise::value_objects::PhotoKind;
 
@@ -36,7 +37,11 @@ impl ListCoversUseCase {
         let covers = self
             .desk
             .photo_repository
-            .covers(actor.workspace_id(), request.kind, &request.ids)
+            .covers(
+                Scope::from(actor).seen(Access::Everything),
+                request.kind,
+                &request.ids,
+            )
             .await?;
         let mut data = HashMap::new();
         for photo in covers {

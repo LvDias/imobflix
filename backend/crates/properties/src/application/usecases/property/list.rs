@@ -2,6 +2,7 @@ use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
 use super::{PropertyDesk, READ};
 use crate::application::repositories::traits::{PropertyFilter, PropertySort, StoredProperty};
+use crate::application::scope::{Access, Scope};
 use crate::enterprise::value_objects::text;
 
 fn code_number(text: &str) -> Option<i32> {
@@ -102,7 +103,11 @@ impl ListPropertiesUseCase {
         let (data, total) = self
             .desk
             .property_repository
-            .list(actor.workspace_id(), &filter, request.page)
+            .list(
+                Scope::from(actor).seen(Access::Overview),
+                &filter,
+                request.page,
+            )
             .await?;
         Ok(ListPropertiesResponse {
             data,

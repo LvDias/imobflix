@@ -12,6 +12,7 @@ mod postgres_rental_file_repository;
 mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod property_row;
+mod seen_by;
 
 pub use deal_copies::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,

@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::RentalDesk;
 use crate::application::repositories::traits::RentedProperty;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::{READ, require_documents};
 use crate::enterprise::entities::{Rental, RentalNotice, RentalNoticeKind};
 
@@ -44,7 +45,10 @@ impl ListRentalNoticesUseCase {
         let rentals = self
             .desk
             .rental_repository
-            .list_with_dates_until(actor.workspace_id(), Rental::noticed_until(today))
+            .list_with_dates_until(
+                Scope::from(actor).seen(Access::Everything),
+                Rental::noticed_until(today),
+            )
             .await?;
         // shortcut: reads every rental near a date, page by page in the database past a few thousand
         let mut all: Vec<_> = rentals

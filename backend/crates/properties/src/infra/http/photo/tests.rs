@@ -23,6 +23,7 @@ use crate::application::ports::{
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
+use crate::application::scope::SeenBy;
 use crate::application::usecases::photo::clean_up::CleanUpPhotosUseCase;
 use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
 use crate::application::usecases::photo::watch_space::WatchPhotoSpaceUseCase;
@@ -39,6 +40,7 @@ mod developments;
 pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
+    pub context: PropertiesContext,
     members: Arc<InMemoryMemberDirectory>,
     pub storage: Arc<InMemoryStorage>,
     pub owners: Arc<InMemoryOwnerDirectory>,
@@ -75,6 +77,7 @@ impl Api {
             router: crate::router(&context)
                 .merge(crate::developments_router(&context))
                 .merge(crate::rental_months_router(&context)),
+            context,
             members,
             storage,
             owners,
@@ -844,7 +847,12 @@ impl PhotoRepository for LosesTheAnswer {
         self.0.register(photo, audit).await?;
         Err(UseCaseError::Internal("the connection fell".into()))
     }
-    async fn covers(&self, _: Uuid, _: PhotoKind, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
+    async fn covers(
+        &self,
+        _: SeenBy,
+        _: PhotoKind,
+        _: &[Uuid],
+    ) -> Result<Vec<Photo>, UseCaseError> {
         unimplemented!()
     }
     async fn reorder(

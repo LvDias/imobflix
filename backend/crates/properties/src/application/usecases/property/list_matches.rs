@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::{PropertyDesk, READ};
 use crate::application::repositories::traits::{AddressMatch, PropertyAddress};
+use crate::application::scope::{Access, Scope};
 use crate::enterprise::value_objects::text;
 
 pub struct ListPropertyMatchesRequest {
@@ -51,7 +52,7 @@ impl ListPropertyMatchesUseCase {
             unit,
         };
         let matches = self.desk.property_repository.list_matches(
-            actor.workspace_id(),
+            Scope::from(actor).seen(Access::Everything),
             &address,
             request.except_id,
         );

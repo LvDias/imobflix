@@ -9,8 +9,9 @@ use crate::application::repositories::traits::{
     AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyAddress, PropertyChange,
     PropertyFilter, PropertyRepository, RemovedProperty, StatePlaces, StoredProperty,
 };
-use crate::enterprise::entities::{Property, PropertyRecord};
-use crate::enterprise::value_objects::{HistoryKind, PriceKind, RegistryNumber};
+use crate::application::scope::{Reach, SeenBy};
+use crate::enterprise::entities::{Listing, Property, PropertyRecord};
+use crate::enterprise::value_objects::{BelongsTo, HistoryKind, PriceKind, RegistryNumber};
 
 pub(super) struct Row {
     action_id: Uuid,
@@ -70,6 +71,19 @@ impl InMemoryPropertyRepository {
             .collect()
     }
 
+    pub(super) fn read_seen<T>(
+        &self,
+        seen: SeenBy,
+        is_removed: bool,
+        map: impl Fn(&Row) -> Option<T>,
+    ) -> Vec<T> {
+        self.read(seen.workspace_id, is_removed, |row| {
+            includes(seen, row.stored.property.record())
+                .then(|| map(row))
+                .flatten()
+        })
+    }
+
     fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
         let of_property = |row: &Row| {
             let is_it = row.stored.property.record().id == id;
@@ -77,6 +91,21 @@ impl InMemoryPropertyRepository {
         };
         let found = self.read(workspace_id, false, of_property);
         found.into_iter().flatten().collect()
+    }
+}
+
+fn includes(seen: SeenBy, record: &PropertyRecord) -> bool {
+    let is_captors =
+        |listing: &Listing| seen.member_id.is_some() && listing.captor_member_id == seen.member_id;
+    match (&record.listing, seen.reach) {
+        (None, Reach::Account) => true,
+        (None, Reach::Registered) => Some(record.registered_by_member_id) == seen.member_id,
+        (Some(_), Reach::Agency) => true,
+        (Some(listing), Reach::Team) => {
+            listing.belongs_to == BelongsTo::Agency || is_captors(listing)
+        }
+        (Some(listing), Reach::Captor) => is_captors(listing),
+        _ => false,
     }
 }
 
@@ -225,40 +254,36 @@ impl PropertyRepository for InMemoryPropertyRepository {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
         let kept = |row: &Row| keeps(&row.stored.property, filter).then(|| row.stored.clone());
-        Ok(paged(self.read(workspace_id, false, kept), page))
+        Ok(paged(self.read_seen(seen, false, kept), page))
     }
 
     async fn list_removed(
         &self,
-        workspace_id: Uuid,
-        only_registered_by: Option<Uuid>,
+        seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError> {
         let removed = |row: &Row| {
             let property = &row.stored.property;
             let (removed_at, removed_by_member_id) = row.removed?;
-            let registered_by = property.record().registered_by_member_id;
-            only_registered_by
-                .is_none_or(|id| id == registered_by)
-                .then(|| RemovedProperty {
-                    id: property.record().id,
-                    code: property.code(),
-                    title: property.data().title(),
-                    city: property.data().city.clone(),
-                    district: property.data().district.clone(),
-                    removed_at,
-                    removed_by_member_id,
-                })
+            Some(RemovedProperty {
+                id: property.record().id,
+                code: property.code(),
+                title: property.data().title(),
+                city: property.data().city.clone(),
+                district: property.data().district.clone(),
+                removed_at,
+                removed_by_member_id,
+            })
         };
-        Ok(paged(self.read(workspace_id, true, removed), page))
+        Ok(paged(self.read_seen(seen, true, removed), page))
     }
 
-    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError> {
+    async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
         let place = |row: &Row| {
             let data = row.stored.property.data();
             Some(StatePlaces {
@@ -267,12 +292,12 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 districts: vec![data.district.clone()],
             })
         };
-        Ok(self.read(workspace_id, false, place))
+        Ok(self.read_seen(seen, false, place))
     }
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
@@ -292,7 +317,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 district: data.district.clone(),
             })
         };
-        Ok(self.read(workspace_id, false, same))
+        Ok(self.read_seen(seen, false, same))
     }
 
     async fn list_price_changes(

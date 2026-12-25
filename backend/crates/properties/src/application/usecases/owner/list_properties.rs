@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::{OwnerDesk, READ_CUSTOMERS};
 use crate::application::repositories::traits::StoredProperty;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::READ;
 
 pub struct ListPropertiesOfOwnerRequest {
@@ -40,7 +41,11 @@ impl ListPropertiesOfOwnerUseCase {
         let (data, total) = self
             .desk
             .owner_repository
-            .list_properties(actor.workspace_id(), contact_id, request.page)
+            .list_properties(
+                Scope::from(actor).seen(Access::Everything),
+                contact_id,
+                request.page,
+            )
             .await?;
         Ok(ListPropertiesOfOwnerResponse {
             data,

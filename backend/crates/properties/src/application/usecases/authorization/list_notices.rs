@@ -3,6 +3,7 @@ use time::Date;
 
 use super::AuthorizationDesk;
 use crate::application::repositories::traits::AuthorizationNotice;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::READ;
 
 pub struct ListAuthorizationNoticesRequest {
@@ -35,7 +36,11 @@ impl ListAuthorizationNoticesUseCase {
         let (data, total) = self
             .desk
             .authorization_repository
-            .list_notices(actor.workspace_id(), today, request.page)
+            .list_notices(
+                Scope::from(actor).seen(Access::Everything),
+                today,
+                request.page,
+            )
             .await?;
         Ok(ListAuthorizationNoticesResponse {
             data,

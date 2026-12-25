@@ -8,7 +8,9 @@ use uuid::Uuid;
 use super::postgres_property_repository::{insert_event, touch};
 use super::postgres_rental_repository::has_landlord_in_force;
 use super::property_row::{PropertyRow, columns};
+use super::seen_by::{bind_seen, seen as seen_by};
 use crate::application::repositories::traits::{OwnerRepository, OwnersUpdate, StoredProperty};
+use crate::application::scope::SeenBy;
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::value_objects::{HistoryKind, Section};
 
@@ -53,9 +55,14 @@ fn gone(error: UseCaseError) -> UseCaseError {
     }
 }
 
-const OWNED: &str = "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
-     AND EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-     AND o.property_id = p.id AND o.contact_id = $2)";
+fn owned() -> String {
+    format!(
+        "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
+         AND EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+         AND o.property_id = p.id AND o.contact_id = $2) AND {}",
+        seen_by("p", 3)
+    )
+}
 
 #[async_trait]
 impl OwnerRepository for PostgresOwnerRepository {
@@ -119,25 +126,26 @@ impl OwnerRepository for PostgresOwnerRepository {
 
     async fn list_properties(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
-        let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {OWNED}")))
-            .bind(workspace_id)
-            .bind(contact_id)
-            .fetch_one(&self.pool)
-            .await?;
-        let rows: Vec<PropertyRow> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT {} {OWNED} ORDER BY p.updated_at DESC, p.id DESC LIMIT $3 OFFSET $4",
+        let owned = owned();
+        let total = sqlx::query_scalar(AssertSqlSafe(format!("SELECT count(*) {owned}")))
+            .bind(seen.workspace_id)
+            .bind(contact_id);
+        let total: i64 = bind_seen!(total, seen).fetch_one(&self.pool).await?;
+        let rows = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT {} {owned} ORDER BY p.updated_at DESC, p.id DESC LIMIT $5 OFFSET $6",
             columns()
         )))
-        .bind(workspace_id)
-        .bind(contact_id)
-        .bind(page.limit())
-        .bind(page.offset())
-        .fetch_all(&self.pool)
-        .await?;
+        .bind(seen.workspace_id)
+        .bind(contact_id);
+        let rows: Vec<PropertyRow> = bind_seen!(rows, seen)
+            .bind(page.limit())
+            .bind(page.offset())
+            .fetch_all(&self.pool)
+            .await?;
         let properties = rows.into_iter().map(TryInto::try_into);
         Ok((properties.collect::<Result<_, _>>()?, total.unsigned_abs()))
     }

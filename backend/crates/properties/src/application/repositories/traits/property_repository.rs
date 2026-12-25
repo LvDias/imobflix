@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
 use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
 
@@ -151,23 +152,22 @@ pub trait PropertyRepository: Send + Sync {
 
     async fn list(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError>;
 
     async fn list_removed(
         &self,
-        workspace_id: Uuid,
-        only_registered_by: Option<Uuid>,
+        seen: SeenBy,
         page: PageRequest,
     ) -> Result<(Vec<RemovedProperty>, u64), UseCaseError>;
 
-    async fn list_places(&self, workspace_id: Uuid) -> Result<Vec<StatePlaces>, UseCaseError>;
+    async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError>;
 
     async fn list_matches(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError>;

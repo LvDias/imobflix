@@ -7,6 +7,7 @@ use super::in_memory_property_repository::paged;
 use crate::application::repositories::traits::{
     HistoryEvent, OwnerRepository, OwnersUpdate, StoredProperty,
 };
+use crate::application::scope::SeenBy;
 use crate::enterprise::value_objects::Section;
 
 #[async_trait]
@@ -41,13 +42,13 @@ impl OwnerRepository for InMemoryPropertyRepository {
 
     async fn list_properties(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         contact_id: Uuid,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
         let owned = |row: &super::in_memory_property_repository::Row| {
             row.owners.contains(&contact_id).then(|| row.stored.clone())
         };
-        Ok(paged(self.read(workspace_id, false, owned), page))
+        Ok(paged(self.read_seen(seen, false, owned), page))
     }
 }

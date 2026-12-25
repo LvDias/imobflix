@@ -5,6 +5,7 @@ use shared_kernel::{OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::PreparedVersion;
+use crate::application::scope::SeenBy;
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
 
@@ -47,7 +48,7 @@ pub trait PhotoRepository: Send + Sync {
     /// The first ready photo of each one that has some.
     async fn covers(
         &self,
-        workspace_id: Uuid,
+        seen: SeenBy,
         kind: PhotoKind,
         owner_ids: &[Uuid],
     ) -> Result<Vec<Photo>, UseCaseError>;

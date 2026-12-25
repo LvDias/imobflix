@@ -2,6 +2,7 @@ use shared_kernel::{Actor, UseCaseError};
 
 use super::{PropertyDesk, READ};
 use crate::application::repositories::traits::StatePlaces;
+use crate::application::scope::{Access, Scope};
 
 pub struct ListPlacesResponse {
     pub data: Vec<StatePlaces>,
@@ -22,7 +23,7 @@ impl ListPlacesUseCase {
         let places = self
             .desk
             .property_repository
-            .list_places(actor.workspace_id());
+            .list_places(Scope::from(actor).seen(Access::Overview));
         Ok(ListPlacesResponse {
             data: places.await?,
         })
