@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { isValidDate } from "@/components/shared/business-date";
-import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney } from "@/components/shared/money";
@@ -20,7 +19,9 @@ import {
   toAdjustment,
   type AdjustmentValues,
 } from "../schemas/rent-adjustment";
+import { ConfirmTick } from "./confirm-tick";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
+import { rentText } from "./rental-texts";
 
 const ways = [
   { value: "percentage", label: "Porcentagem" },
@@ -34,7 +35,7 @@ export function RentAdjustmentForm({
 }: PropertyFormProps<Rental> & { propertyId: string }) {
   const { adjust } = useRentalWrites(propertyId);
   const form = useForm<AdjustmentValues>({ resolver: zodResolver(adjustmentSchema(rental)), defaultValues: newAdjustment });
-  const { control, formState, getValues, register, setValue } = form;
+  const { control, formState, clearErrors, getValues, register, setValue } = form;
   const { errors } = formState;
   const values = useWatch({ control }) as AdjustmentValues;
   const { from, to, isEarly, isLower } = adjustmentOf(rental, values);
@@ -44,6 +45,7 @@ export function RentAdjustmentForm({
   function clearTicks() {
     setValue("confirms_lower_rent", false);
     setValue("confirms_early_adjustment", false);
+    clearErrors(["confirms_lower_rent", "confirms_early_adjustment"]);
   }
 
   function proposeNext(startsOn: string) {
@@ -132,44 +134,25 @@ export function RentAdjustmentForm({
       <div className="space-y-1 text-sm">
         <p aria-live="polite" className="tabular-nums">
           {to === undefined
-            ? `Aluguel antes do reajuste: R$ ${formatMoney(from)} por mês.`
+            ? `Aluguel antes do reajuste: ${rentText(rental)}.`
             : `De R$ ${formatMoney(from)} para R$ ${formatMoney(to)} por mês.`}
         </p>
         <p className="text-muted-foreground">O preço anunciado do imóvel não muda.</p>
       </div>
-      {/* Also when only the API asked for it. */}
-      {(isLower || values.confirms_lower_rent || errors.confirms_lower_rent) && (
-        <Controller
-          control={control}
-          name="confirms_lower_rent"
-          render={({ field: { onChange, value, ...field } }) => (
-            <CheckboxRow
-              {...field}
-              checked={value}
-              onCheckedChange={(checked) => onChange(checked === true)}
-              label="Confirmo a redução"
-              hint="O aluguel vai diminuir."
-              error={errors.confirms_lower_rent?.message}
-            />
-          )}
-        />
-      )}
-      {(isEarly || values.confirms_early_adjustment || errors.confirms_early_adjustment) && (
-        <Controller
-          control={control}
-          name="confirms_early_adjustment"
-          render={({ field: { onChange, value, ...field } }) => (
-            <CheckboxRow
-              {...field}
-              checked={value}
-              onCheckedChange={(checked) => onChange(checked === true)}
-              label="Confirmo o reajuste antes de um ano"
-              hint="Ainda não faz um ano do início ou do último reajuste. Confira se a lei permite."
-              error={errors.confirms_early_adjustment?.message}
-            />
-          )}
-        />
-      )}
+      <ConfirmTick
+        control={control}
+        name="confirms_lower_rent"
+        isNeeded={isLower}
+        label="Confirmo a redução"
+        hint="O aluguel vai diminuir."
+      />
+      <ConfirmTick
+        control={control}
+        name="confirms_early_adjustment"
+        isNeeded={isEarly}
+        label="Confirmo o reajuste antes de um ano"
+        hint="Ainda não faz um ano do início ou do último reajuste. Confira se a lei permite."
+      />
     </PropertyForm>
   );
 }

@@ -73,7 +73,8 @@ export function ConfirmedWrite({
   async function confirm() {
     const button = buttonRef.current;
     const target = button && landing(button);
-    if (!(await run(write, notice))) return;
+    // Refused because it was already done elsewhere, it leaves too.
+    if (!(await run(write, notice)) && button?.isConnected) return;
     if (document.activeElement === document.body || document.activeElement === button) target?.focus();
   }
 

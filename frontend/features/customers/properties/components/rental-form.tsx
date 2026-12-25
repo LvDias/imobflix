@@ -5,7 +5,6 @@ import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useFormContext, useFormState, useWatch, FormProvider } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
-import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { DateField } from "@/components/shared/date-field";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
@@ -18,9 +17,10 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
 import type { PropertyOwners } from "../api/use-property";
 import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
+import { ConfirmTick } from "./confirm-tick";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
-import { guaranteeTexts, kindTexts, monthly, receiverTexts } from "./rental-texts";
+import { guaranteeTexts, kindTexts, receiverTexts, rentText } from "./rental-texts";
 
 const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map(([value, label]) => ({ value, label }));
 
@@ -144,8 +144,10 @@ export function RentalForm({
         <Group title="Valores">
           {rental?.last_adjustment ? (
             <p className="text-sm">
-              Aluguel: {monthly(rental.rent_cents)}. Ele já foi reajustado. Para consertar o valor, desfaça o último
-              reajuste em Alterações.
+              Aluguel: {rentText(rental)}. Ele já foi reajustado
+              {rental.can_undo_adjustment
+                ? ". Para consertar o valor, desfaça o último reajuste em Alterações."
+                : " e não muda por aqui."}
             </p>
           ) : (
             <Money name="rent_cents" label="Aluguel por mês" />
@@ -325,9 +327,9 @@ function Group({
 }
 
 function EndedOn({ saved }: { saved: string }) {
-  const { control, formState, setValue } = useFormContext<RentalValues>();
+  const { clearErrors, control, formState, setValue } = useFormContext<RentalValues>();
   const { errors } = formState;
-  const [ended_on, isConfirmed] = useWatch({ control, name: ["ended_on", "confirms_new_ended_on"] });
+  const ended_on = useWatch({ control, name: "ended_on" });
   return (
     <Group title="Encerramento">
       <Controller
@@ -340,27 +342,19 @@ function EndedOn({ saved }: { saved: string }) {
             error={errors.ended_on?.message}
             onChange={(day: string) => {
               setValue("confirms_new_ended_on", false);
+              clearErrors("confirms_new_ended_on");
               onChange(day);
             }}
           />
         )}
       />
-      {(ended_on !== saved || isConfirmed || errors.confirms_new_ended_on) && (
-        <Controller
-          control={control}
-          name="confirms_new_ended_on"
-          render={({ field: { onChange, value, ...field } }) => (
-            <CheckboxRow
-              {...field}
-              checked={value}
-              onCheckedChange={(checked) => onChange(checked === true)}
-              label="Confirmo a nova data"
-              hint="Os 5 anos de guarda dos dados passam a contar da nova data."
-              error={errors.confirms_new_ended_on?.message}
-            />
-          )}
-        />
-      )}
+      <ConfirmTick
+        control={control}
+        name="confirms_new_ended_on"
+        isNeeded={ended_on !== saved}
+        label="Confirmo a nova data"
+        hint="Os 5 anos de guarda dos dados passam a contar da nova data."
+      />
     </Group>
   );
 }

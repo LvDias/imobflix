@@ -554,6 +554,52 @@ describe("the adjustment of a rental", () => {
     });
   });
 
+  it("takes the refused tick away when the number does not ask for it any more", async () => {
+    const sheet = await openAdjustment();
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "-1");
+    day("Vale a partir de", "2027-01-01");
+    await saveIt(sheet);
+    expect(await sheet.findByText("Confirme a redução.")).toBeInTheDocument();
+    await userEvent.clear(sheet.getByLabelText("Reajuste (%)"));
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
+    await waitFor(() => expect(sheet.queryByText("O aluguel vai diminuir.")).not.toBeInTheDocument());
+    expect(sheet.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("brings the tick that only the API asked for, with the focus", async () => {
+    answerToWrite = () =>
+      HttpResponse.json(
+        { error: { code: "validation_error", field: "confirms_early_adjustment", message: "Confirme antes." } },
+        { status: 422 },
+      );
+    const sheet = await openAdjustment();
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
+    day("Vale a partir de", "2027-01-01");
+    await saveIt(sheet);
+    expect(await sheet.findByText("Confirme antes.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(sheet.getByRole("checkbox", { name: "Confirmo o reajuste antes de um ano" })).toHaveFocus(),
+    );
+  });
+
+  it("goes to the row when the adjustment was already undone in another tab", async () => {
+    const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2027-01-01" };
+    rentals = [{ ...rental, last_adjustment: last, can_undo_adjustment: true }];
+    changes = [{ kind: "adjusted", fields: [], changed_by: null, adjustment: last, changed_at: "2026-12-20T15:00:00Z" }];
+    answerToWrite = () => {
+      rentals = [rental];
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "Mudou." } }, { status: 409 });
+    };
+    open();
+    await press(/^Alterações/);
+    await press("Desfazer reajuste");
+    await press("Desfazer");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Aluguel reajustado: /).closest("li")).toHaveFocus());
+  });
+
   it.each([
     ["0", "Com 0%, o aluguel não muda."],
     ["-100", "A redução precisa ser menor que 100%."],
@@ -659,6 +705,27 @@ describe("the correction of a rental", () => {
     ]);
   });
 
+  it("takes the refused tick away when the end goes back to the saved day", async () => {
+    rentals = [
+      { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },
+    ];
+    const sheet = await openCorrection();
+    day("Data do encerramento", "2026-10-31");
+    await saveIt(sheet);
+    expect(await sheet.findByText("Confirme a nova data.")).toBeInTheDocument();
+    day("Data do encerramento", "2026-11-30");
+    await waitFor(() => expect(sheet.queryByRole("checkbox", { name: "Confirmo a nova data" })).not.toBeInTheDocument());
+  });
+
+  it("says both rents when the adjustment only starts later, and to undo it only when that can be done", async () => {
+    const last_adjustment = { id: "a", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2099-01-01" };
+    rentals = [{ ...rental, last_adjustment, can_undo_adjustment: true }];
+    const sheet = await openCorrection();
+    expect(sheet.getByText(/^Aluguel: /)).toHaveTextContent(
+      "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2099. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.",
+    );
+  });
+
   it("does not change the rent after an adjustment", async () => {
     rentals = [
       {
@@ -668,7 +735,7 @@ describe("the correction of a rental", () => {
     ];
     const sheet = await openCorrection();
     expect(sheet.queryByLabelText("Aluguel por mês")).not.toBeInTheDocument();
-    expect(sheet.getByText(/Ele já foi reajustado/)).toBeInTheDocument();
+    expect(sheet.getByText(/^Aluguel: /)).toHaveTextContent(/Ele já foi reajustado e não muda por aqui\.$/);
   });
 
   it("asks for a tick to move the end of one that ended", async () => {

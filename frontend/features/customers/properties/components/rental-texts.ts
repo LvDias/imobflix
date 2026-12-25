@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, CircleOff, Clock } from "lucide-react";
+import { businessDate } from "@/components/shared/business-date";
 import { guaranteeLabels } from "@/components/shared/property-text";
 import { formatMoney } from "@/components/shared/money";
 import type { Status } from "@/components/shared/status-badge";
@@ -27,6 +28,13 @@ export const states: Record<Rental["state"], Status> = {
 };
 
 export const monthly = (cents: number) => `R$ ${formatMoney(cents)} por mês`;
+
+// The rent of today and, when the last adjustment only starts later, that one too.
+export function rentText({ last_adjustment, rent_cents }: Rental) {
+  const next = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
+  const later = next ? ` e ${monthly(next.new_rent_cents)} a partir de ${formatDay(next.starts_on)}` : "";
+  return `${monthly(rent_cents)}${later}`;
+}
 
 export function situationText({ is_rented, starts_on, ends_on }: RentalSituation, today: string) {
   if (!is_rented || !starts_on) return "Nenhuma locação em vigor.";
