@@ -84,9 +84,15 @@ pub struct SteadyMembers;
 
 #[async_trait::async_trait]
 impl MemberLock for SteadyMembers {
-    async fn hold(&self, _: &mut sqlx::PgConnection, actor: &Actor) -> Result<(), UseCaseError> {
+    /// Whoever receives may do the same as who writes.
+    async fn hold(
+        &self,
+        _: &mut sqlx::PgConnection,
+        actor: &Actor,
+        receiver: Option<Uuid>,
+    ) -> Result<Option<Actor>, UseCaseError> {
         assert!(actor.agency_member_id().is_some());
-        Ok(())
+        Ok(receiver.map(|id| actor.clone().in_agency(id)))
     }
 }
 

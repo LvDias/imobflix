@@ -167,6 +167,10 @@ impl ManagerGuard for ManagersOfAccount {
         customers::hold_member_alone(conn, workspace_id, changing, author).await
     }
 
+    async fn check_role(&self, conn: &mut PgConnection, after: &Actor) -> Result<(), UseCaseError> {
+        properties::refuse_own_properties(conn, after).await
+    }
+
     async fn check(
         &self,
         conn: &mut PgConnection,

@@ -15,14 +15,7 @@ pub async fn begin(
     let Some(author) = scope.agency_member_id() else {
         return Ok(tx);
     };
-    let mut members = receivers.to_vec();
-    members.push(author);
-    members.sort_unstable();
-    members.dedup();
-    for member_id in &members {
-        share(&mut tx, *member_id).await?;
-    }
-    refuse_ended(&mut tx, scope.workspace_id(), &members, author).await?;
+    hold_for_write(&mut tx, scope.workspace_id(), author, receivers).await?;
     Ok(tx)
 }
 
@@ -41,9 +34,16 @@ pub async fn hold_for_write(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     author: Uuid,
+    receivers: &[Uuid],
 ) -> Result<(), UseCaseError> {
-    share(conn, author).await?;
-    refuse_ended(conn, workspace_id, &[author], author).await
+    let mut members = receivers.to_vec();
+    members.push(author);
+    members.sort_unstable();
+    members.dedup();
+    for member_id in &members {
+        share(conn, *member_id).await?;
+    }
+    refuse_ended(conn, workspace_id, &members, author).await
 }
 
 /// In a query of its own: it has to see what was committed while the lock was awaited.

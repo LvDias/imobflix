@@ -344,11 +344,7 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
             let me = api.get("/me", person).await.body;
             assert_eq!(me["data"]["properties_enabled"], expected, "{is_on}");
             let registers = &me["data"]["can_register_properties"];
-            assert_eq!(
-                registers,
-                expected && ![duda, bia].contains(&person),
-                "{is_on}"
-            );
+            assert_eq!(registers, expected && person != duda, "{is_on}");
             let shown = &me["data"]["developments_enabled"];
             assert_eq!(
                 shown,

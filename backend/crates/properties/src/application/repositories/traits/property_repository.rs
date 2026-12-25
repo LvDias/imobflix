@@ -130,8 +130,10 @@ pub struct HistoryLine {
 
 #[async_trait]
 pub trait PropertyRepository: Send + Sync {
+    /// The same action again answers the first one, and in an agency only to who sent it.
     async fn register(
         &self,
+        actor: &Actor,
         property: &Property,
         action_id: Uuid,
         audit: OutboxEvent,
@@ -156,6 +158,14 @@ pub trait PropertyRepository: Send + Sync {
 
     /// To transfer to a landlord or to return to a tenant.
     async fn has_pending_money(&self, workspace_id: Uuid, id: Uuid) -> Result<bool, UseCaseError>;
+
+    /// Refuses a captor who, with the membership held, cannot capture.
+    async fn change_captor(
+        &self,
+        actor: &Actor,
+        captor_member_id: Uuid,
+        change: PropertyChange,
+    ) -> Result<(), UseCaseError>;
 
     async fn list(
         &self,

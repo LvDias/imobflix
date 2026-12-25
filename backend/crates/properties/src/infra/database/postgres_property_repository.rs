@@ -8,13 +8,13 @@ use super::ownership;
 use super::postgres_rental_repository::has_rental_in_force;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders, stored};
 use super::seen_by::{bind_seen, seen as seen_by};
-use super::write_door::{WriteDoor, lock_in_agency};
+use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
     AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
     PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
     StoredProperty,
 };
-use crate::application::scope::{SeenBy, Writer};
+use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
@@ -397,12 +397,13 @@ pub(super) fn places(rows: Vec<(String, String, Vec<String>)>) -> Vec<StatePlace
 impl PropertyRepository for PostgresPropertyRepository {
     async fn register(
         &self,
+        actor: &Actor,
         property: &Property,
         action_id: Uuid,
         audit: OutboxEvent,
     ) -> Result<Uuid, UseCaseError> {
         let record_ = property.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(actor).await?;
         let code_number: i32 = sqlx::query_scalar(
             "INSERT INTO properties.code_counters AS counter (workspace_id, last_number) \
              VALUES ($1, 1) ON CONFLICT (workspace_id) \
@@ -432,14 +433,16 @@ impl PropertyRepository for PostgresPropertyRepository {
         let inserted = bind_data!(query, property.data()).execute(&mut *tx).await?;
         if inserted.rows_affected() == 0 {
             tx.rollback().await?;
-            let id = sqlx::query_scalar(
-                "SELECT id FROM properties.properties WHERE workspace_id = $1 AND action_id = $2",
+            let first: Option<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM properties.properties WHERE workspace_id = $1 AND action_id = $2 \
+                 AND ($3::uuid IS NULL OR registered_by_member_id = $3)",
             )
             .bind(record_.workspace_id)
             .bind(action_id)
-            .fetch_one(&self.pool)
+            .bind(actor.agency_member_id())
+            .fetch_optional(&self.pool)
             .await?;
-            return Ok(id);
+            return first.ok_or(UseCaseError::NotFound("property"));
         }
         let member_id = record_.registered_by_member_id;
         let kind = HistoryKind::Registered;
@@ -525,6 +528,38 @@ impl PropertyRepository for PostgresPropertyRepository {
         record_event(&mut tx, change.kind, before, after, change.member_id).await?;
         let prices = before.data().price_changes(after.data());
         record_prices(&mut tx, prices, after.record(), change.member_id).await?;
+        outbox::publish(&mut tx, &change.audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn change_captor(
+        &self,
+        actor: &Actor,
+        captor_member_id: Uuid,
+        change: PropertyChange,
+    ) -> Result<(), UseCaseError> {
+        let (before, after) = (change.before.record(), change.after.record());
+        let (mut tx, receiver) = self.door.open_to(actor, Some(captor_member_id)).await?;
+        if !receiver.is_some_and(|receiver| Scope::from(&receiver).captor_id().is_some()) {
+            return Err(UseCaseError::validation(
+                "member_id",
+                "Escolha um corretor, um administrador ou o titular desta conta.",
+            ));
+        }
+        lock_property(&mut tx, &Writer::of(actor, before), after.id).await?;
+        touch(&mut tx, before.version, after).await?;
+        sqlx::query(
+            "UPDATE properties.properties SET captor_member_id = $3 WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(after.workspace_id)
+        .bind(after.id)
+        .bind(captor_member_id)
+        .execute(&mut *tx)
+        .await?;
+        let (kind, sections) = (HistoryKind::Updated, [Section::Captor]);
+        let member_id = Some(change.member_id);
+        insert_event(&mut tx, kind, None, &sections, after, member_id).await?;
         outbox::publish(&mut tx, &change.audit).await?;
         tx.commit().await?;
         Ok(())
