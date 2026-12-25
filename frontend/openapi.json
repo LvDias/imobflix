@@ -34511,7 +34511,8 @@
         "type": "object",
         "description": "property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers",
         "required": [
-          "id"
+          "id",
+          "can_open"
         ],
         "properties": {
           "buyer_name": {
@@ -34519,6 +34520,10 @@
               "string",
               "null"
             ]
+          },
+          "can_open": {
+            "type": "boolean",
+            "description": "False when this person has no access to customers or does not see the deal, when it was removed or left with its broker, and when it could not be read."
           },
           "id": {
             "type": "string",
@@ -39133,6 +39138,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count",
           "signed_files",
           "ids"
@@ -39145,6 +39151,10 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "ids": {
             "type": "array",
@@ -39174,6 +39184,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "kind",
           "sent_at"
         ],
@@ -39181,6 +39192,10 @@
           "code": {
             "type": "string",
             "example": "IM-0042"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "id": {
             "type": "string",
@@ -42028,6 +42043,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "has_end_passed"
         ],
         "properties": {
@@ -42059,6 +42075,10 @@
           "has_end_passed": {
             "type": "boolean",
             "description": "In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended."
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_property_removed": {
             "type": "boolean",
@@ -42388,6 +42408,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "kind",
           "id",
           "file_name"
@@ -42399,6 +42420,10 @@
           },
           "file_name": {
             "type": "string"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "id": {
             "type": "string",
@@ -42422,6 +42447,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count"
         ],
         "properties": {
@@ -42432,6 +42458,10 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_removed": {
             "type": "boolean"
@@ -44487,12 +44517,17 @@
           "code",
           "title",
           "is_removed",
+          "has_left",
           "has_other_owners"
         ],
         "properties": {
           "code": {
             "type": "string",
             "example": "IM-0042"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "has_other_owners": {
             "type": "boolean"
@@ -45082,6 +45117,7 @@
           "property_id",
           "code",
           "is_property_removed",
+          "has_left",
           "has_money_to_transfer",
           "has_excess_to_return"
         ],
@@ -45092,6 +45128,10 @@
           },
           "has_excess_to_return": {
             "type": "boolean"
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "has_money_to_transfer": {
             "type": "boolean"
@@ -46038,6 +46078,7 @@
           "property_id",
           "code",
           "is_removed",
+          "has_left",
           "count",
           "signed_files"
         ],
@@ -46049,6 +46090,10 @@
           "count": {
             "type": "integer",
             "minimum": 0
+          },
+          "has_left": {
+            "type": "boolean",
+            "description": "The property left the agency with its broker: its page does not open."
           },
           "is_removed": {
             "type": "boolean"
@@ -53097,9 +53142,14 @@
         "description": "A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person",
         "required": [
           "id",
-          "is_removed"
+          "is_removed",
+          "has_left"
         ],
         "properties": {
+          "has_left": {
+            "type": "boolean",
+            "description": "The deal left the agency with its broker: its page does not open."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

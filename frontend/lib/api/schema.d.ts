@@ -5746,6 +5746,8 @@ export interface components {
         /** @description property_title is null when the deal has none or could not be read, and buyer_name also when this person has no access to customers */
         CommissionDealDto: {
             buyer_name?: string | null;
+            /** @description False when this person has no access to customers or does not see the deal, when it was removed or left with its broker, and when it could not be read. */
+            can_open: boolean;
             /** Format: uuid */
             id: string;
             property_title?: string | null;
@@ -6961,6 +6963,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             ids: string[];
             is_removed: boolean;
             /** Format: uuid */
@@ -6972,6 +6976,8 @@ export interface components {
         ErasedRentalFileDto: {
             /** @example IM-0042 */
             code: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_property_removed: boolean;
@@ -7735,6 +7741,8 @@ export interface components {
             ends_on?: string | null;
             /** @description In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended. */
             has_end_passed: boolean;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** @description The page of the property does not open. */
             is_property_removed: boolean;
             /** Format: uuid */
@@ -7835,6 +7843,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             file_name: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_removed: boolean;
@@ -7847,6 +7857,8 @@ export interface components {
             code: string;
             /** Format: int64 */
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             is_removed: boolean;
             /** Format: uuid */
             property_id: string;
@@ -8462,6 +8474,8 @@ export interface components {
         OwnedPropertyDto: {
             /** @example IM-0042 */
             code: string;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             has_other_owners: boolean;
             /** Format: uuid */
             id: string;
@@ -8636,6 +8650,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             has_excess_to_return: boolean;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             has_money_to_transfer: boolean;
             /** @description False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody. */
             is_party: boolean;
@@ -8892,6 +8908,8 @@ export interface components {
             /** @example IM-0042 */
             code: string;
             count: number;
+            /** @description The property left the agency with its broker: its page does not open. */
+            has_left: boolean;
             is_removed: boolean;
             /** Format: uuid */
             property_id: string;
@@ -10767,6 +10785,8 @@ export interface components {
         };
         /** @description A live deal keeps its description, contract link, checklist, comments and files. With is_removed they are all erased, even what speaks of the other person */
         SharedDealDto: {
+            /** @description The deal left the agency with its broker: its page does not open. */
+            has_left: boolean;
             /** Format: uuid */
             id: string;
             is_removed: boolean;
