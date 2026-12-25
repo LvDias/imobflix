@@ -166,7 +166,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {hasRentalMonths && (
                 <p className="mt-1 leading-5!">
                   Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
-                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
+                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi
+                  descontada do aluguel, ela não tem linha própria: lance à mão.
                 </p>
               )}
               {awaited > 0 && (
@@ -191,7 +192,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
                   {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
-                  marca pode errar: confira também as Novas antes de importar.
+                  marca pode errar: confira também as Novas antes de importar. Se o lançamento parecido ainda está em
+                  Aguardando, em Lançamentos, toque em Marcar como efetivado.
                 </p>
               )}
             </AlertDescription>

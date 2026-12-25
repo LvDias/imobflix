@@ -406,6 +406,8 @@ test("says what to leave out and how to choose the categories", async () => {
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
+  expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
+  expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\..* Se o lançamento parecido ainda está em Aguardando, em Lançamentos, toque em Marcar como efetivado\.$/)).toBeVisible();
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
@@ -437,7 +439,7 @@ test("says that the rents of others are not of the person, only with the control
   openPreview();
   expect(
     await screen.findByText(
-      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.",
+      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria: lance à mão.",
     ),
   ).toBeInTheDocument();
 });
