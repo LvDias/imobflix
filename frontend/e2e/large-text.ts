@@ -40,10 +40,10 @@ function findLost(width: number) {
   };
   const isShown = (element: Element) =>
     element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-    // What only screen readers get is one pixel wide.
+    // What only screen readers get is one pixel wide, or cut whole when it has a padding: a link that shows with the focus.
     !ancestors(element).some((each) => {
-      const { position } = getComputedStyle(each);
-      return position === "absolute" && (each as HTMLElement).offsetWidth <= 1;
+      const { position, clipPath } = getComputedStyle(each);
+      return position === "absolute" && ((each as HTMLElement).offsetWidth <= 1 || clipPath === "inset(50%)");
     });
 
   for (const box of [root, ...root.querySelectorAll("*")]) {
