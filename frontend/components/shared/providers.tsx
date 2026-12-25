@@ -12,6 +12,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { showNotice } from "./lasting-notice";
 import { PersonWatch } from "./person-watch";
 import { useQuietHiddenFields } from "./use-quiet-hidden-fields";
+import { useReadingOnReturn } from "./use-reading-on-return";
 
 export function createQueryClient() {
   const recheckUser = (error: Error) => {
@@ -40,6 +41,7 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
   const desktop = useMediaQuery("(min-width: 1024px)");
   useQuietHiddenFields();
   useNetworkOnReturn();
+  useReadingOnReturn();
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange nonce={nonce}>
       <QueryClientProvider client={queryClient}>
