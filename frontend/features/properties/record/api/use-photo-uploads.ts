@@ -18,10 +18,10 @@ export const photoTypes = ["image/jpeg", "image/png", "image/webp"];
 
 function fileProblem({ name, size, type }: File, { many, one }: PhotoAlbum) {
   if (/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) {
-    return `${capitalized(many)} HEIC ainda não são aceitas. Envie em JPG, PNG ou WebP.`;
+    return `${capitalized(many)} HEIC ainda não são aceitas. Envie em JPG, ou tire um print da ${one} e envie o print.`;
   }
   if (type && !photoTypes.includes(type)) return "Este arquivo não é JPG, PNG ou WebP.";
-  if (size > maxBytes) return `A ${one} passa de 20 MB.`;
+  if (size > maxBytes) return `A ${one} passa de 20 MB. Envie uma versão menor ou um print dela.`;
 }
 
 const leftThePage = "O envio parou porque você saiu da página.";

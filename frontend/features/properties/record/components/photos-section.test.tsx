@@ -111,7 +111,7 @@ describe("photos of a property", () => {
     expect(within(cover).getByText("Capa")).toBeInTheDocument();
     expect(within(cover).getByRole("img", { name: "Sala" })).toHaveAttribute("src", expect.stringContaining("/c?"));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Evite fotos/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Evite fotos|envie um print/)).not.toBeInTheDocument();
   });
 
   it("sends several in one batch, and one that fails does not lose the others", async () => {
@@ -137,7 +137,7 @@ describe("photos of a property", () => {
       expect(rows).toHaveLength(3);
       return rows;
     });
-    expect(rows[1]).toHaveTextContent("Fotos HEIC ainda não são aceitas.");
+    expect(rows[1]).toHaveTextContent("Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print.");
     expect(rows[2]).toHaveTextContent("Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
@@ -305,6 +305,15 @@ describe("photos of a property", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("says what to do with a photo that is too large, or that could not be prepared", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    open();
+    expect(within(await card(2)).getByText("Se tentar de novo não resolver, remova e envie um print dela.")).toBeInTheDocument();
+    await add(Object.defineProperty(file("grande.jpg"), "size", { value: 20 * 1024 * 1024 + 1 }));
+    expect(await screen.findByText("A foto passa de 20 MB. Envie uma versão menor ou um print dela.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
   });
 
   it("keeps the address of a photo on the screen when the list comes again", async () => {

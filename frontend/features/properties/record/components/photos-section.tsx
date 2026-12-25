@@ -230,6 +230,7 @@ function PhotoCard({
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>
       {caption && <p className="wrap-anywhere">{caption}</p>}
+      {canWrite && status === "failed" && <p>Se tentar de novo não resolver, remova e envie um print dela.</p>}
       {canWrite && (
         <div className="mt-auto flex flex-wrap gap-2">
           {status === "failed" && (
