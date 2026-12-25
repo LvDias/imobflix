@@ -53225,7 +53225,8 @@
           "id",
           "date",
           "description",
-          "amount"
+          "amount",
+          "is_awaited_commission"
         ],
         "properties": {
           "amount": {
@@ -53242,6 +53243,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_awaited_commission": {
+            "type": "boolean",
+            "description": "Not received yet: when the line is it, leave the line out and settle the entry with the day of the line."
           }
         }
       },

@@ -128,9 +128,12 @@ impl Scene {
             .map(|response| response.data)
     }
 
-    async fn blocked_confirmation(&self, id: Uuid) -> JoinHandle<ConfirmationAnswer> {
+    async fn blocked(
+        &self,
+        request: ConfirmStatementImportRequest,
+    ) -> JoinHandle<ConfirmationAnswer> {
         let confirm = ConfirmStatementImportUseCase::new(desk(&self.pool));
-        let (actor, request) = (self.actor.clone(), self.confirmation(id, 1));
+        let actor = self.actor.clone();
         let waiting = tokio::spawn(async move { confirm.handle(&actor, request).await });
         let is_blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
             WHERE datname = current_database() AND wait_event_type = 'Lock')";
@@ -249,7 +252,7 @@ async fn a_confirmation_overtaken_by_its_repetition_gives_the_same_answer(pool: 
         .execute(&mut *overtaking)
         .await
         .unwrap();
-    let waiting = scene.blocked_confirmation(id).await;
+    let waiting = scene.blocked(scene.confirmation(id, 1)).await;
     let action = Action::new(&scene.actor, "statement_import.confirm", id);
     let claimed = claim_action(&mut overtaking, &action, &[entry.id()]).await;
     assert_eq!(claimed.unwrap(), None);
@@ -277,31 +280,53 @@ async fn two_previews_of_one_file_confirmed_at_once_enter_once(pool: PgPool) {
     assert_eq!(scene.counts().await, (20, 20, 1, 21));
 }
 
-#[sqlx::test(migrations = false)]
-async fn an_entry_typed_while_the_confirmation_waits_stops_it(pool: PgPool) {
-    let scene = Scene::new(pool).await;
-    let id = scene.upload(&ofx(1)).await.statement.id;
-    let mut typing = scene.pool.begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM finance.accounts WHERE id = $1 FOR SHARE")
-        .bind(scene.catalog.account)
-        .execute(&mut *typing)
-        .await
-        .unwrap();
-    let waiting = scene.blocked_confirmation(id).await;
-    scene
-        .store(EntryData {
-            date: date!(2026 - 12 - 21),
-            amount: cents(100),
-            ..scene.catalog.entry(EntryGroup::Expense)
-        })
-        .await;
-    typing.commit().await.unwrap();
+async fn saved_while_the_confirmation_waits(scene: &Scene, line: &str, data: EntryData) {
+    let id = scene.upload(line).await.statement.id;
+    let category_id = data.category_id;
+    let request = || {
+        let mut request = scene.confirmation(id, 1);
+        request.lines[0].category_id = Some(category_id);
+        request
+    };
+    let batch =
+        EntryBatch::new(&scene.actor).create([Entry::new(&scene.catalog.book, data).unwrap()]);
+    let mut saving = scene.pool.begin().await.unwrap();
+    write_entries(&mut saving, &batch).await.unwrap();
+    let waiting = scene.blocked(request()).await;
+    saving.commit().await.unwrap();
     let refused = waiting.await.unwrap();
     assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
     assert_eq!(scene.counts().await, (1, 0, 1, 1));
     let retry = ConfirmStatementImportUseCase::new(desk(&scene.pool));
-    let changed = retry.handle(&scene.actor, scene.confirmation(id, 1)).await;
+    let changed = retry.handle(&scene.actor, request()).await;
     assert!(matches!(changed, Err(UseCaseError::Refused(_))));
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_entry_typed_while_the_confirmation_waits_stops_it(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let data = EntryData {
+        date: date!(2026 - 12 - 21),
+        amount: cents(100),
+        account_id: Some(scene.catalog.account),
+        ..scene.catalog.entry(EntryGroup::Expense)
+    };
+    saved_while_the_confirmation_waits(&scene, &ofx(1), data).await;
+}
+
+/// It has no account, so only the book makes the import wait.
+#[sqlx::test(migrations = false)]
+async fn a_commission_confirmed_while_the_import_is_confirmed_stops_it(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let data = EntryData {
+        date: date!(2026 - 11 - 10),
+        amount: cents(100),
+        account_id: None,
+        status: EntryStatus::Pending,
+        origin: EntryOrigin::Commission(Uuid::now_v7()),
+        ..scene.catalog.entry(EntryGroup::Income)
+    };
+    saved_while_the_confirmation_waits(&scene, &ofx(1).replace("-1.00", "1.00"), data).await;
 }
 
 #[sqlx::test(migrations = false)]
