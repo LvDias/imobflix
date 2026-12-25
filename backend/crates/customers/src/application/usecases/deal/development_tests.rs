@@ -191,6 +191,68 @@ async fn a_floor_plan_gives_its_texts_and_only_a_price_in_force_into_an_empty_va
 }
 
 #[tokio::test]
+async fn without_a_floor_plan_what_was_copied_from_it_goes_and_what_was_typed_stays() {
+    let workspace_id = Uuid::now_v7();
+    let tower = development("Torre Inventada");
+    let plan = floor_plan("3 quartos", None);
+    let gone_plan = RegisteredFloorPlan {
+        is_removed: true,
+        ..floor_plan("4 quartos", None)
+    };
+    let undecided = || DealChanges {
+        floor_plan_id: Some(None),
+        ..DealChanges::default()
+    };
+    let linked = |plan: &RegisteredFloorPlan, text: &str| Property {
+        development_id: Some(tower.id),
+        floor_plan_id: Some(plan.id),
+        title: Some(format!("Torre Inventada, {}", plan.name)),
+        development: Some("Torre Inventada".into()),
+        floor_plan: Some(text.into()),
+        property_use: Some(PropertyUse::Commercial),
+        property_type: Some("Sala comercial".into()),
+        ..Property::default()
+    };
+    let directory = |is_removed| {
+        let tower = RegisteredDevelopment {
+            is_removed,
+            ..tower.clone()
+        };
+        let plans = vec![plan.clone(), gone_plan.clone()];
+        InMemoryPropertyDirectory::default().with_development(workspace_id, tower, plans)
+    };
+    for (plan, text, expected) in [
+        (&plan, "3 quartos", None),
+        (&gone_plan, "4 quartos", None),
+        (
+            &plan,
+            "3 quartos, com lavabo",
+            Some("3 quartos, com lavabo"),
+        ),
+    ] {
+        let setup = Setup::new(workspace_id, directory(false), linked(plan, text));
+        let left = setup.update(&setup.writer, undecided()).await.unwrap();
+        let copied = Property {
+            development_id: Some(tower.id),
+            title: Some("Torre Inventada".into()),
+            development: Some("Torre Inventada".into()),
+            floor_plan: expected.map(String::from),
+            property_use: Some(PropertyUse::Residential),
+            property_type: Some("Apartamento".into()),
+            ..Property::default()
+        };
+        assert!(left.data().property == copied, "{text}");
+    }
+    // Nothing is copied from a removed development: the deal is only unlinked from it.
+    let setup = Setup::new(workspace_id, directory(true), linked(&plan, "3 quartos"));
+    let refused = setup.refused(&setup.writer, undecided()).await;
+    assert_eq!(refused, (422, Some("development_id".into())));
+    let unlinked = setup.update(&setup.writer, link(None, None)).await.unwrap();
+    let property = &unlinked.data().property;
+    assert_eq!(property.floor_plan.as_deref(), Some("3 quartos"));
+}
+
+#[tokio::test]
 async fn names_longer_than_the_deal_keeps_are_cut() {
     let workspace_id = Uuid::now_v7();
     let tower = development(&"á".repeat(200));

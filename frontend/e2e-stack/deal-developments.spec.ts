@@ -132,11 +132,13 @@ test("a deal is linked to a development, changes its floor plan, is unlinked and
   await test.step("leaves the floor plan for later, and chooses it alone", async () => {
     await button(page, "Trocar o empreendimento ligado").click();
     await pick("Residencial Inventado", "Ainda não sei");
+    await expect(sheet).toContainText(`Planta: de “${three}” → para não informado`);
     await link.click();
     await expect(sheet).toHaveCount(0);
     await expect(area).toContainText("Planta não escolhida");
     const waiting = await readDeal(context, id);
-    expect(waiting).toMatchObject({ property_title: "Residencial Inventado", floor_plan: three, linked_development: { id: palms.id } });
+    expect(waiting).toMatchObject({ property_title: "Residencial Inventado", linked_development: { id: palms.id } });
+    expect(waiting.floor_plan ?? null).toBeNull();
     expect(waiting.linked_development?.floor_plan ?? null).toBeNull();
 
     await button(page, "Escolher planta").click();

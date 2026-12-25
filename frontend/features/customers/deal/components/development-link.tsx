@@ -253,6 +253,8 @@ function Changes({ deal, development, choice }: { deal: Deal; development: Found
   // After it is saved the deal already has these: what is on the screen while the sheet closes stays as it was.
   const [from] = useState(deal);
   const { plan, price, type, use } = choice;
+  // Copied from the floor plan that the deal leaves. One typed in the deal stays.
+  const losesPlan = !plan && from.floor_plan && from.floor_plan === from.linked_development?.floor_plan?.name;
   const title = plan ? `${development.name}, ${plan.name}` : development.name;
   return (
     <WhatChanges
@@ -260,8 +262,7 @@ function Changes({ deal, development, choice }: { deal: Deal; development: Found
       changes={[
         { label: "Título", old: quoted(from.property_title), next: quoted(title) },
         { label: "Empreendimento", old: quoted(from.development), next: quoted(development.name) },
-        // Without a floor plan, the one typed in the deal stays.
-        ...(plan ? [{ label: "Planta", old: quoted(from.floor_plan), next: quoted(plan.name) }] : []),
+        ...(plan || losesPlan ? [{ label: "Planta", old: quoted(from.floor_plan), next: quoted(plan?.name) }] : []),
         { label: "Uso", old: useText(from.property_use), next: useText(use) },
         { label: "Tipo", old: from.property_type || "não informado", next: type },
       ]}
