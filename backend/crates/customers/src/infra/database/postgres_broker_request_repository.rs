@@ -8,10 +8,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::departure_package::request::{
-    Taken, ask_to_confirm_again, confirm_items, hold, take_copy, waits_for_a_property,
+    Taken, ask_to_confirm_again, confirm_items, hold, is_kept_by_a_deal, take_copy,
+    waits_for_a_property,
 };
 use super::departure_requests::name_for_the_broker;
-use super::erasure::end_erasure_passed_on;
+use super::erasure::{deals_of, end_erasure_passed_on};
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::{data_facts, erasure_closings, membership, stored};
@@ -485,8 +486,10 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
     async fn list_waiting_for_property_copy(
         &self,
         workspace_id: Uuid,
+        now: OffsetDateTime,
     ) -> Result<Vec<WaitingErasure>, UseCaseError> {
         // The ones that `due` erases from the agency. The other requests say it in their own lists.
+        // Nothing here may change when who left answers, or the list would tell it: only the routine changes it.
         // shortcut: the first 500; page them if there are ever more.
         let rows: Vec<WaitingRow> = sqlx::query_as(
             "SELECT DISTINCT r.contact_id, c.name, r.departure_id, e.user_id, e.left_at \
@@ -494,7 +497,9 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
              LEFT JOIN customers.contacts c ON c.workspace_id = r.workspace_id AND c.id = r.contact_id \
              AND c.anonymized_at IS NULL \
              WHERE r.workspace_id = $1 AND r.kind = 'erasure' AND r.copy_erased_at IS NULL \
-             AND r.erasure_request_id IS NULL ORDER BY e.left_at, r.departure_id, r.contact_id LIMIT 500",
+             AND r.erasure_request_id IS NULL AND NOT EXISTS (SELECT FROM customers.departure_contacts l \
+             WHERE l.departure_id = r.departure_id AND l.contact_id = r.contact_id AND l.items_told_on IS NOT NULL) \
+             ORDER BY e.left_at, r.departure_id, r.contact_id LIMIT 500",
         )
         .bind(workspace_id)
         .fetch_all(&self.pool)
@@ -503,7 +508,16 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         let properties = self.properties.as_ref();
         let mut for_a_copy = Vec::new();
         for one in rows.into_iter().map(waiting_from) {
-            if waits_for_a_property(&mut conn, properties, workspace_id, one.contact_id).await? {
+            let contact_id = one.contact_id;
+            if !properties
+                .is_in_the_only_copy(&mut conn, workspace_id, contact_id)
+                .await?
+            {
+                continue;
+            }
+            // Once who left erases them too, the copy may never be made, and this one stays for years.
+            let deal_ids = deals_of(&mut conn, workspace_id, contact_id).await?;
+            if !is_kept_by_a_deal(&mut conn, workspace_id, contact_id, &deal_ids, now).await? {
                 for_a_copy.push(one);
             }
         }

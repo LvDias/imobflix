@@ -348,7 +348,8 @@ pub async fn on_the_way(
     .await?)
 }
 
-/// Whether a property that left in one of these departures still waits to arrive.
+/// Whether a property that left in one of these departures did not arrive. One that was erased counts too, or an
+/// e-mail without the sentence would tell of the erasure.
 pub async fn wait_for_who_left(
     conn: &mut PgConnection,
     departure_ids: &[Uuid],
@@ -356,8 +357,7 @@ pub async fn wait_for_who_left(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM properties.departure_properties d LEFT JOIN properties.departure_packages k \
          ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
-         WHERE d.departure_id = ANY ($1) AND d.left_at IS NOT NULL AND (k.content IS NOT NULL OR (k.id IS NULL \
-         AND EXISTS (SELECT FROM properties.properties p WHERE p.id = d.property_id AND p.anonymized_at IS NULL))))",
+         WHERE d.departure_id = ANY ($1) AND d.left_at IS NOT NULL AND k.arrived_at IS NULL)",
     )
     .bind(departure_ids)
     .fetch_one(conn)

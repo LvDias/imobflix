@@ -121,8 +121,10 @@ impl BrokerRequestUseCase {
         authorize(actor)?;
         let workspace_id = actor.workspace_id();
         let to_confirm = self.requests.list_to_confirm(workspace_id).await?;
-        let for_a_copy = self.requests.list_waiting_for_property_copy(workspace_id);
-        let for_a_copy = for_a_copy.await?;
+        let for_a_copy = self
+            .requests
+            .list_waiting_for_property_copy(workspace_id, clock::now())
+            .await?;
         let members = self.members.list(workspace_id).await?;
         let named = |waiting: Vec<WaitingErasure>| {
             let waiting = waiting.into_iter().map(|one| {

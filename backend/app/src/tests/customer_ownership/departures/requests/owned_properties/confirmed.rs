@@ -361,6 +361,27 @@ async fn waits_until_it_is_confirmed(asked: Asked, who: Asks, name: Option<&str>
     assert_eq!(text(&asked.pool, waits).await, "0");
 }
 
+/// The answer of who left changes neither list, and the routine moves them from one to the other.
+#[sqlx::test(migrations = false)]
+async fn who_waits_to_be_confirmed_does_not_wait_for_a_copy_too(pool: PgPool) {
+    let asked = with_the_only_copy(pool, false).await;
+    asked.owns_another().await;
+    let before = both_lists(&asked).await;
+    let sizes = |lists: &Value| {
+        ["data", "waits_for_property_copy"].map(|list| lists[list].as_array().unwrap().len())
+    };
+    assert_eq!(sizes(&before), [0, 1]);
+    asked.is_erased_by_who_left().await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.settle(0).await;
+    assert_eq!(sizes(&both_lists(&asked).await), [1, 0]);
+
+    assert_eq!(asked.confirms(json!({})).await, SENT);
+    asked.settle(0).await;
+    assert_eq!(sizes(&both_lists(&asked).await), [0, 0]);
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
 async fn waits_with_the_copy(pool: PgPool, who: Asks) {
     let asked = who.begins(pool).await;
     who.asks(&asked).await;

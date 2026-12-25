@@ -120,11 +120,12 @@ pub trait BrokerRequestRepository: Send + Sync {
         workspace_id: Uuid,
     ) -> Result<Vec<WaitingErasure>, UseCaseError>;
 
-    /// Recorded after they left: the agency keeps the only copy of a property that names them. The first to leave
-    /// first.
+    /// Recorded after they left: the agency keeps the only copy of a property that names them. Not who a closed deal
+    /// keeps, nor who is in `list_to_confirm`. The first to leave first.
     async fn list_waiting_for_property_copy(
         &self,
         workspace_id: Uuid,
+        now: OffsetDateTime,
     ) -> Result<Vec<WaitingErasure>, UseCaseError>;
 
     /// None: not an open request of the account.

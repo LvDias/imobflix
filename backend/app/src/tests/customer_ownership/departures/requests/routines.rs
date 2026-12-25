@@ -230,9 +230,21 @@ async fn who_left_reads_that_the_properties_wait_only_when_one_does(pool: PgPool
         assert!(!email.text.contains(&id), "{}", email.text);
     }
 
-    // It arrived, or was erased: nothing waits.
+    // Nobody learns by an e-mail that it was erased.
     asked
         .run("UPDATE properties.departure_packages SET content = NULL, erased_at = now()")
+        .await;
+    let (erased, erased_term) = last(60).await;
+    assert_eq!(
+        (&erased.text, &erased_term.text),
+        (&notice.text, &term.text)
+    );
+
+    asked
+        .run(
+            "UPDATE properties.departure_packages SET erased_at = NULL, arrived_at = now(), \
+             arrived_as = property_id",
+        )
         .await;
     let (after, term) = last(60).await;
     assert_ne!(after.id, notice.id, "another text has another id");
