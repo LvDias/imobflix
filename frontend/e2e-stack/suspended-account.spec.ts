@@ -8,7 +8,12 @@ const customersOf = async (context: BrowserContext) =>
   (await get<Schemas["ContactSummaryDto"][]>(context, "/contacts?per_page=100")).map(({ name }) => name).sort();
 const register = (context: BrowserContext, name: string) =>
   send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name, whatsapp: newPhone() });
-const everything = (page: Page) => page.evaluate(() => document.documentElement.textContent);
+/** The text of the page, also what is hidden, and what the fields hold, which is not text. */
+const everything = (page: Page) =>
+  page.evaluate(() => {
+    const fields = [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
+    return [document.documentElement.textContent, ...fields.map(({ value }) => value)].join("\n");
+  });
 
 test("a suspended account closes at once, with its site form, and comes back as it was", async ({ page, context, newContext, request }) => {
   test.setTimeout(180_000);
@@ -58,6 +63,9 @@ test("a suspended account closes at once, with its site form, and comes back as 
   const sheet = typing.getByRole("dialog", { name: "Novo cliente" });
   await sheet.getByLabel("Nome").fill("Texto Digitado");
   await sheet.getByLabel("WhatsApp").fill(newPhone());
+
+  // The search below does see what is in a field.
+  expect(await everything(typing)).toContain("Texto Digitado");
 
   changeSuspension("suspend", own.id);
 
