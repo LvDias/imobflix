@@ -307,10 +307,11 @@ impl Deliveries {
         if let Err(error) = self.copies.handle(now).await {
             tracing::error!(%error, "who left was not copied, will run again");
         }
-        let mut stuck = Vec::new();
+        let (mut stuck, mut is_partial) = (Vec::new(), false);
         match self.property_copies.handle(now).await {
             Ok(not_copied) => stuck.extend(not_copied),
             Err(error) => {
+                is_partial = true;
                 tracing::error!(%error, "the properties of who left were not copied, will run again");
             }
         }
@@ -319,9 +320,12 @@ impl Deliveries {
         }
         match self.property_arrivals.handle(now).await {
             Ok(not_arrived) => stuck.extend(not_arrived),
-            Err(error) => tracing::error!(%error, "no property arrived, will run again"),
+            Err(error) => {
+                is_partial = true;
+                tracing::error!(%error, "no property arrived, will run again");
+            }
         }
-        if let Err(error) = self.tell_of(stuck, now).await {
+        if let Err(error) = self.tell_of(stuck, is_partial, now).await {
             tracing::error!(%error, "the operation was not told of the properties that wait, will run again");
         }
     }
@@ -329,11 +333,12 @@ impl Deliveries {
     async fn tell_of(
         &self,
         stuck: Vec<StuckProperty>,
+        is_partial: bool,
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
         let today = clock::business_date(now);
         let known = || self.stuck.lock().unwrap_or_else(PoisonError::into_inner);
-        let stuck = known().to_tell(stuck, today);
+        let stuck = known().to_tell(stuck, is_partial, today);
         if stuck.is_empty() {
             return Ok(());
         }

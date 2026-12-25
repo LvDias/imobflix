@@ -71,17 +71,19 @@ impl WaitingMailer for EmailWaitingMailer {
         customers: i64,
         has_properties: bool,
     ) -> Result<(), UseCaseError> {
+        let to = self.address_of(user_id).await?;
+        let text = format!(
+            "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
+             {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n",
+            who_waits(customers),
+            properties_too(has_properties),
+            self.web_url
+        );
         let message = EmailMessage {
-            id,
-            to: self.address_of(user_id).await?,
+            id: id_of(&format!("{id} {to} {text}")),
+            to,
             subject: SUBJECT.into(),
-            text: format!(
-                "Você saiu de uma imobiliária, e {} por você no Imobflix.\n\n\
-                 {}Para receber, crie a sua conta individual. É grátis:\n{}{NEW_ACCOUNT}\n",
-                who_waits(customers),
-                properties_too(has_properties),
-                self.web_url
-            ),
+            text,
         };
         self.email_gateway.send(&message).await
     }
@@ -229,7 +231,7 @@ impl WaitingMailer for EmailWaitingMailer {
             more => text += &format!("E mais {more} imóveis.\n\n"),
         }
         text += "Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for resolvido.\n";
-        let subject = if stuck.iter().any(|one| one.by == StuckBy::File) {
+        let subject = if shown.iter().any(|one| one.by == StuckBy::File) {
             "Imobflix: falta arquivo de imóvel que saiu com o corretor"
         } else {
             "Imobflix: imóvel que saiu com o corretor parou por um erro do sistema"
