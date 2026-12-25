@@ -50,19 +50,19 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
   const [bruno, caio] = [await newContext(), await newContext()];
   const { password } = await signUpAgency(ana, "Ana");
   const captor = await joinAccount(ana, bruno, "Bruno", "broker");
-  await joinAccount(ana, caio, "Caio", "broker");
+  const seller = await joinAccount(ana, caio, "Caio", "broker");
   const workspace = (await get<Schemas["CurrentUserDto"]>(ana, "/me")).workspace!.id;
   const members = await get<Schemas["MemberDto"][]>(ana, "/members?per_page=100");
   const owner = await register(bruno, "Olga Inventada");
-  const house = storeAgencyProperty(workspace, 1, {
-    belongs_to: "agency",
-    captor: members.find(({ name }) => name === captor.name)!.id,
-    owner: owner.id,
-    title,
-    street,
-    notes: "Anotação inventada",
-  });
-  return { bruno, caio, captor, owner, house, password };
+  const storeHouse = (number: number, house: { owner: string; title: string; street: string }) =>
+    storeAgencyProperty(workspace, number, {
+      belongs_to: "agency",
+      captor: members.find(({ name }) => name === captor.name)!.id,
+      notes: "Anotação inventada",
+      ...house,
+    });
+  const house = storeHouse(1, { owner: owner.id, title, street });
+  return { bruno, caio, captor, seller, members, owner, house, storeHouse, password };
 }
 
 async function askToErase(by: BrowserContext, contactId: string, current_password: string) {
@@ -87,8 +87,11 @@ async function openQuestion(page: Page, owner: Contact) {
 }
 
 test("a broker sells the property of a colleague without learning of the request to erase its owner", async ({ context, newContext }) => {
-  const { bruno, caio, captor, owner, house, password } = await signUpTeam(context, newContext, street);
+  const { bruno, caio, captor, owner, house, storeHouse, password } = await signUpTeam(context, newContext, street);
   const [buyer, other] = [await register(caio, "Bia Inventada"), await register(caio, "Davi Inventado")];
+  // Nobody asked to erase the owner of this one.
+  const hidden = { owner: (await register(bruno, "Nara Inventada")).id, title: "Sobrado Inventado da Serra", street: "Rua Inventada da Serra" };
+  const hiddenHouse = storeHouse(2, hidden);
 
   await test.step("the owner of the agency asks to erase who owns the property", async () => {
     await askToErase(context, owner.id, password);
@@ -113,12 +116,12 @@ test("a broker sells the property of a colleague without learning of the request
     return ofCaio.url().split("/").at(-1)!;
   });
 
-  const open = await test.step("and links another deal to it", async () => {
+  const open = await test.step("and links another deal to another property", async () => {
     const { id } = await send<Schemas["SavedDealDto"]>(caio, "POST", "/deals", { contact_id: other.id, intent: "buy" });
     await ofCaio.goto(`/negocios/${id}`);
     await button(ofCaio, "Ligar a um imóvel").click();
-    await sheet.getByRole("searchbox").fill("Lago");
-    await sheet.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+    await sheet.getByRole("searchbox").fill("Serra");
+    await sheet.getByRole("button", { name: new RegExp(`^${hidden.title}`) }).click();
     await expect(sheet).toContainText(askCaptor);
     await expect(sheet).toContainText(`${captor.name} vai acompanhar este negócio:`);
     await sheet.getByRole("button", { name: "Ligar imóvel" }).click();
@@ -171,37 +174,42 @@ test("a broker sells the property of a colleague without learning of the request
     expect((await get<Contact>(bruno, `/contacts/${owner.id}`)).name).toBe(owner.name);
   });
 
-  await test.step("once the property is of the captor, the deals of the colleague say only that it is not available", async () => {
-    await send(bruno, "POST", `/properties/${house}/side-requests`, { belongs_to: "captor" });
-    const [request] = await get<Schemas["PropertySideRequestDto"][]>(context, `/properties/side-requests?property_id=${house}`);
-    await send(context, "POST", `/properties/${house}/side-requests/${request!.id}/accept`);
-    expect((await call(caio, "GET", `/properties/${house}/overview`)).status).toBe(404);
-
-    for (const id of [open, sold]) {
-      const deal = await dealOf(caio, id);
-      expect(deal).toMatchObject({ is_link_unavailable: true, property_title: title });
-      expect(deal.linked_property ?? null).toBeNull();
-      expect(JSON.stringify(deal)).not.toContain(house);
-      expect((await dealOf(context, id)).linked_property).toMatchObject({ id: house });
-
-      await ofCaio.goto(`/negocios/${id}`);
-      const section = region(ofCaio, "Imóvel e valores");
-      await expect(section.getByText(unavailable)).toBeVisible();
-      await expect(section).toContainText(title);
-      await expect(section).not.toContainText("IM-0001");
-      await expect(section.getByRole("link")).toHaveCount(0);
-    }
-    // The closed one, still on the page, is not changed any more.
-    await expect(button(ofCaio, /^Desligar/)).toHaveCount(0);
+  await test.step("the property whose owner asked to be erased does not change sides, and nobody is told why", async () => {
+    const asked = await call(bruno, "POST", `/properties/${house}/side-requests`, { belongs_to: "captor" });
+    expect(asked.status).toBe(409);
+    expect(asked.body).toMatchObject({
+      error: { message: "Este imóvel não pode mudar de lado agora. Fale com o titular ou um administrador." },
+    });
   });
 
-  await test.step("and the open one is freed from it", async () => {
+  await test.step("once the other one is of the captor, the deal of the colleague says only that it is not available", async () => {
+    const requests = `/properties/${hiddenHouse}/side-requests`;
+    await send(bruno, "POST", requests, { belongs_to: "captor" });
+    const [request] = await get<Schemas["PropertySideRequestDto"][]>(context, `/properties/side-requests?property_id=${hiddenHouse}`);
+    await send(context, "POST", `${requests}/${request!.id}/accept`);
+    expect((await call(caio, "GET", `/properties/${hiddenHouse}/overview`)).status).toBe(404);
+
+    const deal = await dealOf(caio, open);
+    expect(deal).toMatchObject({ is_link_unavailable: true, property_title: hidden.title });
+    expect(deal.linked_property ?? null).toBeNull();
+    for (const secret of [hiddenHouse, captor.name]) expect(JSON.stringify(deal)).not.toContain(secret);
+    expect((await dealOf(context, open)).linked_property).toMatchObject({ id: hiddenHouse });
+
     await ofCaio.goto(`/negocios/${open}`);
+    const section = region(ofCaio, "Imóvel e valores");
+    await expect(section.getByText(unavailable)).toBeVisible();
+    await expect(section).toContainText("Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.");
+    await expect(section).toContainText(hidden.title);
+    for (const secret of ["IM-0002", captor.name]) await expect(section).not.toContainText(secret);
+    await expect(section.getByRole("link")).toHaveCount(0);
+  });
+
+  await test.step("and is freed from it", async () => {
     await button(ofCaio, /^Desligar/).click();
     await ofCaio.getByRole("alertdialog").getByRole("button", { name: "Desligar", exact: true }).click();
     await expect(ofCaio.getByText("Imóvel desligado.")).toBeVisible();
     await expect(region(ofCaio, "Imóvel e valores").getByText(unavailable)).toHaveCount(0);
-    expect(await dealOf(caio, open)).toMatchObject({ is_link_unavailable: false, property_title: title });
+    expect(await dealOf(caio, open)).toMatchObject({ is_link_unavailable: false, property_title: hidden.title });
   });
 });
 
@@ -260,6 +268,94 @@ test("the answer No erases who only owned the sold property, and the deal stays"
     await expect(heading(page, buyer.name)).toBeVisible();
     await expect(region(page, "Imóvel e valores")).toContainText(title);
     await expect(region(page, "Imóvel e valores")).toContainText(unavailable);
+    // A closed deal is not changed any more.
+    await expect(button(page, /^Desligar/)).toHaveCount(0);
     await expect(page.getByRole("main")).not.toContainText(owner.name);
+  });
+});
+
+test("the captor follows the stage of the deal of a colleague, and reads nothing else of it", async ({ context, newContext }) => {
+  const { bruno, caio, seller, members, house } = await signUpTeam(context, newContext, street);
+  const buyer = await register(caio, "Rui Secreto Inventado");
+  const value_cents = 43_210_987;
+  const { id: deal } = await send<Schemas["SavedDealDto"]>(caio, "POST", "/deals", {
+    contact_id: buyer.id,
+    intent: "buy",
+    property_id: house,
+    value_cents,
+  });
+  const [ofAna, ofBruno, ofCaio] = [await context.newPage(), await bruno.newPage(), await caio.newPage()];
+  const toBruno = answersTo(ofBruno);
+  const [onHome, onRecord] = ["Seus imóveis em negociação", "Negócios de outras pessoas"].map((name) => region(ofBruno, name));
+  const today = businessDate().split("-").reverse().join("/");
+
+  /** The first page and the record, each opened again. */
+  async function expectStage(stage: string) {
+    for (const [path, block] of [["/", onHome!], [`/imoveis/${house}`, onRecord!]] as const) {
+      await ofBruno.goto(path);
+      const row = block.getByRole("listitem");
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText("Rui I.");
+      await expect(row).toContainText(stage);
+      await expect(row).toContainText(`desde ${today}`);
+      await expect(block).not.toContainText(seller.name);
+    }
+    await expect(onRecord!.getByRole("link")).toHaveCount(0);
+  }
+
+  await test.step("on the first page and in the record, from the start", () => expectStage("Recebida"));
+
+  await test.step("the colleague moves the deal, and the captor reads the new stage", async () => {
+    await ofCaio.goto(`/negocios/${deal}`);
+    await button(ofCaio, "Mover para").click();
+    await ofCaio.getByRole("dialog").getByRole("radio", { name: "Visita", exact: true }).click();
+    await ofCaio.getByRole("dialog").getByRole("button", { name: "Mover" }).click();
+    await expect(ofCaio.getByText(`Negócio de ${buyer.name} movido para Visita.`)).toBeVisible();
+    await expectStage("Visita");
+  });
+
+  await test.step("the owner of the agency changes what that stage says to the captor", async () => {
+    await ofAna.goto("/configuracoes/funil");
+    await button(ofAna, "Alterar etapa do captador em Visita").click();
+    const sheet = ofAna.getByRole("dialog", { name: "Etapa para o captador" });
+    await sheet.getByRole("radio", { name: "Proposta" }).click();
+    await sheet.getByRole("button", { name: "Salvar" }).click();
+    await expect(ofAna.getByText("Etapa para o captador alterada.")).toBeVisible();
+    await expectStage("Proposta");
+    // The board of the colleague keeps its own name.
+    const stages = await get<Schemas["StageDto"][]>(caio, "/stages");
+    expect(stages.find(({ simple_stage, name }) => name === "Visita" && simple_stage === "proposal")?.id).toBe((await dealOf(caio, deal)).stage_id);
+  });
+
+  await test.step("nothing that the captor received tells the contact, the value nor who looks after it", async () => {
+    const followed = await get<Schemas["FollowedDealDto"][]>(bruno, `/properties/${house}/followed-deals`);
+    expect(followed).toEqual([{ stage: "proposal", since: expect.any(String), customer_name: "Rui I." }]);
+    const answered = await toBruno();
+    expect(answered).toContain('"Rui I."');
+    for (const secret of [deal, buyer.id, buyer.name, "Secreto", buyer.whatsapp.slice(-9), String(value_cents)]) expect(answered).not.toContain(secret);
+    expect((await call(bruno, "GET", `/deals/${deal}`)).status).toBe(404);
+  });
+
+  await test.step("who is not the captor any more follows nothing", async () => {
+    const { version } = await get<Schemas["PropertyDto"]>(context, `/properties/${house}`);
+    const member_id = members.find(({ name }) => name === seller.name)!.id;
+    await send(context, "PUT", `/properties/${house}/captor`, { member_id, version });
+    expect((await call(bruno, "GET", `/properties/${house}/followed-deals`)).status).toBe(403);
+
+    // The page that was open reads again when it is looked at.
+    await expect(onRecord!).toBeVisible();
+    await ofBruno.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await expect(onRecord!).toHaveCount(0);
+    await expect(heading(ofBruno, title)).toBeVisible();
+
+    const read = ofBruno.waitForResponse((response) => new URL(response.url()).pathname === "/api/followed-deals");
+    await ofBruno.goto("/");
+    expect((await (await read).json()).data).toEqual([]);
+    await expect(heading(ofBruno, /./)).toBeVisible();
+    await expect(onHome!).toHaveCount(0);
+
+    // The new captor already sees this deal, so it is not one of others.
+    await ofCaio.goto(`/imoveis/${house}`);
+    await expect(region(ofCaio, "Negócios de outras pessoas")).toContainText("Nenhum negócio de outra pessoa com este imóvel.");
   });
 });

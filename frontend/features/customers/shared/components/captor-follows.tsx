@@ -24,7 +24,7 @@ export function CaptorWillFollow({
   return (
     <FollowedNote>
       <strong className="font-semibold">{listing.captor?.name ?? "Quem capta o imóvel"} vai acompanhar este negócio:</strong>{" "}
-      vê a etapa, a data, o primeiro nome do cliente e a inicial do sobrenome. Não vê contato, valor nem anotações.
+      vê a etapa, a data, o primeiro nome do comprador e a inicial do sobrenome. Não vê contato, valor nem anotações.
     </FollowedNote>
   );
 }
