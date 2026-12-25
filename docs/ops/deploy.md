@@ -216,7 +216,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | What leaves of the properties with a customer to be erased | `20261228170000` | `customers/migrations/20261228170000_customers_confirmed_erasures.sql` |
 | A request to erase that waits to be confirmed again | `20261228171000` | `customers/migrations/20261228171000_customers_erasure_items.sql` |
 | The same, for a customer who left with a broker | `20261228172000` | `customers/migrations/20261228172000_customers_departure_items.sql` |
-| What keeps a deal from being registered twice | `20261229100000` | `customers/migrations/20261229100000_customers_deal_action.sql` |
+| What keeps a deal from being registered twice | `20261229120000` | `customers/migrations/20261229120000_customers_deal_action.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
