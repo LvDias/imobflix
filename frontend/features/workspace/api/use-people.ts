@@ -79,14 +79,38 @@ export function useUpdateMember(id: string) {
   });
 }
 
+// Nobody knows whether a removal without an answer was done: only the list of the members says it. Without network the
+// reading waits for it, also with another page on the screen.
+function tellIfMemberIsGone(client: QueryClient, id: string) {
+  const isGone = async ({ signal }: { signal: AbortSignal }) => {
+    for (let page = 1; ; page++) {
+      const { data, error, response } = await api.GET("/api/members", {
+        params: { query: { page, per_page: 100 } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      if (data.data.some((member) => member.id === id)) return false;
+      if (page * data.meta.per_page >= data.meta.total) return true;
+    }
+  };
+  client.fetchQuery({ queryKey: [...peopleKey, "is-gone", id], queryFn: isGone, retry: 2, gcTime: 0 }).then(
+    (gone) => {
+      if (gone) tellMemberIsGone();
+    },
+    // Still unknown: the lists of each tab are read again as usual.
+    () => {},
+  );
+}
+
 export function useRemoveMember(id: string) {
+  const client = useQueryClient();
   return usePeopleMutation(async () => {
     try {
       const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
       if (!data) throw new ApiError(response, error);
     } catch (error) {
-      // Without an answer the member may be gone.
-      if (!(error instanceof ApiError) || error.status === 404 || error.status >= 500) tellMemberIsGone();
+      if (error instanceof ApiError && error.status === 404) tellMemberIsGone();
+      else if (!(error instanceof ApiError) || error.status >= 500) tellIfMemberIsGone(client, id);
       throw error;
     }
     tellMemberIsGone();

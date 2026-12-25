@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
@@ -629,7 +630,24 @@ describe("the page left behind", () => {
 
 it.each([
   ["when a member is removed", () => HttpResponse.json({ data: bia }), true],
-  ["when the answer is lost", () => HttpResponse.error(), true],
+  ["when somebody else had removed the member", () => fail(404, null, "Não encontrado", "not_found"), true],
+  ["when the answer is lost and the member left the list", () => {
+    members = [ana, caio];
+    return HttpResponse.error();
+  }, true],
+  ["and not when the member is still in the list, on another page of it", () => {
+    server.use(
+      http.get("*/api/members", ({ request }) => {
+        const number = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json({ data: number === 1 ? [ana, caio] : [bia], meta: { page: number, per_page: 100, total: 101 } });
+      }),
+    );
+    return HttpResponse.error();
+  }, false],
+  ["and not when nothing answers", () => {
+    server.use(http.get("*/api/members", () => HttpResponse.error()));
+    return HttpResponse.error();
+  }, false],
   ["and not when it is refused", () => fail(409, null, "Não dá", "refused"), false],
 ] as const)("tells every tab %s", async (_when, answer, isTold) => {
   const channel = new BroadcastChannel("customer-erasure");
@@ -641,9 +659,33 @@ it.each([
   await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  if (isTold) expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" });
-  else expect(told).not.toHaveBeenCalled();
+  if (isTold) await waitFor(() => expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(told).toHaveBeenCalledTimes(isTold ? 1 : 0);
+});
+
+it("without network, tells every tab only when it is back and the member left the list", async () => {
+  const channel = new BroadcastChannel("customer-erasure");
+  onTestFinished(() => {
+    channel.close();
+    onlineManager.setOnline(true);
+  });
+  const told = vi.fn();
+  channel.onmessage = ({ data }) => told(data);
+  server.use(
+    http.delete("*/api/members/m-bia", () => {
+      members = [ana, caio];
+      onlineManager.setOnline(false);
+      return HttpResponse.error();
+    }),
+  );
+  renderPage(<MembersPage />);
+  await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(told).not.toHaveBeenCalled();
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(told).toHaveBeenCalledTimes(1));
 });
 
 it("does not bring the names back when a reading fails after the refusal", async () => {

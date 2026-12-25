@@ -23,12 +23,14 @@ export function PagePermission({ children }: { children: React.ReactNode }) {
   );
 }
 
-// `children`: what takes the place of the page, and of the ones left behind in it, when the person may not see it.
-function Allowed({ page, children }: { page: React.ReactNode; children: React.ReactNode }) {
+// `children`: what takes the place of the page when the person may not see it. The ones left behind go too, unless it is
+// `alone`: the page of a single part, with the others still there and their text in them.
+function Allowed({ page, alone = false, children }: { page: React.ReactNode; alone?: boolean; children: React.ReactNode }) {
   const hasUnsavedText = useUnsavedText();
-  return (
-    <PageOrRefusal page={page} refusal={children} hasText={() => hasTypedInSheet() || hasUnsavedText({ ignoresSending: true, onlyTyped: true })} />
-  );
+  const hasText = () =>
+    hasTypedInSheet(undefined, { onlyShown: alone }) ||
+    hasUnsavedText({ ignoresSending: true, onlyTyped: true, onlyShown: alone });
+  return <PageOrRefusal page={page} refusal={children} hasText={hasText} />;
 }
 
 // The page goes in the same commit that refuses it, and only a class can read the document before that.
@@ -55,7 +57,7 @@ function Forbidden({ title }: { title: string }) {
 
 // A part of Imóveis with a key of its own, which PagePermission does not know.
 export function DevelopmentsOnly({ children }: { children: React.ReactNode }) {
-  return <Allowed page={children}>{!useCurrentUser().data?.developments_enabled && <TurnedOff />}</Allowed>;
+  return <Allowed page={children} alone>{!useCurrentUser().data?.developments_enabled && <TurnedOff />}</Allowed>;
 }
 
 // A part of Imóveis with a key and a permission of its own, which PagePermission does not know.
@@ -63,7 +65,7 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const canSee = user?.workspace?.permissions.includes("customer:document");
   return (
-    <Allowed page={children}>
+    <Allowed page={children} alone>
       {!user?.rental_months_enabled ? <TurnedOff /> : !canSee && <Forbidden title="Aluguéis do mês" />}
     </Allowed>
   );

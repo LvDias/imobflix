@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
-import { PagePermission } from "./page-permission";
+import { PagePermission, RentalMonthsOnly } from "./page-permission";
 import { createQueryClient } from "./providers";
 
 type User = components["schemas"]["CurrentUserDto"];
@@ -41,6 +41,38 @@ const sheet = (state: { dirty: boolean; pending: boolean }) => (
 );
 
 afterEach(() => void toast.dismiss());
+
+it("takes the focus to the title also with nothing typed", async () => {
+  const lose = open(sheet({ dirty: false, pending: false }));
+  await lose();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Financeiro" })).toHaveFocus());
+});
+
+it.each([
+  ["of another page, left behind and still there", false, 0],
+  ["of its own", true, 1],
+])("in the page of a single part, looks at the sheet %s", async (_which, isShown, notices) => {
+  const client = createQueryClient();
+  const reader = (...permissions: string[]) => ({ ...as("finance:access", ...permissions), rental_months_enabled: true }) as User;
+  client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
+  client.setQueryData(currentUserKey, reader("customer:document"));
+  const typed = sheet({ dirty: true, pending: false });
+  render(
+    <QueryClientProvider client={client}>
+      <main>
+        {!isShown && typed}
+        <RentalMonthsOnly>{isShown ? typed : <p>Aluguéis</p>}</RentalMonthsOnly>
+      </main>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const footer = document.querySelector<HTMLElement>("[data-slot=form-sheet-footer]")!;
+  footer.checkVisibility = () => isShown;
+  act(() => void client.setQueryData(currentUserKey, reader()));
+  expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.queryAllByText(lost)).toHaveLength(notices);
+});
 
 it("says that the text of a sheet is gone with the page, once, and takes the focus to the title", async () => {
   const lose = open(sheet({ dirty: true, pending: false }));

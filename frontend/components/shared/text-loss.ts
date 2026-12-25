@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { focusNext } from "./focus-next";
 import { lastingNotice } from "./lasting-notice";
-import { shownTitle } from "./shown-element";
+import { isShown, shownTitle } from "./shown-element";
 
 const listeners = new Set<() => void>();
 
@@ -17,10 +17,11 @@ export function onTextLossSaid(listener: () => void) {
 
 // In a sheet of the page (SheetPage), or of any. What is being sent says by itself what came of it, and a sheet on its way
 // out was closed by the person.
-export function hasTypedInSheet(page?: string, { orSending = false } = {}) {
+export function hasTypedInSheet(page?: string, { orSending = false, onlyShown = false } = {}) {
   const ofPage = page === undefined ? "" : `[data-page="${page}"]`;
   const footer = `[data-slot=form-sheet-footer]${ofPage}[data-dirty]${orSending ? "" : ":not([data-pending])"}`;
-  return document.querySelector(`[role=dialog][data-state=open] ${footer}`) !== null;
+  const typed = [...document.querySelectorAll<HTMLElement>(`[role=dialog][data-state=open] ${footer}`)];
+  return typed.some((sheet) => !onlyShown || isShown(sheet));
 }
 
 export function sayTextIsLost() {
