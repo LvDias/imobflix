@@ -31,24 +31,32 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   const [leaving, setLeaving] = useState<Leaving>();
   const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
   const stopped = useRef(false);
+  // The still copy has other fields, which nobody typed in.
+  const lossAtStop = useRef<string>(undefined);
   const erasedAt = useRef(-Infinity);
   const hasUnsavedText = useUnsavedText();
   // While what was typed is still on the screen. What was being sent counts: the API refused it.
-  const ofSuspended = useEffectEvent((): Leaving => {
+  const typedLoss = useEffectEvent(() => {
     const typed = new Set<Element>(typedSheets(undefined, { orSending: true }));
     hasUnsavedText({ onlyTyped: true, into: typed });
-    const loss = lossOf([...typed]);
-    return { path: pageAddress(), notice: loss ? { warning: loss } : undefined };
+    return lossOf([...typed]);
+  });
+  const ofSuspended = useEffectEvent(({ path = pageAddress(), notice }: Leaving): Leaving => {
+    const said = typeof notice === "object" ? notice.warning : undefined;
+    const loss = stopped.current ? lossAtStop.current : typedLoss();
+    const warning = [said, loss].filter(Boolean).join(" ");
+    return { path, notice: warning ? { warning } : undefined };
   });
 
   useEffect(
     () =>
       watchPage({
         leave: (next) => {
-          const leaving = next.suspended ? ofSuspended() : next;
+          const leaving = next.suspended ? ofSuspended(next) : next;
           setLeaving((current) => current ?? leaving);
         },
         stop: (accountName) => {
+          lossAtStop.current = typedLoss();
           stopped.current = true;
           // The screen may still show the customer: the live page takes a moment to forget one.
           if (performance.now() - erasedAt.current < 1_000) return leavePage();

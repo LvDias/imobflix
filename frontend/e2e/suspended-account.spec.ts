@@ -94,3 +94,24 @@ test("suspended with text being typed: nothing of the account stays, not even in
   await page.reload();
   await expect(page.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
 });
+
+test("suspended while another tab opens a second account: the first tab keeps nothing of it", async ({ page, context }) => {
+  const session = await serve(context, { suspended: false });
+  await page.goto("/clientes");
+  await expect(page.getByText(customer.name).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Texto digitado");
+  session.suspended = true;
+  const second = await context.newPage();
+  await second.goto("/");
+  await second.getByRole("button", { name: /^Conta Dois/ }).click();
+  await expect(second.getByRole("navigation", { name: "Principal" }).filter({ visible: true })).toBeVisible();
+
+  await page.bringToFront();
+  await expect(page.getByText(`A conta ${mine.name} está suspensa. O que você digitou não foi salvo.`)).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator("[data-account-changed]")).toHaveCount(0);
+  const text = await page.evaluate(() => document.documentElement.textContent);
+  expect(text).not.toContain(customer.name);
+  expect(text).not.toContain("Texto digitado");
+});

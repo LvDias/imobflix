@@ -77,7 +77,13 @@ export function confirmPerson(user: CurrentUser) {
     throw new Error("The account of this page is no longer the active one");
   }
   if (personId === id && account) {
-    if (workspace && workspaces.some((own) => own.id === account.id)) stopPage();
+    const own = workspaces.find((other) => other.id === account.id);
+    if (own?.is_suspended) {
+      // Never a still copy: nobody opens a suspended account, so what was read of it goes too.
+      watch.leave({ suspended: true, path: "/", notice: { warning: `A conta ${own.name} está suspensa.` } });
+      throw new Error("The account of this page was suspended");
+    }
+    if (workspace && own) stopPage();
     watch.leave({
       lostAccount: { personId, name: account.name, choosing: !workspace && workspaces.length > 0 },
     });
