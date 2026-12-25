@@ -11,6 +11,7 @@ import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet"
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { usePlaces, usePropertyWrites, type Property } from "../../shared/api/use-properties";
 import { CategorySelect } from "../../shared/components/category-select";
@@ -24,7 +25,7 @@ const purposes = keysOf(purposeLabels).map((value) => ({ value, label: purposeLa
 
 export function NewPropertyForm({ onCreated }: { onCreated: (property: Property) => void }) {
   const id = useId();
-  const [actionId] = useState(() => crypto.randomUUID());
+  const actionIdOf = useActionId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
@@ -41,7 +42,7 @@ export function NewPropertyForm({ onCreated }: { onCreated: (property: Property)
   const submit = form.handleSubmit(
     async (values) => {
       setFailure(undefined);
-      const body = toNewProperty(values, actionId);
+      const body = toNewProperty(values, actionIdOf(values));
       if (!body) return;
       try {
         onCreated(await registerProperty(body));
