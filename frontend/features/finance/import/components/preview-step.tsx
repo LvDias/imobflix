@@ -134,7 +134,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
               <ul className="list-disc space-y-1 pl-4">
                 <li>
                   Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como
-                  efetivado no que já está lá.
+                  efetivado no que já está lá. Vale também se o valor caiu diferente: imposto, divisão ou parcelas juntas.
                 </li>
                 <li>
                   Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe

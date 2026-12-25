@@ -132,7 +132,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 ### Financeiro, in this slice
 
-26. **P4c1 creates no entry.** The control says, once, where it is turned on: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." †, or, when the tenant pays the landlord, "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." † So nothing can be counted twice by Imobflix.
+26. **P4c1 creates no entry.** The control says, once, where it is turned on: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." †, or, when the tenant pays the landlord, "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato." † So nothing can be counted twice by Imobflix itself, but the person can: the same fee may come with the statement, or as the commission of a deal. The sheets say so, and nothing checks it before P4c2.
 
 ## P4c2. The fee in Financeiro
 

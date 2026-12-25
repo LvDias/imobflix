@@ -182,6 +182,25 @@ describe("recording", () => {
     expect(amount()).toHaveValue("80,00");
   });
 
+  it("says where the same money may already be, one text at a time", async () => {
+    const statement = "No Financeiro, lance este valor só se ele não veio pelo extrato.";
+    const deal = "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo.";
+    const { unmount } = record("fee", paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } }));
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(statement));
+    expect(screen.queryByText(deal)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Comissão da locação" }));
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+    expect(screen.queryByText(statement)).not.toBeInTheDocument();
+    unmount();
+
+    record("deduction", paid({ brokerage: { missing: 250_000, fits: 225_000 } }));
+    const reason = screen.getByLabelText("Motivo do desconto");
+    await userEvent.selectOptions(reason, "Conserto");
+    expect(screen.queryByText(/Financeiro|Comissões/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(reason, "Comissão da locação");
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+  });
+
   it("starts with the brokerage when it is all that is missing", () => {
     record("fee", paid({ way: "direct", feeToReceive: 0, brokerage: { missing: 250_000, fits: 0 } }));
     expect(screen.getByRole("radio", { name: "Comissão da locação" })).toBeChecked();
@@ -352,7 +371,7 @@ describe("turning the control on", () => {
     },
     {
       way: "direct" as const,
-      text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá.",
+      text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato.",
     },
   ])("says what goes to Financeiro ($way)", ({ way, text }) => {
     show(<RentalControlForm {...shared} start={{ ...start, way }} save={save} />);

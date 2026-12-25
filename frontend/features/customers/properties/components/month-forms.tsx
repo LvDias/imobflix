@@ -184,6 +184,14 @@ function billsText({ actions, amounts, deducted }: MonthDetail) {
   return `Este mês inclui ${bills.join(" e ")}. Se foi você quem pagou, registre o desconto antes do repasse.`;
 }
 
+// The same money may already be in Financeiro. One text at a time.
+function countedText(kind: RecordKind, values: Pick<RecordValues, "feeKind" | "reason">) {
+  if (isBrokerage(kind, values)) {
+    return "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo.";
+  }
+  return kind === "fee" ? "No Financeiro, lance este valor só se ele não veio pelo extrato." : undefined;
+}
+
 const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
 // Who left the rental receives nothing else.
 const landlordsNow = ({ landlords }: MonthDetail) => landlords.filter(({ isLandlord }) => isLandlord);
@@ -231,6 +239,8 @@ export function MonthRecordForm({
   const paysOwner = kind === "transfer" || kind === "deduction";
   const billsId = useId();
   const bills = kind === "transfer" ? billsText(month) : undefined;
+  const countedId = useId();
+  const counted = countedText(kind, { feeKind, reason });
 
   // It was given for the amount, the day and the person that were on the screen.
   function clearTick() {
@@ -350,6 +360,11 @@ export function MonthRecordForm({
           )}
         />
       )}
+      {counted && (
+        <p id={countedId} className="text-sm">
+          {counted}
+        </p>
+      )}
       {!onlyCharges && (
         <FormField
           label="Valor"
@@ -359,7 +374,7 @@ export function MonthRecordForm({
           {(field) => (
             <MoneyField
               {...field}
-              aria-describedby={`${field["aria-describedby"]} ${missingId}${bills ? ` ${billsId}` : ""}`}
+              aria-describedby={[field["aria-describedby"], missingId, bills && billsId, counted && countedId].filter(Boolean).join(" ")}
               {...register("amount", { onChange: clearTick })}
               onFocus={selectAll}
             />
@@ -628,7 +643,7 @@ export function RentalControlForm({
         <p className="text-sm">
           {start.way === "account"
             ? "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
-            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá."}
+            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato."}
         </p>
       )}
     </PropertyForm>
