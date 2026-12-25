@@ -25350,7 +25350,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read",
+            "description": "refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read",
             "content": {
               "application/json": {
                 "schema": {
@@ -25511,7 +25511,7 @@
             }
           },
           "409": {
-            "description": "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner",
+            "description": "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering",
             "content": {
               "application/json": {
                 "schema": {
