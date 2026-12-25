@@ -171,7 +171,7 @@ async fn a_customer_removed_while_the_rental_is_saved_does_not_enter_it(pool: Pg
 }
 
 /// It started and ended on these days. The answer is its address and its body, in version 2.
-async fn ended_rental(
+pub(super) async fn ended_rental(
     router: &Router,
     session: &str,
     ready: &Ready,
@@ -196,7 +196,12 @@ async fn ended_rental(
     (one, body["terms"].clone())
 }
 
-async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> (u16, Value) {
+pub(super) async fn anonymize(
+    router: &Router,
+    session: &str,
+    id: &str,
+    name: &str,
+) -> (u16, Value) {
     let body = shown_to_go(router, session, id, name).await;
     let uri = format!("/api/contacts/{id}/anonymize");
     call(router, session, "POST", &uri, body).await

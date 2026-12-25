@@ -347,7 +347,7 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing"
+    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
 )]
 struct PropertyRentalMonthDetailDto {
     #[serde(flatten)]
@@ -893,7 +893,7 @@ impl From<SumAccountMonthsResponse> for AccountRentalMonthSummaryResponse {
     }
 }
 
-/// `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
+/// `month_changed`: the contract or the month is not the one of the page; read it again. `person_erased`: somebody of the rental was anonymized, and only removing a record still works. `receipt_returned`: the excess would be less than what was already returned. `has_records`: the month, or the rental, has a record not removed.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum PropertyRentalMonthRefusalDto {
