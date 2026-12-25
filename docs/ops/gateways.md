@@ -102,6 +102,8 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
    ```
 
    It refuses an image that a container uses. Never add `-f`.
+
+   If the free space does not change after the first one, stop and go to step 5: the build cache of the server may still hold the same layers, and it is not only ours to clean.
 5. **Not enough?** Ask for a bigger disk.
 
 **Never here:** `docker system prune`, `docker image prune`, `docker builder prune`, which also clean the other projects, and any command with `volume`, which can erase the database and the files.
