@@ -92,7 +92,7 @@ pub(super) struct RequestRow {
     question_told_on: Option<Date>,
     pub(super) is_refused: bool,
     /// The customer left with the broker: only the copy of the agency is erased, and nothing is waited for.
-    has_departed: bool,
+    pub(super) has_departed: bool,
     /// By an owner or admin, to what who left recorded: no term is left.
     is_agreed: bool,
 }

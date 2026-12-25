@@ -1220,16 +1220,13 @@ async fn asks_about_an_owner_who_leaves(pool: PgPool, keeps_data: bool) {
     waiting.takes_the_property(*second, "lose").await;
     assert_eq!(text(pool, REQUEST).await, "open t - t");
 
-    // The customers have their copy, and the days to contest are over: what still holds it is the property.
+    // The customers have their copy, and what still holds the request is the property.
     let auth = auth_context(app.clone(), Arc::default(), Arc::default());
-    let copies = customers::departure_copies(&customers_context(app, &auth));
+    let context = customers_context(app, &auth);
+    let copies = customers::departure_copies(&context);
     copies.handle(clock::now()).await.unwrap();
     let copied = "SELECT count(*)::text FROM customers.departure_packages";
     assert_eq!(text(pool, copied).await, "3");
-    sqlx::query("UPDATE customers.erasure_requests SET contest_until = current_date - 2")
-        .execute(pool)
-        .await
-        .unwrap();
     // The first run only reminds who answers.
     for days in [40, 41] {
         days_later(app, days).await;
@@ -1250,11 +1247,24 @@ async fn asks_about_an_owner_who_leaves(pool: PgPool, keeps_data: bool) {
         true => "open f 2031-01-10 t",
         false => "open f - t",
     };
+    // At once, also before the last day to contest: who left contests nothing.
+    let ahead = "SELECT (contest_until > current_date)::text FROM customers.erasure_requests";
+    assert_eq!(text(pool, ahead).await, "true");
+    assert_eq!(text(pool, REQUEST).await, expected);
     days_later(app, 42).await;
     assert_eq!(text(pool, REQUEST).await, expected);
     assert!(!closing_questions::is_erased(pool, *owner).await);
 
+    let copies = customers::departure_property_copies(&context);
+    copies.handle(clock::now()).await.unwrap();
+    let copied = "SELECT count(*)::text FROM properties.departure_packages";
+    assert_eq!(text(pool, copied).await, "1");
     if keeps_data {
+        // Now only the yes holds it.
+        days_later(app, 43).await;
+        assert_eq!(text(pool, REQUEST).await, expected);
+        assert!(!closing_questions::is_erased(pool, *owner).await);
+
         closing_questions::reopen(router, of_ana, *first).await;
         assert_eq!(text(pool, REQUEST).await, "open f - t");
         closing_questions::close(router, of_ana, *first).await;
@@ -1265,10 +1275,7 @@ async fn asks_about_an_owner_who_leaves(pool: PgPool, keeps_data: bool) {
     assert_eq!(text(pool, left).await, "3");
     assert_eq!(text(pool, FATES).await, "1 t t t 3");
 
-    // Out of the property, nothing holds it any more.
-    let out = "DELETE FROM properties.owners WHERE contact_id = $1";
-    run(pool, out, *owner).await;
-    days_later(app, 43).await;
+    days_later(app, 44).await;
     assert_eq!(text(pool, REQUEST).await, "applied f - t");
     assert!(closing_questions::is_erased(pool, *owner).await);
 }

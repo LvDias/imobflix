@@ -210,6 +210,7 @@ const DECIDED: [(&str, &[Decision]); 20] = [
             ("change_captor", 1, HELD),
             ("list_removed", 1, HIDES),
             ("list_repeated", 1, HIDES),
+            ("list_captured", 1, HIDES),
             ("list_captors", 1, HIDES),
             ("list_places", 1, HIDES),
             ("list_matches", 1, HIDES),
