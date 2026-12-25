@@ -195,6 +195,20 @@ test("a file imported before, in part, says what starts unticked, at 320 px with
   await expectAccessible(page, 320);
 });
 
+for (const width of [1280, 1440]) {
+  test(`the notice has lines short enough to read, in a box as wide as the page, at ${width}px`, async ({ page }) => {
+    await visit(page, { width, search: inPreview });
+    const note = page.getByRole("note").first();
+    await note.getByText("Ver o que deixar de fora").click();
+    const [box, ...texts] = await note.evaluate((alert) =>
+      [alert, ...alert.querySelectorAll("p, li")].map((each) => each.getBoundingClientRect().width),
+    );
+    expect(box).toBeGreaterThan(800);
+    expect(texts.length).toBeGreaterThan(2);
+    expect(Math.max(...texts)).toBeLessThanOrEqual(640);
+  });
+}
+
 // Everything the notice can say at once. Its height goes to the log of the run, and from there to the screen spec.
 for (const isLarge of [false, true]) {
   test(`the longest notice loses nothing ${isLarge ? "at 320 px with large text" : "at 360px"}`, async ({ page }) => {

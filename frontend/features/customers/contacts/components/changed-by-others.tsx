@@ -63,7 +63,7 @@ export function ChangedByOthers({
       {changes.length > 0 && (
         <Alert role="note">
           <History aria-hidden />
-          <AlertDescription className="w-full min-w-0 justify-items-stretch text-foreground">
+          <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch text-foreground">
             <ul className="space-y-4">
               {changes.map((change) => (
                 <ChangedItem
