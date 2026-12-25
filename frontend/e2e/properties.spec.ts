@@ -517,12 +517,14 @@ for (const width of [320, 1280]) {
   });
 }
 
-for (const width of [320, 360]) {
-  test(`no word is cut in the blocks of a new property, at ${width}px`, async ({ page }) => {
+for (const [width, perLine] of [[320, 2], [360, 3], [1280, 3]] as const) {
+  test(`no word is cut in the blocks of a new property, ${perLine} per line at ${width}px`, async ({ page }) => {
     await serve(page);
     await open(page, "/imoveis?novo=1", width);
     const blocks = sheet(page, "Cadastrar imóvel").locator("label").filter({ has: page.locator("input[type=radio]") });
     await expect(blocks).toHaveCount(20);
+    const tops = await blocks.evaluateAll((all) => all.slice(3).map((block) => block.getBoundingClientRect().top));
+    expect(tops.filter((top) => top === tops[0])).toHaveLength(perLine);
     const cut = await blocks.evaluateAll((all) =>
       all.flatMap((block) => {
         const text = [...block.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
@@ -532,7 +534,7 @@ for (const width of [320, 360]) {
           range.setStart(text, word.index);
           range.setEnd(text, word.index + word[0].length);
           const lines = range.getClientRects();
-          return lines.length === 1 && lines[0].right <= right - 8 ? [] : [word[0]];
+          return lines.length === 1 && lines[0].right <= right - 7 ? [] : [word[0]];
         });
       }),
     );

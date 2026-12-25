@@ -20,6 +20,8 @@ function freeze(original: Element, copy: Element) {
     copy.value = isDropped ? "" : original.value;
     copy.checked = original.checked;
     copy.readOnly = true;
+    // Only a text can be read only: a choice would still change with a tap.
+    if (["radio", "checkbox"].includes(original.type)) copy.disabled = true;
   } else if (original instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) {
     copy.value = original.value;
     copy.readOnly = true;
