@@ -51,6 +51,26 @@ export async function revealRegistryNumber(id: string) {
   return value;
 }
 
+export function useCaptorChange(id: string) {
+  const queryClient = useQueryClient();
+  const recordKey = ["properties", "record", id];
+  return {
+    async change(version: number, member_id: string) {
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(api.PUT("/api/properties/{id}/captor", { params: { path: { id } }, body: { version, member_id } })),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      return saved;
+    },
+    async readAgain() {
+      await queryClient.refetchQueries({ queryKey: recordKey, exact: true }, { throwOnError: true });
+      return queryClient.getQueryData<Property>(recordKey);
+    },
+  };
+}
+
 export function usePropertyWrites({ id, version }: Property) {
   const queryClient = useQueryClient();
 

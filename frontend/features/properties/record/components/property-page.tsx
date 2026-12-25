@@ -38,7 +38,7 @@ import { useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { HistorySection } from "./history-section";
-import { ListingSection } from "./listing-section";
+import { ListingSection, type CaptorSlot } from "./listing-section";
 import { LocationSection } from "./location-section";
 import { MissingSection, type MissingItem } from "./missing-section";
 import { OverviewSections } from "./overview-sections";
@@ -105,12 +105,14 @@ export function PropertyPage({
   extra = [],
   deals,
   Notice,
+  Captor,
 }: {
   id: string;
   extra?: ExtraSection[];
   deals?: DealSlots;
   // Of another feature, above every section.
   Notice?: React.ComponentType<{ property: Property }>;
+  Captor?: CaptorSlot;
 }) {
   const inAgency = useInAgency();
   const overviewQuery = usePropertyOverview(id, inAgency);
@@ -220,7 +222,7 @@ export function PropertyPage({
         )}
         {property && !property.anonymized_at && Notice && <Notice property={property} />}
         {property && canEdit && deals && <SoldNotice property={property} Deals={deals.Counts} />}
-        {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
+        {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} Captor={Captor} />}
       </div>
     </SheetPage>
   );
@@ -289,11 +291,13 @@ function Sections({
   extra,
   Deals,
   editorOf,
+  Captor,
 }: {
   property: Property;
   extra: ExtraSection[];
   Deals: DealSlots["Counts"] | undefined;
   editorOf: ReturnType<typeof useEditors>;
+  Captor: CaptorSlot | undefined;
 }) {
   const canEdit = useCanEditProperty(property);
   const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
@@ -365,7 +369,14 @@ function Sections({
         )}
         {hasSide && (
           <div className={sideClass}>
-            {listing && <ListingSection {...sections.listing} listing={listing} />}
+            {listing && (
+              <ListingSection
+                {...sections.listing}
+                listing={listing}
+                property={property}
+                Captor={anonymized_at ? undefined : Captor}
+              />
+            )}
             {side.map(draw)}
           </div>
         )}
