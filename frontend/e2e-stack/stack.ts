@@ -82,25 +82,37 @@ export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '${workspaceId}' AND role = 'owner'`);
 
-/**
- * Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. It
- * does so for every account, also the ones of the test beside this one. Its warnings are shown when the work fails.
- */
-export async function withErasuresApplied(work: () => Promise<void>) {
+/** Runs one more API while the work lasts, like that of the web but for `args`. Its warnings are shown when the work fails. */
+async function withOneMoreApi(args: string[], work: (id: string) => Promise<void>) {
   const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
   const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
-  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, Config.Image).trim();
+  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, ...args, Config.Image).trim();
   try {
-    await work();
+    await work(id);
   } catch (error) {
     const lines = logsOf(id).trimEnd().split("\n");
     const problems = lines.filter((line) => /\b(WARN|ERROR)\b|panicked/.test(line));
-    console.log(["The API started for the routines said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
+    console.log(["The API started for this test said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
     throw error;
   } finally {
     docker("rm", "-fv", id);
   }
 }
+
+/**
+ * Each API applies the erasures due as it starts, and then only every hour. It does so for every account, also the ones
+ * of the test beside this one.
+ */
+export const withErasuresApplied = (work: () => Promise<void>) => withOneMoreApi([], work);
+
+/** An API with these versions of the terms, over the same database: whoever signed up on that of the web accepted none. */
+export const withTerms = (versions: string, work: (apiUrl: string) => Promise<void>) =>
+  withOneMoreApi(["-e", `TERMS_VERSIONS=${versions}`, "-p", "127.0.0.1::8080"], async (id) => {
+    const apiUrl = `http://${docker("port", id, "8080/tcp").trim()}/api`;
+    const answers = () => fetch(`${apiUrl}/health`).then(({ status }) => status, () => 0);
+    await expect.poll(answers, { timeout: 30_000 }).toBe(200);
+    await work(apiUrl);
+  });
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>
