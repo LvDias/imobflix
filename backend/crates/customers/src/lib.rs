@@ -12,8 +12,8 @@ pub use application::repositories::traits::LostReason;
 pub use application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordTerms, ExportedProperty,
     ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
-    KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PersonRental, PersonRentalFile,
-    PropertiesPreview, PropertyAuthorizations,
+    KeptPropertyFile, KeptPropertyPhotos, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertiesPreview, PropertyAuthorizations, RentalLink,
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;

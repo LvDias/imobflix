@@ -8,8 +8,8 @@ use super::*;
 
 /// A property of Rui, and the body that rents it to Lia.
 pub(super) struct Ready {
-    rui: String,
-    lia: String,
+    pub rui: String,
+    pub lia: String,
     pub rentals: String,
     pub registration: Value,
 }
@@ -170,13 +170,12 @@ async fn a_customer_removed_while_the_rental_is_saved_does_not_enter_it(pool: Pg
     app.close().await;
 }
 
-/// It started and ended on these days. The answer is its address and its body, in version 2.
-async fn ended_rental(
+/// The answer is its address and its body, in version 1.
+pub(super) async fn registered(
     router: &Router,
     session: &str,
     ready: &Ready,
     changes: Value,
-    ended_on: &str,
 ) -> (String, Value) {
     let mut body = ready.registration.clone();
     for (field, value) in changes.as_object().unwrap() {
@@ -185,24 +184,37 @@ async fn ended_rental(
     let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
     let (status, saved) = call(router, session, "POST", &uri, body.clone()).await;
     assert_eq!(status, 201, "{saved}");
-    let one = format!(
-        "{}/{}",
-        ready.rentals,
-        saved["data"]["id"].as_str().unwrap()
-    );
+    let id = saved["data"]["id"].as_str().unwrap();
+    (format!("{}/{id}", ready.rentals), body["terms"].clone())
+}
+
+/// It started and ended on these days. The answer is its address and its body, in version 2.
+pub(super) async fn ended_rental(
+    router: &Router,
+    session: &str,
+    ready: &Ready,
+    changes: Value,
+    ended_on: &str,
+) -> (String, Value) {
+    let (one, terms) = registered(router, session, ready, changes).await;
     let ending = json!({ "version": 1, "ended_on": ended_on, "reason": "Lia mudou de cidade" });
     let ended = call(router, session, "POST", &format!("{one}/ending"), ending).await;
     assert_eq!(ended.0, 200, "{}", ended.1);
-    (one, body["terms"].clone())
+    (one, terms)
 }
 
-async fn anonymize(router: &Router, session: &str, id: &str, name: &str) -> (u16, Value) {
+pub(super) async fn anonymize(
+    router: &Router,
+    session: &str,
+    id: &str,
+    name: &str,
+) -> (u16, Value) {
     let body = shown_to_go(router, session, id, name).await;
     let uri = format!("/api/contacts/{id}/anonymize");
     call(router, session, "POST", &uri, body).await
 }
 
-fn long_ago() -> Value {
+pub(super) fn long_ago() -> Value {
     json!({ "starts_on": "2018-01-01", "adjustment_index": "IGP-M, como a Lia pediu" })
 }
 

@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use customers::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordTerms, ExportedProperty,
     ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
-    KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty, PersonRental,
-    PersonRentalFile, PropertiesPreview, PropertyAuthorizations,
+    KeptPropertyFile, KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental,
+    PersonRental, PersonRentalFile, PropertiesPreview, PropertyAuthorizations, RentalLink,
 };
 use shared_kernel::{Encryption, UseCaseError};
 use sqlx::PgConnection;
@@ -34,7 +34,11 @@ impl OwnedProperties for PropertiesOfCustomers {
     ) -> Result<Vec<PersonRental>, UseCaseError> {
         let rentals = properties::list_party_rentals(conn, workspace_id, contact_id).await?;
         let rentals = rentals.into_iter().map(|rental| PersonRental {
-            is_party: rental.is_party,
+            link: match rental.link {
+                properties::RentalLink::Party => RentalLink::Party,
+                properties::RentalLink::PaidLandlord => RentalLink::PaidLandlord,
+                properties::RentalLink::LastOwner => RentalLink::LastOwner,
+            },
             property_id: rental.property_id,
             code: rental.code,
             is_property_removed: rental.is_property_removed,
@@ -149,6 +153,15 @@ impl OwnedProperties for PropertiesOfCustomers {
             sent_at: file.sent_at,
             ended_on: file.ended_on,
         });
+        let pending = properties::list_pending_rentals(conn, workspace_id, contact_id).await?;
+        let pending = pending.into_iter().map(|rental| PendingRental {
+            is_party: rental.is_party,
+            property_id: rental.property_id,
+            code: rental.code,
+            is_property_removed: rental.is_property_removed,
+            has_money_to_transfer: rental.has_money_to_transfer,
+            has_excess_to_return: rental.has_excess_to_return,
+        });
         let files = files.into_iter().map(|file| KeptPropertyFile {
             property_id: file.property_id,
             code: file.code,
@@ -169,6 +182,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             kept_authorizations: given.kept.into_iter().map(authorizations).collect(),
             erased_authorizations: given.erased.into_iter().map(authorizations).collect(),
             rental_files: rental_files.collect(),
+            pending_rentals: pending.collect(),
         })
     }
 

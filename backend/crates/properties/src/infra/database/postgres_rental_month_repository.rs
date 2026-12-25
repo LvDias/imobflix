@@ -144,7 +144,7 @@ impl RecordRow {
     }
 }
 
-async fn read_ledger(
+pub(super) async fn read_ledger(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     rental_id: Uuid,

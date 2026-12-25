@@ -9,8 +9,8 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
-    KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PersonRental, PersonRentalFile,
-    PropertyAuthorizations,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -345,6 +345,31 @@ struct ErasedRentalFileDto {
     sent_at: OffsetDateTime,
 }
 
+#[derive(Serialize, ToSchema)]
+struct PendingRentalDto {
+    /// False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody.
+    is_party: bool,
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_property_removed: bool,
+    has_money_to_transfer: bool,
+    has_excess_to_return: bool,
+}
+
+impl From<PendingRental> for PendingRentalDto {
+    fn from(rental: PendingRental) -> Self {
+        Self {
+            is_party: rental.is_party,
+            property_id: rental.property_id,
+            code: rental.code,
+            is_property_removed: rental.is_property_removed,
+            has_money_to_transfer: rental.has_money_to_transfer,
+            has_excess_to_return: rental.has_excess_to_return,
+        }
+    }
+}
+
 impl HoldingRentalDto {
     fn new(rental: PersonRental, today: Date) -> Self {
         Self {
@@ -377,10 +402,12 @@ impl From<PersonRentalFile> for ErasedRentalFileDto {
 
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
-    /// The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago.
+    /// The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer.
     rentals: Vec<HoldingRentalDto>,
-    /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them.
+    /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer.
     erased_rental_files: Vec<ErasedRentalFileDto>,
+    /// The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money.
+    rentals_with_money: Option<Vec<PendingRentalDto>>,
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
@@ -431,10 +458,14 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
         let rentals = preview.rentals.into_iter();
         let rentals = rentals.map(|rental| HoldingRentalDto::new(rental, today));
         let rental_files = preview.in_properties.rental_files.into_iter();
+        let pending = preview.in_properties.pending_rentals.into_iter();
         Self {
             data: AnonymizationPreviewDto {
                 rentals: rentals.collect(),
                 erased_rental_files: rental_files.map(Into::into).collect(),
+                rentals_with_money: preview
+                    .reads_documents
+                    .then(|| pending.map(Into::into).collect()),
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 same_person: same_person.collect(),

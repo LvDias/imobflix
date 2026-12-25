@@ -91,8 +91,8 @@ pub use privacy_repository::{
     ExportedErasureRequest, ExportedFollowUp, ExportedLandlordTerms, ExportedOwnershipRequest,
     ExportedPreviousContact, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
     ExportedRentAdjustment, ExportedRental, KeptPropertyFile, KeptPropertyPhotos, KeptValue,
-    MergeResult, OwnedProperty, PersonRental, PersonRentalFile, PrivacyRepository,
-    PropertiesPreview, PropertyAuthorizations, RemovedContact, SamePerson, SharedDeal,
+    MergeResult, OwnedProperty, PendingRental, PersonRental, PersonRentalFile, PrivacyRepository,
+    PropertiesPreview, PropertyAuthorizations, RemovedContact, RentalLink, SamePerson, SharedDeal,
     ShownToErase,
 };
 pub use site_lead_repository::{
