@@ -198,7 +198,9 @@ fn showing_the_active_account(router: Router) -> Router {
                     let me = api.oneshot(me).await.unwrap().into_body();
                     let me = to_bytes(me, usize::MAX).await.unwrap();
                     let me: Value = serde_json::from_slice(&me).unwrap_or_default();
-                    if let Some(id) = me["data"]["workspace"]["id"].as_str() {
+                    let me = &me["data"];
+                    let pending = &me["pending_terms"]["active_workspace_id"];
+                    if let Some(id) = me["workspace"]["id"].as_str().or(pending.as_str()) {
                         let id = id.parse().unwrap();
                         request.headers_mut().insert(SHOWN_WORKSPACE, id);
                     }
@@ -492,7 +494,8 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 18] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
+    "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
     "/api/terms",
@@ -737,6 +740,7 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}/deals/{deal_id}/commission-answer",
         "/api/departures/{id}/deals/{deal_id}/contest",
         "/api/departures/{id}/requests",
+        "/api/me/requests-to-answer",
         "/api/departures/{id}/customers/search",
         "/api/departures/{id}/customers/{contact_id}/requests",
         "/api/broker-requests",

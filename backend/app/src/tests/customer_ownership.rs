@@ -671,7 +671,9 @@ const ABOUT_NO_CUSTOMER: [&str; 12] = [
 ];
 
 // Proved in departures.rs: one side is the person who left, and the other owner and admin.
-const OF_A_DEPARTURE: [&str; 17] = [
+const OF_A_DEPARTURE: [&str; 18] = [
+    // Proved in before_terms.rs: only what waits for the reader.
+    "GET /api/me/requests-to-answer",
     "POST /api/departures/{id}/customers/search",
     "POST /api/departures/{id}/customers/{contact_id}/requests",
     "GET /api/broker-requests",

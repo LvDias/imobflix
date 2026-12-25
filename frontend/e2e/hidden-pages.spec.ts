@@ -2021,6 +2021,8 @@ test.describe("Financeiro left behind", () => {
     await page.goto("/clientes");
     await expect(title(page, "Clientes")).toBeVisible();
     await page.getByRole("link", { name: "Financeiro" }).filter({ visible: true }).first().click();
+    // The page writes the book in the address as it opens, and a tap at that very moment is lost.
+    await expect(page).toHaveURL(/livro=empresa/);
     await page.getByRole("link", { name: "Cobranças" }).filter({ visible: true }).first().click();
     await expect(title(page, "Cobranças")).toBeVisible();
     await page.getByRole("combobox", { name: "Livro" }).filter({ visible: true }).selectOption("pessoal");

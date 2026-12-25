@@ -10,9 +10,22 @@ Criteria 9 to 15 of `../legal-and-own-account.md`. API: `GET /api/me` (`pending_
 
 The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts of the version asked in a new tab (`/termos/{versão}`), the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
 
-- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas contas ficam fechadas para você. Não aceitar não apaga nada." †, "Em Segurança, você cuida do seu acesso e baixa os seus dados." †, "Suas conversas", "Abrir Segurança" and "Sair". An owner (`owns_an_account`) also reads that the others go on using, and "Quer excluir a conta? Fale com o suporte." † Before agencies and the departure of a broker are turned on, whoever did not accept has to be able to see and answer the request of a customer.
+- Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas contas ficam fechadas para você. Não aceitar não apaga nada." †, "Em Segurança, você cuida do seu acesso e baixa os seus dados." †, "Suas conversas", "Abrir Segurança" and "Sair". An owner (`owns_an_account`) also reads that the others go on using, and "Quer excluir a conta? Fale com o suporte." †
 - A newer version came meanwhile: "Os textos mudaram de novo. Leia antes de aceitar.", the box unticked and with the focus.
 - A version that only tells has no box.
+
+## Requests of customers (`/novos-termos/pedidos`)
+
+A customer asks to have data erased or corrected, and silence erases: whoever did not accept the new terms sees and answers it all the same. API: `GET /api/me/requests-to-answer`, `POST /api/erasure-requests/{id}/contest`, `POST /api/departures/{id}/requests/{request_id}/answer`, `PUT /api/active-workspace`.
+
+- Entry, in `/novos-termos` above the acceptance, only with something to answer: "Um cliente pediu para apagar ou corrigir dados. Você pode responder antes de aceitar." † and "Ver pedidos" †. When it cannot be read: "Não foi possível verificar se um cliente espera a sua resposta. Pode haver um pedido com prazo." † and "Tentar novamente".
+- "Pedidos de clientes" †, "Você pode responder antes de aceitar os novos Termos." †, "Voltar" to the terms. No menu and no link to a record. Only what still waits, the nearest last day first; what is answered leaves the list, and the focus goes to the title. "Nenhum pedido espera a sua resposta." † Whoever opens the address with nothing to accept goes to the page they wanted.
+- What the agency asks of who is still there says the account and is only contested. The contest belongs to that account: when another one is active, the row says "Para contestar, você passa para a conta {conta}." †, and "Contestar" changes the account first and opens the sheet afterwards. Nothing is typed before the change, and the other tabs change too. After it, "Voltar" and the acceptance lead to Início: the page that the person wanted was of the other account. When the request stopped waiting meanwhile: "Este pedido não está mais aberto.", only when the list fits in one page.
+- What was asked of who left has the texts and the sheets of `phase-4-customer-ownership.md`, with the agency ("Você saiu de {imobiliária}." †), and changes no account.
+- The customer is already in the account of the person. Whole: only "Contestar", with "Para apagar os dados, é preciso aceitar os novos Termos e usar Anonimizar no cadastro. Antes de aceitar, você só pode contestar." † One item: "Já apaguei" only records the answer, with "Para apagar este dado no cadastro, é preciso aceitar os novos Termos." † A correction, the same with "Já resolvi": "Para corrigir o cadastro, é preciso aceitar os novos Termos." †
+- Nothing here says that a rental keeps the data of a customer. The sentence about rentals in the sheet to erase is the same for every customer of a departure that took properties.
+
+Known limit: after the change of account, the sheet opens by itself only when the request is on the first page (20). Otherwise the person presses "Contestar" once more.
 
 ## Who has to accept
 
@@ -35,7 +48,7 @@ Above everything, neutral. A version that asks for acceptance: "Os Termos de uso
 - The page stays and no form on the screen says it (a field already saved, a form without the notice, something typed in a page that Next keeps hidden): `TermsPageNotice`, on top, "Os Termos de uso mudaram. Aceite a versão nova para continuar." It follows the scroll only on screens of 600 px of height or more, where `scroll-padding-top` grows with it.
 - `/criar-conta` and `/convite` go to the terms only on opening. Later they stay, and the refusal has the link.
 - A refused save: `SaveFailure` says "Nada foi salvo. …", with the focus. When the other tab accepts and the person comes back: "Aceite registrado. Agora salve de novo." Only the click sends, with the same account and version. A password is cleared: "Digite a senha de novo."
-- The account of the page is compared with `active_workspace_id`: whoever lost it meanwhile, or has another one active, loses the page at once, also with something typed, and so does the stopped copy.
+- The account of the page is compared with `active_workspace_id`: whoever lost it meanwhile, or has another one active, loses the page at once, also with something typed, and so does the stopped copy. The next page says "O que você digitou não foi salvo."
 - A refused reading is a `TermsOutdatedError`, not an `ApiError`: a page that takes 403 for a lost permission would drop what was typed.
 
 ## Segurança

@@ -4,7 +4,7 @@ import { noticeOnScreen } from "./lasting-notice";
 
 // Everything else asks the API for something that it refuses until the person accepts.
 export const opensBeforeTerms = (pathname: string) =>
-  ["/novos-termos", "/configuracoes/seguranca", "/configuracoes/seguranca/atividade"].includes(pathname);
+  ["/novos-termos", "/novos-termos/pedidos", "/configuracoes/seguranca", "/configuracoes/seguranca/atividade"].includes(pathname);
 
 export function openTerms() {
   const path = termsPath(window.location.pathname + window.location.search);
