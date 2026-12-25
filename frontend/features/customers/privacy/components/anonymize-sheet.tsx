@@ -357,7 +357,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

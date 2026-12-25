@@ -34,7 +34,7 @@ Tab titles: "Empreendimentos · {brand}" in the list, "Empreendimento · {brand}
 
 ## 1. List (`/imoveis/empreendimentos`)
 
-**Under the `h1` "Imóveis", two links, "Imóveis" and "Empreendimentos",** as the areas of Financeiro (`aria-current="page"`). The menu goes on with one entry, "Imóveis".
+**Under the `h1` "Imóveis", the links "Imóveis", "Empreendimentos" and "Aluguéis do mês",** each only where it is on, the last with `customer:document`, as the areas of Financeiro (`aria-current="page"`). The menu goes on with one entry, "Imóveis".
 
 - Header button: "Cadastrar empreendimento" (`Plus`).
 - "Buscar por empreendimento ou construtora" (`busca`), "Cidade", "Bairro", "Obra" ("Todas" and the three), "Quartos", "Preço de" / "até". Price needs no purpose here: everything is for sale. "Ordenar": "Alterados por último" (default), "Menor preço", "Entrega mais próxima".

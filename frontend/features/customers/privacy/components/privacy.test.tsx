@@ -65,6 +65,7 @@ let owned: components["schemas"]["OwnedPropertyDto"][];
 let arrivedFrom: { departure_id: string; contact_id: string }[];
 let rentals: components["schemas"]["AnonymizationPreviewDto"]["rentals"];
 let rentalFiles: components["schemas"]["AnonymizationPreviewDto"]["erased_rental_files"];
+let rentalMoney: components["schemas"]["AnonymizationPreviewDto"]["rentals_with_money"];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
   "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
@@ -112,6 +113,7 @@ beforeEach(() => {
   arrivedFrom = [];
   rentals = [];
   rentalFiles = [];
+  rentalMoney = [];
   keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
@@ -128,7 +130,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, rentals_with_money: rentalMoney, deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -732,6 +734,37 @@ describe("anonymizing", () => {
     await submit();
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({ erased_rental_file_ids: ["f3"] });
+  });
+
+  it("says in which rentals there is still money, which refuses nothing", async () => {
+    const rental = { property_id: "a", code: "IM-0001", is_property_removed: false, is_party: true, has_money_to_transfer: true, has_excess_to_return: true };
+    rentalMoney = [
+      rental,
+      { ...rental, is_party: false, has_money_to_transfer: false },
+      { ...rental, property_id: "b", code: "IM-0002", is_property_removed: true, has_excess_to_return: false },
+    ];
+    open();
+    await press("Anonimizar");
+    const list = await screen.findByRole("list", { name: "Dinheiro de locações" });
+    const rows = within(list).getAllByRole("listitem");
+    const toTransfer = "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.";
+    const toReturn = "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.";
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(`Locação do imóvel IM-0001 (abre em nova aba):${toTransfer}${toReturn}`);
+    expect(rows[1]).toHaveTextContent(`Locação anterior do imóvel IM-0001 (abre em nova aba):${toReturn}`);
+    expect(rows[2]).toHaveTextContent(`Locação do imóvel IM-0002 (removido):${toTransfer}`);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Ainda há dinheiro a repassar/);
+    await type();
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it.each([null, []])("says nothing of money without the documents, or when there is none (%s)", async (none) => {
+    rentalMoney = none;
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByLabelText(/^Digite Bia/)).toBeInTheDocument();
+    expect(screen.queryByText(/dinheiro/i)).not.toBeInTheDocument();
   });
 
   it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {

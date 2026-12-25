@@ -188,7 +188,7 @@ No amount and no name in the rows. The row opens the month in the property. Load
 - **"Reajustar" and "Encerrar"** give no notice of months already recorded: the month itself says "Pelo contrato, este mês seria…" (R 7).
 - **"Encerrar",** after it: in the notice of the ended rental, "Os meses até 12/02/2027 continuam em Locações anteriores para você completar." †, because the rental moves to that closed list
 - **Removing the property** with money to transfer, or paid in excess and not returned (409): the message of the API.
-- **Anonymizing,** in the preview: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.", or, with an excess, "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." With both, both.
+- **Anonymizing,** in the preview: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela.", or, with an excess, "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." With both, both. Under "Dinheiro de locações" †, one line for each rental, read with the field of the name: "Locação do imóvel IM-0042:", or "Locação anterior do imóvel IM-0042:" † when the person is only the owner of today and never in that contract. It refuses nothing and names nobody. Without `customer:document` it says nothing.
 
 ## 8. Focus, keyboard and 320 px
 
