@@ -1,5 +1,5 @@
 """Copies the database and the files, encrypted, to the storage outside the server: every day at 03:30 of Brasília, when
-the copy of the day is missing, and when BACKUP_NOW changes. Off without its variables. docs/ops/deploy.md, "The backup service".
+the copy of the day is missing, and when BACKUP_NOW changes. Off without COMPOSE_PROFILES=backup, and without its variables. docs/ops/deploy.md, "The backup service".
 
 restic reads one stream, so nothing is ever written in the clear, and a copy that stops halfway does not exist."""
 import datetime
@@ -26,6 +26,7 @@ PIECE = 32 * 1024 * 1024
 NOTHING = hashlib.sha256(b"").hexdigest()
 RESEND = "https://api.resend.com/emails"
 NO_REPOSITORY, LOCKED = 10, 11
+TRIES, WAIT = 3, 180
 
 
 class Failed(Exception):
@@ -53,7 +54,7 @@ def problems(env):
 
 def email(subject, text):
     try:
-        body = {"from": os.environ["EMAIL_FROM"], "to": os.environ["ALERT_EMAIL"], "subject": subject, "text": text}
+        body = {"from": os.environ["EMAIL_FROM"], "to": [os.environ["ALERT_EMAIL"]], "subject": subject, "text": text}
         urllib.request.urlopen(urllib.request.Request(RESEND, json.dumps(body).encode(), {
             "Authorization": f"Bearer {os.environ['BACKUP_RESEND_KEY']}", "Content-Type": "application/json",
             "User-Agent": "imobflix-backup"}), timeout=30).close()
@@ -168,29 +169,61 @@ def what_to_do(now, copies, asked):
     return not times or max(times) < last_due(now), is_asked
 
 
+def of_this_site(copies, now):
+    """One dated ahead, by a wrong clock or by who has the key, would count as the copy of every day."""
+    ours = [copy for copy in copies if copy["hostname"] == "imobflix"]
+    past = [copy for copy in ours if datetime.datetime.fromisoformat(copy["time"]) <= now]
+    return past, len(ours) - len(past)
+
+
+def copy_it(*arguments):
+    """One file that fails undoes the whole copy, so it is tried again before the day is lost."""
+    for left in reversed(range(TRIES)):
+        try:
+            return with_lock("backup", *arguments)
+        except Failed as error:
+            if not left:
+                raise
+            say(f"{error}. Nova tentativa em {WAIT // 60} minutos")
+            time.sleep(WAIT)
+
+
 def run(now):
     listed = restic("snapshots", "--json", "--no-lock", accept=[NO_REPOSITORY])
     is_new = listed.returncode == NO_REPOSITORY
     if is_new:
         restic("init")
     asked = os.environ.get("BACKUP_NOW", "")
-    is_missing, is_asked = what_to_do(now, [] if is_new else json.loads(listed.stdout), asked)
+    is_missing, is_asked = what_to_do(now, [] if is_new else of_this_site(json.loads(listed.stdout), now)[0], asked)
     if not is_missing and not is_asked:
         return say("a cópia do dia já existe")
-    with_lock("backup", "--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
-              "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
+    copy_it("--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
+            "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
     say(f"backup finished: {datetime.datetime.now(BRASILIA):%d/%m/%Y %H:%M}" + (f" ({asked})" if is_asked else ""))
     if is_new:
         email("Imobflix: a cópia de segurança está ligada", "A primeira cópia terminou.")
-    # Empty deletes nothing. The days count back from the newest copy, so a stopped backup expires nothing.
-    if days := os.environ.get("BACKUP_KEEP_DAYS"):
-        with_lock("forget", "--group-by", "host", "--keep-within", f"{days}d", "--prune", "--max-unused", "0")
+    try:
+        after_the_copy(is_missing and last_due(now).weekday() == 0)
+    except Exception as error:
+        say(f"AVISO: a cópia foi feita, mas o que vem depois dela falhou: {type(error).__name__} {error}")
+        email("Imobflix: a cópia foi feita, a limpeza não",
+              "A cópia de hoje está guardada. O resumo ou a limpeza das antigas falhou: veja no painel o log de imobflix-backup.")
+
+
+def after_the_copy(has_summary):
+    listed = json.loads(restic("snapshots", "--json", "--no-lock").stdout)
+    copies, ahead = of_this_site(listed, datetime.datetime.now(datetime.timezone.utc))
     # On Mondays, with the copy of the day. If it does not arrive, the backup or the server stopped.
-    if is_missing and last_due(now).weekday() == 0:
-        copies = json.loads(restic("snapshots", "--json", "--no-lock").stdout)
+    if has_summary:
         days = sorted(datetime.datetime.fromisoformat(copy["time"]) for copy in copies)[-7:]
         email("Imobflix: resumo semanal do backup", "Últimas cópias, a mais nova no fim: "
               + ", ".join(f"{day.astimezone(BRASILIA):%d/%m/%Y}" for day in days))
+    # Empty deletes nothing. The days count back from the newest copy, so a stopped backup expires nothing, and one dated
+    # ahead would expire all the others.
+    if days := os.environ.get("BACKUP_KEEP_DAYS"):
+        if ahead:
+            raise Failed(f"{ahead} com data no futuro: nenhuma antiga foi apagada")
+        with_lock("forget", "--group-by", "host", "--keep-within", f"{days}d", "--prune", "--max-unused", "0")
 
 
 def fail(cause):

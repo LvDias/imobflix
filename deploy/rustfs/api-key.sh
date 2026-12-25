@@ -8,6 +8,11 @@ if [ "$S3_ACCESS_KEY" = "$RUSTFS_ACCESS_KEY" ]; then
   exit 1
 fi
 
+if [ "$S3_ACCESS_KEY" = imobflix-backup ]; then
+  echo "S3_ACCESS_KEY must not be imobflix-backup: it is the name of the key of the backup" >&2
+  exit 1
+fi
+
 encode() { jq -rn --arg value "$1" '$value | @uri'; }
 
 RC_CONFIG_DIR=$(mktemp -d)

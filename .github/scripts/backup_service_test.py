@@ -2,10 +2,12 @@
 import datetime
 import http.server
 import io
+import json
 import os
 import sys
 import tarfile
 import threading
+import types
 import urllib.parse
 
 sys.path.insert(0, "deploy/backup")
@@ -38,7 +40,7 @@ def at(text):
 
 
 def copy(time, *tags):
-    return {"time": time, **({"tags": list(tags)} if tags else {})}
+    return {"time": time, "hostname": "imobflix", **({"tags": list(tags)} if tags else {})}
 
 
 TODAY, YESTERDAY = copy("2026-12-25T06:31:00.123456789Z"), copy("2026-12-24T06:31:00.123456789Z")
@@ -52,6 +54,73 @@ for case, now, copies, asked, expected in [
     ("another one asked for", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184")], "v185", (False, True)),
 ]:
     assert backup.what_to_do(at(now), copies, asked) == expected, case
+
+ahead, other = copy("2099-01-01T00:00:00Z", "now-v185"), {**TODAY, "hostname": "another"}
+assert backup.of_this_site([YESTERDAY, TODAY, ahead, other], at("2026-12-25T12:00:00Z")) == ([YESTERDAY, TODAY], 1)
+
+# A week, with the container starting again: one copy a day, and one summary, on Monday.
+os.environ.update(FULL)
+kept, sent, did, broken, waited = [], [], [], {}, []
+
+
+def fake_restic(command, *arguments, accept=()):
+    did.append(command)
+    if broken.get(command):
+        broken[command] -= 1
+        raise backup.Failed(f"restic {command}: 1")
+    if command == "snapshots" and not did.count("init"):
+        return types.SimpleNamespace(returncode=backup.NO_REPOSITORY, stdout="", stderr="")
+    if command == "backup":
+        tags = [arguments[place + 1] for place, one in enumerate(arguments) if one == "--tag"]
+        kept.append(copy(moment.isoformat(), *tags))
+    return types.SimpleNamespace(returncode=0, stdout=json.dumps(kept) if command == "snapshots" else "", stderr="")
+
+
+real, screen = (backup.restic, backup.email, backup.time), sys.stdout
+backup.time = types.SimpleNamespace(sleep=waited.append)
+backup.restic, backup.email, sys.stdout = fake_restic, lambda subject, text: sent.append((subject, text)), io.StringIO()
+# The code asks for the time again after the copy: it gets the one of the test.
+backup.datetime = types.SimpleNamespace(datetime=type("Clock", (datetime.datetime,), {"now": classmethod(lambda cls, tz=None: moment.astimezone(tz))}),
+                                        timezone=datetime.timezone, timedelta=datetime.timedelta)
+for day in range(21, 29):
+    for hour in ("05:00", "06:30", "06:31", "12:00"):
+        moment = at(f"2026-12-{day}T{hour}:00Z")
+        backup.run(moment)
+os.environ.update(BACKUP_NOW="v185", BACKUP_KEEP_DAYS="7")
+for _ in range(2):
+    backup.run(moment)
+cleaned, mondays = did.count("forget"), list(sent)
+# A copy that fails twice is made in the third time; one that fails three times is not, and says so.
+sent.clear()
+broken["backup"], os.environ["BACKUP_NOW"] = 2, "again"
+backup.run(moment)
+assert (kept[-1]["tags"], waited, sent) == (["now-again"], [180, 180], []), (kept[-1], waited, sent)
+broken["backup"], os.environ["BACKUP_NOW"] = 3, "never"
+try:
+    backup.run(moment)
+    raise AssertionError("a copy that failed three times did not fail")
+except backup.Failed:
+    assert kept[-1]["tags"] == ["now-again"]
+# When only the clean-up fails, the copy was made, the summary goes out first, and the warning says it.
+moment = at("2027-01-04T12:00:00Z")
+broken["forget"], os.environ["BACKUP_NOW"] = 1, ""
+backup.run(moment)
+assert [subject for subject, _ in sent] == ["Imobflix: resumo semanal do backup", "Imobflix: a cópia foi feita, a limpeza não"], sent
+# With one dated ahead the day is copied all the same, and nothing old is taken out.
+sent.clear()
+moment = at("2027-01-05T12:00:00Z")
+kept.append(copy("2099-01-01T00:00:00Z"))
+made, before = did.count("backup"), did.count("forget")
+backup.run(moment)
+assert (did.count("backup") - made, did.count("forget") - before) == (1, 0)
+assert [subject for subject, _ in sent] == ["Imobflix: a cópia foi feita, a limpeza não"], sent
+(backup.restic, backup.email, backup.time), sys.stdout, backup.datetime = real, screen, datetime
+kept, sent = kept[:10], mondays
+del os.environ["BACKUP_NOW"], os.environ["BACKUP_KEEP_DAYS"]
+assert [one["time"][8:16] for one in kept] == ["21T05:00", *(f"{day}T06:30" for day in range(21, 29)), "28T12:00"], kept
+assert (did.count("init"), cleaned, kept[-1]["tags"]) == (1, 1, ["now-v185"])
+assert [subject for subject, _ in sent] == ["Imobflix: a cópia de segurança está ligada", *["Imobflix: resumo semanal do backup"] * 2], sent
+assert sent[-1][1].endswith("22/12/2026, 23/12/2026, 24/12/2026, 25/12/2026, 26/12/2026, 27/12/2026, 28/12/2026"), sent
 
 FILES = {"a/foto.webp": (b"photo", "image/webp"), "a/ação + 100%.pdf": (b"x" * 70_000, "application/pdf"), "a/empty": (b"", "text/plain"),
          **{f"many/{number:04}": (b"%d" % number, "image/jpeg") for number in range(25)}}

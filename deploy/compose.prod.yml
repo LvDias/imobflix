@@ -267,9 +267,11 @@ services:
       timeout: 3s
       retries: 20
 
-  # Off without its variables. None of them has `:?`: a backup that is badly set never stops the site.
+  # Only with COMPOSE_PROFILES=backup: without it a Deploy neither downloads nor builds anything of it. None of its variables
+  # has `:?`: a backup that is badly set never stops the site.
   imobflix-backup:
     <<: *hardened
+    profiles: [backup]
     init: true
     build:
       context: ./backup

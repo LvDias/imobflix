@@ -39,9 +39,9 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `S3_PUBLIC_ENDPOINT` | `https://files.example.com`, no final slash |
 | `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name, but not `imobflix-backup`, and another secret |
 | `POSTGRES_BACKUP_PASSWORD` | one more secret, for the role that only reads. It has to be there **before the first Deploy of an empty database**, even with the backup service off: Postgres only creates the role then. Changing it restarts Postgres |
-| the variables that start with `BACKUP_` | leave out: "The backup service", below |
+| `COMPOSE_PROFILES`, and the variables that start with `BACKUP_` | leave out: "The backup service", below |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
 | `DEPARTURES_ENABLED` | leave out until the departure of a broker is ready, with Luan's GO. `true` lets a person leave an agency or be removed from it. Outside development the API does not start with `AGENCY_CREATION_ENABLED=true` and without this one, or people would be in an agency that nobody can remove them from. **The first time, turn it on together with `DEPARTURE_PACKAGES_ENABLED`.** After that it stays on, after a restore too, when `DEPARTURE_PACKAGES_ENABLED` waits: access can always be ended, and the customers wait hidden. A value that is not `true` or `false` stops the API at startup |
 | `DEPARTURE_PACKAGES_ENABLED` | leave out until the departure of a broker is on, with Luan's GO. `true` turns on, once an hour, the copy of the customers who left an agency, their arrival in the individual account and the end of a hold after its term. With any value that is not `true` or `false` the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
@@ -359,14 +359,21 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 | Variable | Value |
 |---|---|
+| `COMPOSE_PROFILES` | `backup`. Without it the service does not exist, and a Deploy downloads nothing of it |
 | `BACKUP_REPOSITORY` | `s3:https://<endpoint>/<bucket>` |
 | `BACKUP_PASSWORD` | the password of the copies. Without it nobody opens them: password manager first, panel after |
 | `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET` | the key that writes and does not erase |
 | `BACKUP_FILES_SECRET` | a new secret: the key that only reads the files of the site, created by the Deploy |
 | `BACKUP_RESEND_KEY` | a key of Resend only for this. The e-mails go from `EMAIL_FROM` to `ALERT_EMAIL` |
 | `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing |
-| `BACKUP_NOW` | optional: any new word asks for one more copy, now. Change it, press **Deploy** and wait for `backup finished` with that word in the log |
+| `BACKUP_NOW` | optional: any new word asks for one more copy, now. See "A copy before a new version", below |
 
+- **A copy before a new version: ask for it before the PR enters `main`.** A Deploy takes the newest `main`, and the copy waits for the migration: asked for after the merge, it comes out already in the new version, and does not take you back.
+  1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
+  2. Wait for `backup finished`, with that word, in the log.
+  3. Only then merge the PR, and press **Deploy** again.
+- **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
+- **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying.
 - **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
 - **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.
 - **It only reaches Postgres and the storage of the files,** in a network of its own, and has no access to Docker.
