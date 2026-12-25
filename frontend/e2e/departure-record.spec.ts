@@ -182,6 +182,29 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
       });
 
+      test("while the delivery is paused nothing is promised, and the requests keep their term", async ({ page }) => {
+        // With the individual account, where they would arrive.
+        await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, departures_enabled: true } } }));
+        const departure = { ...mine, customers_arrived: 4, customers_waiting: 8, is_late: true, is_delivery_paused: true };
+        await page.route(`**/api/departures/${id}`, (route) =>
+          route.fulfill({
+            json: { data: departure, deals: [held], properties: properties.map((property) => ({ ...property, arrived_as: null })) },
+          }),
+        );
+        await page.goto(`/configuracoes/seguranca/saidas/${id}`);
+        await expect(
+          page.getByText(
+            "A entrega está parada no momento. Os pedidos de clientes continuam com prazo: sem a sua resposta, os dados são apagados.",
+          ),
+        ).toBeVisible();
+        await expect(page.getByText("Chegaram 4 de 12 clientes. Você pode sair desta página.")).toBeVisible();
+        await expect(page.getByRole("region", { name: "Negócios retidos" })).toContainText(
+          "Enquanto a entrega está parada, a retenção não termina pelo prazo.",
+        );
+        await expect(page.getByText(/tentando de novo/)).toHaveCount(0);
+        await expectAccessible(page, width);
+      });
+
       test("the person answers the customers who asked", async ({ page }) => {
         await page.goto(`/configuracoes/seguranca/saidas/${id}`);
         await expect(page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem")).toHaveCount(4);

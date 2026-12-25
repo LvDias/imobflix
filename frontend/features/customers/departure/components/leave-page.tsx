@@ -25,6 +25,7 @@ import {
   firstOnesText,
   leaveEffect,
   lowerFirst,
+  pausedHoldText,
   seenDealsText,
   unseenCustomer,
   unseenDeal,
@@ -95,7 +96,7 @@ export function LeavePage() {
 
 function Preview({ preview }: { preview: DeparturePreview }) {
   const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
-  const { held_customers, held_customers_total, contestable_total } = preview;
+  const { held_customers, held_customers_total, contestable_total, is_delivery_paused } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
   return (
     <>
@@ -125,6 +126,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
                   {held_until && (
                     <p className="font-normal">Prazo da retenção: até o fim do dia {formatDay(held_until)}</p>
                   )}
+                  {held_until && is_delivery_paused && <p className="font-normal">{pausedHoldText}</p>}
                 </>
               ),
           },

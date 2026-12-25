@@ -18,7 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
 import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
-import { dealName, unseenDeal } from "./departure-texts";
+import { dealName, pausedHoldText, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
 import { KnownCustomerSearch } from "./known-customer-search";
@@ -160,9 +160,7 @@ function Deals({ departureId, deals, isPaused }: { departureId: string; deals: S
             Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
             trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
           </p>
-          {isPaused && (
-            <p className="text-sm">Enquanto a entrega está parada, a retenção não termina pelo prazo.</p>
-          )}
+          {isPaused && <p className="text-sm">{pausedHoldText}</p>}
           {list(held)}
         </Section>
       )}

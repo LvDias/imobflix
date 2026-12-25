@@ -141,6 +141,21 @@ describe("leaving", () => {
     expect(await screen.findByText(/Os seus clientes vão para Conta da Bia/)).toBeInTheDocument();
   });
 
+  it("does not leave the term as the end of a hold while the delivery is paused, to who leaves and to who removes", async () => {
+    const text = "Enquanto a entrega está parada, a retenção não termina pelo prazo.";
+    const first = renderSignedIn(<LeavePage />, broker, "agency");
+    expect(await screen.findByText(/Prazo da retenção/)).toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    first.unmount();
+    preview = { ...base, is_delivery_paused: true };
+    const second = renderSignedIn(<LeavePage />, broker, "agency");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    second.unmount();
+    preview = { ...preview, member: { id: "membro-caio", name: "Caio Teste" } };
+    renderSignedIn(<RemovePage memberId="membro-caio" />, admin, "agency");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("speaks of erasing what waits only when the API gives a date", async () => {
     preview = { ...base, documents_kept_until: "2027-03-23", held_deals: [], held: { customers: 0, deals: 0 }, held_until: null };
     renderSignedIn(<LeavePage />, broker, "agency");
