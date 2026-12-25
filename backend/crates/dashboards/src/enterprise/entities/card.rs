@@ -8,7 +8,7 @@ use crate::enterprise::value_objects::{
 };
 
 /// In steps of the grid, which has 12 columns. Small steps, so that a card follows the hand that drags its edge.
-pub const MIN_SIZE: u16 = 2;
+pub const MIN_SIZE: u16 = 3;
 const MAX_SIZE: u16 = 12;
 const MAX_MEASURES: usize = 2;
 const MAX_ID: usize = 36;
@@ -129,12 +129,12 @@ impl Card {
         require(
             (MIN_SIZE..=MAX_SIZE).contains(&data.width),
             "width",
-            "Escolha uma largura de 2 a 12.",
+            "Escolha uma largura de 3 a 12.",
         )?;
         require(
             (MIN_SIZE..=MAX_SIZE).contains(&data.height),
             "height",
-            "Escolha uma altura de 2 a 12.",
+            "Escolha uma altura de 3 a 12.",
         )?;
         match data.kind {
             CardKind::Numbers => check_numbers(&data)?,
@@ -536,13 +536,13 @@ pub mod tests {
             height,
             ..numbers("a")
         };
-        Card::new(sized(2, 2)).unwrap();
+        Card::new(sized(3, 3)).unwrap();
         Card::new(sized(12, 12)).unwrap();
         for (field, data) in [
-            ("width", sized(1, 2)),
-            ("width", sized(13, 2)),
-            ("height", sized(2, 1)),
-            ("height", sized(2, 13)),
+            ("width", sized(2, 3)),
+            ("width", sized(13, 3)),
+            ("height", sized(3, 2)),
+            ("height", sized(3, 13)),
         ] {
             assert_eq!(refused(data).as_deref(), Some(field));
         }

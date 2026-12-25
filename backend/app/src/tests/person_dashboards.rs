@@ -9,9 +9,9 @@ const ASKED: &str = "2020-01-10 09:00-03";
 
 fn named(name: &str) -> Value {
     json!({ "name": name, "cards": [
-        { "id": "open", "kind": "numbers", "title": "Abertos", "width": 2, "height": 2,
+        { "id": "open", "kind": "numbers", "title": "Abertos", "width": 3, "height": 3,
           "chart": "number", "source": "open_deals", "measures": ["count"] },
-        { "id": "goal", "kind": "formula", "width": 2, "height": 2, "text": "={open}*2", "format": "number" }
+        { "id": "goal", "kind": "formula", "width": 3, "height": 3, "text": "={open}*2", "format": "number" }
     ] })
 }
 

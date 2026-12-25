@@ -129,10 +129,10 @@ pub struct DashboardCardDto {
     #[schema(max_length = 60)]
     pub title: Option<String>,
     /// In columns of a grid of 12. The cards fill it in the order of the list.
-    #[schema(minimum = 2, maximum = 12)]
+    #[schema(minimum = 3, maximum = 12)]
     pub width: u16,
     /// In steps of the grid.
-    #[schema(minimum = 2, maximum = 12)]
+    #[schema(minimum = 3, maximum = 12)]
     pub height: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chart: Option<DashboardChartDto>,
@@ -290,7 +290,7 @@ mod tests {
                 "height": 5, "chart": "bar", "source": "finance_results", "measures": ["income"],
                 "group_by": "category", "period": "2026-05",
                 "filter": { "book_id": Uuid::nil(), "with_pending": true } }),
-            json!({ "id": "b", "kind": "formula", "width": 2, "height": 2,
+            json!({ "id": "b", "kind": "formula", "width": 3, "height": 3,
                 "text": "={a}*2", "format": "percent" }),
         ] {
             let read = stored(card.clone());
@@ -319,6 +319,6 @@ mod tests {
             assert_eq!(shown, with(json!({ "kind": "unknown" })));
         }
         let nothing = stored(json!(null));
-        assert!(matches!(nothing, StoredCard::Unknown { width: 2, .. }));
+        assert!(matches!(nothing, StoredCard::Unknown { width: 3, .. }));
     }
 }
