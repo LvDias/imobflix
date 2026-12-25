@@ -1082,3 +1082,36 @@ async fn a_withdrawal_and_the_erasure_at_once_do_only_the_first(pool: PgPool) {
         );
     }
 }
+
+/// As after a restore to a version from before the table, and then back to this one.
+#[sqlx::test(migrations = false)]
+async fn a_closed_account_without_its_row_is_written_down_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &bia, ana.workspace_id).await;
+    let lose_the_row = "DELETE FROM auth.account_closures";
+    let write_again = async || {
+        change(&pool, lose_the_row).await;
+        let error = run(&pool, script("erase", &ana, ASKED)).await.unwrap_err();
+        assert!(error.contains("no account waiting"), "{error}");
+        run(&pool, script("close", &ana, ASKED)).await.unwrap();
+        let account: Uuid = sqlx::query_scalar("SELECT workspace_id FROM auth.account_closures")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(account, ana.workspace_id);
+    };
+
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    write_again().await;
+    step(&pool, "reopen", &ana).await.unwrap();
+    assert_eq!(members_in(&pool, ana.workspace_id).await, 1);
+
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    write_again().await;
+    let error = step(&pool, "reopen", &ana).await.unwrap_err();
+    assert!(error.contains("already erased"), "{error}");
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+}

@@ -12,6 +12,7 @@ DO $$ DECLARE
     request asked%ROWTYPE;
     closure auth.account_closures%ROWTYPE;
     account uuid;
+    was_closed boolean;
     blocks text[] := '{}';
     members uuid[];
     forms uuid[];
@@ -66,14 +67,16 @@ BEGIN
     SELECT * INTO STRICT request FROM asked;
 
     IF request.step = 'close' THEN
-        PERFORM 1 FROM auth.users WHERE id = request.person AND deleted_at IS NULL FOR UPDATE;
-        IF NOT FOUND THEN
+        SELECT deleted_at IS NOT NULL INTO was_closed FROM auth.users WHERE id = request.person FOR UPDATE;
+        -- Closed without a row: a restore to a version that had no such table. The row is written again.
+        IF was_closed IS NULL OR was_closed AND EXISTS (
+            SELECT 1 FROM auth.account_closures WHERE user_id = request.person AND withdrawn_at IS NULL) THEN
             RAISE EXCEPTION 'nothing changed: nobody has this id, or the account is already closed';
         END IF;
         -- Null for who only takes part in accounts of others: then only the login closes.
         SELECT m.workspace_id INTO account FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id
          WHERE m.user_id = request.person AND m.role = 'owner' AND m.kind = 'individual'
-           AND m.deleted_at IS NULL AND w.deleted_at IS NULL;
+           AND (was_closed OR m.deleted_at IS NULL AND w.deleted_at IS NULL);
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
         END IF;
@@ -100,9 +103,14 @@ BEGIN
             UPDATE auth.members SET deleted_at = now(), updated_at = now()
              WHERE workspace_id = account AND deleted_at IS NULL RETURNING id
         ) SELECT coalesce(array_agg(id), '{}') INTO members FROM closed;
+        IF was_closed THEN
+            -- Nobody knows any more who else was in it: a withdrawal gives it back to the owner.
+            SELECT coalesce(array_agg(id), '{}') INTO members FROM auth.members
+             WHERE workspace_id = account AND user_id = request.person;
+        END IF;
         INSERT INTO done VALUES ('other people who lose the account', greatest(cardinality(members) - 1, 0));
 
-        UPDATE auth.users SET deleted_at = now(), updated_at = now() WHERE id = request.person;
+        UPDATE auth.users SET deleted_at = now(), updated_at = now() WHERE id = request.person AND NOT was_closed;
         UPDATE auth.sessions SET ended_at = now() WHERE user_id = request.person AND ended_at IS NULL;
         GET DIAGNOSTICS changed = ROW_COUNT;
         INSERT INTO done VALUES ('sessions ended', changed);
@@ -124,6 +132,9 @@ BEGIN
          WHERE user_id = request.person AND withdrawn_at IS NULL AND erased_at IS NULL FOR UPDATE;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'nothing changed: this person has no account waiting to be erased';
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.users WHERE id = request.person AND email_normalized = 'removida@example.invalid') THEN
+            RAISE EXCEPTION 'nothing changed: this person was already erased';
         END IF;
         IF EXISTS (SELECT 1 FROM auth.users gone JOIN auth.users other ON other.id <> gone.id AND other.deleted_at IS NULL
              WHERE gone.id = request.person

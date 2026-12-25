@@ -74,4 +74,6 @@ Before the site opens, for each person of the list, repeat the last step written
 - `reopen`: step 4 with `step=reopen`;
 - `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table above, the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase".
 
+If the restored version is from before `auth.account_closures`, the script fails there. After a complete restore the accounts that were closed stay closed, and the site may open. After a simple one they are open again: keep the site closed until it is on a version that has the table. On that version, before anything else, follow this list: `close` writes down again what the database lost. Nobody knows any more who else was in the account, so a later `reopen` gives it back only to its owner, and the others are invited again.
+
 `nobody has this id, or the account is already closed`, on a `close`, and `no account waiting to be erased`, on a `reopen`, mean that this step has nothing to repeat; an `erase` still follows its `close`. Any other `ERROR`, except on `erase`: keep the site closed and ask for help.
