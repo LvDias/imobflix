@@ -233,6 +233,8 @@ It only gives a property to the same e-mail, in the same account, and only when 
 
 When step 6 ends with `an account is suspended`, the restored database has no place for the suspension, and the account would open again. Nothing was applied, and `imobflix_before` still is the database of now.
 
+What counts is the backup, and not only the version: if there is one made after the version with the column was on the air, prefer it. Put the current database back, as above for a step 6 that fails, and start again from step 5 with that one. **If the only good backup is an older one, ask for help before going on.**
+
 First see whether the version to go back to has the column: `backend/crates/auth/migrations/20261229130000_suspended_accounts.sql` exists in its commit. **If it does not, that account stays open for as long as that version is on the air. Only Luan decides that.** If the answer is no, put the current database back, as above for a step 6 that fails, and choose a version that has it.
 
 To go on, always with the site closed:
@@ -250,7 +252,20 @@ To go on, always with the site closed:
    ```
 
 3. Run step 6 again. If you give up and put `imobflix_before` back as the current database, suspend them all again before the site opens.
-4. If the version has the column, it only exists after its **Deploy**, in step 7, which also opens the site. Have `suspend-account.sql` ready and, as soon as `imobflix-migrate` stops with exit code 0, run `docker stop <caddy>`. Suspend each one again, as in step 3 of `suspend-account.md`, and only then run `docker start <caddy>`. For some seconds the account may have been open.
+4. If the version has the column, only the Deploy of step 7 creates it, and that Deploy also opens the site. After item 1 of step 7, and before that Deploy, keep the API out of the database:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER ROLE imobflix_app NOLOGIN'
+   ```
+
+   Press **Deploy**. It is expected that it stays waiting or ends in an error: the API cannot enter, and without it the site does not open. Wait until `imobflix-migrate` stops with exit code 0. If it stops with another code, the site stays closed: ask for help.
+5. Suspend again each account of the list, as in steps 2 and 3 of `suspend-account.md`. Only when all of them ended with `APPLIED`, let the API in:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER ROLE imobflix_app LOGIN'
+   ```
+
+   It enters by itself in up to a minute. If the Deploy had ended in an error, press it again.
 
 ## 7. Open again
 
