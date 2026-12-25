@@ -668,7 +668,7 @@ const pagesOfToday: [string, string][] = [
   ["/configuracoes", "Membros"],
   ["/configuracoes/membros", caio.name],
   ["/configuracoes/seguranca", "Safari no iPhone"],
-  ["/configuracoes/funil", label.name],
+  ["/configuracoes/funil", stages[1].name],
 ];
 const ofKind: Record<"individual" | "agency", typeof answers> = {
   individual: [],
