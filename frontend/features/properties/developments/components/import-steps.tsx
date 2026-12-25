@@ -475,7 +475,7 @@ function ColumnsStep({
           })),
         ]}
       />
-      <div className="grid items-start gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
         <SelectField form={form} name="plan" label="Planta" help="O tipo, e não o número da unidade." options={options} />
         <SelectField form={form} name="price" label="Preço" options={options} />
         <SelectField form={form} name="down" label="Entrada (opcional)" emptyLabel="Não usar" options={options} />
