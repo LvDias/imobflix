@@ -114,6 +114,24 @@ pub async fn lock_pending(
     Ok(events)
 }
 
+/// How many wait since then, and how many gave up, whenever it was: nobody tries those again.
+// shortcut: reads the whole table, a new partial index when it takes long
+pub async fn count_stuck(
+    conn: &mut PgConnection,
+    event_types: &[&str],
+    since: OffsetDateTime,
+) -> Result<(i64, i64), UseCaseError> {
+    let counts = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE failed_at IS NULL AND occurred_at <= $2), count(failed_at) \
+         FROM kernel.outbox WHERE processed_at IS NULL AND event_type = ANY ($1)",
+    )
+    .bind(event_types)
+    .bind(since)
+    .fetch_one(conn)
+    .await?;
+    Ok(counts)
+}
+
 pub async fn mark_processed(conn: &mut PgConnection, id: Uuid) -> Result<(), UseCaseError> {
     sqlx::query("UPDATE kernel.outbox SET processed_at = now() WHERE id = $1")
         .bind(id)

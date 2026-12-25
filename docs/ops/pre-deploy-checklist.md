@@ -25,6 +25,6 @@ Items that must be done before the first production deploy. From security review
 - [ ] `ALERT_EMAIL` and `NEXT_PUBLIC_SUPPORT_EMAIL` are real mailboxes that somebody reads: the API refuses to start without them.
 - [ ] Every subdomain of the site's host is https: HSTS is sent with `includeSubDomains`.
 - [ ] Real e-mail and WhatsApp gateways configured; the API refuses in-memory gateways outside development (security-qa A0 #1).
-- [ ] Alert when the oldest pending outbox event of a type that has a consumer is older than 1 hour (K2).
+- [x] Alert when the oldest pending outbox event of a type that has a consumer is older than 1 hour (K2): the API sends it to `ALERT_EMAIL`, also every day while one that gave up was not delivered; `gateways.md` says how to put it back.
 - [ ] (Not blocking, Luan 2026-12-22) Confirmed by a lawyer later: the LGPD legal basis and consent text for leads (Phase 2 A16), and the 5-year retention before anonymizing a contact in a closed deal, Lei 9.613/98 and COFECI (Phase 2 A17).
 - [ ] No access log of the proxies in front of the API or of the API itself keeps the query string: `GET /api/contacts?text=` carries a name, e-mail or phone (security-qa Phase 2 C1). Caddy and the API log no requests today; check EasyPanel's proxy too.

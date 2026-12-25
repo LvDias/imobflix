@@ -22,29 +22,27 @@ impl Disk for ServerDisk {
     }
 }
 
-pub struct EmailSpaceAlert {
+/// Tells who runs the server, at most once a day about each thing.
+pub struct OperatorAlert {
     pub to: Option<Email>,
     pub email_gateway: Arc<dyn EmailGateway>,
     pub rate_limiter: Arc<RateLimiter>,
 }
 
 #[async_trait]
-impl SpaceAlert for EmailSpaceAlert {
+impl SpaceAlert for OperatorAlert {
     async fn send(&self, warning: SpaceWarning) -> Result<(), UseCaseError> {
-        let Some(to) = &self.to else {
-            tracing::error!("the space of the server is ending and there is no alert address");
-            return Ok(());
-        };
         let (limit, subject, text) = match warning {
             SpaceWarning::Photos {
                 used_bytes,
                 total_bytes,
             } => (
                 "app.photo_space_alerts",
-                "Imobflix: o espaço das fotos de imóveis está acabando",
+                "Imobflix: o espaço das fotos e imagens está acabando",
                 format!(
-                    "As fotos de imóveis ocupam {} GB dos {} GB reservados para elas.\n\n\
-                     O envio de fotos para quando elas chegam ao total. Nenhuma foto é apagada.\n\n\
+                    "As fotos de imóveis e as imagens de empreendimentos e plantas ocupam {} GB dos {} GB \
+                     reservados para elas.\n\n\
+                     O envio delas para quando chegam ao total. Nenhuma é apagada.\n\n\
                      Se houver disco, aumente PROPERTY_PHOTOS_TOTAL_GB. Se não, aumente o disco antes.\n",
                     gigabytes(used_bytes.unsigned_abs()),
                     gigabytes(total_bytes.unsigned_abs()),
@@ -62,6 +60,21 @@ impl SpaceAlert for EmailSpaceAlert {
                     gigabytes(disk.total_bytes),
                 ),
             ),
+        };
+        self.send_once_a_day(limit, subject, text).await
+    }
+}
+
+impl OperatorAlert {
+    pub async fn send_once_a_day(
+        &self,
+        limit: &'static str,
+        subject: &str,
+        text: String,
+    ) -> Result<(), UseCaseError> {
+        let Some(to) = &self.to else {
+            tracing::error!(alert = limit, "there is no address to send this alert to");
+            return Ok(());
         };
         let once_a_day = RateLimit::daily(limit, 1);
         let reserved = self

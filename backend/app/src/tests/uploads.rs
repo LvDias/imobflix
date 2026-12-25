@@ -111,12 +111,12 @@ async fn files_are_limited_per_person_and_per_account_before_they_are_read(pool:
 }
 
 #[sqlx::test(migrations = false)]
-async fn photos_of_properties_have_a_limit_of_their_own_for_each_person(pool: PgPool) {
+async fn photos_of_properties_and_developments_share_a_limit_for_each_person(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let limits = UploadLimits {
         per_person_per_day: 1,
         per_account_per_day: 2,
-        photos_per_person_per_hour: 2,
+        photos_per_person_per_hour: uploads::PHOTOS.len(),
         ..UploadLimits::default()
     };
     let router = showing_the_active_account(limited_router(
@@ -129,18 +129,19 @@ async fn photos_of_properties_have_a_limit_of_their_own_for_each_person(pool: Pg
     let property = super::properties::body();
     let (_, created) = call(&router, &ana, "POST", "/api/properties", property).await;
     let id = created["data"]["id"].as_str().unwrap();
-    let send = async |place: u8| {
-        let uri = format!(
-            "/api/properties/{id}/photos?action_id={}&batch_id={id}&place={place}",
-            Uuid::now_v7()
-        );
-        let bytes = [JPG, &[place]].concat();
-        upload(&router, &ana, ("POST", &uri), bytes).await
+    let send = async |route: &str| {
+        let path = route.replace("{id}", id).replace("{floor_plan_id}", id);
+        let uri = format!("{path}?action_id={}&batch_id={id}&place=1", Uuid::now_v7());
+        upload(&router, &ana, ("POST", &uri), JPG.to_vec()).await
     };
-    for place in 1..=2 {
-        assert_eq!(send(place).await, (201, Value::Null, false));
+    // The id is only of a property: what is not found counts all the same.
+    for (route, status) in uploads::PHOTOS.iter().zip([201, 404, 404]) {
+        assert_eq!(send(route).await.0, status, "{route}");
     }
-    assert_eq!(send(3).await, (429, json!("rate_limited"), true));
+    for route in uploads::PHOTOS {
+        let refused = send(route).await;
+        assert_eq!(refused, (429, json!("rate_limited"), true), "{route}");
+    }
     let saved = upload(&router, &ana, ("PUT", PHOTO), JPG.to_vec()).await;
     assert_eq!(saved.0, 200);
 }
