@@ -997,6 +997,54 @@ describe("parties", () => {
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
   });
 
+  it("asks again who the new customer is after a lost answer, instead of registering twice", async () => {
+    let registered = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () =>
+        HttpResponse.json({ data: [{ id: dora.contact_id, name: dora.name, whatsapp: "+5562999990001", reasons: ["name"] }] }),
+      ),
+      http.post("*/api/contacts", () => {
+        registered++;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: /cadastrar mesmo assim/ }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
+    );
+    expect(within(dialog).queryByRole("button", { name: /^Usar este cadastro/ })).not.toBeInTheDocument();
+    await save(dialog);
+    expect(await within(dialog).findByRole("button", { name: /^Usar este cadastro/ })).toBeInTheDocument();
+    expect(registered).toBe(1);
+  });
+
+  it("says where to check when the sheet was discarded before the lost answer", async () => {
+    const { held, release } = heldRequest();
+    server.use(
+      http.post("*/api/contacts/matches", () => list([])),
+      http.post("*/api/contacts", () => held.then(() => HttpResponse.error())),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    await within(dialog).findByRole("button", { name: "Salvando…" });
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    release();
+    expect(
+      await screen.findByText("O envio de “Novo cliente” pode ter sido salvo. Confira em Clientes antes de repetir."),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the person typed for a new participant after a look at the search", async () => {
     server.use(http.get("*/api/contacts", () => list([])));
     open();
@@ -1424,7 +1472,9 @@ describe("comments and history", () => {
     const field = await screen.findByLabelText("Escreva um comentário");
     await userEvent.type(field, "Cliente gostou.");
     await press("Comentar");
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se foi salvo\. Verifique sua conexão e toque de novo em Comentar, sem mudar nada: não vai repetir\.$/,
+    );
     await press("Comentar");
     await waitFor(() => expect(field).toHaveValue(""));
     await userEvent.type(field, "Cliente gostou.");

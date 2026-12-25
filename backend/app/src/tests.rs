@@ -2360,7 +2360,7 @@ async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_memb
         .execute(&pool)
         .await
         .unwrap();
-    let (_, left) = get_as(&router, &owner, nobody).await;
+    let (_, mut left) = get_as(&router, &owner, nobody).await;
     assert_eq!(left["meta"]["total"], 1);
     assert_eq!(left["data"][0]["assignee"], Value::Null);
     let (refused, _) = post(&router, "/api/follow-ups", &owner, follow_up).await;
@@ -2368,6 +2368,9 @@ async fn follow_ups_of_who_left_go_to_the_owner_without_any_contact_data_of_memb
     let (_, entries) = get_as(&router, &owner, &timeline).await;
     assert_eq!(entries["data"][0]["author"], "Pessoa Inventada");
     assert_eq!(entries["data"][0]["can_edit"], true);
+    // The number of the customer goes to who sees the customer, and nothing of the member goes.
+    let of_customer = left["data"][0]["contact"]["whatsapp"].take();
+    assert_eq!(of_customer, "+5562900000009");
     for answer in [left, entries] {
         let answer = answer.to_string();
         assert!(!answer.contains("@example.com") && !answer.contains("+5562"));

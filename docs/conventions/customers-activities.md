@@ -9,9 +9,13 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | `GET /contacts/{id}/timeline`, `GET /deals/{id}/timeline` | `type=record` ("Comentários e contatos"), `type=history` ("Mudanças"), or neither ("Tudo"); `page`, `per_page` (20) |
 | `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal. Takes an `action_id`, below |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
-| `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100) |
+| `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100). `contact.whatsapp`, below |
 | `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
+
+## The number of the customer
+
+`contact.whatsapp` of a follow-up is decided in the query. It comes when the customer is neither removed nor gone with a broker, **and** the person sees their record or the customer still takes part in the deal of that same follow-up. Otherwise it is null, and the answer never says why. So who only has the deal loses it when the customer is taken out, and the owner of the account keeps it. The follow-up of a deal outlives a customer who was taken out and then removed: nobody gets that number. It is in no event, log or audit, and the assistant, which reads the same route, does not pass it on (`assistant_tools`, with a test).
 
 ## Sending again after a lost answer
 
@@ -36,7 +40,7 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 
 ## Agenda
 
-- `when`: `late`, `today`, `next`, and `until_today`, which is late and today together, late first (the block "Para hoje"). Order: date, then time, those without a time last. The number of a group is `meta.total`.
+- `when`: `late`, `today`, `next`, and `until_today`, which is late and today together, late first (the block "Para hoje" reads it whole and shows the ones of today first). Order: date, then time, those without a time last. The number of a group is `meta.total`.
 - Late: with a time, once that minute has passed; without one, from the next day on. Same rule in the board (C2) and in `isLate` of the client, always in `America/Sao_Paulo`.
 - `assignee`: `me`, a **member** id, or `nobody`. Without it, everyone's.
 - `nobody` is what was left by who is no longer in the workspace. It needs `customer:manage` (403); hand one over with `PUT` and a new `assignee_id`. In the other lists these come with `assignee: null`.

@@ -59,6 +59,14 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("calls who is for today without opening the record", async () => {
+    const contact = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" };
+    serveFollowUps(() => [followUp("hoje", 0, { contact })]);
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (1)" });
+    expect(within(today).getByRole("link", { name: "Ligar: Bia Inventada" })).toHaveAttribute("href", "tel:+5562999990000");
+  });
+
   it("counts every late one and today's, and the next one takes the place of who was completed", async () => {
     let rows = [...Array.from({ length: 105 }, (_, index) => followUp(`velho-${index}`, -2)), followUp("hoje", 0)];
     serveFollowUps(() => rows);
@@ -70,12 +78,30 @@ describe("Início", () => {
     );
     open();
     const today = await screen.findByRole("region", { name: "Para hoje (106)" });
-    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    const shown = () => within(today).getAllByRole("listitem").map((row) => row.textContent?.match(/^Ação (hoje|velho-\d+)/)?.[1]);
+    expect(shown()).toEqual(["hoje", "velho-0", "velho-1", "velho-2"]);
+    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda");
     await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
     expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);
-    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(today).getByText("Ação velho-5")).toBeInTheDocument();
+    expect(shown()).toEqual(["hoje", "velho-1", "velho-2", "velho-3"]);
+  });
+
+  it("keeps the visit of today before the old ones, also once its hour has passed", async () => {
+    // It is 12:00 in São Paulo.
+    const today = [
+      followUp("visita", 0, { due_time: "10:00" }),
+      ...Array.from({ length: 6 }, (_, index) => followUp(`tarde-${index}`, 0)),
+    ];
+    serveFollowUps(() => [...Array.from({ length: 5 }, (_, index) => followUp(`velho-${index}`, -3)), ...today]);
+    open();
+    const block = await screen.findByRole("region", { name: "Para hoje (12)" });
+    const rows = within(block).getAllByRole("listitem");
+    expect(rows).toHaveLength(8);
+    expect(rows[0]).toHaveTextContent("Ação visitaAtrasado");
+    expect(rows[4]).toHaveTextContent("Ação tarde-3");
+    expect(rows[5]).toHaveTextContent("Ação velho-0");
+    expect(within(block).getByRole("link", { name: "Ver agenda (mais 4)" })).toBeInTheDocument();
   });
 
   it("shows who arrived only when there is somebody, and never asks in an agency", async () => {

@@ -35,19 +35,21 @@ const ignore = () => {};
 
 export function PropertySheet<Data>({
   title,
+  description,
   data,
   reload,
   control,
   children,
 }: {
   title: string;
+  description?: string;
   data: Data;
   reload: () => Promise<Data | undefined>;
   control: SheetControl & { onTyped?: OnTyped };
   children: (props: PropertyFormProps<Data>) => React.ReactNode;
 }) {
   return (
-    <FormSheet title={title} {...control.sheet}>
+    <FormSheet title={title} description={description} {...control.sheet}>
       <Snapshot
         data={data}
         reload={reload}
@@ -119,7 +121,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
   // `isLeaving` says, at any moment, whether the sheet was discarded or is asking about it. False stops without a failure.
   save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
   // What to say when the answer of `save` was lost.
-  unconfirmed?: () => string | undefined;
+  unconfirmed?: (error: unknown, hasLeft: boolean) => string | undefined;
   // What to show in place of the common failure while the sheet is open, after reading again what it needs.
   explain?: (error: Error) => Promise<React.ReactNode>;
   notice: string;
@@ -160,7 +162,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (saidLate(error, unconfirmed?.()) || showFieldFailure(form, error, fieldNames) || !(error instanceof Error)) return;
+      if (saidLate(error, unconfirmed?.(error, true)) || showFieldFailure(form, error, fieldNames) || !(error instanceof Error)) return;
       // The page may go away during the reading, and say by itself what became of the text.
       let wasSaid = false;
       const stop = onTextLossSaid(() => {
@@ -169,8 +171,8 @@ export function PropertyForm<Input extends FieldValues, Output>({
       const explanation = await explain?.(error);
       stop();
       if (wasSaid && leaving.current) return;
-      if (!explanation) setFailure({ error, unconfirmed: unconfirmed?.() });
-      else if (!saidLate(error, unconfirmed?.())) setExplained(explanation);
+      if (!explanation) setFailure({ error, unconfirmed: unconfirmed?.(error, false) });
+      else if (!saidLate(error, unconfirmed?.(error, true))) setExplained(explanation);
       return;
     }
     toast.success(notice);

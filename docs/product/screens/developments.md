@@ -64,6 +64,8 @@ Under the button: "O resto você completa depois." Success: the new record, focu
 
 **Same name in the same city:** nothing is saved at the first press. `Alert` with the focus: "**Este empreendimento já está cadastrado?**", the link in a new tab, "Residencial Inventado, Setor Bueno. Construtora Exemplo." The button becomes "Salvar mesmo assim".
 
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o empreendimento foi cadastrado. Toque de novo em {botão}, sem mudar nada: ele não será cadastrado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. The list is read again. Saving again with nothing changed registers nothing twice.
+
 ## 3. Record (`/imoveis/empreendimentos/{id}`)
 
 Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.
@@ -231,7 +233,7 @@ The sheet of the property, with development and floor plan fixed at the top. "Va
 
 ## 5. Início, Auditoria and privacy
 
-- **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. Loading and failing show nothing.
+- **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. "Ver empreendimentos" †, or "Ver empreendimentos (mais 4)" †, opens the whole list, which marks only the ones that ended. Loading and failing show nothing.
 - **Auditoria:** "Empreendimento", "Construtora", "Planta", "Tabela de preços" and "Imagem de empreendimento", also for the image of a floor plan. A new order of the images shows as a change of the development or of the floor plan.
 - **Anonimizar:** no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
 

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { replaceDocument } from "@/lib/session";
@@ -23,11 +24,8 @@ export const removedCustomers: CustomerList = {
 };
 export const goneText = ({ gone }: CustomerList) => `Não encontramos este cliente. ${gone}`;
 
-const isUnconfirmed = (failure: string | Error) =>
-  failure instanceof Error && !(failure instanceof ApiError && failure.status < 500);
-
 function sayLate(action: string, failure: string | Error, list: CustomerList, alsoDone: string) {
-  if (isUnconfirmed(failure)) {
+  if (typeof failure !== "string" && isUnconfirmed(failure)) {
     toast.error(`Não deu para confirmar se foi feito. Confira em ${list.name}.`, {
       ...lastingNotice,
       description: `“${action}” ficou sem resposta depois que você saiu da página.${alsoDone}`,

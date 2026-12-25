@@ -1,9 +1,10 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { beforeSending } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 
 const reasonLabels = { whatsapp: "Mesmo WhatsApp", email: "Mesmo e-mail", name: "Nome parecido" };
@@ -15,6 +16,19 @@ export type PossibleMatch = {
   email?: string | null;
   reasons: (keyof typeof reasonLabels)[];
 };
+
+export const dealMayExist = "pode já ter sido criado. Confira em Negócios antes de continuar.";
+
+// For the forms that look for a repeated person again after a lost answer.
+export const maybeCustomer = (error: unknown, button = "Salvar") =>
+  maybeDone(
+    error,
+    "o cliente foi cadastrado",
+    `toque de novo em ${button}: se ele já estiver em Clientes, você verá o cadastro antes`,
+  );
+
+// Once the form is gone there is no button to press again.
+export const maybeCustomerLate = mayBeSaved("Novo cliente", "Confira em Clientes antes de repetir.");
 
 export function usePossibleMatches<Person>(find: (person: Person) => Promise<PossibleMatch[]>) {
   const [matches, setMatches] = useState<PossibleMatch[]>([]);
@@ -38,11 +52,13 @@ export function usePossibleMatches<Person>(find: (person: Person) => Promise<Pos
 export function PossibleMatches({
   matches,
   pending,
+  notice,
   onUse,
   onCreateAnyway,
 }: {
   matches: PossibleMatch[];
   pending: boolean;
+  notice?: string;
   onUse: (match: PossibleMatch) => void;
   onCreateAnyway: () => void;
 }) {
@@ -50,9 +66,14 @@ export function PossibleMatches({
   if (matches.length === 0) return null;
   return (
     <section aria-labelledby={id} className="space-y-3 rounded-lg border p-4">
-      <h3 id={id} ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
+      <h3 id={id} ref={focusOnMount} tabIndex={-1} aria-describedby={notice && `${id}-notice`} className="text-base font-semibold">
         Esta pessoa já está cadastrada?
       </h3>
+      {notice && (
+        <p id={`${id}-notice`} className="text-sm">
+          {notice}
+        </p>
+      )}
       <ul className="divide-y">
         {matches.map((match) => (
           <li key={match.id} className="flex flex-col gap-2 py-3 first:pt-0">

@@ -174,6 +174,14 @@ function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<Recor
   return proposal(amounts[kind]);
 }
 
+// Who pays the bill takes it off what goes to the owner, or passes on money that was already spent.
+function billsText({ actions, amounts, deducted }: MonthDetail) {
+  if (deducted > 0 || !actions.includes("deduction")) return undefined;
+  const bills = [amounts.condominium && "condomínio", amounts.propertyTax && "IPTU"].filter(Boolean);
+  if (bills.length === 0) return undefined;
+  return `Este mês inclui ${bills.join(" e ")}. Se foi você quem pagou, registre o desconto antes do repasse.`;
+}
+
 const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
 // Who left the rental receives nothing else.
 const landlordsNow = ({ landlords }: MonthDetail) => landlords.filter(({ isLandlord }) => isLandlord);
@@ -219,6 +227,8 @@ export function MonthRecordForm({
   const onlyCharges = takesOnlyLateCharges(kind, month);
   const hasBrokerage = missesBrokerage(month);
   const paysOwner = kind === "transfer" || kind === "deduction";
+  const billsId = useId();
+  const bills = kind === "transfer" ? billsText(month) : undefined;
 
   // It was given for the amount, the day and the person that were on the screen.
   function clearTick() {
@@ -265,6 +275,7 @@ export function MonthRecordForm({
         <p id={missingId} className="font-semibold">
           {missingText(kind, month, { feeKind, reason })}
         </p>
+        {bills && <p id={billsId}>{bills}</p>}
       </div>
       <Controller
         control={control}
@@ -346,7 +357,7 @@ export function MonthRecordForm({
           {(field) => (
             <MoneyField
               {...field}
-              aria-describedby={`${field["aria-describedby"]} ${missingId}`}
+              aria-describedby={`${field["aria-describedby"]} ${missingId}${bills ? ` ${billsId}` : ""}`}
               {...register("amount", { onChange: clearTick })}
               onFocus={selectAll}
             />
@@ -611,9 +622,11 @@ export function RentalControlForm({
             />
           ),
       )}
-      {!start.isOn && start.way === "account" && (
+      {!start.isOn && (
         <p className="text-sm">
-          O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa.
+          {start.way === "account"
+            ? "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
+            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá."}
         </p>
       )}
     </PropertyForm>

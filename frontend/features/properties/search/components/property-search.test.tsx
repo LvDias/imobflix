@@ -13,7 +13,7 @@ let asked: (string | null)[];
 let onPick: ReturnType<typeof vi.fn<(property: unknown) => void>>;
 
 const refusal = "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.";
-const label = "Buscar imóvel por título, código ou condomínio";
+const label = "Buscar imóvel por título, bairro ou código";
 const search = (text: string) => userEvent.type(screen.getByLabelText(label), text);
 
 beforeEach(() => {

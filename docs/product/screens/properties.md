@@ -55,7 +55,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 
 | Label | URL | Control |
 |---|---|---|
-| "Buscar por título, código ou condomínio" | `busca` | search, 300 ms |
+| "Buscar por título, bairro ou código" † | `busca` | search, 300 ms. Also finds by city and condominium |
 | "Finalidade" | `finalidade` | "Todas", "Venda", "Locação". A property of both appears in either |
 | "Situação" | `situacao` | "No mercado" (default: Disponível and Reservado), then the five, "Todas" |
 | "Autorização" (P2b) | `autorizacao` | "Todas", "Em vigor", "Vencendo ou vencida", "Sem autorização". With "Finalidade", only what counts for it. "Em vigor" includes the ones about to end; "Sem autorização", the ones that did not start yet |
@@ -91,7 +91,7 @@ Short on purpose: enough to create it during a call. The rest is filled in the r
 
 1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
 2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
-3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way.
+3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
 4. "Preço de venda (opcional)" and, or, "Aluguel por mês (opcional)", by the purpose.
 5. "Mais dados" (`aria-expanded`, closed): the areas, bedrooms, suites, bathrooms and parking spaces of that category. Not shown before a category.
 
@@ -133,6 +133,8 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 - In the record, "Aceita financiamento" and "Aceita permuta" are in "Preços", and the name of the condominium is in "Localização": the sections of the contract, which the history also uses.
 - "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
 
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o imóvel foi cadastrado. Toque de novo em {botão}, sem mudar nada: ele não será cadastrado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. The list is read again. Saving again with nothing changed registers nothing twice.
+
 ## 3. Record (`/imoveis/{id}`)
 
 **Layout.** 360 px: one column, in the order below, "Ir para" (`native-select`) under the header. ≥ lg: main (`1fr`) with missing, prices, features, location, description, notes and history; side (320 px) with owners and deals. DOM order: header, missing, side, main.
@@ -140,6 +142,13 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 ### Header
 
 - "← Imóveis" (back to the list as it was); `h1` title; "IM-0042" with `CopyButton` ("Copiar código IM-0042"); `StatusBadge`; purpose, category and "{bairro}, {cidade}" in one line; the price, `text-xl`.
+- **"Enviar no WhatsApp"** † (`outline`, under the price, new tab): a link to WhatsApp with the text ready and no number, so the person chooses the conversation, reads the text again there and sends it. Nothing is recorded, and nothing here says that it was sent. One line for each: category, bedrooms, district and city; suites, rooms and parking spaces; one area (of the whole land for lote, terreno and rural, with its unit); "Venda" and "Aluguel", by the purpose; "Condomínio", only the amount; "Código IM-0042"; and who sends it, "Ana Exemplo, CRECI-GO 00000." †, with the professional name and the CRECI of their own profile. What is empty is left out.
+  - **Never in the text:** street, number, complement, block, unit, floor, CEP, name of the condomínio and reference points; owners, captor, whose the property is and "Pode ser repetido"; authorization and exclusivity, matrícula and files; fee, history of prices and rental; what is missing and when it changed; and what a person wrote freely: title by hand, description, notes and captions. The list is closed: a new field stays out until somebody adds it (`features/properties/shared/text-to-send.ts`).
+  - **Only a property Disponível.** Reservado, Vendido, Alugado, Fora do mercado, or with its data erased: the button is not there. Removed: the record does not open, and "Imóveis removidos" does not offer it. **Without a price:** the button is there and the text says nothing of price.
+  - With `property:read` in an individual account; in an agency, only for who sees the whole record. The photos do not go: the page cannot read them yet.
+  - **Notices under the button,** which never stop it, read with it by a screen reader. Without a CRECI with number and state, or with one suspended, cancelled or of an intern: "O texto vai sem o seu CRECI, porque não há um ativo no seu perfil." † with "Conferir CRECI" †. For each purpose without an authorization in force: "Sem autorização em vigor para venda. Confira antes de enviar." † ("locação", "venda e locação"). What could not be read: "Não foi possível ler o seu CRECI. O texto vai sem ele." † and "Não foi possível conferir a autorização deste imóvel." † Until both are read the button is disabled.
+  - **Limits:** a CRECI with number and state but no "situação" goes in the text, because the person did not say that it is not active. The district is typed by hand: a street written there goes too, as the list and the record already show it.
+  - **[confirmar]** with the lawyer, before a real customer: whether sending a property to one person is advertising (Decree 81.871/78). If it is, what could not be read stops the sending: without checking the CRECI and the authorization, the button does not send.
 - "Criar negócio" (default) and "Mudar situação" (`outline`).
 - **Only for rent:** in place of "Criar negócio", "Registrar locação" or the way to "Locação" (see that section). No disabled button.
 - **With a closed deal** and situation not Vendido: `Alert`, "Este imóvel tem um negócio fechado." + "Marcar como vendido". It saves at once, toast "Situação alterada para Vendido."; focus on the `h1`. The alert leaves if the deal is reopened; the situation does not change by itself.
@@ -148,7 +157,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 
 ### "Falta preencher"
 
-As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
+As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: fotos †, preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Fotos" shows while there is none, not while they arrive from an agency, and leads to "Adicionar fotos", which on the phone comes after the owners and the deals. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
 
 ### Sections, each with "Editar"
 
@@ -209,7 +218,7 @@ After "Localização". Not designed before the build: texts and choices below ar
 - **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia". The record says "Último dia" until that day passes, then "Encerrada, com último dia em".
 - **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
 
-**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
+**Início (P2b),** after "Negócios parados", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis", or "Ver imóveis (mais 4)" †, opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
 ### "Locação" (P4a)
 
@@ -240,7 +249,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 7. **"Administração e comissão",** always open: "Você administra este aluguel?", radios, nothing chosen and required, only on the screen (the API takes a rental without it as not managed): "Escolha se você administra este aluguel." † With the monthly control on, and not for Temporada: "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir." † "Sim" shows, first, "Quem recebe o aluguel?", radios "Passa pela minha conta" and "O inquilino paga direto ao proprietário", nothing chosen [Luan, question 11]; then "Taxa de administração" ("Não informar" / "Em porcentagem" / "Em reais"), in both cases, and, for a percentage, "Calculada sobre" ("Só o aluguel" / "Aluguel, condomínio e IPTU"); and "Dia do repasse", only when it goes through the account: in the other case it is not shown nor sent. "O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro." Apart from it, "Comissão da locação". No suggested number.
 
 - Required and empty: "Escolha o tipo de locação.", "Informe o início.", "Escolha se tem prazo.", "Informe o fim.", "Escolha o locador.", "Inclua pelo menos um inquilino.", "Informe o aluguel.", "Informe o dia do vencimento.", and, when managing, "Escolha quem recebe o aluguel." Under the button: "São obrigatórios só tipo, prazo, pessoas, aluguel, vencimento e dizer se você administra. Se administra, também quem recebe o aluguel." †
-- "Registrar locação" / "Salvando…". Toast "Locação registrada." Focus on the `h2`.
+- "Registrar locação" / "Salvando…". Toast "Locação registrada." Focus on the `h2`. With "Sim" in "Você administra este aluguel?", not for Temporada, and with the monthly control on for the account, "Controlar o mês a mês" opens by itself when this sheet has closed, from the section and from the header (`rentals-monthly.md`, 1).
 - Without an owner: "Para registrar uma locação, adicione antes um proprietário ao imóvel." + "Ir para Proprietários". Another contract in force (409): the message of the API, and what was typed stays.
 - Lost answer: "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
 
@@ -272,7 +281,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 
 **While a contract is in force:** "Mudar situação" has only Alugado and, when it is also for sale, Vendido: "Há uma locação em vigor. Para voltar ao mercado, encerre a locação." The purpose cannot leave rent, and removing is refused: the message of the API. No "Ver locação": the API does not say, apart from the text, that the reason is the contract.
 
-**Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, code and one line. Never a name or an amount:
+**Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, and one line that starts with the code. Never a name or an amount:
 
 | Notice | Text |
 |---|---|
@@ -298,7 +307,7 @@ On saving "Localização" with the same CEP, number and complement (and, under a
 
 ### "Proprietários"
 
-- `<ul>`: name (link to the record), WhatsApp, "Tirar deste imóvel" (accessible name with the person's name). Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
+- `<ul>`: name (link to the record), WhatsApp, "Escrever no WhatsApp" (new tab), "Ligar" and "Tirar deste imóvel" (accessible names with the person's name). A removed customer has neither of the first two †. Empty: "Nenhum proprietário informado." + "Adicionar proprietário".
 - **"Adicionar proprietário":** `FormSheet`, `ContactSearch` or a new customer with name and WhatsApp, `PossibleMatches` included. "O proprietário entra em Clientes. Isso não cria um negócio." A new one has the fields of any quick registration, with the source "Captação" already chosen. Already there: "Já é proprietário", cannot be picked. Toast "Proprietário adicionado."
 - 10: "Este imóvel já tem o máximo de proprietários.", without the button.
 - "Tirar": `ConfirmDialog` "Tirar {nome} deste imóvel?", "O cadastro do cliente continua. As autorizações que ele já deu não mudam." †, "Tirar". Focus on the next row or the heading.
@@ -325,7 +334,7 @@ Nothing here changes an individual account, which never asks for the overview.
 - **Who sees everything** (titular, admin, captor) has every section. Under "Localização": "O endereço exato só aparece para o captador, o titular e os administradores." †
 - **The others** have "Captação", "Preços", "Características", "Localização" and "Descrição". "Localização" has bairro, cidade, UF and condomínio, and then: "O proprietário e o endereço exato ficam com o captador. Para saber ou marcar uma visita, fale com {nome}." Without a captor: "O proprietário e o endereço exato não aparecem aqui. Para saber ou marcar uma visita, fale com o titular ou um administrador." † The photos, the rental and the authorization come in later parts.
 - **The deals, for who reads only that:** "Criar negócio" in the header, unless it is only for rent, and "Negócios" after "Captação", with the deals the reader sees. Empty, for who has no `property:manage`: "Nenhum negócio seu com este imóvel." †
-- **A new customer registered from the property** (owner, tenant, guarantor): in the agency's, "Quem trouxe este cliente?", as in "Novo cliente". In a broker's own, the captor is not asked: "Este cliente entra como trazido por você." †; titular and admin read "Neste imóvel só entram clientes trazidos por {captador}. Para incluir alguém novo, peça a essa pessoa." †: in "Proprietários", instead of "Adicionar proprietário" and "Tirar deste imóvel", because only the captor changes the owners there, and it is not in "Falta preencher"; for the tenants and guarantors, with "cadastrar" instead of "incluir", under the search, which stays, without "Cadastrar novo cliente"
+- **A new customer registered from the property** (owner, tenant, guarantor): when it fails, the next try looks for a repeated customer again, and after a lost answer it says the sentence of "Novo cliente" (`phase-2-contacts.md`). In the agency's, "Quem trouxe este cliente?", as in "Novo cliente". In a broker's own, the captor is not asked: "Este cliente entra como trazido por você." †; titular and admin read "Neste imóvel só entram clientes trazidos por {captador}. Para incluir alguém novo, peça a essa pessoa." †: in "Proprietários", instead of "Adicionar proprietário" and "Tirar deste imóvel", because only the captor changes the owners there, and it is not in "Falta preencher"; for the tenants and guarantors, with "cadastrar" instead of "incluir", under the search, which stays, without "Cadastrar novo cliente"
 - **What may be changed is said of each property:** without its `can_edit` there is no "Editar", "Mudar situação", "Remover", "Falta preencher", photo to send, owner to add, nor any button of "Matrícula", "Arquivos", "Autorização para anunciar" and "Locação". "Cadastrar imóvel" follows the account. "Criar negócio" and "Ligar a um imóvel" are for whoever sees the property and changes deals: the agencies are only turned on after the API takes both.
 - **People whose record the reader does not open** (owner, who authorized, party of a rental) come with name and WhatsApp, without a link and, among the owners, without "Tirar". Once under the owners, for who can edit: "Só o titular ou um administrador pode tirar quem não é seu cliente." † The same in "Corrigir locação", for the tenants and guarantors. The `reference` that comes in place of the id is only sent back; it is never in an address.
 - **"Pode ser repetido"**, only when `may_be_repeated_of` comes (titular and admins): a note above the sections, "**Pode ser repetido.** O endereço inteiro ou a matrícula é igual em:" † and up to five links, "IM-0017: {título}, {bairro}". The answer to saving never speaks of it, so what was read stays until the next reading.
@@ -360,7 +369,7 @@ Without a name, the row says "por pessoa que saiu da conta": today it is only mi
 
 ### Sheet "Ligar a um imóvel"
 
-1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, código ou condomínio", from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado." An anonymized property is neither listed nor counted. A CPF, a CNPJ or a code without "IM" is refused with the text of the list.
+1. **`PropertySearch`** (new, copies `ContactSearch`): "Buscar imóvel por título, bairro ou código" †, from 2 characters, 5 results as buttons: title, code, neighborhood, price, situation. All situations, those on the market first. Only for rent: listed, cannot be picked, "Só para locação. Ainda não dá para ligar." Last item: "Cadastrar imóvel", in a new tab. "3 imóveis encontrados." / "Nenhum imóvel encontrado." An anonymized property is neither listed nor counted. A CPF, a CNPJ or a code without "IM" is refused with the text of the list.
 2. **Chosen:** the property and "Escolher outro"; then **"O que muda no negócio"**, only what changes, old and new: "Título: “Ap Bueno 3q” → “Apartamento de 3 quartos, Setor Bueno”", "Uso", "Tipo". The value: empty in the deal, "Valor: R$ 650.000,00"; filled and different, "O valor do negócio continua R$ 630.000,00. O imóvel está por R$ 650.000,00." On a change, when an owner of the property before is in the deal as a seller: "{nome} continua como vendedor neste negócio. Se não for mais, tire em Participantes." Not of who also owns the chosen one. In an agency, when the captor (`following_captor_id`) is not an assignee of the deal: "**{captador} vai acompanhar este negócio:** vê a etapa, a data, o primeiro nome do comprador e a inicial do sobrenome. Não vê contato, valor nem anotações." The same sentence is in "Novo negócio", under the property, unless who creates it is the captor.
 3. **Owners**, when there are: checkboxes, unticked, "Incluir como vendedor no negócio": each name. Already in the deal: "{nome} já participa", without a checkbox.
 4. "Ligar imóvel" / "Ligando…". Toast "Imóvel ligado ao negócio." The property and the owners are saved together: both or none.
@@ -383,6 +392,8 @@ The `FormSheet` "Novo negócio" of the board, with the property fixed at the top
 After "Negócios", only for who has `property:read` and only when the person owns at least one: rows with title (link), code, situation and price; "Ver todos ({N})" after 5. It fails alone: "Não foi possível carregar os imóveis deste cliente." Nothing when there are none: most customers own none here.
 
 **In an agency (P3),** for who has no `property:manage`, the section is always there, also empty, and starts with "Aqui aparecem só os imóveis cujo proprietário você pode ver." † It is said by who reads, never because there is another one. With no property: "Nenhum imóvel para mostrar." †
+
+**"Locações"** †, right after "Imóveis", with Imóveis on, `property:read` and `customer:document`; without any of them nothing is asked for, and losing one with the record open takes the block away at once, with what was read. Only when the customer is in at least one rental, the last to start first: title of the property (link that opens the property on that rental), code, state, what the customer is in it ("Inquilino", "Locador e Fiador") and the days: "De 01/02/2026, sem prazo", "De 01/02/2026, até 30/11/2026" or "De 01/02/2026, encerrada em 30/06/2026" †. A removed property has no link: "{título} (imóvel removido)" †. "Ver todos ({N})", the failure and the agency are as in "Imóveis": "Não foi possível carregar as locações deste cliente.", "Aqui aparecem só as locações dos imóveis que você pode ver." †, "Nenhuma locação para mostrar." † It is how who receives a payment with the name of the tenant finds which property it is of.
 
 ## 7. Privacy
 

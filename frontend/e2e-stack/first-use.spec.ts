@@ -96,7 +96,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the control is turned on and the first month is received", async () => {
-    await section.getByRole("button", { name: "Controlar o mês a mês" }).click();
+    // It opens by itself after the rental.
     const control = dialog("Controlar o mês a mês");
     await control.getByLabel("Mês", { exact: true }).selectOption(number);
     await control.getByLabel("Ano", { exact: true }).selectOption(year);

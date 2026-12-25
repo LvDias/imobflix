@@ -539,7 +539,7 @@ describe("the review", () => {
     await confirm();
     answer = () => HttpResponse.error();
     await press("Confirmar assim");
-    await screen.findByText(/^Não foi possível concluir/);
+    await screen.findByText(/^Não deu para confirmar se foi salvo/);
     fill("Valor em reais", "3.800,00", part(2));
     await confirm();
     expect(await screen.findByRole("alertdialog", { name: "Confirmar com diferença?" })).toHaveTextContent("R$ 7.800,00");
@@ -551,7 +551,7 @@ describe("the review", () => {
     await review();
     answer = () => HttpResponse.error();
     await confirm();
-    await screen.findByText(/^Não foi possível concluir/);
+    await screen.findByText(/^Não deu para confirmar se foi salvo/);
     fill("Valor da comissão em reais", "7.000,00");
     answer = () => saved();
     await confirm();
@@ -588,7 +588,7 @@ describe("the review", () => {
     answer = () => HttpResponse.error();
     await confirm();
     await press("Confirmar assim");
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
     answer = () => saved();
     await confirm();
     expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();

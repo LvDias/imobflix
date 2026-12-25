@@ -107,6 +107,7 @@ Creating and editing happens in a `Sheet`: from the bottom at 360 px (up to 92% 
 - Fields sit in a `fieldset disabled` until hydration.
 - Closing (Esc, "Fechar", tapping outside) with changes asks "Sair sem salvar?", "O que você preencheu será perdido.", "Continuar editando" / "Sair sem salvar".
 - Save error: the sheet stays open with everything typed.
+- **A save that may have been done** (no answer, or an error of the server): "Não deu para confirmar se foi salvo. Confira antes de repetir." †, and without any answer "Não deu para confirmar se foi salvo. Verifique sua conexão e confira antes de repetir." †. The lists behind the sheet are read again. The sheet stays open, with what was typed and the due date or installment that it opened with. If that reading takes the sheet away, a notice says that it may have been saved.
 - **One save, one record.** While sending, a second submit is ignored. Trying again after a network error must not create a second record: the form sends the same key on every attempt until it succeeds or closes.
 - Success: closes, toast, list and totals refresh. Focus goes back to the trigger, or to the list heading if it is gone.
 - A record brought from outside (criterion 87) shows "Referência externa: {texto}" as muted text at the end of the sheet, only when there is one. It is not a field.

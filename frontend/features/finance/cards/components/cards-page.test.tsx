@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { saveUnanswered } from "../../shared/messages";
 import { CardsPage } from "./cards-page";
 import { cardDays } from "./texts";
 
@@ -329,7 +330,7 @@ describe("payment", () => {
     await userEvent.selectOptions(within(sheet).getByLabelText("Conta bancária"), "conta");
     fireEvent.change(within(sheet).getByLabelText("Data do pagamento"), { target: { value: "2026-01-11" } });
     await submit(sheet);
-    expect(await within(sheet).findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await within(sheet).findByText(saveUnanswered)).toBeInTheDocument();
     await submit(sheet);
     expect(await screen.findByText("Fatura paga. 2 lançamentos efetivados.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

@@ -30,6 +30,7 @@ it("tells the lists that ended from the ones about to end", async () => {
     "Loteamento FictícioVence em 05/02/2027",
   ]);
   expect(within(rows[0]).getByRole("link")).toHaveAttribute("href", "/imoveis/empreendimentos/a");
+  expect(screen.getByRole("link", { name: "Ver empreendimentos (mais 5)" })).toHaveAttribute("href", "/imoveis/empreendimentos");
   expect(screen.getByRole("heading", { name: /Tabelas de preços vencendo ou vencidas.*7/ })).toBeInTheDocument();
 });
 

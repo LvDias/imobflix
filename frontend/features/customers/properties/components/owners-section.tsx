@@ -14,6 +14,7 @@ import { useCanChangeProperty } from "@/features/customers/shared/api/use-proper
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { maxOwners, usePropertyOwners, usePropertyWrites, type Property, type PropertyOwner, type PropertyOwners } from "../api/use-property";
@@ -213,6 +214,7 @@ function OwnerRow({
         <p className="text-muted-foreground tabular-nums">{formatInternationalPhone(whatsapp)}</p>
         {is_removed && <p className="text-muted-foreground">Cliente removido</p>}
       </div>
+      {whatsapp && !is_removed && <ReachLinks name={name} phone={whatsapp} />}
       {onRemove && (
         <ConfirmDialog
           trigger={

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, rowAfter, useAfterRedraw } from "@/components/shared/focus-next";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, NoticeWait } from "@/components/shared/home-block";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -42,7 +42,7 @@ export function RentalNoticesBlock() {
   const afterRedraw = useAfterRedraw();
   const landAfter = (row: HTMLElement, next: HTMLElement | null) =>
     afterRedraw(() => focusNext(row, next?.isConnected ? next : (headingRef.current ?? shownTitle())));
-  if (!query.data?.total) return null;
+  if (!query.data?.total) return <NoticeWait query={query} />;
   return (
     <HomeBlock title="Locações para acompanhar" count={query.data.total} empty="" query={query} headingRef={headingRef}>
       <ul ref={listRef} className="divide-y">
@@ -94,8 +94,9 @@ function NoticeRow({
       >
         {title}
       </Link>
-      <p className="text-muted-foreground">{code}</p>
-      <p>{noticeText(notice, canChange)}</p>
+      <p>
+        <span className="text-muted-foreground">{code}</span> · {noticeText(notice, canChange)}
+      </p>
       {notice.kind === "renewal" && canChange && (
         <Button
           variant="outline"

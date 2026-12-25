@@ -7648,11 +7648,13 @@ export interface components {
             /** @example 14:30 */
             due_time?: string | null;
         };
+        /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
             access?: components["schemas"]["PartyAccessDto"] | null;
             /** Format: uuid */
             id: string;
             name: string;
+            whatsapp?: string | null;
         };
         /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal */
         FollowUpDto: {
@@ -9057,6 +9059,11 @@ export interface components {
         };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
+        /**
+         * @description The `contact_type` of the customer.
+         * @enum {string}
+         */
+        PropertyContactTypeDto: "person" | "company";
         PropertyDocumentDto: {
             content_type: string;
             /** Format: date-time */
@@ -9642,7 +9649,7 @@ export interface components {
         PropertyRentalMonthControlResponse: {
             data: components["schemas"]["PropertyRentalMonthControlDto"];
         };
-        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
         PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
             actions: components["schemas"]["PropertyRentalMonthActionDto"][];
             amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -9657,6 +9664,7 @@ export interface components {
             landlords: components["schemas"]["PropertyRentalMonthLandlordDto"][];
             /** Format: int64 */
             late_charges_cents: number;
+            late_tenants: components["schemas"]["PropertyRentalMonthLateTenantDto"][] | null;
             parts: components["schemas"]["PropertyRentalMonthPartDto"][];
             /** Format: int64 */
             received_cents: number;
@@ -9717,6 +9725,13 @@ export interface components {
             name: string;
             /** Format: int64 */
             transferred_cents: number;
+        };
+        PropertyRentalMonthLateTenantDto: {
+            /** Format: uuid */
+            contact_id: string;
+            contact_type: components["schemas"]["PropertyContactTypeDto"];
+            name: string;
+            whatsapp: string;
         };
         PropertyRentalMonthListResponse: {
             data: components["schemas"]["PropertyRentalMonthDto"][];

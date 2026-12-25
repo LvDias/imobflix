@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
@@ -87,7 +88,11 @@ export function useContactWrites() {
 
   return {
     async create(body: NewContact) {
-      const contact = await answer(api.POST("/api/contacts", { body }));
+      const contact = await answer(api.POST("/api/contacts", { body })).catch((error: Error) => {
+        // Whoever goes to check must see who was saved.
+        if (isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: contactsKey });
+        throw error;
+      });
       await keep(contact);
       return contact;
     },
