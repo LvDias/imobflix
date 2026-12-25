@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from three: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 182, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -21,6 +21,14 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 ## What changes
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
+
+**From the version of PR 182, the publication before this one, this is all there is, and the table below does not count.** Its commit says `Merge pull request #182`:
+
+- **1 migration:** an empty column in the accounts, for the ones that Imobflix suspends. No row changes its content.
+- No new variable, and nothing changes in the Compose. Only `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. If sign-ups are closed, `SIGN_UP_OPEN=false` stays: without it they open.
+- In step 7 of part 1, start at "Two more conditions".
+- **Going back needs the copy of step 2,** finished before this Deploy: the version of PR 182 refuses the updated database, and what was written after the copy is lost. Without a copy, the only ways out are a new version or starting from zero. An account that was suspended opens again: see `suspend-account.md` first.
 
 | Subject | What to do |
 |---|---|
