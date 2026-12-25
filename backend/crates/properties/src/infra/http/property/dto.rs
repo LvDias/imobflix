@@ -304,11 +304,12 @@ pub struct SetPropertyStatusBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Without zip_code or number nothing is found. except_id is the property being edited"
+    description = "Without zip_code or number nothing is found. The street tells two apart only when both have it, because a town may have a single postal code: without it here, two streets look the same. except_id is the property being edited"
 )]
 pub struct PropertyMatchesBody {
     zip_code: Option<String>,
     number: Option<String>,
+    street: Option<String>,
     complement: Option<String>,
     block: Option<String>,
     unit: Option<String>,
@@ -320,6 +321,7 @@ impl From<PropertyMatchesBody> for ListPropertyMatchesRequest {
         Self {
             zip_code: body.zip_code,
             number: body.number,
+            street: body.street,
             complement: body.complement,
             block: body.block,
             unit: body.unit,

@@ -9,6 +9,7 @@ use crate::enterprise::value_objects::text;
 pub struct ListPropertyMatchesRequest {
     pub zip_code: Option<String>,
     pub number: Option<String>,
+    pub street: Option<String>,
     pub complement: Option<String>,
     pub block: Option<String>,
     pub unit: Option<String>,
@@ -38,6 +39,7 @@ impl ListPropertyMatchesUseCase {
 
         let zip_code = text::zip_code(request.zip_code)?;
         let number = text::line("number", request.number, text::NUMBER)?;
+        let street = text::line("street", request.street, 200)?;
         let complement = text::line("complement", request.complement, text::COMPLEMENT)?;
         let block = text::line("block", request.block, text::BLOCK)?;
         let unit = text::line("unit", request.unit, text::UNIT)?;
@@ -47,6 +49,7 @@ impl ListPropertyMatchesUseCase {
         let address = PropertyAddress {
             zip_code,
             number,
+            street,
             complement,
             block,
             unit,
@@ -75,6 +78,7 @@ mod tests {
         let changes = PropertyChanges {
             zip_code: Some(text("74000-000")),
             number: Some(text("10")),
+            street: Some(text("Rua das Flores")),
             unit: Some(text("101")),
             ..PropertyChanges::default()
         };
@@ -83,10 +87,15 @@ mod tests {
         let request = |unit: &str, except_id| ListPropertyMatchesRequest {
             zip_code: text("74.000-000"),
             number: text(" 10 "),
+            street: None,
             complement: None,
             block: text(""),
             unit: text(unit),
             except_id,
+        };
+        let in_street = |street: &str| ListPropertyMatchesRequest {
+            street: text(street),
+            ..request("101", None)
         };
         let use_case = ListPropertyMatchesUseCase::new(scene.desk());
         for (actor, request, expected) in [
@@ -103,6 +112,8 @@ mod tests {
                 },
                 0,
             ),
+            (&scene.broker, in_street("Rua das Flores"), 1),
+            (&scene.broker, in_street("Rua do Sol"), 0),
         ] {
             let found = use_case.handle(actor, request).await.unwrap().data;
             assert_eq!(found.len(), expected);
