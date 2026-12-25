@@ -363,7 +363,7 @@ UPDATE customers.deals t SET deleted_at = w.deleted_at
   FROM was_customers.deals w WHERE w.id = t.id AND w.deleted_at IS NOT NULL;
 -- The deals that left with a broker, after every other one so that no position repeats. A stage created
 -- after the backup is not here: the deal keeps the one it had.
-CALL pg_temp.copy_rows('customers.deals', '{workspace_id,stage_id,position}', 'w.transferred_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.deals', '{workspace_id,stage_id,position,action_hash,action_content_hash,action_user_id}', 'w.transferred_at IS NOT NULL');
 UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
   FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
           FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w

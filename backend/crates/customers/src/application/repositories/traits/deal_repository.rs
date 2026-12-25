@@ -3,6 +3,7 @@ use shared_kernel::{Actor, OutboxEvent, UseCaseError};
 use uuid::Uuid;
 
 use super::{ErasureRequestAudit, HoldTakes};
+use crate::application::attempt::Attempt;
 use crate::application::ports::{AccountPeople, RegisteredDevelopment, RegisteredProperty};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, Deal, HistoryChange, Lead};
@@ -60,6 +61,21 @@ pub struct NewCard {
     pub linked: Option<LinkCopied>,
 }
 
+/// `content` is all that was sent, to tell a repetition from another deal.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DealAttempt {
+    pub attempt: Attempt,
+    pub content: String,
+}
+
+impl DealAttempt {
+    pub fn another_content() -> UseCaseError {
+        UseCaseError::Refused(
+            "Este envio já criou um negócio com outros dados. Confira os negócios antes de repetir.".into(),
+        )
+    }
+}
+
 pub struct DealEdit<'a> {
     pub receivers: &'a [Uuid],
     pub before: &'a Deal,
@@ -93,13 +109,23 @@ pub struct RequestsToErase<'a> {
 pub trait DealRepository: Send + Sync {
     async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Deal>, UseCaseError>;
 
+    /// What the attempt already registered. 404 when it was removed, is out of the scope or came from somebody
+    /// else, and refused when it had another content.
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: &DealAttempt,
+    ) -> Result<Option<Deal>, UseCaseError>;
+
+    /// An attempt that already registered one answers as `registered_by`, and writes nothing, not even the contact.
     async fn insert(
         &self,
         scope: Scope,
         card: &NewCard,
         author_id: Uuid,
+        attempt: Option<&DealAttempt>,
         events: &[OutboxEvent],
-    ) -> Result<(), UseCaseError>;
+    ) -> Result<Option<Deal>, UseCaseError>;
 
     async fn update(
         &self,

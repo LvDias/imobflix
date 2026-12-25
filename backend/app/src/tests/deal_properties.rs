@@ -432,7 +432,7 @@ async fn the_link_starts_empty_and_changes_no_customer_or_deal_that_existed(pool
                 _ => "ctid, xmin, ",
             };
             let sql = format!(
-                "SELECT concat('{table} ', {place}to_jsonb(t) - '{{property_id,development_id,floor_plan_id,action_id,action_user_id,simple_stage,simple_stage_since}}'::text[]) FROM {table} t ORDER BY 1"
+                "SELECT concat('{table} ', {place}to_jsonb(t) - '{{property_id,development_id,floor_plan_id,action_id,action_hash,action_content_hash,action_user_id,simple_stage,simple_stage_since}}'::text[]) FROM {table} t ORDER BY 1"
             );
             let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql));
             rows.extend(of_table.fetch_all(&pool).await.unwrap());

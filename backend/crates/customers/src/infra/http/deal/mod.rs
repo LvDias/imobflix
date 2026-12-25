@@ -213,9 +213,11 @@ async fn get_deal(
     operation_id = "createDeal",
     request_body = CreateDealBody,
     responses(
-        (status = 201, description = "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge", body = SavedDealResponse),
+        (status = 201, description = "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge. Or the deal of an earlier request with the same action_id, as it is now", body = SavedDealResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The deal of this action_id was removed, came from somebody else or is no longer seen", body = ErrorBody),
+        (status = 409, description = "The action_id already registered a deal with another content", body = ErrorBody),
         (status = 422, description = "Invalid field, a contact that is not registered, a stage that is not open, a property_id that is not registered, was removed or is only for rent, or a development_id or floor_plan_id that is not registered or was removed, or both a property and a development", body = ErrorBody),
     )
 )]
