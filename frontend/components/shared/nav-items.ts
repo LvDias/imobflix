@@ -22,6 +22,8 @@ export type NavItem = {
   // While it is off, the item and its address do not exist.
   flag?: "properties_enabled";
   isSoon?: true;
+  // The menu that is always there does not load it ahead, for who opens the page for something else.
+  isHeavy?: true;
 };
 
 export const navItems: NavItem[] = [
@@ -29,7 +31,7 @@ export const navItems: NavItem[] = [
   { label: "Clientes", href: "/clientes", icon: Users, permission: "customer:read" },
   { label: "Negócios", href: "/negocios", icon: KanbanSquare, permission: "customer:read" },
   { label: "Agenda", href: "/agenda", icon: CalendarDays, permission: "customer:read" },
-  { label: "Financeiro", href: "/financeiro", icon: Wallet, permission: "finance:access" },
+  { label: "Financeiro", href: "/financeiro", icon: Wallet, permission: "finance:access", isHeavy: true },
   { label: "Imóveis", href: "/imoveis", icon: Building2, permission: "property:read", flag: "properties_enabled" },
   { label: "Afiliados", href: "/afiliados", icon: Handshake, isSoon: true },
   { label: "Publicações", href: "/publicacoes", icon: Megaphone, isSoon: true },
