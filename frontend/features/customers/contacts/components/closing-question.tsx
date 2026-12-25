@@ -27,6 +27,35 @@ function Block({ warning, children }: { warning?: boolean; children: React.React
   );
 }
 
+const late = (
+  <>
+    <span className="sr-only">,</span>{" "}
+    <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
+  </>
+);
+
+// The request waits because more would leave than what was confirmed. The API tells only who can answer.
+export function ItemsQuestion({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure }) {
+  const { contact_name, is_late, items_waiting_since, waits_for_answer } = request;
+  if (request.status !== "open" || !items_waiting_since) return null;
+  return (
+    <Block warning>
+      <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold wrap-anywhere">
+        O que será apagado{contact_name && ` de ${contact_name}`} mudou. Confira para continuar.
+        {/* With both waiting, it may be the other one that is late. */}
+        {is_late && !waits_for_answer && late}
+      </h3>
+      <p>Enquanto ninguém conferir, nada é apagado. {waitingFor(items_waiting_since)}</p>
+      <Button
+        className="h-11 w-full md:h-9 md:w-auto md:justify-self-start"
+        onClick={(event) => onAct("confirm", request, event.currentTarget)}
+      >
+        Conferir
+      </Button>
+    </Block>
+  );
+}
+
 // Whether a deal closed after the request keeps the data. Only owner and admin learn about the deal.
 export function ClosingQuestion({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure }) {
   const { data: user } = useCurrentUser();
@@ -64,12 +93,7 @@ export function ClosingQuestion({ request, onAct }: { request: ErasureRequest; o
       <Block warning>
         <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
           Este pedido espera a sua resposta
-          {is_late && (
-            <>
-              <span className="sr-only">,</span>{" "}
-              <StatusBadge status={{ label: "Atrasado", icon: TriangleAlert, tone: "warning" }} />
-            </>
-          )}
+          {is_late && late}
         </h3>
         <p>
           {canReadProperties

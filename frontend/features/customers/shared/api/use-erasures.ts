@@ -74,6 +74,15 @@ export function useErasurePreview(id: string, isWhole: boolean) {
   });
 }
 
+// What leaves of the properties today, for the whole customer.
+export function useErasureItems(id: string) {
+  return useQuery({
+    queryKey: ["customers", "erasure-items", id],
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/erasure-items", { params: { path: { id } }, signal })),
+    gcTime: 0,
+  });
+}
+
 type Shown = Pick<Schemas["AnonymizationPreviewDto"], "properties" | "erased_property_authorizations" | "erased_rental_files">;
 
 // The API refuses to erase what is not in these lists. `shown` is what is on the screen.
@@ -147,6 +156,14 @@ export function useErasureWrites() {
     // `closing_ids`: the ones the page showed. An answer is never for a deal that nobody read.
     answerClosing: (id: string, body: components["schemas"]["AnswerClosingBody"]) =>
       done(api.POST("/api/erasure-requests/{id}/closing-answer", { params: { path: { id } }, body })),
+    // In place of what was confirmed when it was asked. `shown` is what is on the screen.
+    confirmItems: (contactId: string, password: string, shown: Shown) =>
+      done(
+        api.POST("/api/contacts/{id}/erasure-items", {
+          params: { path: { id: contactId } },
+          body: { current_password: password, ...erasedIds(shown) },
+        }),
+      ),
     cancel: (id: string) => done(api.POST("/api/erasure-requests/{id}/cancel", { params: { path: { id } } })),
   };
 }

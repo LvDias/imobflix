@@ -25,6 +25,7 @@ import { useSheet, type SheetControl } from "@/features/customers/shared/compone
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { AnswerClosingForm } from "./answer-closing-form";
+import { ConfirmItemsForm } from "./confirm-items-form";
 import { type ActOnErasure, type ErasureAction } from "./erasure-request";
 
 const heading = () => document.querySelector("h1");
@@ -85,10 +86,15 @@ const forms: Record<ErasureAction, { title: string; Form: React.ComponentType<Fo
   contest: { title: "Contestar o pedido", Form: ContestForm },
   attach: { title: "Anexar pedido escrito", Form: AttachForm },
   answer: { title: "Responder sobre o negócio fechado", Form: AnswerForm },
+  confirm: { title: "Conferir o que será apagado", Form: ConfirmForm },
 };
 
 function AnswerForm({ onDone, ...props }: FormProps) {
   return <AnswerClosingForm {...props} {...useFinish(onDone)} />;
+}
+
+function ConfirmForm({ onDone, ...props }: FormProps) {
+  return <ConfirmItemsForm {...props} {...useFinish(onDone)} />;
 }
 
 // A save that ends after the sheet was discarded must not close the one that was opened later.

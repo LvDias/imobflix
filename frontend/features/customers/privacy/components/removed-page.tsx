@@ -24,13 +24,13 @@ import { staysOutOfAddress } from "@/features/customers/shared/components/privat
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { SearchField } from "@/features/customers/shared/components/search-field";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { removedKey, removedPerPage, useRemovedContacts, type RemovedContact } from "../api/use-privacy";
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { removedCustomers } from "./use-final-write";
-import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const headingRef = {
