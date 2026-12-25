@@ -887,6 +887,7 @@ enum PropertyHistoryKindDto {
     StatusChanged,
     Removed,
     Restored,
+    Arrived,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -923,6 +924,7 @@ impl From<NamedHistory> for PropertyHistoryDto {
             HistoryEvent::Registered => PropertyHistoryKindDto::Registered,
             HistoryEvent::Removed => PropertyHistoryKindDto::Removed,
             HistoryEvent::Restored => PropertyHistoryKindDto::Restored,
+            HistoryEvent::Arrived => PropertyHistoryKindDto::Arrived,
             HistoryEvent::PriceChanged(price) => {
                 history.price = Some(price.into());
                 PropertyHistoryKindDto::PriceChanged

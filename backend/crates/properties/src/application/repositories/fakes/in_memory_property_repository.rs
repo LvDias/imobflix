@@ -290,6 +290,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
             HistoryKind::Registered => events.push(HistoryEvent::Registered),
             HistoryKind::Removed => events.push(HistoryEvent::Removed),
             HistoryKind::Restored => events.push(HistoryEvent::Restored),
+            HistoryKind::Arrived => events.push(HistoryEvent::Arrived),
             HistoryKind::StatusChanged => events.push(HistoryEvent::StatusChanged {
                 from: Some(before.record().status),
                 to: Some(after.record().status),

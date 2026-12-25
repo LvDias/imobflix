@@ -11,17 +11,20 @@ pub use application::ports::{
 pub use context::PropertiesContext;
 pub use enterprise::value_objects::{BuildingUse, FollowedStage};
 pub use infra::database::ownership::{
-    AllAuthorizationsGiven, AuthorizationsGiven, CaptorLeaving, CapturedProperty,
-    CopiedPropertyFile, ErasedProperties, GivenAuthorization, KeptFile, KeptPhotos, LandlordMonth,
-    LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData, PartyAdjustment,
-    PartyMonth, PartyRental, PartyRentalData, PartyRentalFile, PendingRental, PropertyFile,
+    AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
+    AuthorizationsGiven, CaptorLeaving, CapturedProperty, CopiedPropertyFile, ErasedProperties,
+    GivenAuthorization, KeptFile, KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument,
+    OwnedPhoto, OwnedProperty, OwnedPropertyData, PartyAdjustment, PartyMonth, PartyRental,
+    PartyRentalData, PartyRentalFile, PendingRental, PropertyArrival, PropertyFile,
     PropertyPackage, PropertyToCopy, RentalLink, RentalTransfer, TenantMonth, TenantReceipt,
-    captor_leaves, captors_naming, count_given, count_kept_photos, erase_owner, export_given,
-    export_owned, export_party_rentals, export_rental_transfers, files_to_copy, has_pending_money,
-    is_in_the_only_copy, is_named, last_copies, list_captured, list_departed, list_kept_files,
-    list_owned, list_party_rental_files, list_party_rentals, list_pending_rentals, list_to_copy,
-    lock_for_departure, lock_owned, lock_waiting, move_owner, owns_any, package_keys_in_use,
-    people_to_copy, store_package, waiting_leave, would_waiting_leave,
+    arrive_photo, arrive_property, captor_leaves, captors_naming, count_given, count_kept_photos,
+    erase_owner, erase_package, export_given, export_owned, export_party_rentals,
+    export_rental_transfers, files_to_copy, has_pending_money, hold_package, is_in_the_only_copy,
+    is_named, last_copies, list_arriving, list_captured, list_departed, list_kept_files,
+    list_owned, list_party_rental_files, list_party_rentals, list_pending_rentals,
+    list_photos_to_arrive, list_to_copy, lock_for_departure, lock_owned, lock_waiting, move_owner,
+    open_account, owns_any, package_keys_in_use, package_people, papers_to_arrive, people_to_copy,
+    photo_to_arrive, store_package, waiting_leave, would_waiting_leave,
 };
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,

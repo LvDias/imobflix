@@ -131,6 +131,8 @@ pub enum HistoryEvent {
     },
     Removed,
     Restored,
+    /// In the individual account of a broker who left an agency.
+    Arrived,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

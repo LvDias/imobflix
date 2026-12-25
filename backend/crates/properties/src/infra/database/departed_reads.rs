@@ -13,6 +13,7 @@ const LISTED: &str = "of ids that a list above already chose";
 const REACHES: &str = "still reaches it, for the person whose data it has";
 const FILES: &str = "still counts its files, or the clean-up would erase them";
 /// Only the ones that left: nothing of it is in a route, a log or an answer.
+const ARRIVES: &str = "writes in the account of the broker, and reads only the day it left";
 const COPIES: &str = "is what copies it for who left";
 const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
@@ -21,7 +22,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 20] = [
+const DECIDED: [(&str, &[Decision]); 21] = [
     (
         "deal_copies.rs",
         &[
@@ -56,6 +57,18 @@ const DECIDED: [(&str, &[Decision]); 20] = [
             ("erase_owner", 4, REACHES),
             ("erase_documents", 1, REACHES),
             ("erase_photos", 1, REACHES),
+        ],
+    ),
+    (
+        "ownership/arrival.rs",
+        &[
+            ("insert_property", 3, ARRIVES),
+            ("insert_authorizations", 4, ARRIVES),
+            ("insert_rentals", 1, ARRIVES),
+            ("insert_papers", 3, ARRIVES),
+            ("has_arrived", 1, ARRIVES),
+            ("packed_photo", 1, ARRIVES),
+            ("hold_photo_room", 1, ARRIVES),
         ],
     ),
     (
@@ -181,7 +194,7 @@ const DECIDED: [(&str, &[Decision]); 20] = [
             ("hold_space", 2, "still counts the space that it takes"),
             ("hold_room", 2, HELD),
             ("album", 1, DESK),
-            ("register", 1, HELD),
+            ("insert_photo", 1, HELD),
             ("covers", 1, HIDES),
             ("set_caption", 1, HELD),
             ("prepare_again", 1, HELD),

@@ -1,11 +1,17 @@
 //! What the customers need of the properties a person owns, inside their transaction (ADR 0004).
 //! They hold the contact, and the deals when they need them; here the properties are locked by id.
 
+mod arrival;
 mod authorizations;
 mod copy;
 mod departure;
 mod rentals;
 
+pub use arrival::{
+    ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty, PropertyArrival, arrive_photo,
+    arrive_property, erase_package, hold_package, list_arriving, list_photos_to_arrive,
+    open_account, package_people, papers_to_arrive, photo_to_arrive,
+};
 pub use authorizations::{
     AllAuthorizationsGiven, AuthorizationsGiven, GivenAuthorization, KeptFile, KeptPhotos,
     count_given, count_kept_photos, export_given, list_kept_files,

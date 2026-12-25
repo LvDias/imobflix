@@ -73,7 +73,7 @@ async fn lock_owner(
 
 /// Without anybody who writes. A person goes through `lock_owner`, that asks whether they still may. It also
 /// finishes a photo of a property that left with its broker, where nobody writes any more.
-async fn lock_owner_for_job(
+pub(super) async fn lock_owner_for_job(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     owner: PhotoOwner,
@@ -211,12 +211,63 @@ async fn places(
     Ok(places.collect())
 }
 
+/// In its place in the album.
+pub(super) async fn insert_photo(
+    conn: &mut PgConnection,
+    photo: &Photo,
+    versions_bytes: i64,
+) -> Result<(), UseCaseError> {
+    let record = photo.record();
+    let places = places(&mut *conn, record.workspace_id, record.owner).await?;
+    let (_, column) = names(record.owner.kind());
+    let size = |pixels: u32| i32::try_from(pixels).unwrap_or(i32::MAX);
+    let versions = record.versions.iter();
+    let (widths, heights): (Vec<i32>, Vec<i32>) = versions
+        .map(|version| (size(version.width), size(version.height)))
+        .unzip();
+    sqlx::query(AssertSqlSafe(format!(
+        "INSERT INTO properties.photos (id, workspace_id, {column}, file_id, action_id, \
+         sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
+         sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
+         next_attempt_at, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $17, $18, \
+         0, now(), $16, $16)"
+    )))
+    .bind(record.id)
+    .bind(record.workspace_id)
+    .bind(record.owner.id())
+    .bind(record.file_id)
+    .bind(record.action_id)
+    .bind(record.sent_by_member_id)
+    .bind(record.batch_id)
+    .bind(record.batch_place)
+    .bind(i16::try_from(places.len() + 1).unwrap_or(i16::MAX))
+    .bind(record.status.as_str())
+    .bind(&record.caption)
+    .bind(record.photo_type.as_str())
+    .bind(&record.sha256[..])
+    .bind(record.size_bytes)
+    .bind(versions_bytes)
+    .bind(record.created_at)
+    .bind(widths)
+    .bind(heights)
+    .execute(&mut *conn)
+    .await?;
+    let new = PhotoPlace {
+        id: record.id,
+        batch_id: record.batch_id,
+        batch_place: record.batch_place,
+    };
+    let ids = placed(&places, new);
+    write_order(conn, record.workspace_id, record.owner, &ids).await
+}
+
 /// The copies of who left are on the same disk, and of no account.
 const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
      WHERE k.kind IN ('photo', 'photo_version') AND k.arrived_at IS NULL";
 
 /// One upload at a time in the whole server, until the end of the transaction.
-async fn hold_space(
+pub(super) async fn hold_space(
     conn: &mut PgConnection,
     photo: &Photo,
     space: &PhotoSpace,
@@ -381,42 +432,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         if let Registered::Repeated(id) = hold_room(&mut tx, writer, photo, &self.space).await? {
             return Ok(Registered::Repeated(id));
         }
-        let places = places(&mut tx, record.workspace_id, record.owner).await?;
-        let (_, column) = names(record.owner.kind());
-        sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO properties.photos (id, workspace_id, {column}, file_id, action_id, \
-             sent_by_member_id, batch_id, batch_place, position, status, caption, content_type, \
-             sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
-             next_attempt_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, '{{}}', '{{}}', \
-             0, now(), $16, $16)"
-        )))
-        .bind(record.id)
-        .bind(record.workspace_id)
-        .bind(record.owner.id())
-        .bind(record.file_id)
-        .bind(record.action_id)
-        .bind(record.sent_by_member_id)
-        .bind(record.batch_id)
-        .bind(record.batch_place)
-        .bind(i16::try_from(places.len() + 1).unwrap_or(i16::MAX))
-        .bind(record.status.as_str())
-        .bind(&record.caption)
-        .bind(record.photo_type.as_str())
-        .bind(&record.sha256[..])
-        .bind(record.size_bytes)
-        .bind(MAX_VERSIONS_BYTES)
-        .bind(record.created_at)
-        .execute(&mut *tx)
-        .await?;
-        let new = PhotoPlace {
-            id: record.id,
-            batch_id: record.batch_id,
-            batch_place: record.batch_place,
-        };
-        let ids = placed(&places, new);
-        write_order(&mut tx, record.workspace_id, record.owner, &ids).await?;
-        tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
+        insert_photo(&mut tx, photo, MAX_VERSIONS_BYTES).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(Registered::New)
@@ -671,7 +687,8 @@ impl PhotoRepository for PostgresPhotoRepository {
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
         let ids = sqlx::query_scalar(
-            "SELECT workspace_id FROM properties.properties \
+            "SELECT workspace_id FROM properties.code_counters \
+             UNION SELECT workspace_id FROM properties.properties \
              UNION SELECT workspace_id FROM properties.developments",
         );
         Ok(ids.fetch_all(&self.pool).await?)

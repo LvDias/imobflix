@@ -125,7 +125,7 @@ pub async fn depart(
     }
     let properties = PropertiesOfCustomers {
         encryption: encryption.clone(),
-        disk: None,
+        photo_space: None,
     };
     customers::hold_for_departure(&mut *conn, actor, leaver, &properties).await?;
     auth::end_membership(&mut *conn, actor, member_id, &ManagersOfAccount).await?;

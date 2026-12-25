@@ -43,13 +43,13 @@ impl Disk for SmallDisk {
     }
 }
 
-fn encryption() -> Encryption {
+pub(super) fn encryption() -> Encryption {
     Encryption::from_hex(&"01".repeat(32)).unwrap()
 }
 
 impl Asked {
     /// Left with Bia, with everything a property may have.
-    async fn with_a_whole_property(pool: PgPool) -> Self {
+    pub(super) async fn with_a_whole_property(pool: PgPool) -> Self {
         let asked = Self::with_a_property(pool).await;
         leaves_with_bia(&asked, false).await;
         asked.run(REST).await;
@@ -69,12 +69,12 @@ impl Asked {
         asked
     }
 
-    async fn agency(&self) -> Uuid {
+    pub(super) async fn agency(&self) -> Uuid {
         let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
         text(&self.pool, agency).await.parse().unwrap()
     }
 
-    async fn copy_properties(&self) {
+    pub(super) async fn copy_properties(&self) {
         self.copy_properties_on(0).await;
     }
 
@@ -139,14 +139,14 @@ impl Asked {
     }
 
     /// In the folder of the copies.
-    async fn files(&self) -> usize {
+    pub(super) async fn files(&self) -> usize {
         let departure = "SELECT id::text FROM customers.departures LIMIT 1";
         let departure = text(&self.pool, departure).await.parse().unwrap();
         let files = self.context.storage.list(departure, FOLDER).await;
         files.unwrap().len()
     }
 
-    async fn clean_up(&self) {
+    pub(super) async fn clean_up(&self) {
         let leftovers = customers::departure_leftovers(&self.context);
         let later = clock::now() + time::Duration::days(3);
         leftovers.handle(later).await.unwrap();
@@ -277,7 +277,10 @@ async fn without_a_file_or_room_for_all_of_them_the_property_waits_whole(pool: P
     let properties = asked.context.properties.clone();
     asked.context.properties = Arc::new(PropertiesOfCustomers {
         encryption: encryption(),
-        disk: Some(Arc::new(SmallDisk)),
+        photo_space: Some(PhotoSpace {
+            disk: Arc::new(SmallDisk),
+            ..roomy()
+        }),
     });
     asked.copy_properties().await;
     assert_eq!(
