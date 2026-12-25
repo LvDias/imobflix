@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const open = (permissions = ["customer:read"]) =>
+const open = (permissions = ["customer:read"], hasProperties = false) =>
   renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <ErasuresPage />
@@ -84,6 +84,7 @@ const open = (permissions = ["customer:read"]) =>
     </NuqsTestingAdapter>,
     permissions,
     "agency",
+    hasProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 async function sheet(button = "Responder") {
@@ -104,6 +105,17 @@ it("asks, says since when, and never that the data goes away soon", async () => 
   expect(item).toHaveTextContent("2 negócios foram fechados com o cliente depois do pedido.");
   expect(item).toHaveTextContent("Enquanto ninguém responder, nada é apagado. Espera desde 30/12/2026, há 3 dias.");
   expect(item).not.toHaveTextContent("em breve");
+});
+
+it.each([
+  ["one deal", ["a"], "Um negócio foi fechado depois do pedido, e o cliente participou dele ou era proprietário do imóvel."],
+  ["two deals", ["a", "b"], "2 negócios foram fechados depois do pedido, e o cliente participou deles ou era proprietário dos imóveis."],
+])("says that the customer may be only the owner of the property, with %s", async (_, ids, text) => {
+  rows = [{ ...waiting, ...over, closings: ids.map((id) => closing(id)) }];
+  open(["property:read"], true);
+  expect(await screen.findByText((content) => content.startsWith(text))).toHaveTextContent(
+    "A conta guarda os dados por causa disso?",
+  );
 });
 
 it.each<[string, Partial<ErasureRequest>, string[], string]>([
