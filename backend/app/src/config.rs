@@ -723,6 +723,29 @@ mod tests {
     }
 
     #[test]
+    fn compose_leaves_every_key_off_in_production() {
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let keys: Vec<&str> = compose
+            .lines()
+            .filter_map(|line| line.trim().split_once(": "))
+            .filter(|(name, value)| name.ends_with("_ENABLED") && value.starts_with("${"))
+            .map(|(name, value)| {
+                assert_eq!(value, format!("${{{name}:-false}}"));
+                name
+            })
+            .collect();
+        for name in [
+            "AGENCY_CREATION_ENABLED",
+            "DEPARTURES_ENABLED",
+            "PROPERTIES_ENABLED",
+            "DEVELOPMENTS_ENABLED",
+            "RENTAL_MONTHS_ENABLED",
+        ] {
+            assert!(keys.contains(&name), "{name}");
+        }
+    }
+
+    #[test]
     fn web_url_is_an_origin_and_https_outside_development() {
         for value in ["https://example.com", "https://example.com:8443"] {
             assert_eq!(web_url(value, false).unwrap(), value);
