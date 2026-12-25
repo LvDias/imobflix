@@ -228,7 +228,7 @@ describe("linking", () => {
     const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
     await within(dialog).findByRole("heading", { name: "O que muda no negócio" });
     const text =
-      "Caio Captador vai acompanhar este negócio: vê a etapa, a data, o primeiro nome do cliente e a inicial do sobrenome. Não vê contato, valor nem anotações.";
+      "Caio Captador vai acompanhar este negócio: vê a etapa, a data, o primeiro nome do comprador e a inicial do sobrenome. Não vê contato, valor nem anotações.";
     if (said) expect(dialog).toHaveTextContent(text);
     else expect(dialog).not.toHaveTextContent("vai acompanhar");
   });

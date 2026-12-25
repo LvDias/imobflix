@@ -20,9 +20,6 @@ import { useFailureReport } from "./failure-report";
 import { withSellers } from "./owners-to-include";
 import { quoted, useText, WhatChanges } from "./what-changes";
 
-// shortcut: written by hand, until the types of the API have captor_follows.
-type Linked = NonNullable<Deal["linked_property"]> & { captor_follows?: string | null };
-
 export function PropertyLink({
   deal,
   slots: { Linked, Search },
@@ -33,8 +30,7 @@ export function PropertyLink({
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const control = useSheet(headingRef);
-  const { closed_on, is_link_unavailable: isUnavailable } = deal;
-  const linked: Linked | null | undefined = deal.linked_property;
+  const { closed_on, is_link_unavailable: isUnavailable, linked_property: linked } = deal;
   const isLinked = Boolean(linked) || isUnavailable;
   if (!isLinked && (closed_on || deal.linked_development)) return null;
   return (
