@@ -39,7 +39,7 @@ const lines = [
   line(2),
   line(3, {
     situation: "similar",
-    similar: { id: "e", date: "2026-12-09", description: longText, amount: most },
+    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, is_awaited_commission: false },
   }),
   line(4, { situation: "already_imported" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),

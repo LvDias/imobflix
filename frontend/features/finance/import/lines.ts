@@ -88,6 +88,9 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
+  if (similar.is_awaited_commission) {
+    return `Pode ser a comissão que você espera: ${similar.description}, prevista para ${shownDate(similar.date)}. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.`;
+  }
   return `Parecida com ${similar.description}, ${shownDate(similar.date)}, R$\u00a0${formatMoney(similar.amount)}.`;
 }
 

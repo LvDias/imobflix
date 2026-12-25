@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000 };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, is_awaited_commission: false };
 const someLines = [
   line(1),
   line(2),
@@ -291,6 +291,19 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
+});
+
+test("a commission that is still awaited starts out and says what to do", async () => {
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", is_awaited_commission: true };
+  scene.lines = [line(1, { situation: "similar", similar: commission })];
+  openPreview();
+  expect(await row(1)).not.toBeChecked();
+  expect(
+    screen.getByText(
+      "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
 });
 
 test("a single line has no shortcut to explain", async () => {

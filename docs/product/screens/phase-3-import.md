@@ -39,7 +39,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "Movimentos entre contas do mesmo livro. Eles contariam duas vezes."
   - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
-  The system does not recognize these lines: the person unticks them. An entry in Aguardando already counts in the totals, and the line of the bank only becomes "Parece repetida" with the same amount and up to 3 days apart: a commission received later than its date comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
+  The system does not recognize these lines: the person unticks them. An entry in Aguardando already counts in the totals, and the line of the bank only becomes "Parece repetida" with the same amount and up to 3 days apart, or 60 for a commission. A commission that arrives with another amount still comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 
 - **Counts**, which are also the filter (radio group "Mostrar", `?situacao=`): "Todas 120", "Novas 98", "Já importadas 15", "Parecem repetidas 5", "Com erro 2".
 
@@ -47,7 +47,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 |---|---|---|---|
 | Nova | `Plus` | yes | |
 | Já importada | `CircleCheck` | cannot be ticked | "Importada antes nesta conta bancária." |
-| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." |
+| Parece repetida | `Copy` | no | "Parecida com {descrição}, {data}, {valor}." For a commission still Aguardando (`similar.is_awaited_commission`): "Pode ser a comissão que você espera: {descrição}, prevista para {data}. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato." † |
 | Com erro | `CircleAlert` | cannot be ticked | the reason: "Data inválida: 31/02/2026", "Valor com duas leituras: 1.234" |
 
 - **Row:** checkbox, date, description, signed amount, situation and a "Categoria" select. Money in offers Receita, Resgate and Aporte categories; money out offers Gasto, Investimento and Retirada. Nothing is guessed: it starts empty.
