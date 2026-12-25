@@ -433,6 +433,7 @@ impl PhotoRepository for PostgresPhotoRepository {
             return Ok(Registered::Repeated(id));
         }
         insert_photo(&mut tx, photo, MAX_VERSIONS_BYTES).await?;
+        tell_captor(&mut tx, writer, record.owner.id(), &[Told::Photos]).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(Registered::New)
