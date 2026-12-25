@@ -1492,6 +1492,8 @@ test.describe("what confirms something that cannot be undone is not kept", () =>
     await page.goBack();
     await expect(title(page, "Clientes")).toBeVisible();
     await context.setOffline(true);
+    // Until the page knows, a reading would still go out, and the mocked API answers it without network too.
+    await page.waitForFunction(() => !navigator.onLine);
     await page.goForward();
     const offline = sheet.getByText("Sem conexão. Dá para enviar quando a internet voltar.");
     await expect(offline).toBeVisible();
