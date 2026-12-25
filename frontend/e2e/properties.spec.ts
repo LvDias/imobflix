@@ -596,6 +596,51 @@ for (const place of ["in sight", "left behind"]) {
   });
 }
 
+for (const width of [320, 1280]) {
+  for (const typed of [true, false]) {
+    test(`somebody else becomes the captor with the page open, ${typed ? "and text typed" : "nothing typed"}, at ${width}px`, async ({ page }) => {
+      await serve(page);
+      const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: [...(owner.workspace?.permissions ?? []), "property:read", "property:write"], role: "broker" };
+      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "broker" }];
+      await page.route("**/api/me", (route) =>
+        route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties: true, workspaces, workspace } } }),
+      );
+      const hidden = { street: undefined, number: undefined, zip_code: undefined, reference_points: undefined, private_notes: undefined };
+      const other = "Caio Exemplo de Nome Bastante Comprido";
+      let isCaptor = true;
+      await page.route(new RegExp(`/api/properties/${id(1)}(/|$)`), (route) => {
+        const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
+        const captor = { name: isCaptor ? "Ana Exemplo" : other };
+        const listing = { belongs_to: "agency", captor, is_captor: isCaptor, can_edit: isCaptor, can_change_captor: false };
+        if (path === "/overview") return route.fulfill({ json: { data: { ...record, ...hidden, listing } } });
+        if (!isCaptor) return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+        return path === "" ? route.fulfill({ json: { data: { ...record, listing } } }) : route.fallback();
+      });
+      await open(page, `/imoveis/${id(1)}`, width);
+      const secrets = [record.street!, record.private_notes!, "Bia Exemplo"];
+      for (const secret of secrets) await expect(main(page)).toContainText(secret);
+      if (typed) {
+        await page.getByRole("button", { name: "Editar Descrição" }).click();
+        await sheet(page, "Editar Descrição").getByLabel("Descrição").fill("Texto digitado");
+      }
+
+      isCaptor = false;
+      // As in the browser: it starts at the document and bubbles to the window.
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+      const notice = `Você não é mais o captador deste imóvel.${typed ? " O que você digitou não foi salvo." : ""}`;
+      await expect(page.getByText(notice, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByText("Você não é mais o captador")).toHaveCount(1);
+      await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(typed ? 1 : 0);
+      await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeFocused();
+      await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${other}.`);
+      for (const secret of secrets) await expect(main(page)).not.toContainText(secret);
+      await expect(page.getByRole("button", { name: /^Editar|Mudar situação|Criar negócio/ })).toHaveCount(0);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
 test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
   await serve(page);
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
