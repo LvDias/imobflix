@@ -12,9 +12,12 @@ import { EditItemForm, NewItemForm } from "@/features/customers/shared/component
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { simpleStageLabels, type SimpleStage } from "@/features/customers/shared/components/simple-stage";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { useStageWrites } from "../api/use-stage-writes";
 import { isFixed, maxStages, stageSchema } from "../schemas/stage";
+import { ChangeCaptorStage } from "./captor-stage";
 import { changedElsewhere } from "./changed-elsewhere";
 import { usePermissions } from "./page-frame";
 
@@ -30,8 +33,11 @@ export function StagesSection() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
   const query = useStages();
-  const { move, add, rename, remove } = useStageWrites();
+  const { move, add, rename, setSimple, remove } = useStageWrites();
   const canManage = usePermissions().includes("workspace:write");
+  // Only an agency has it, and it only matters with Imóveis.
+  const hasProperties = useCurrentUser().data?.properties_enabled;
+  const captorStageOf = ({ simple_stage }: Stage) => (hasProperties && simple_stage) || undefined;
 
   async function moveStage({ id, name }: Stage, by: 1 | -1) {
     try {
@@ -50,17 +56,22 @@ export function StagesSection() {
       <RecordBlock query={query} headingRef={headingRef}>
         {(stages) => (
           <>
+            {stages.some(captorStageOf) && (
+              <p className="text-sm">O captador de um imóvel vê só estas etapas, e não os nomes do seu quadro.</p>
+            )}
             <ol className="divide-y">
               {stages.map((stage, index) => (
                 <StageRow
                   key={stage.id}
                   stage={stage}
+                  captorStage={captorStageOf(stage)}
                   canManage={canManage}
                   isFirst={index > 0 && isFixed(stages[index - 1])}
                   isLast={index < stages.length - 1 && isFixed(stages[index + 1])}
                   headingRef={headingRef}
                   onMove={(by) => void moveStage(stage, by)}
                   onRename={(name) => rename({ id: stage.id, name })}
+                  onCaptorStage={(simple_stage) => setSimple({ id: stage.id, simple_stage })}
                   onRemove={() => remove(stage.id)}
                 />
               ))}
@@ -75,8 +86,10 @@ export function StagesSection() {
                 schema={stageSchema}
                 onFailure={reportFailure}
                 onAdd={async (name) => {
-                  await add(name);
-                  setMessage(`${name}, posição ${stages.length - 1} de ${stages.length + 1}.`);
+                  const seen = captorStageOf(await add(name));
+                  setMessage(
+                    `${name}, posição ${stages.length - 1} de ${stages.length + 1}.${seen ? ` Para o captador: ${simpleStageLabels[seen]}.` : ""}`,
+                  );
                 }}
                 onAdded={() => {
                   if (stages.length + 1 >= maxStages) headingRef.current?.focus();
@@ -95,21 +108,25 @@ export function StagesSection() {
 
 function StageRow({
   stage,
+  captorStage,
   canManage,
   isFirst,
   isLast,
   headingRef,
   onMove,
   onRename,
+  onCaptorStage,
   onRemove,
 }: {
   stage: Stage;
+  captorStage: SimpleStage | undefined;
   canManage: boolean;
   isFirst: boolean;
   isLast: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
   onMove: (by: 1 | -1) => void;
   onRename: (name: string) => Promise<unknown>;
+  onCaptorStage: (stage: SimpleStage) => Promise<unknown>;
   onRemove: () => Promise<unknown>;
 }) {
   const { id, name, kind } = stage;
@@ -157,6 +174,7 @@ function StageRow({
     <li ref={rowRef} tabIndex={-1} className="flex flex-wrap items-center gap-x-2 py-1 text-sm">
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1">
         <p className="wrap-anywhere">{name}</p>
+        {captorStage && <p className="text-muted-foreground">Para o captador: {simpleStageLabels[captorStage]}</p>}
         {documentation && (
           <p className="text-muted-foreground">
             A partir daqui, o cartão destaca o que falta para fechar.
@@ -174,6 +192,15 @@ function StageRow({
           <ItemAction icon={ArrowUp} label="Subir" item={name} disabled={isFirst} onClick={() => moveBy(-1)} />
           <ItemAction icon={ArrowDown} label="Descer" item={name} disabled={isLast} onClick={() => moveBy(1)} />
           <ItemAction data-edit icon={Pencil} label="Renomear" item={name} onClick={() => setEditing(true)} />
+          {captorStage && (
+            <ChangeCaptorStage
+              name={name}
+              current={captorStage}
+              headingRef={headingRef}
+              onSave={onCaptorStage}
+              onGone={reportFailure}
+            />
+          )}
           <ConfirmDialog
             trigger={<ItemAction icon={Trash2} label="Remover" item={name} />}
             title={`Remover a etapa ${name}?`}
