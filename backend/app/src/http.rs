@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
+use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
@@ -224,6 +225,13 @@ async fn health(State(pool): State<PgPool>) -> Result<Json<HealthResponse>, UseC
     Ok(Json(HealthResponse { status: "ok" }))
 }
 
-async fn openapi() -> Json<utoipa::openapi::OpenApi> {
-    Json(ApiDoc::openapi())
+/// Put together once: it is large, never changes while the API runs, and anyone may ask for it.
+static CONTRACT: LazyLock<Result<Bytes, String>> = LazyLock::new(|| {
+    let contract = ApiDoc::openapi().to_json();
+    contract.map(Bytes::from).map_err(|error| error.to_string())
+});
+
+async fn openapi() -> Result<impl IntoResponse, UseCaseError> {
+    let contract = CONTRACT.clone().map_err(UseCaseError::Internal)?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], contract))
 }
