@@ -740,6 +740,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDashboards"];
+        put?: never;
+        post: operations["registerDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDashboard"];
+        put: operations["updateDashboard"];
+        post?: never;
+        delete: operations["removeDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals": {
         parameters: {
             query?: never;
@@ -6428,6 +6460,79 @@ export interface components {
         };
         /** @enum {string} */
         CustomerRequestReplyDto: "done" | "contested";
+        DashboardCardDto: {
+            chart?: components["schemas"]["DashboardChartDto"] | null;
+            filter?: components["schemas"]["DashboardFilterDto"] | null;
+            format?: components["schemas"]["DashboardFormatDto"] | null;
+            group_by?: components["schemas"]["DashboardGroupingDto"] | null;
+            /**
+             * Format: int32
+             * @description From 1 to 3.
+             */
+            height: number;
+            /**
+             * @description Chosen by the page, with letters, digits, `-` and `_`, and unique in the dashboard. A formula cites it as `{id}`.
+             * @example income
+             */
+            id: string;
+            kind: components["schemas"]["DashboardCardKindDto"];
+            /** @description One, or two of money in groups, as income and expense by month. */
+            measures?: components["schemas"]["DashboardMeasureDto"][];
+            /**
+             * @description `this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.
+             * @example this_month
+             */
+            period?: string | null;
+            source?: components["schemas"]["DashboardSourceDto"] | null;
+            /** @description The formula. Up to 1,000 characters, with each cited card counted as one. */
+            text?: string | null;
+            title?: string | null;
+            /**
+             * Format: int32
+             * @description From 1 to 4. The cards fill the grid in the order of the list.
+             */
+            width: number;
+        };
+        /** @enum {string} */
+        DashboardCardKindDto: "numbers" | "formula" | "unknown";
+        /** @enum {string} */
+        DashboardChartDto: "number" | "bar" | "line" | "area" | "donut" | "table";
+        DashboardDto: {
+            cards: components["schemas"]["DashboardCardDto"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DashboardFilterDto: {
+            /** Format: uuid */
+            book_id?: string | null;
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: uuid */
+            stage_id?: string | null;
+            /** @description Counts also what is not settled yet. */
+            with_pending?: boolean | null;
+        };
+        /** @enum {string} */
+        DashboardFormatDto: "money" | "number" | "percent";
+        /** @enum {string} */
+        DashboardGroupingDto: "month" | "category" | "stage" | "reason" | "origin" | "status" | "purpose" | "property_category";
+        /** @enum {string} */
+        DashboardMeasureDto: "income" | "expense" | "result" | "balance" | "count" | "value" | "to_receive" | "late" | "to_transfer" | "fee";
+        DashboardResponse: {
+            data: components["schemas"]["DashboardDto"];
+        };
+        /** @enum {string} */
+        DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month";
+        DashboardsResponse: {
+            data: components["schemas"]["DashboardDto"][];
+        };
         /** @enum {string} */
         DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DataCopyDto: {
@@ -10272,6 +10377,11 @@ export interface components {
             whatsapp: string;
             zip_code?: string | null;
         };
+        RegisterDashboardBody: {
+            /** @description In the order in which they fill the grid, on every screen. */
+            cards: components["schemas"]["DashboardCardDto"][];
+            name: string;
+        };
         /** @description action_id is made once per form: a repetition by the same person answers the first development. developer_name is only the name of the company, never of who works there: the same name, ignoring case and accents, is the same developer */
         RegisterDevelopmentBody: {
             /** @description Send true after the answer 409 with the code `same_name`, to register it anyway. */
@@ -11525,6 +11635,16 @@ export interface components {
             version: number;
             whatsapp?: string | null;
             zip_code?: string | null;
+        };
+        UpdateDashboardBody: {
+            /** @description All of them: one that is not here is removed. */
+            cards: components["schemas"]["DashboardCardDto"][];
+            name: string;
+            /**
+             * Format: int32
+             * @description The one that the page read.
+             */
+            version: number;
         };
         /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out */
         UpdateDealBody: {
@@ -15171,6 +15291,271 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDashboards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ones that this person arranged in this account, the oldest first, never paginated: up to 10. Only the arrangement, never a number. The ready-made one of the page is not stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDashboardBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `dashboard_limit`: the person already has 10 in this account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A card that this version does not read comes as `unknown`, only with its place */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDashboardBody"];
+            };
+        };
+        responses: {
+            /** @description Saved whole, with the next version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It changed since the page read it: nothing is saved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As when creating. An `unknown` card is refused: it has to be taken out first */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
