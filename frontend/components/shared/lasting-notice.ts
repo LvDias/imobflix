@@ -7,21 +7,27 @@ export const lastingNotice = {
   classNames: { actionButton: "h-11! md:h-9!" },
 };
 
+// Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
+export const twoButtons = {
+  actionButton: `${lastingNotice.classNames.actionButton} ml-0!`,
+  cancelButton: lastingNotice.classNames.actionButton,
+  toast: "flex-wrap!",
+  content: "grow basis-[calc(100%-2rem)]!",
+};
+
+// The button leaves the screen with its notice, and the library gives the focus back only when it is lost before that.
+export function giveFocusBack() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 // The answer arrived on another page, where it would seem to be about the record on screen. It never says the name.
 export function openRecordNotice(description: string, openRecord: () => void): ExternalToast {
-  const { classNames, action: close } = lastingNotice;
   return {
     description,
     duration: Infinity,
     action: { label: "Abrir ficha", onClick: openRecord },
-    cancel: close,
-    // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
-    classNames: {
-      actionButton: `${classNames.actionButton} ml-0!`,
-      cancelButton: classNames.actionButton,
-      toast: "flex-wrap!",
-      content: "grow basis-[calc(100%-2rem)]!",
-    },
+    cancel: lastingNotice.action,
+    classNames: twoButtons,
   };
 }
 
