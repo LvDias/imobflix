@@ -111,6 +111,7 @@ pub async fn last_closing(
     let of_record = counts("h.deal_id = a.deal_id AND h.recorded_at = a.occurred_at");
     let of_past = counts("h.deal_id = closed.deal_id AND h.recorded_at = closed.occurred_at");
     let of_owner = closing_owners::days_of(3);
+    let of_owned = counts("h.closing_id = o.closing_id");
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT max(day) FROM ( \
              SELECT coalesce(CASE WHEN {of_deal} THEN d.closed_on END, (SELECT max(a.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date \
@@ -125,7 +126,7 @@ pub async fn last_closing(
              AND ($5 IS NULL OR closed.occurred_at <= $5) AND {of_past} \
              WHERE gone.workspace_id = $1 AND gone.contact_id = $3 AND gone.kind = 'party_removed' \
              AND gone.deleted_at IS NULL \
-             UNION ALL {of_owner}) AS closings"
+             UNION ALL {of_owner} AND ($5 IS NULL OR o.recorded_at <= $5) AND {of_owned}) AS closings"
         )))
         .bind(workspace_id)
         .bind(deal_ids)

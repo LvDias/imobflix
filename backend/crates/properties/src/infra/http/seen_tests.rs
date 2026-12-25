@@ -1252,6 +1252,17 @@ async fn a_deal_says_of_the_owners_only_to_who_sees_the_whole_property(pool: PgP
     ] {
         assert_eq!(&owners(&who).await, expected);
     }
+    // Of a property of a broker, the team is told nothing.
+    hidden.belongs("captor", captor).await;
+    for (who, is_told) in [
+        (hidden.person(&BROKER, captor), true),
+        (hidden.person(&WHOLE, Uuid::now_v7()), true),
+        (hidden.person(&BROKER, Uuid::now_v7()), false),
+        (hidden.person(&ASSISTANT, Uuid::now_v7()), false),
+    ] {
+        let copy = deal_copy(&pool, &who, id).await.unwrap();
+        assert_eq!(copy.is_some(), is_told);
+    }
 }
 
 #[sqlx::test(migrations = false)]

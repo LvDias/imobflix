@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -8,6 +9,7 @@ use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use super::postgres_deal_repository::PropertyLock;
 use super::scope::{names_who_left, push_assigned_to, push_sees_deal, sees_contact, shown_name};
 use super::stored;
 use crate::application::queries::{
@@ -28,11 +30,15 @@ const LAST_MOVEMENT: &str = "greatest(d.created_at, \
 
 pub struct PostgresDealQuery {
     pool: PgPool,
+    property_lock: Arc<dyn PropertyLock>,
 }
 
 impl PostgresDealQuery {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, property_lock: Arc<dyn PropertyLock>) -> Self {
+        Self {
+            pool,
+            property_lock,
+        }
     }
 }
 
@@ -471,15 +477,26 @@ impl DealQuery for PostgresDealQuery {
         let manager = scope.agency_member().filter(|who| who.is_manager);
         let erasure_request_ids: Vec<Uuid> = match manager {
             Some(who) if deal.data().ending.is_none() => {
+                // The owner of the property may not be in the deal, and closing it holds them too.
+                let owner_ids = match deal.data().property.id {
+                    Some(property_id) => {
+                        let lock = &self.property_lock;
+                        lock.owners(&mut conn, scope.workspace_id(), property_id)
+                            .await?
+                    }
+                    None => Vec::new(),
+                };
                 sqlx::query_scalar(
                     "SELECT r.id FROM customers.erasure_requests r \
-                     JOIN customers.deal_parties p ON p.workspace_id = r.workspace_id \
-                     AND p.contact_id = r.contact_id WHERE r.workspace_id = $1 AND p.deal_id = $2 \
+                     WHERE r.workspace_id = $1 AND (r.contact_id = ANY ($4) \
+                     OR EXISTS (SELECT FROM customers.deal_parties p WHERE p.workspace_id = r.workspace_id \
+                     AND p.contact_id = r.contact_id AND p.deal_id = $2)) \
                      AND r.status = 'open' AND r.closing_refused_at IS NULL AND r.broker_member_id <> $3 ORDER BY r.id",
                 )
                 .bind(workspace_id)
                 .bind(id)
                 .bind(who.id)
+                .bind(owner_ids)
                 .fetch_all(&mut *conn)
                 .await?
             }

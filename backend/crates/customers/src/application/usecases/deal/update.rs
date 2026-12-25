@@ -463,7 +463,9 @@ mod tests {
             (&writer, removed.id, 422, Some(gone)),
             (&writer, emptied.id, 422, Some(gone)),
             (&writer, for_rent.id, 422, Some(rent)),
-            (&in_agency, mine.id, 422, Some(gone)),
+            (&in_agency, removed.id, 422, Some(gone)),
+            (&in_agency, emptied.id, 422, Some(gone)),
+            (&in_agency, for_rent.id, 422, Some(rent)),
             (&blind, mine.id, 403, None),
         ] {
             let request = UpdateDealRequest {

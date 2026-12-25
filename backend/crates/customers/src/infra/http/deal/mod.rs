@@ -54,7 +54,10 @@ pub fn router(context: &CustomersContext) -> Router {
     let members = &context.members;
     let stopped_after = Duration::days(context.deal_stopped_after_days);
     let stages = Arc::new(PostgresStageRepository::new(pool.clone()));
-    let query = Arc::new(PostgresDealQuery::new(pool.clone()));
+    let query = Arc::new(PostgresDealQuery::new(
+        pool.clone(),
+        context.property_lock.clone(),
+    ));
     let deals = Arc::new(PostgresDealRepository::new(
         pool.clone(),
         context.encryption.clone(),

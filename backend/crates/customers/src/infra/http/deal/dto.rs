@@ -423,6 +423,8 @@ pub struct DealDto {
     version: i64,
     stage_id: Uuid,
     linked_property: Option<LinkedPropertyDto>,
+    /// Only in an agency: the deal is linked to a property that was removed or that the reader does not see, and the answer does not say which. property_id null takes the link away.
+    is_link_unavailable: bool,
     linked_development: Option<LinkedDevelopmentDto>,
     property_title: Option<String>,
     development: Option<String>,
@@ -457,7 +459,7 @@ pub struct DealDto {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
-    /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
+    /// The open requests to erase a customer of this deal, or an owner of its property, that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
     /// Only while the deal stays because of a broker who left the agency.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -489,6 +491,7 @@ impl From<DealView> for DealDto {
             card,
             missing,
             linked_property,
+            is_link_unavailable,
             linked_development,
             shows_fee,
             shows_contract,
@@ -514,6 +517,7 @@ impl From<DealView> for DealDto {
             stage_id: data.stage_id,
             linked_property: linked_property
                 .map(|property| LinkedPropertyDto::new(property, &data.parties)),
+            is_link_unavailable,
             linked_development: linked_development
                 .map(|development| LinkedDevelopmentDto::new(development, data.ending.is_none())),
             property_title: data.property.title,
