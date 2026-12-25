@@ -98,6 +98,25 @@ async fn wait_for_locks(pool: &PgPool, expected: i64, case: &str) {
     panic!("{case}: fewer than {expected} waited for a lock");
 }
 
+/// Both already read what there was, and wait to write.
+pub(super) async fn both_waiting<T>(
+    pool: &PgPool,
+    one: impl Future<Output = T>,
+    other: impl Future<Output = T>,
+) -> (T, T) {
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM properties.properties FOR UPDATE")
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let release = async {
+        wait_for_locks(pool, 2, "twice at once").await;
+        held.commit().await.unwrap();
+    };
+    let (one, other, ()) = tokio::join!(one, other, release);
+    (one, other)
+}
+
 impl Hidden {
     async fn new(pool: &PgPool) -> Self {
         let scene = Scene::new(pool).await;

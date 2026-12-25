@@ -8,6 +8,7 @@ All the data is invented.
 `agency`: first with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a
 broker who entered after the copy loses the membership, and gets a property back only when the same person is invited
 again. The full way back also saves the files that the API erases when it opens, and opens that copy in a storage of its own.
+It keeps the dashboards as they are now, one erased after the copy included, and the plain one brings back the ones of the copy.
 
 Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
 them out of the restored database. The days to
@@ -25,6 +26,7 @@ mark that it leaves, because no production has that switch yet. No photo leaves 
 back and erase it again. Caio takes part in her account, where his photo stays, and she in the one of Caio. The 30 days
 are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
 In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
+Each `erase` takes the dashboards of her account, and hers in the one of Caio, and leaves his.
 The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
 NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
 four indexes.
@@ -381,6 +383,13 @@ def invite(owner, guest):
     accepted = {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}}
     guest.ok("POST", "/opened-invitation/accept", accepted)
     guest.sign_in()
+
+
+def arrange(person, name):
+    """A dashboard, with one card."""
+    card = {"id": "lost", "kind": "numbers", "source": "lost_deals", "measures": ["count"], "period": "this_month", "title": name,
+            "width": 3, "height": 3, "chart": "number"}
+    person.ok("POST", "/dashboards", {"name": name, "cards": [card]})
 
 
 def form(*fields):
@@ -995,6 +1004,43 @@ class Agency:
         expect([one["id"] for one in self.bia.ok("GET", "/departures")], [self.departure], f"{when}, Bia still has the page of the departure")
 
 
+class Dashboards:
+    """What people arranged for themselves: going back after changes keeps them as they are now, and the plain restore as in the copy."""
+
+    def __init__(self, account, agency):
+        self.ana, self.dora, self.bia, self.nara = account.ana, agency.dora, agency.bia, agency.nara
+        for person, name in ((self.ana, "Fica"), (self.ana, "Some"), (self.bia, "Da Bia")):
+            arrange(person, name)
+        self.of_the_copy, self.of_bia = self.of(self.ana), self.of(self.bia)
+
+    @staticmethod
+    def of(person):
+        return person.ok("GET", "/dashboards")
+
+    def change(self):
+        kept, erased = self.of_the_copy
+        self.ana.ok("PUT", f"/dashboards/{kept['id']}", {"version": kept["version"], "name": "Fica, com outro nome", "cards": kept["cards"]})
+        self.ana.ok("DELETE", f"/dashboards/{erased['id']}")
+        arrange(self.ana, "Depois da cópia")
+        arrange(self.nara, "Da Nara")
+        self.of_now = self.of(self.ana)
+        expect([one["name"] for one in self.of_now], ["Fica, com outro nome", "Depois da cópia"], "Ana changed one dashboard, erased another and made a third")
+
+    def expect_them(self, wanted, when):
+        for person in (self.ana, self.bia, self.nara):
+            person.sign_in()
+        expect((self.of(self.ana), self.of(self.bia)), (wanted, self.of_bia), f"{when}, the dashboards of Ana and of Bia are the ones that the guide says")
+        expect(self.of(self.nara), [], f"{when}, Nara, whose membership was lost, has none")
+        expect(psql("SELECT count(*) FROM dashboards.dashboards"), "3", f"{when}, and nothing of hers is in the database")
+
+    def expect_the_ones_of_who_left(self, when):
+        """They stay for a while, as the membership may come back, and nobody opens them."""
+        ids = psql(f"SELECT id FROM dashboards.dashboards WHERE workspace_id = '{self.dora.workspace}' ORDER BY created_at").split()
+        expect(ids, [one["id"] for one in self.of_bia], f"{when}, the dashboards of Bia, who left, came back with the one from after the copy")
+        opens = [person.call("GET", f"/dashboards/{ids[0]}")[0] == 200 for person in (self.bia, self.dora)]
+        expect(opens, [False, False], f"{when}, neither Bia nor Dora opens them")
+
+
 class Delivery:
     """Davi leaves the agency of Dora with four properties, each with one owner and one file. They are named by the owner."""
 
@@ -1101,13 +1147,17 @@ class Closed(Account):
         # Ana in the account of Caio, and Caio in hers.
         self.enter(self.ana, self.of_caio)
         self.ana.customer("Rosa Inventada")
+        arrange(self.ana, f"Painel {self.mark}")
         self.enter(self.ana, self.of_ana)
+        arrange(self.ana, f"Painel {self.of_a_customer}")
         self.enter(self.caio, self.of_ana)
+        arrange(self.caio, f"Painel de {self.mark}")
         for person, shade in ((self.caio, 120), (self.ana, 160)):
             sent = {"Content-Type": "application/octet-stream"}
             person.ok("PUT", "/profile/photo", raw=picture(shade), headers=sent)
         self.enter(self.caio, self.of_caio)
         self.removed_later = self.caio.customer("Hugo Inventado")
+        arrange(self.caio, "Painel do Caio")
 
         ana, name = self.ana, self.of_a_customer
         customer = ana.customer(f"Rita {name}")
@@ -1197,7 +1247,7 @@ class Closed(Account):
         expect(psql(waiting), "0", "every event was delivered")
 
     def account_of_caio(self):
-        """Every row, but the place of Ana in it and the invitations, which change on purpose."""
+        """Every row, but the place of Ana in it, her dashboard there and the invitations, which change on purpose."""
         tables = psql("SELECT format('%I.%I', c.table_schema, c.table_name) FROM information_schema.columns c "
                       "JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.column_name = 'workspace_id' "
                       "AND t.table_type = 'BASE TABLE' ORDER BY 1").split()
@@ -1207,8 +1257,10 @@ class Closed(Account):
                  f"SELECT 'auth.users ' || to_jsonb(t)::text FROM auth.users t WHERE t.id = '{self.caio_id}'",
                  f"SELECT 'auth.broker_profiles ' || to_jsonb(t)::text FROM auth.broker_profiles t WHERE t.user_id = '{self.caio_id}'"]
         found = sorted(psql(" UNION ALL ".join(rows)).split("\n"))
-        kept = [row for row in found if not (row.startswith("auth.members ") and self.person in row)]
-        expect_that(len(kept) > 5 and len(kept) == len(found) - 1, "the account of Caio has rows, and one is the place of Ana")
+        place = [row for row in found if row.startswith("auth.members ") and self.person in row]
+        hers = [row for row in found if row.startswith("dashboards.dashboards ") and self.mark in row]
+        kept = [row for row in found if row not in place + hers]
+        expect_that(len(kept) > 5 and len(place) == 1, "the account of Caio has rows, and one is the place of Ana")
         return kept
 
     def values(self, step):
@@ -1272,6 +1324,11 @@ class Closed(Account):
             self.step("erase")
         expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
         expect(self.left(), [], "nothing of Ana nor of her customer is in the whole database")
+        self.expect_only_the_dashboard_of_caio("after `erase`")
+
+    def expect_only_the_dashboard_of_caio(self, when):
+        expect(psql("SELECT name FROM dashboards.dashboards"), "Painel do Caio",
+               f"{when}, the dashboards of the account of Ana, and hers in the one of Caio, are not in the database")
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
@@ -1831,6 +1888,7 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
     # The script keeps the person as they are now, already emptied. The rest comes from the copy.
     came_back = closed.left()
     expect({closed.of_a_customer, closed.cpf} - set(came_back), set(), "the copy brought back the customer and the CPF of the account")
+    closed.expect_only_the_dashboard_of_caio("after step 6")
     answer = closed.step("close", refused=True)
     expect_that("the account is already closed" in answer, "`close` says that there is nothing to repeat")
     psql("UPDATE kernel.outbox SET processed_at = NULL WHERE id = "
@@ -2009,20 +2067,27 @@ def main():
 
 def rehearse_the_agency(terminal, commit, account, agency):
     account.fill()
+    dashboards = Dashboards(account, agency)
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
     use_this_copy(copy)
     account.change()
     agency.change()
+    dashboards.change()
 
     go_back_after_changes(terminal, account, agency, copy)
+    dashboards.expect_them(dashboards.of_now, "after going back")
     restore_the_copy(terminal, account, agency, copy, copied_at)
+    dashboards.expect_them(dashboards.of_the_copy, "after the plain restore")
 
     agency.ask(agency.bia, agency.taken)
+    arrange(agency.bia, "Da Bia, depois da cópia")
+    dashboards.of_bia = dashboards.of(agency.bia)
     agency.let_bia_leave()
     stop_a_restore_after_a_departure(terminal, agency, copy)
     refuse_a_version_without(terminal, agency, copy)
     go_back_after_a_departure(terminal, account, agency, copy)
+    dashboards.expect_the_ones_of_who_left("after going back with Bia out")
     print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
 
 

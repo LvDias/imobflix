@@ -1,8 +1,10 @@
 import { Activity, useEffect, useState } from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure } from "./form-sheet";
 
 function NameForm({ onDone }: { onDone: () => void }) {
@@ -153,6 +155,35 @@ describe("FormSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await expectClosed();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("takes nothing more while it leaves, says that it was saved, and gives the focus back", async () => {
+    const { gone } = holdLeavingSheets();
+    render(<Toaster />);
+    const sheet = await openSheet();
+    const save = screen.getByRole("button", { name: "Salvar" });
+    // Open, it takes everything, also after a save that keeps it there.
+    expect(save.closest("[inert]")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+    act(() => void toast.success("Contato salvo."));
+    await userEvent.click(save);
+    expect(sheet).toHaveAttribute("data-state", "closed");
+    expect(save.closest("[inert]")).not.toBeNull();
+    // The sheet itself is still there for the press, or it would reach the page behind.
+    expect(sheet.closest("[inert]")).toBeNull();
+    expect((await screen.findByText("Contato salvo.")).closest("[inert], [aria-hidden=true]")).toBeNull();
+    await gone(sheet);
+    await expectClosed();
+  });
+
+  it("takes everything again when it opens before it has left", async () => {
+    holdLeavingSheets();
+    const { rerender } = render(<FormSheet title="Contato" open onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    const field = screen.getByLabelText("Nome");
+    rerender(<FormSheet title="Contato" open={false} onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    expect(field.closest("[inert]")).not.toBeNull();
+    rerender(<FormSheet title="Contato" open onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    expect(screen.getByLabelText("Nome").closest("[inert]")).toBeNull();
   });
 });
 

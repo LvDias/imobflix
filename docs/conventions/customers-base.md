@@ -39,6 +39,7 @@ These functions take a connection, so that an area composes them in its own tran
 - To move a deal, read it again after `places::choose`, as `PostgresDealRepository::place` does: the call may have changed its position.
 - `DealRepository::insert` is the only way to create a card: contact (if new), deal, lead and events in one transaction. `deals::remove` is the only removal.
 - **`action_id` of `POST /deals`** follows "Sending again after a lost answer", in `customers-activities.md`: a repetition answers the first deal, as it is now, and registers nothing, not even the customer. What is of its own:
+  - It is optional, and the screen always sends it. Without it nothing tells a repetition, and two equal requests register two deals.
   - The same code with another content is 409 `refused`, checked before anything else, so a wrong field is not said.
   - The code is not kept, only a hash of it and one of the content made with it (`action_hash`, `action_content_hash`). Without the code nobody gets from the hash to the name or the WhatsApp, so an erasure leaves both there.
   - The code must be only of this request: a new one for each form of a deal, never the one of another record. Follow-ups, activities and entries keep theirs readable, and next to the hash it would let somebody try names and numbers until one matches.

@@ -22,3 +22,16 @@ it("keeps the choices of the copy as they were, out of reach of a tap", () => {
   // A text goes on being copied.
   expect([text.value, text.disabled, text.readOnly]).toEqual(["Centro", false, true]);
 });
+
+it("lets the text of a sheet that was leaving be copied", () => {
+  render(
+    <div role="dialog">
+      <div inert data-dirty>
+        <textarea defaultValue="Ligar amanhã" />
+      </div>
+    </div>,
+  );
+  const text = freezePage().copies.flatMap((node) => [...node.querySelectorAll("textarea")])[0];
+  expect(text).toHaveValue("Ligar amanhã");
+  expect(text.closest("[inert]")).toBeNull();
+});

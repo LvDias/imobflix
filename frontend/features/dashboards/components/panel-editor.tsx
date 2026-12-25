@@ -270,7 +270,7 @@ export function PanelEditor({
                   detailOf={(id) => creditNameOf(cards.find((each) => each.id === id))}
                   isReading={isReading}
                   submitLabel="Pôr no painel"
-                  onApply={(card) => done(put(card))}
+                  onApply={(card) => done(() => put(card))}
                 />
               )}
             />
