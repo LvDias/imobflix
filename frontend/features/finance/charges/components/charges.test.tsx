@@ -157,6 +157,8 @@ const type = async (label: string | RegExp, value: string) => {
   await userEvent.clear(field);
   if (value) await userEvent.type(field, value);
 };
+const openData = () => press(/^Dados da cobrança/);
+const openDetails = () => press(/^Mais detalhes/);
 const region = (name: string) => screen.findByRole("region", { name });
 
 describe("Cobranças", () => {
@@ -294,6 +296,7 @@ describe("the charge form", () => {
     await screen.findByText("Aluguel");
     await press("Nova cobrança");
     await userEvent.click(await screen.findByRole("radio", { name: "Anual" }));
+    await openDetails();
     await userEvent.selectOptions(screen.getByLabelText("Forma"), "Cartão de crédito");
     await press("Salvar");
     expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(7);
@@ -312,11 +315,20 @@ describe("the charge form", () => {
     expect(notice).toHaveAccessibleDescription(
       "A partir deste dia, ela aparece no Início. O aviso começa no mês anterior ao vencimento.",
     );
+    expect(screen.getByText(/^Próximo vencimento: 03\/01\/2027\./)).toBeVisible();
+    expect(screen.getByLabelText("Pago até (opcional)")).not.toBeVisible();
+    await press("Já pagou este vencimento? Informe em “Pago até”.");
+    expect(screen.getByLabelText("Pago até (opcional)")).toBeVisible();
+    expect(screen.getByLabelText("Pago até (opcional)")).toHaveFocus();
     await userEvent.type(screen.getByLabelText("Pago até (opcional)"), "2026-10-03");
+    expect(screen.queryByRole("button", { name: /^Já pagou/ })).not.toBeInTheDocument();
     expect(await screen.findByText("Com esta data, a cobrança já começa com 2 em atraso.")).toBeInTheDocument();
     expect(screen.getByText("Próximo vencimento: 03/11/2026. Aviso a partir de 28/10/2026.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("checkbox", { name: "Avisar" }));
     expect(screen.getByText("Próximo vencimento: 03/11/2026.")).toBeInTheDocument();
+    await openDetails();
+    expect(screen.getByRole("button", { name: /^Mais detalhes/ })).toHaveTextContent(/ · Sem aviso · Pago até 03\/10\/2026$/);
+    expect(screen.getByText("Com esta data, a cobrança já começa com 2 em atraso.")).toBeVisible();
   });
 
   it("changes a charge with its version and holds the other actions while it is not saved", async () => {
@@ -324,8 +336,16 @@ describe("the charge form", () => {
     openPage();
     await press("Aluguel");
     expect(await screen.findByRole("button", { name: "Encerrar" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Desfazer último pagamento" })).toBeInTheDocument();
+    await openData();
     await type("Cobrança", "Aluguel da sala");
-    expect(screen.queryByRole("button", { name: "Encerrar" })).not.toBeInTheDocument();
+    const held = [/^Registrar pagamento$/, "Desfazer último pagamento", "Desativar", "Encerrar"];
+    for (const name of held) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Salve ou cancele as mudanças para registrar/)).toBeVisible();
+    // Closed, the line says that something is not saved, and nothing comes back.
+    await press("Dados da cobrança");
+    expect(screen.getByRole("button", { name: "Dados da cobrança Mudanças não salvas" })).toBeInTheDocument();
+    for (const name of held) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     await press("Salvar");
     await screen.findByText("Cobrança salva.");
     expect(sent[0]).toMatchObject({
@@ -338,16 +358,21 @@ describe("the charge form", () => {
   it("says that emptying the paid date starts again from today", async () => {
     openPage();
     await press("Aluguel");
+    await openData();
     const paidUntil = await screen.findByLabelText("Pago até (opcional)");
     expect(paidUntil).toHaveAccessibleDescription(/Se ficar vazio, a conta recomeça de hoje\.$/);
     await userEvent.clear(paidUntil);
-    expect(screen.getByText("Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027.")).toBeInTheDocument();
+    expect(screen.getByText("Ao salvar, próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registrar pagamento" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Desfazer/ })).not.toBeInTheDocument();
   });
 
   it("says that a charge without a paid date counts from its registration", async () => {
     charges = [charge("Aluguel", { ...late, paid_until: null })];
     openPage();
     await press("Aluguel");
+    expect(await screen.findByText("Pago até: não informado")).toBeVisible();
+    await openData();
     expect(await screen.findByLabelText("Pago até (opcional)")).toHaveAccessibleDescription(
       /Se ficar vazio, a conta começa no dia do cadastro\.$/,
     );
@@ -360,6 +385,11 @@ describe("the charge form", () => {
     charges = [charge("Aluguel", { category: { id: "velha", name: "Categoria velha" }, responsible: null })];
     openPage();
     await press("Aluguel");
+    const line = await screen.findByRole("button", { name: /^Dados da cobrança/ });
+    expect(line).toHaveTextContent("“Categoria velha” não está mais nos ajustes. Escolha outra opção.");
+    expect(line).toHaveTextContent("Quem era responsável não abre mais este livro. Escolha outra pessoa.");
+    await openData();
+    expect(line).toHaveTextContent(/^Dados da cobrança$/);
     expect(await screen.findByLabelText("Categoria")).toHaveValue("");
     expect(screen.getByText("“Categoria velha” não está mais nos ajustes. Escolha outra opção.")).toBeInTheDocument();
     expect(screen.getByLabelText("Responsável")).toHaveValue("");
@@ -373,11 +403,14 @@ describe("the charge form", () => {
     );
     openPage();
     await press("Aluguel");
+    await openData();
     await type("Cobrança", "Outro nome");
+    await press(/^Dados da cobrança/);
     await press("Salvar");
-    expect(await screen.findByLabelText("Pago até (opcional)")).toHaveAccessibleDescription(
-      /^Desfaça o pagamento primeiro\./,
-    );
+    const paidUntil = await screen.findByLabelText("Pago até (opcional)");
+    await waitFor(() => expect(paidUntil).toHaveAccessibleDescription(/^Desfaça o pagamento primeiro\./));
+    expect(paidUntil).toBeVisible();
+    await waitFor(() => expect(paidUntil).toHaveFocus());
   });
 });
 
@@ -411,6 +444,24 @@ describe("a payment", () => {
     ]);
   });
 
+  it("leads to “Pago até” when the statement already has it, and changes nothing by itself", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel`, accept()));
+    await openPayment();
+    await press("Mudar “Pago até”");
+    const paidUntil = await screen.findByLabelText("Pago até (opcional)");
+    await waitFor(() => expect(paidUntil).toHaveFocus());
+    expect(paidUntil).toBeVisible();
+    expect(paidUntil).toHaveValue("2026-09-10");
+    expect(screen.getByRole("dialog", { name: "Aluguel" })).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.clear(paidUntil);
+    await userEvent.type(paidUntil, "2026-10-10");
+    expect(screen.getByText(/^Ao salvar, próximo vencimento: 10\/11\/2026\./)).toBeInTheDocument();
+    await press("Salvar");
+    await screen.findByText("Cobrança salva.");
+    expect(sent).toEqual([{ method: "PUT", path: "/Aluguel", body: expect.objectContaining({ paid_until: "2026-10-10" }) }]);
+  });
+
   it("says the next due date and that a card expense waits", async () => {
     charges = [charge("Aluguel", { ...late, late_count: 1, card: { id: "azul", name: "Cartão Azul" } })];
     server.use(http.post(`${inBook}/charges/Aluguel/payments`, accept()));
@@ -419,6 +470,7 @@ describe("a payment", () => {
     expect(sheet).toHaveTextContent("Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento.");
     expect(sheet).not.toHaveTextContent("O dia em que o dinheiro saiu da conta.");
     expect(sheet).not.toHaveTextContent("extrato");
+    expect(screen.queryByRole("button", { name: "Mudar “Pago até”" })).not.toBeInTheDocument();
     await press("Registrar pagamento");
     expect(await screen.findByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeInTheDocument();
   });
@@ -485,12 +537,43 @@ describe("a payment", () => {
 });
 
 describe("a saved charge", () => {
+  it("says the due date, what is late and until when it is paid before the button", async () => {
+    openPage();
+    await press("Aluguel");
+    const pay = await screen.findByRole("button", { name: "Registrar pagamento" });
+    const last = within(await region("Últimos pagamentos"));
+    const facts = [
+      screen.getByText("Próximo vencimento: 10/10/2026"),
+      within(screen.getByRole("dialog")).getByText("3 em atraso · R$ 450,00"),
+      screen.getByText("Pago até 10/09/2026"),
+      await last.findByText("Vencimento de 10/09/2026"),
+      await last.findByRole("button", { name: "Desfazer último pagamento" }),
+    ];
+    for (const fact of facts) {
+      expect(fact).toBeVisible();
+      expect(fact.compareDocumentPosition(pay)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(screen.getByRole("button", { name: "Dados da cobrança Pago até 10/09/2026 · Mensal" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Cobrança")).not.toBeVisible();
+  });
+
+  it("says that the payments could not be read, and never that there is none", async () => {
+    // A refusal, which is not tried again.
+    openPage();
+    server.use(http.get(`${inBook}/charges/Aluguel`, () => refuse(400, "error")));
+    await press("Aluguel");
+    expect(await screen.findByText("Não foi possível carregar os pagamentos.")).toBeVisible();
+    expect(screen.queryByText("Nenhum pagamento registrado.")).not.toBeInTheDocument();
+  });
+
   it("lists the last payments and undoes only the first", async () => {
     server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, accept()));
     openPage();
     await press("Aluguel");
     const list = await region("Últimos pagamentos");
-    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(2));
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(1));
+    await press("Pagamentos anteriores 1");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).getAllByRole("link")[0]).toHaveAttribute(
       "href",
       "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&busca=Aluguel",
@@ -741,6 +824,7 @@ describe("the page left behind", () => {
     server.use(http.put(`${inBook}/charges/Aluguel`, () => refuse(500, "internal")));
     open(<PageLeftBehind><ChargesPage /></PageLeftBehind>);
     await press("Aluguel");
+    await openData();
     await type("Cobrança", "Aluguel de Fulano");
     await press("Salvar");
     await screen.findByRole("alert");

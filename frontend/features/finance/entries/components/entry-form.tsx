@@ -4,9 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "lucide-react";
 import { useQueryState } from "nuqs";
-import { cn } from "cn";
 import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { useLeaveSheetFor } from "@/components/shared/form-sheet";
@@ -22,6 +20,7 @@ import type { Entry } from "../../shared/api/entry-invoice";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import type { Catalog } from "../../shared/api/use-catalog";
 import { ExternalReference } from "../../shared/components/external-reference";
+import { Folded } from "../../shared/components/folded";
 import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
 import { NoCategories } from "../../shared/components/no-categories";
 import { RecordForm, type Removal } from "../../shared/components/record-form";
@@ -341,54 +340,6 @@ function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entr
       return length === 1 ? "1 parcela excluída." : `${length} parcelas excluídas.`;
     },
   };
-}
-
-// One button that says what is already filled, over the fields. An error in one of them opens it.
-function Folded({
-  form,
-  names,
-  alwaysOpen = false,
-  label,
-  children,
-}: {
-  form: Form;
-  names: readonly (keyof EntryInput)[];
-  alwaysOpen?: boolean;
-  label: (open: boolean) => React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const id = useId();
-  const [open, setOpen] = useState(alwaysOpen);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { errors } = useFormState({ control: form.control });
-  const hasError = names.some((name) => errors[name]);
-  if (hasError && !open) setOpen(true);
-
-  useEffect(() => {
-    if (!hasError || document.activeElement?.matches("[aria-invalid=true]")) return;
-    contentRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
-  }, [hasError]);
-
-  return (
-    <div className="space-y-6">
-      {!alwaysOpen && (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 w-full justify-between gap-3 py-2 text-left font-normal whitespace-normal"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-        >
-          {label(open)}
-          <ChevronDown className={cn("shrink-0", open && "rotate-180")} aria-hidden />
-        </Button>
-      )}
-      <div id={id} ref={contentRef} data-kept-hidden hidden={!open} className="space-y-6">
-        {children}
-      </div>
-    </div>
-  );
 }
 
 function Filled({ form, catalog: { accounts, cards } }: { form: Form; catalog: Catalog }) {

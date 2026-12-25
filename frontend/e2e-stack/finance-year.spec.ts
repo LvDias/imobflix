@@ -164,6 +164,7 @@ test("both books are kept on the screens, and every total matches the count by h
     await form.getByLabel("Dia do vencimento").fill("15");
     await form.getByLabel("Dia do aviso").fill("10");
     await form.getByLabel("Categoria", { exact: true }).selectOption("Ferramentas e infraestrutura");
+    await form.getByRole("button", { name: "Já pagou este vencimento? Informe em “Pago até”." }).click();
     await form.getByLabel("Pago até (opcional)").fill("2026-09-15");
     await expect(form.getByText(/^Próximo vencimento: 15\/10\/2026\./)).toBeVisible();
     await button(page, "Salvar").click();

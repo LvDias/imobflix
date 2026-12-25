@@ -9,6 +9,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { Button } from "@/components/ui/button";
 import { isConflict, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { payCharge, type Charge } from "../api/charges";
@@ -23,10 +24,12 @@ const paid = ({ late_count, next_due_date }: Charge) =>
 
 export function PaymentForm({
   charge,
+  onPaidUntil,
   headingRef,
   onClose,
 }: {
   charge: Charge;
+  onPaidUntil: () => void;
   headingRef: HeadingRef;
   onClose: () => void;
 }) {
@@ -80,10 +83,15 @@ export function PaymentForm({
       <div className="space-y-2 text-sm wrap-anywhere text-muted-foreground">
         <p>Cria um gasto {expense} e passa ao próximo vencimento.</p>
         {!charge.card && (
-          <p>
-            Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
-            até” para {shownDate(dueDate)}.
-          </p>
+          <>
+            <p>
+              Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
+              até” para {shownDate(dueDate)}.
+            </p>
+            <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onPaidUntil}>
+              Mudar “Pago até”
+            </Button>
+          </>
         )}
       </div>
       {refused && <LastPayments charge={charge} />}

@@ -42,7 +42,11 @@ A charge whose person in charge lost access to the book shows `CircleAlert` "Sem
 | `paid_until` | "Pago até (opcional)" | date, starts empty. Help: "O último vencimento já pago. O atraso é contado a partir daqui. Se ficar vazio, a conta começa no próximo vencimento." |
 | `notify` | checkbox "Avisar" | starts ticked. Help: "Um e-mail por dia ao responsável, do dia do aviso até o pagamento. O e-mail não mostra valores." |
 
-Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027." In a charge being created with overdue cycles: "Com esta data, a cobrança já começa com 2 em atraso."
+Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027." In a charge being created with overdue cycles: "Com esta data, a cobrança já começa com 2 em atraso." In a saved one with changes, "Ao salvar, próximo vencimento: …" †, because the top of the sheet still says what is saved.
+
+**New:** the fields up to "Categoria" are in sight. "Subcategoria", "Forma", the card, "Responsável", "Pago até" and "Avisar" wait in "Mais detalhes", whose line says what is filled: "Pix · Ana Exemplo · Avisar por e-mail" † ("Sem aviso", and "Pago até 10/10/2026" when filled). The live line stays outside it. Below it, while "Pago até" is empty, the link-like button "Já pagou este vencimento? Informe em “Pago até”." † opens the group with the focus on the field.
+
+**Saved:** every field waits in "Dados da cobrança" †, whose closed line says "Pago até 10/10/2026 · Mensal", or "Mudanças não salvas" †, and also which category, card or responsible is not there any more. In both, an error in a field opens its group and takes the focus to it.
 
 ## Record a payment (sheet)
 
@@ -51,12 +55,15 @@ Title "Registrar pagamento de {cobrança}".
 - "Vencimento de 10/11/2026", with "É o mais antigo em aberto." when there is more than one.
 - "Valor pago" (starts at the reference amount) and "Data do pagamento" (today), with the help "O dia em que o dinheiro saiu da conta." †, except on a credit card.
 - "Cria um gasto de R$ 150,00 em {categoria} e passa ao próximo vencimento." With credit card: "Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento."
-- Below it, because the expense of the statement and this one would both count, and nothing warns: "Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago até” para 10/11/2026." †, with the due date of this payment. Not on a credit card, whose purchases are not in the statement of the bank.
+- Below it, because the expense of the statement and this one would both count, and nothing warns: "Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago até” para 10/11/2026." †, with the due date of this payment. Below it, "Mudar “Pago até”" † opens the charge with the focus on that field: it fills nothing and saves nothing. Not on a credit card, whose purchases are not in the statement of the bank.
 - Toast: "Pagamento registrado. Próximo vencimento: 10/12/2026." Still overdue: "Pagamento registrado. Ainda há 2 em atraso."
 
 ## In the sheet of a saved charge
 
-- "Últimos pagamentos": the last 5, with due date, payment date and amount, each linking to its entry. On the first: "Desfazer último pagamento": `ConfirmDialog` "Desfazer o último pagamento?", "O gasto de R$ 150,00 será excluído e a cobrança volta ao vencimento de 10/11/2026.", "Desfazer pagamento". When that expense is in a paid invoice (409): "Este gasto está em uma fatura paga. Desfaça o pagamento da fatura primeiro." with the link.
+In this order: what is due, the last payments, "Registrar pagamento", "Dados da cobrança", and what ends the charge. While the form has changes that are not saved, "Registrar pagamento", "Desfazer último pagamento", "Desativar" and "Encerrar" are not there, and in the place of the first: "Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar."
+
+- What is due: "Próximo vencimento: 10/10/2026" †, "3 em atraso · R$ 450,00" when there is any, and "Pago até 10/09/2026" or "Pago até: não informado" †.
+- "Últimos pagamentos": the last one in sight and the other 4 in the line "Pagamentos anteriores" † (all in sight in an ended charge). When they cannot be read, it says so, and never that there is none. The last 5, with due date, payment date and amount, each linking to its entry. On the first: "Desfazer último pagamento": `ConfirmDialog` "Desfazer o último pagamento?", "O gasto de R$ 150,00 será excluído e a cobrança volta ao vencimento de 10/11/2026.", "Desfazer pagamento". When that expense is in a paid invoice (409): "Este gasto está em uma fatura paga. Desfaça o pagamento da fatura primeiro." with the link.
 - "Desativar": `ConfirmDialog` "Desativar a cobrança?", "Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar.", "Desativar cobrança". A disabled one has "Reativar", with no confirmation.
 - "Encerrar" (destructive): `ConfirmDialog` "Encerrar a cobrança?", "Ela para de somar hoje e sai dos totais. Há R$ 450,00 em atraso, que ficam só no histórico. Não dá para reabrir. Os pagamentos já registrados continuam." (without a late amount, the second sentence is left out), "Encerrar cobrança".
 

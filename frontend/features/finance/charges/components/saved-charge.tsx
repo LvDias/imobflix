@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
@@ -11,6 +12,7 @@ import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { useRecordAction } from "../../shared/components/use-record-action";
 import { endCharge, setChargeActive, undoPayment, type Charge } from "../api/charges";
 import { shownDate } from "../../shared/periods";
+import { lateText, paidUntilText } from "./charge-facts";
 import { LastPayments } from "./last-payments";
 
 type ChargeAction = { run: () => Promise<unknown>; done: string; onCard?: boolean };
@@ -22,14 +24,27 @@ function endingText({ late_total }: Charge) {
   return `Ela para de somar hoje e sai dos totais.${late} Não dá para reabrir. Os pagamentos já registrados continuam.`;
 }
 
-export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?: () => void; onClose: () => void }) {
+export function SavedCharge({
+  charge,
+  held = false,
+  onPay,
+  onClose,
+  children,
+}: {
+  charge: Charge;
+  // The form has changes that are not saved: nothing else is done until they are.
+  held?: boolean;
+  onPay?: () => void;
+  onClose: () => void;
+  children?: React.ReactNode;
+}) {
   const { element, act, error, last, pending, reloadAndClose } = useRecordAction<ChargeAction>(onClose);
   const inInvoice = error && isConflict(error) && !isStale(error) && last?.onCard;
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
   const ended = charge.status === "ended";
   return (
-    <div ref={element} className="space-y-6 border-t pt-6">
+    <div ref={element} className={ended ? "space-y-6 border-t pt-6" : "space-y-6"}>
       <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
         {error && <WriteFailure error={error} onReload={reloadAndClose} />}
         {inInvoice && (
@@ -41,14 +56,23 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
           </Link>
         )}
       </div>
-      {onPay && (
-        <Button type="button" variant="outline" className={wideButton} onClick={onPay}>
-          Registrar pagamento
-        </Button>
+      {!ended && (
+        <div className="space-y-1 text-sm">
+          <p className="font-semibold">Próximo vencimento: {shownDate(charge.next_due_date ?? "")}</p>
+          {charge.late_count > 0 && (
+            <p className="flex items-center gap-1.5 font-semibold">
+              <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+              {lateText(charge)}
+            </p>
+          )}
+          <p>{paidUntilText(charge)}</p>
+        </div>
       )}
       <LastPayments
         charge={charge}
-        undo={(payment) => (
+        foldsOlder={!ended}
+        undo={(payment) =>
+          !held && (
           <ConfirmDialog
             trigger={
               <Button type="button" variant="outline" className={wideButton} aria-disabled={pending}>
@@ -69,7 +93,18 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
           />
         )}
       />
-      {!ended && (
+      {held && (
+        <p className="text-sm text-muted-foreground">
+          Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar.
+        </p>
+      )}
+      {!held && onPay && (
+        <Button type="button" variant="outline" className={wideButton} onClick={onPay}>
+          Registrar pagamento
+        </Button>
+      )}
+      {children}
+      {!ended && !held && (
         <div className="space-y-2 border-t pt-6">
           {charge.is_active ? (
             <ConfirmDialog
