@@ -34,6 +34,7 @@ pub struct BookAsk {
     pub to: Date,
     pub category_id: Option<Uuid>,
     pub with_pending: bool,
+    pub today: Date,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +43,8 @@ pub struct BookRow {
     pub key: String,
     /// Only a category has one.
     pub name: Option<String>,
-    pub values: Vec<i64>,
+    /// None in a month after the one of today, where nothing that the measure counts is recorded: it is not zero yet.
+    pub values: Vec<Option<i64>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,10 +128,18 @@ fn numbers(results: &BookResults, ask: &BookAsk) -> BookNumbers {
         BookGrouping::Month => (0..=first.months_until(last))
             .map(|index| {
                 let month = first.plus(index);
+                let statement = results.month(month);
+                let is_to_come = month > Month::of(ask.today);
+                let measures = ask.measures.iter();
                 BookRow {
                     key: format!("{:04}-{:02}", month.year(), month.number()),
                     name: None,
-                    values: values(&results.month(month)),
+                    values: measures
+                        .map(|measure| {
+                            (!is_to_come || has_any(&statement, *measure, ask))
+                                .then(|| value(&statement, *measure, ask))
+                        })
+                        .collect(),
                 }
             })
             .collect(),
@@ -154,7 +164,7 @@ fn by_category(period: &Statement, ask: &BookAsk) -> Vec<BookRow> {
         .map(|category| BookRow {
             key: category.category_id.to_string(),
             name: Some(category.name.clone()),
-            values: vec![part(category.totals, ask)],
+            values: vec![Some(part(category.totals, ask))],
         })
         .collect();
     // They come ordered by what is counted, which is not the order of what is settled.
@@ -177,6 +187,21 @@ fn value(statement: &Statement, measure: BookMeasure, ask: &BookAsk) -> i64 {
         (_, None) => statement.result(),
     };
     part(totals, ask)
+}
+
+/// Income and expense of the same amount are a result of zero, and not an empty month.
+fn has_any(statement: &Statement, measure: BookMeasure, ask: &BookAsk) -> bool {
+    statement.categories().iter().any(|category| {
+        let is_counted = match (measure, group_of(measure)) {
+            (_, Some(group)) => {
+                category.group == group
+                    && ask.category_id.is_none_or(|id| id == category.category_id)
+            }
+            (BookMeasure::Balance, None) => true,
+            (_, None) => matches!(category.group, EntryGroup::Income | EntryGroup::Expense),
+        };
+        is_counted && part(category.totals, ask) != 0
+    })
 }
 
 fn group_of(measure: BookMeasure) -> Option<EntryGroup> {
@@ -212,6 +237,7 @@ mod tests {
             to: date!(2026 - 12 - 31),
             category_id: None,
             with_pending: false,
+            today: date!(2026 - 12 - 31),
         }
     }
 
@@ -289,25 +315,83 @@ mod tests {
         assert_eq!(months.len(), 12);
         assert_eq!(
             (months[0].key.as_str(), &months[0].values),
-            ("2026-01", &vec![1_000, 0])
+            ("2026-01", &vec![Some(1_000), Some(0)])
         );
-        assert_eq!(months[5].values, [0, 0]);
+        assert_eq!(months[5].values, [Some(0), Some(0)]);
         assert_eq!(
             (months[11].key.as_str(), &months[11].values),
-            ("2026-12", &vec![200, 400])
+            ("2026-12", &vec![Some(200), Some(400)])
         );
         // The largest settled one first, and nothing of what is only pending.
-        let categories: Vec<(String, i64)> = rows(4)
+        let categories: Vec<(String, Option<i64>)> = rows(4)
             .into_iter()
             .map(|row| (row.key, row.values[0]))
             .collect();
         assert_eq!(
             categories,
             [
-                (rent.category_id.to_string(), 300),
-                (ads.category_id.to_string(), 100)
+                (rent.category_id.to_string(), Some(300)),
+                (ads.category_id.to_string(), Some(100))
             ]
         );
         assert_refused_without_access!(scene, use_case, request());
+    }
+
+    #[test]
+    fn a_month_to_come_has_no_value_until_something_is_recorded() {
+        use BookMeasure::{Balance, Expense, Income, Result};
+        let results = BookResults {
+            totals: vec![
+                total(2026, 5, EntryGroup::Income, 700, 700),
+                total(2026, 10, EntryGroup::Income, 300, 300),
+                total(2026, 10, EntryGroup::Expense, 300, 300),
+                total(2026, 11, EntryGroup::Income, 500, 0),
+                total(2026, 12, EntryGroup::Investment, 80, 80),
+                total(2027, 2, EntryGroup::Income, 900, 900),
+            ],
+            ..BookResults::default()
+        };
+        let read = |ask: BookAsk| -> Vec<Vec<Option<i64>>> {
+            let rows = numbers(&results, &ask).rows.unwrap();
+            rows.into_iter().map(|row| row.values).collect()
+        };
+        let year = |today| BookAsk {
+            today,
+            ..ask(
+                &[Income, Expense, Result, Balance],
+                Some(BookGrouping::Month),
+            )
+        };
+
+        let july = read(year(date!(2026 - 07 - 31)));
+        let zeros = vec![Some(0); 4];
+        assert_eq!(july[4], [Some(700), Some(0), Some(700), Some(700)]);
+        assert_eq!(july[5], zeros, "a month that passed");
+        assert_eq!(july[6], zeros, "the month of today");
+        assert_eq!(july[7], [None; 4]);
+        assert_eq!(july[9], [Some(300), Some(300), Some(0), Some(0)]);
+        assert_eq!(july[10], [None; 4], "what is pending is not in this card");
+        assert_eq!(july[11], [None, None, None, Some(-80)]);
+        let with_pending = read(BookAsk {
+            with_pending: true,
+            ..year(date!(2026 - 07 - 31))
+        });
+        assert_eq!(with_pending[10], [Some(500), None, Some(500), Some(500)]);
+
+        // The last day of a year and the first of the next one.
+        let turn = |today| {
+            read(BookAsk {
+                from: date!(2026 - 12 - 01),
+                to: date!(2027 - 02 - 28),
+                ..year(today)
+            })
+        };
+        let of_income = |rows: Vec<Vec<Option<i64>>>| -> Vec<Option<i64>> {
+            rows.into_iter().map(|values| values[0]).collect()
+        };
+        let before = of_income(turn(date!(2026 - 12 - 31)));
+        assert_eq!(before, [Some(0), None, Some(900)]);
+        let after = of_income(turn(date!(2027 - 01 - 01)));
+        assert_eq!(after, [Some(0), Some(0), Some(900)]);
     }
 }
