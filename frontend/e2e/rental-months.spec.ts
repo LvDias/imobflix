@@ -441,6 +441,8 @@ async function registerManaged(page: Page) {
   await form.getByLabel("Início").fill("2026-01-01");
   await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
   const next = async (title: string) => {
+    // A key press does not wait for it, as a click does: it is disabled for a moment in each new step.
+    await expect(form.getByRole("button", { name: "Continuar" })).toBeEnabled();
     await form.getByRole("button", { name: "Continuar" }).press("Enter");
     await expect(form.getByRole("heading", { level: 3, name: title, exact: true })).toBeFocused();
   };

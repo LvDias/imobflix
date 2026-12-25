@@ -594,7 +594,8 @@ test("fills the required fields with the keyboard and lands on the refused one",
   await form.getByRole("button", { name: "Continuar" }).press("Enter");
   await expect(step(form, "Onde fica")).toBeFocused();
   await fillPlace(form);
-  // Enter in a field only goes on.
+  // Enter in a field only goes on. A new step takes it after a moment.
+  await expect(form.getByRole("button", { name: "Continuar" })).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(step(form, "Preço (opcional)")).toBeFocused();
   expect(sent).toHaveLength(0);
