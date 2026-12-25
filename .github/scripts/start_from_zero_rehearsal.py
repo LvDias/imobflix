@@ -1,19 +1,21 @@
 """Starts from zero as part 2 of next-deploy.md says, on a machine that is thrown away: start_from_zero_rehearsal.py, as root.
 
-A test environment is on the air, with an account, a file, a WhatsApp instance and a backup on. Next to it are the four former
-volumes of the project and volumes with the same names of two other projects. The guide is followed twice: the first time a
-stranger signs up before the sign-ups are closed, and the guide says to start again. At the end only the owner is in, with
-other secrets, nothing of before works or is stored, and every volume next to it has the same bytes.
+A test environment is on the air over the volumes of before, with an account, a file, a WhatsApp instance and a backup on. Next to
+it are the four former volumes of the project and volumes with the same names of two other projects. The guide is followed: the
+site gets new secrets and this version, whose database and files start from empty. The WhatsApp instance is not created again, and
+its codes still arrive. At the end nothing of before works, and every volume of before and next to it has the same bytes. Then the
+two of the test are taken out, as the guide says for later.
 
 The commands come out of the guides when this runs, and one that part 2 gains or changes fails here. `--check` only looks for
 them. The site, the API, the database, the storage and Evolution are the ones of production, with APP_ENV=production. Resend
 and Meta are a server of this file, which also says with which key each message came. All the data is invented.
 
-NOT PROVED here: what EasyPanel removes when it destroys a service (here it is `docker compose down`, and a container is left on
-purpose), its domains (here they are the ports of Caddy, which only exist after the WhatsApp instance), its certificates, its
-proxy and the addresses of the visitors, that Resend and Meta accept the real keys and deliver, `baileys` and its QR code, the
-backup turned on again (the other rehearsals do it), and the pages, of which only `/entrar` is asked for: the sign-up is by the API.
+NOT PROVED here: that EasyPanel runs what `docker compose up` does here, its domains (here they are the ports of Caddy, which
+only exist after the WhatsApp instance), its certificates, its proxy and the addresses of the visitors, that Resend and Meta
+accept the real keys and deliver, `baileys` and its QR code, the backup turned on again (the other rehearsals do it), and the
+pages, of which only `/entrar` is asked for: the sign-up is by the API.
 """
+import glob
 import hashlib
 import http.client
 import json
@@ -35,19 +37,21 @@ from restore_rehearsal import CHECK, DEPLOY, ROOT, WORK, Person, Terminal, bucke
 NEXT, INSTANCE_SERVICE = "docs/ops/next-deploy.md", "imobflix-evolution-instance"
 ZERO, INSTANCE = "2. Before real data", "3. Deploy and create the WhatsApp instance"
 rehearsal.GUIDES[NEXT] = rehearsal.sections(NEXT)
-rehearsal.INLINE[NEXT, ZERO] = ["docker volume rm <name>", "docker stop <name>", "docker rm <name>"]
-BACKUP_OFF, CONTAINERS = "mv /opt/imobflix-backup", "docker ps -a --filter"
+rehearsal.INLINE[NEXT, ZERO] = ["docker volume rm <name>"]
+BACKUP_OFF = "mv /opt/imobflix-backup"
 VOLUMES, WHO = "docker volume ls --filter", "SELECT email, created_at"
 USED = {
-    (NEXT, ZERO): [BACKUP_OFF, CONTAINERS, VOLUMES, WHO],
+    (NEXT, ZERO): [BACKUP_OFF, VOLUMES, WHO],
     (DEPLOY, INSTANCE): ["settings in force"],
-    (DEPLOY, CHECK): ["AS rewrites_audit", "evolution-instances-2 postgres-data"],
+    (DEPLOY, CHECK): ["AS rewrites_audit", "evolution-instances-2 postgres-data-2"],
 }
 
 SITE, FILES = "https://app.example.com", "https://files.example.com"
 PORTS = {"app.example.com": 3400, "files.example.com": 9000}
 NAMES = ("postgres-data", "rustfs-data", "evolution-postgres-data", "evolution-instances")
-OURS = {f"imobflix_{name}-2" for name in NAMES}
+TEST = {"imobflix_postgres-data-2", "imobflix_rustfs-data-2"}
+WHATSAPP = {"imobflix_evolution-postgres-data-2", "imobflix_evolution-instances-2"}
+OURS = {"imobflix_postgres-data-3", "imobflix_rustfs-data-3"} | WHATSAPP
 FORMER = {f"imobflix_{name}" for name in NAMES}
 OF_OTHERS = {f"{project}_{name}-2" for project in ("other", "imobflix-two") for name in NAMES}
 CRON = "/etc/cron.d/imobflix-backup"
@@ -62,6 +66,17 @@ def check_guides():
     for command in rehearsal.GUIDES[NEXT][ZERO][1]:
         if sum(part in command for part in USED[NEXT, ZERO]) != 1:
             sys.exit(f"{NEXT}, {ZERO}: this rehearsal does not know the command:\n{command}")
+    # A command over a volume of before would empty or fill what nobody uses.
+    with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
+        in_use = set(re.findall(r"^  ([a-z0-9-]+):$", file.read().split("\nvolumes:\n")[1], re.M))
+    for guide in glob.glob(f"{ROOT}/docs/ops/*.md"):
+        with open(guide, encoding="utf-8") as file:
+            if wrong := set(re.findall(r"-v <project>_([a-z0-9-]+):", file.read())) - in_use:
+                sys.exit(f"{guide}: a command uses {', '.join(sorted(wrong))}, which this version does not")
+    # Nothing warns about a secret that the guide forgets.
+    names = {name for name in Panel.required() if re.search("KEY|SECRET|PASSWORD|TOKEN", name)}
+    if missing := {name for name in names if f"`{name}`" not in rehearsal.GUIDES[NEXT][ZERO][0]}:
+        sys.exit(f"{NEXT}, {ZERO}: nothing about {', '.join(sorted(missing))}")
 
 
 def send(url, method="GET", body=None, headers=None):
@@ -157,9 +172,13 @@ def code_sent(to, subject):
 class Panel:
     """The variables of EasyPanel, with the secrets made as section 2 of deploy.md says."""
 
-    def __init__(self):
+    @staticmethod
+    def required():
         with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
-            required = set(re.findall(r"\$\{(\w+):\?\}", file.read()))
+            return set(re.findall(r"\$\{(\w+):\?\}", file.read()))
+
+    def __init__(self, version, of_before=None):
+        self.version = version
         self.fixed = {
             "WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "WHATSAPP_GATEWAY": "cloud_api", "EVOLUTION_INSTANCE": "otp-cloud",
             "EMAIL_FROM": "Imobflix <no-reply@mail.example.com>", "ALERT_EMAIL": "operation@example.com",
@@ -167,7 +186,9 @@ class Panel:
             "EVOLUTION_META_PHONE_NUMBER_ID": "100000000000001", "EVOLUTION_META_BUSINESS_ID": "200000000000002",
         }
         self.has_domains = False
-        self.secrets = {name: secrets.token_hex(8 if name.endswith("ACCESS_KEY") else 32) for name in required - set(self.fixed)}
+        self.secrets = {name: secrets.token_hex(8 if name.endswith("ACCESS_KEY") else 32) for name in self.required() - set(self.fixed)}
+        if of_before:
+            self.secrets |= {name: value for name, value in of_before.secrets.items() if name.startswith("EVOLUTION_")}
         self.save()
 
     def save(self, **more):
@@ -176,7 +197,7 @@ class Panel:
 
 
 def compose_command(panel, *arguments):
-    files = [f"{ROOT}/deploy/compose.prod.yml", f"{ROOT}/.github/scripts/start_from_zero.compose.yml"]
+    files = [f"{ROOT}/deploy/{panel.version}", f"{ROOT}/.github/scripts/start_from_zero.compose.yml"]
     if panel.has_domains:
         files.append(f"{ROOT}/.github/scripts/start_from_zero.domains.yml")
     command = ["docker", "compose", "--env-file", f"{WORK}/panel.env", *(part for file in files for part in ("-f", file))]
@@ -226,15 +247,15 @@ def expect_the_instance(panel, says):
     expect_that(not any(secret in log for secret in panel.secrets.values()), "and wrote no key")
 
 
-def put_on_the_air(terminal, panel):
-    """Section 3 of deploy.md, with the domains only after the WhatsApp instance."""
+def put_on_the_air(panel):
+    """Without the domains."""
     deploy(panel)
     for service in ("imobflix-migrate", "imobflix-rustfs-key"):
         state = shell("docker", "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", container(service)).strip()
         expect(state, "exited 0", f"`{service}` stopped with 0")
-    expect_the_instance(panel, "WhatsApp instance ready: created now")
-    expect_the_instance(panel, "WhatsApp instance ready: it was there")
 
+
+def create_the_domains(panel):
     for address in (SITE, FILES):
         try:
             found = send(address)[0]
@@ -324,28 +345,34 @@ def volumes_left(terminal):
     return {line.split()[-1] for line in lines}
 
 
-def destroy(terminal, panel):
-    """Step 3. The answer is the panel of the new service."""
-    left = "imobflix-left-behind"
-    shell("docker", "create", "--name", left, "--label", "com.docker.compose.project=imobflix",
-          "-v", "imobflix_rustfs-data-2:/data", "postgres:18.7")
-    compose(panel, "down")
-    found = [line.split()[0] for line in terminal.run(NEXT, ZERO, CONTAINERS).strip().split("\n")]
-    expect(found, [left], "the list shows the container that was left, and no other")
-    refused = terminal.run(NEXT, ZERO, "docker volume rm <name>", refused=True, name="imobflix_rustfs-data-2")
-    expect_that("volume is in use" in refused, "its volume is not removed, with the words of the guide")
-    for command in ("docker stop <name>", "docker rm <name>"):
-        terminal.run(NEXT, ZERO, command, name=left)
-    expect(terminal.run(NEXT, ZERO, CONTAINERS).strip(), "", "no container is left")
+def version_of_before():
+    """This one, over the volumes of before."""
+    with open(f"{ROOT}/deploy/compose.prod.yml", encoding="utf-8") as file:
+        text = file.read()
+    expect(len(re.findall(r"\b(?:postgres|rustfs)-data-3:", text)), 4, "this version has the two new volumes")
+    with open(f"{ROOT}/deploy/compose.before.yml", "w", encoding="utf-8") as file:
+        file.write(re.sub(r"\b(postgres|rustfs)-data-3:", r"\1-data-2:", text))
+    return "compose.before.yml"
 
-    expect(volumes_left(terminal), OURS | FORMER, "the list has the four volumes, the four former ones, and none of another project")
-    for volume in sorted(OURS):
+
+def take_the_test_out(terminal):
+    refused = terminal.run(NEXT, ZERO, "docker volume rm <name>", refused=True, name="imobflix_evolution-instances-2")
+    expect_that("volume is in use" in refused, "a volume in use is not removed, with the words of the guide")
+    for volume in sorted(TEST):
         terminal.run(NEXT, ZERO, "docker volume rm <name>", name=volume)
-    expect(volumes_left(terminal), FORMER, "only the four former ones are left")
+    expect(volumes_left(terminal), OURS | FORMER, "only the two of the test are gone")
 
-    new = Panel()
-    expect(set(new.secrets.values()) & set(panel.secrets.values()), set(), "no secret is one of before")
-    return new
+
+def run_as_the_owner(panel):
+    """What the two scripts need, over the database that roles.sh made: the preview changes nothing."""
+    account = psql("SELECT id FROM auth.workspaces WHERE deleted_at IS NULL LIMIT 1")
+    with open(f"{ROOT}/docs/ops/suspend-account.sql", encoding="utf-8") as file:
+        preview = re.sub(r"^COMMIT;$", "ROLLBACK;", file.read(), flags=re.M)
+    done = subprocess.run(
+        ["docker", "exec", "-i", "-e", f"PGPASSWORD={panel.secrets['POSTGRES_OWNER_PASSWORD']}", container("imobflix-postgres"), "psql",
+         "-h", "127.0.0.1", "-U", "imobflix_owner", "-d", "imobflix", "-qAt", "-v", "ON_ERROR_STOP=1", "-v", "step=suspend", "-v", f"account={account}"],
+        input=preview, capture_output=True, text=True)
+    expect_that(done.returncode == 0 and account in done.stdout, f"the owner of the tables runs the preview of a suspension {done.stderr}".rstrip())
 
 
 def expect_production(terminal):
@@ -362,10 +389,10 @@ def expect_production(terminal):
     expect(answers, [200, 404, 403, 404], "the health, the webhook, the bucket and the administration answer as the guide says")
     answer = terminal.run(DEPLOY, CHECK, "AS rewrites_audit")
     expect_that(re.search(r"imobflix_app \| f\s+\| f", answer) and "terse" in answer, "the database has its protections")
-    lines = terminal.run(DEPLOY, CHECK, "evolution-instances-2 postgres-data").strip().split("\n")
+    lines = terminal.run(DEPLOY, CHECK, "evolution-instances-2 postgres-data-2").strip().split("\n")
     services = [line.split(":")[1].strip().split("=")[-1] for line in lines]
-    expect(services, ["imobflix-postgres", "imobflix-rustfs", "imobflix-evolution-postgres", "imobflix-evolution", "", "", "", ""],
-           "each volume in use has its container, and the former ones have none")
+    expect(services, ["imobflix-postgres", "imobflix-rustfs", "imobflix-evolution-postgres", "imobflix-evolution", *[""] * 6],
+           "each volume in use has its container, and the ones of before have none")
 
 
 def main():
@@ -376,43 +403,49 @@ def main():
     rehearsal.prepare([])
     rehearsal.SITE, rehearsal.send, rehearsal.code_sent = SITE, send, code_sent
     start_the_outside()
-    terminal, panel = Terminal(), Panel()
+    terminal, panel = Terminal(), Panel(version_of_before())
     compose(panel, "build", "imobflix-web")
     kept = write_next_to_it()
 
     print("\n=== The environment of the test", flush=True)
-    put_on_the_air(terminal, panel)
+    put_on_the_air(panel)
+    expect_the_instance(panel, "WhatsApp instance ready: created now")
+    create_the_domains(panel)
     ana = open_an_account("Ana", panel)
     turn_the_backup_of_the_test_on()
 
-    print("\n=== From zero, and somebody signs up before the owner closes the sign-ups", flush=True)
+    print("\n=== The new version, with new secrets, in the same service", flush=True)
     terminal.run(NEXT, ZERO, BACKUP_OFF)
     expect([os.path.exists(path) for path in (CRON, "/opt/imobflix-backup", "/opt/imobflix-backup-of-the-test/backup.env")],
            [False, False, True], "the backup of the test runs no more, and its folder was kept")
-    panel = destroy(terminal, panel)
-    put_on_the_air(terminal, panel)
-    early = open_an_account("Dora", panel)
+    whatsapp = [container(service) for service in ("imobflix-evolution-postgres", "imobflix-evolution")]
+    old, panel = panel, Panel("compose.prod.yml", of_before=panel)
+    same = {name for name, value in panel.secrets.items() if value == old.secrets[name]}
+    expect({name.split("_")[0] for name in same}, {"EVOLUTION"}, "every secret is another one, but for the ones of the WhatsApp")
+    put_on_the_air(panel)
+    kept |= {volume: content_of(volume) for volume in TEST}
+    expect([volume for volume in TEST if not kept[volume]], [], "the database and the files of the test are still there")
+    expect([container(service) for service in ("imobflix-evolution-postgres", "imobflix-evolution")], whatsapp, "the WhatsApp was not touched")
+    expect_the_instance(panel, "WhatsApp instance ready: it was there")
+    expect(volumes_left(terminal), OURS | TEST | FORMER, "nothing was destroyed")
+    create_the_domains(panel)
+    owner = open_an_account("Dora", panel)
+    expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
     stranger, status, _ = register("Rui")
     expect(status, 201, "somebody else signs up in the meantime")
-    close_the_sign_ups(terminal, panel, early, (1, 1))
-    expect(who_signed_up(terminal), [(early.email, "t"), (stranger, "f")], "the guide shows who is not the owner")
-
-    print("\n=== From zero again", flush=True)
-    panel = destroy(terminal, panel)
-    put_on_the_air(terminal, panel)
-    owner = open_an_account("Dora", panel)
     misspell_the_sign_ups(panel)
-    close_the_sign_ups(terminal, panel, owner, (1, 0))
-    expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
+    close_the_sign_ups(terminal, panel, owner, (1, 1))
+    expect(who_signed_up(terminal), [(owner.email, "t"), (stranger, "f")], "the guide shows who is not the owner")
     expect_production(terminal)
+    run_as_the_owner(panel)
 
-    for before in (ana, early):
-        status, _ = before.call("POST", "/sign-in", {"email": before.email, "password": before.password})
-        expect(status, 401, "an account of before does not enter")
+    status, _ = ana.call("POST", "/sign-in", {"email": ana.email, "password": ana.password})
+    expect(status, 401, "the account of before does not enter")
     expect(psql("SELECT count(*), min(name) FROM customers.contacts"), "1|Cliente de Dora", "no customer of before is in the database")
     expect(len(bucket()), 1, "no file of before is in the storage")
-    expect({volume: content_of(volume) for volume in kept}, kept, "every volume next to it has the same bytes")
-    print("\nThe site started from zero twice, by the guide, and nothing next to it was touched.")
+    expect({volume: content_of(volume) for volume in kept}, kept, "every volume of before and next to it has the same bytes")
+    take_the_test_out(terminal)
+    print("\nThe site started from empty by the guide, with the same WhatsApp, and nothing of before was touched.")
 
 
 if __name__ == "__main__":

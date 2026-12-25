@@ -1220,3 +1220,11 @@ Decided by the Maestro; the product owner may review it:
 - **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
 - **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
 - **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
+
+## 2026-12-25 — Starting from empty before real data
+
+- **New volumes, and nothing destroyed.** The database and the files move to `postgres-data-3` and `rustfs-data-3`. The service, its variables and the volumes of the test stay, so the change itself needs no command on the server.
+- **The WhatsApp keeps its two volumes and its secrets.** They only have the connection of the number: a code goes out as a template, whose text is not stored there. A new one would take a terminal, or reading the QR code again.
+- **The CI lets only this one change of volumes through,** and only with the two together. Going back to `-2` is refused, because the site would open the database of the test.
+- **The owner of the tables may create temporary tables** from this start on, because `roles.sh` only runs by itself in an empty database: closing, erasing and suspending an account can then run without the superuser.
+- **The data of the test stays on the server** until somebody with a terminal takes it out.

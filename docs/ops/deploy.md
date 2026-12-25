@@ -160,13 +160,13 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
    ```
 
    Three lines, each with 20000 twice. If one has another number, nothing stops now: write it down and tell the Maestro, before the first real customer.
-8. **One container for each volume, after every Deploy.** A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
+8. **One container for each volume.** Do it when a service changed its name, when an older version was put on the air again, and after a copy was restored. In any other Deploy there is nothing to see: the CI refuses a PR that gives a volume to another service, but not what is written straight to `main`. A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
 
    ```
-   for volume in postgres-data-2 rustfs-data-2 evolution-postgres-data-2 evolution-instances-2 postgres-data rustfs-data evolution-postgres-data evolution-instances; do echo "$volume: $(docker ps --filter volume=<project>_$volume --format '{{.Names}}={{.Label "com.docker.compose.service"}}' | xargs)"; done
+   for volume in postgres-data-3 rustfs-data-3 evolution-postgres-data-2 evolution-instances-2 postgres-data-2 rustfs-data-2 postgres-data rustfs-data evolution-postgres-data evolution-instances; do echo "$volume: $(docker ps --filter volume=<project>_$volume --format '{{.Names}}={{.Label "com.docker.compose.service"}}' | xargs)"; done
    ```
 
-   Eight lines, as `<name>=<service>`. The first four, which end with `-2`, are the volumes in use, **each with exactly one container**, of `imobflix-postgres`, `imobflix-rustfs`, `imobflix-evolution-postgres` and `imobflix-evolution`, in this order. With no container, `<project>` is wrong or the service is not running. The last four are the volumes from before the change of names: a version from before it uses these, and shows the first four empty. After the change of names, the last four may still show one old container each, restarting. That is expected until somebody removes them. **With two in any line, do not press Deploy again and remove nothing:**
+   Ten lines, as `<name>=<service>`. The first four are the volumes in use, **each with exactly one container**, of `imobflix-postgres`, `imobflix-rustfs`, `imobflix-evolution-postgres` and `imobflix-evolution`, in this order. With no container, `<project>` is wrong or the service is not running. The next two have the data of the test, and no container: with one there, the version on the air is from before `postgres-data-3`. The last four are the volumes from before `343ee25b`, and may still show one old container each, restarting. That is expected until somebody removes them. **With two in any line, do not press Deploy again and remove nothing:**
 
    - **If the volume is one of the two Postgres, stop nothing and ask for help.** Stopping one Postgres while another one is running on the same volume loses data that was already saved, and can corrupt the database. Do not stop the service in EasyPanel either, nor restart the server.
    - On one of the other two, stop the one of another service, with `docker stop <name>`, and repeat. If both are of the right service, stop nothing and ask for help.
@@ -213,13 +213,13 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
    - **The Deploy stops with `required variable <name> is missing a value`:** that name is not in the panel, is empty or is misspelled. Compose reads the variables before it touches a container, so the version that was on the air goes on. That is so with `docker compose`, and was not seen in EasyPanel: open the site, and if it answers, correct the name and press **Deploy** again. If it does not answer, correct the name all the same, press **Deploy**, and tell whoever keeps this guide.
-5. Repeat checks 1 to 4, and check 8, and read what counts (section 3).
+5. Repeat checks 1 to 4, and check 8 in the cases that it names, and read what counts (section 3).
 
 **When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. **First, do check 8 of section 4. If both are already running, stop nothing and ask for help.** With only one set running, before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
 ## 7. Go back
 
-**Never to a commit before `343ee25b`.** It would connect the former volumes again (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which no version uses any more. From now on, going back is to `343ee25b` or a newer commit. When the previous one is older, fix the problem in a new version. A copy from before `343ee25b` can still be restored: do it with `343ee25b` or a newer commit on the air, and never choose the older one.
+**Never to a commit without `postgres-data-3` in its `deploy/compose.prod.yml`:** look in GitHub, in that commit. It would connect the database and the files of the test again, and the real ones would be out of sight. The same for `main`: nobody undoes the PR that brought `postgres-data-3`, and the CI refuses it. When the previous commit is older, fix the problem in a new version. A copy from an older version can still be restored: do it with a version that has `postgres-data-3` on the air, and never choose the older one.
 
 **With the backup service on:**
 
@@ -350,7 +350,7 @@ It must answer `0`. Any other number: do not turn it on, and ask for help. Nobod
 | Role | Who uses it | What it can do |
 |---|---|---|
 | `imobflix` | you, for backup and support | superuser |
-| `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema |
+| `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema. It may also create temporary tables, which is all that `erase-account.sql` and `suspend-account.sql` need to run without the superuser |
 | `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
 | `imobflix_backup` | the `imobflix-backup` service | reads everything, writes nothing. Without `POSTGRES_BACKUP_PASSWORD` it does not exist |
 

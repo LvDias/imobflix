@@ -2,9 +2,11 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from three: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit without `postgres-data-3` in its `deploy/compose.prod.yml`:** it would connect the volumes of the test again (`deploy.md`, section 7). This page covers updating from three: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
-**Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
+**This version starts empty.** From any commit without `postgres-data-3` in its `deploy/compose.prod.yml`, the three above included, the Deploy shows no account, customer or file of before: they stay on the server, out of sight. It is the start before real data: do part 2, and not part 1. Part 1 is for updating a site that already has `postgres-data-3`.
+
+**Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only way out is a new version.
 
 **Before pressing Deploy, `SIGN_UP_OPEN` has to be in EasyPanel,** with `true` or `false`: row "Sign-ups", below. Without it the Deploy stops.
 
@@ -31,7 +33,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 | Migrations | 38, in four modules: the dashboards that each person arranges (1), customers (20: the requests about customers of a broker who left, the files lost in a departure, what keeps a follow-up or a contact from being saved twice, the development linked to a deal, the stage that the captor of a property reads, the notices to that captor, what leaves of the properties with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, what keeps a deal from being registered twice, and the day a deal is lost), properties (13: the files, the signed authorizations, the rentals, the developments, their images, the months of the rentals, whose each property of an agency is, the change of who looks after it, the requests to change its side, the properties that leave with a broker, the copy they take, what the page of an arrival says, and the files lost on the way) and the person (4: the e-mails of a departure, the account closed at the request of its owner, the account that Imobflix suspended, and the invitation only to create an account). **From `22e0d4ad`:** only 25 of these 38: the dashboards (1), the person (4), customers (9: the development linked to a deal, the stage that the captor reads, the notices to that captor, what leaves with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, what keeps a deal from being registered twice, and the day a deal is lost) and properties (11: all but the files and the signed authorizations). **From `07fa991c`:** 76, these 38 and 38 more, in four modules: the chat (8), the person (4: the terms each one accepted, was told of or dismissed, and "Baixar meus dados"), customers (21: what holds a deal, requests to change who brought a customer, requests to erase, their notices, the privacy notice of the site forms, the property linked to a deal, and the departure of a broker, with what is held, the package and the arrival) and properties (5: the property, its owners, the registry number, what an erasure leaves, and the photos). They change no existing data, except that each stage of the board gains the simple one that a captor reads. `imobflix-migrate` applies them alone, also with everything off. **From then on, a commit that lacks any of them refuses the database:** "If the new version started and does not work", below |
 | What stays off | **This is the only list. Before pressing Deploy, see that none of these is in EasyPanel.** What each one does, and what it needs before it is turned on, is in `deploy.md`, section 2.<br>Imóveis and Locação: `PROPERTIES_ENABLED`, unless it is turned on as in "Variables".<br>Empreendimentos: `DEVELOPMENTS_ENABLED`, also when Imóveis is on.<br>The months of the rentals: `RENTAL_MONTHS_ENABLED`, also when Imóveis is on.<br>Agencies: `AGENCY_CREATION_ENABLED`, and their Imóveis, `AGENCY_PROPERTIES_ENABLED`: with `true` in this one the API does not start.<br>The departure of a broker: `DEPARTURES_ENABLED`, its copy and arrival, `DEPARTURE_PACKAGES_ENABLED`, and the terms that erase, `DEPARTURE_WAIT_TERM_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED`: with `true` in either of these two the API does not start.<br>New terms: `TERMS_VERSIONS`. The site has only the text of version 0.1, and nobody could sign up under another.<br>Erasing the record of sign-ins: `PERSON_EVENT_RETENTION_DAYS`.<br>The chat: `ANTHROPIC_API_KEY` and the five `ASSISTANT_…` |
 | What comes on | **From `07fa991c`:** "Baixar meus dados", in Configurações → Segurança, which has no variable. Check 12 of step 8. **From any of the three:** about 10 minutes after the deploy, `ALERT_EMAIL` may receive "A fila de eventos está parada" ("A fila de eventos está parada" in the versions before that subject changed), and again once a day. It is about an event that had already stopped, and that nothing counted before. The site goes on working: follow `gateways.md` |
-| Volumes | The same four. **From a commit before `343ee25b`, such as `07fa991c`:** four new ones, which start empty: `postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2` and `evolution-instances-2`. The new version does not see the accounts, the customers, the files or the WhatsApp connection of the former ones (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which stay on the server as they are. **Do not remove the former ones** unless the owner asks for it: what is in them may have no other copy |
+| Volumes | **From a commit without `postgres-data-3`:** two new ones, which start empty, `postgres-data-3` and `rustfs-data-3`. The ones of the test, `postgres-data-2` and `rustfs-data-2`, stay on the server as they are. The two of the WhatsApp are the same, `evolution-postgres-data-2` and `evolution-instances-2`. **From a commit before `343ee25b`, such as `07fa991c`:** these two are new and empty too, and the Deploy creates the WhatsApp instance again. The former ones (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`) also stay as they are. **Do not remove any of them** unless the owner asks for it: what is in them may have no other copy |
 | Containers | Only `imobflix-migrate`, `imobflix-api`, `imobflix-web` and `imobflix-caddy`, whose Caddyfile changed, are created again. `imobflix-evolution-instance` is new: it finds the WhatsApp instance or creates it, and stops. The volumes and the data stay. **From `07fa991c`: all of them, once**, because the limit of the logs changed, the one of the WhatsApp (Evolution) included, and so did the volumes. Both Postgres also start with `init: true` from then on |
 | Time down | About 1 second, and a few more while Caddy, the last one, is created again: these were not measured. **From `07fa991c`:** about 30 seconds. In both cases up to some 3 minutes if a table is busy. The times are from the rehearsals, with little data and the images ready: the API was out for 1.1 to 1.2 seconds, the pages for 0.6 to 0.8, and the whole update took about 8. EasyPanel builds the images first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
@@ -52,7 +54,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 1. Write down the commit that is on the air (top of this page), and `<project>`.
 2. **Back up.** The version on the air may not have `deploy/backup.sh`, and `07fa991c` does not: take the file from the commit you are about to deploy, with step 2 of "Turn it on", in `backup.md`. If the backup was never turned on, do steps 1 to 6 of that section, which start by choosing the storage. Step 6 is the e-mail that tells when a backup fails: create its key before step 3, which asks for it. If the backup is already on, run `./backup.sh`. Go on only after `backup finished`, and write down the ID of this copy, from `./backup.sh snapshots`.
 
-   Only with nothing but test data may this step be skipped. Without a copy, if the new version fails and cannot be fixed, everything is lost: accounts, customers, finance, files and the WhatsApp connection. The only way is to start from zero, as in part 2. Before the first real customer, the backup is mandatory.
+   Only with nothing but test data may this step be skipped. Without a copy, if the new version fails and cannot be fixed, everything is lost: accounts, customers, finance, files and the WhatsApp connection. Before the first real customer, the backup is mandatory.
 
    **Before skipping it, count the accounts of people,** because the sign-ups of the version on the air may be open:
 
@@ -69,15 +71,15 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    With `0`, nobody sent one. With any other number, see who they are in **Clientes**, with the filter **Origem** on **Site**, in each account that has a form: unless every one is a test of the owner, the copy cannot be skipped.
 3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Set `SIGN_UP_OPEN` now, to `true` or `false` (table above), and read its name again.
 
-   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit before `343ee25b`, such as `07fa991c` ("Volumes", above), and when starting from zero (part 2). Then deploy with `SIGN_UP_OPEN=true`, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: after it, see who did, as in step 6 of part 2.
+   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit without `postgres-data-3` ("Volumes", above), which is part 2. Then deploy with `SIGN_UP_OPEN=true`, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: after it, see who did, as in step 6 of part 2.
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
-5. **First, do check 8 of section 4 of `deploy.md`,** before every Deploy, even when the list below looks right. Then, on the server, list only the containers of this project:
+5. **If the version on the air is from before #42, or was put there by going back, first do check 8 of section 4 of `deploy.md`,** even when the list below looks right. Then, on the server, list only the containers of this project:
 
    ```
    docker ps --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Label "com.docker.compose.service"}}'
    ```
 
-   The second column, the name of the service, must start with `imobflix-` on every line, as in `<project>-imobflix-api-1  imobflix-api`. The first one starts with `<project>`: that is normal. If a service does not, it is from before #42. **If the container is on one of the four former volumes, the ones without `-2`, leave it and ask for help. With two containers on a volume of Postgres, stop nothing and ask for help.** Never stop a Postgres here. Any other one: stop it with `docker stop <name>`, and repeat the command until every service starts with `imobflix-`, except the ones you left. Two Postgres on the same volume can corrupt the database.
+   The second column, the name of the service, must start with `imobflix-` on every line, as in `<project>-imobflix-api-1  imobflix-api`. The first one starts with `<project>`: that is normal. If a service does not, it is from before #42. **If the container is on one of the four former volumes, the ones without a number, leave it and ask for help. With two containers on a volume of Postgres, stop nothing and ask for help.** Never stop a Postgres here. Any other one: stop it with `docker stop <name>`, and repeat the command until every service starts with `imobflix-`, except the ones you left. Two Postgres on the same volume can corrupt the database.
 6. **The memory of the server.** Do "Memory of the server", in `deploy.md`. If `room` is below the sum, do not press Deploy: ask for help.
 7. **Deploy.** From `343ee25b` or `22e0d4ad`, start at "Two more conditions", below: they already have the rule that this question checks. **From `07fa991c`, first one question to the database.** Copy and paste, with only the name of the container changed:
 
@@ -100,7 +102,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    Then press **Deploy**. After the images are built, the site is down for a few seconds, or about 30 from `07fa991c`, or up to some 3 minutes if a table is busy: the update tries again by itself for up to 2 minutes, with the site down, and the log shows one line for each attempt. **While the log shows `attempt N: a table is busy`, nobody presses Deploy again.** `imobflix-migrate` and `imobflix-rustfs-key` stop with exit code 0: that is normal.
 8. Check, in this order:
    0. **First, check 6 of section 4 of `deploy.md`:** the API sees the real address of each visitor, tried from two networks. **If it fails, fix it before any real customer.** Repeat it after every update of EasyPanel.
-   1. **One container for each volume,** after every Deploy, this one and the next ones: check 8 of section 4 of `deploy.md`. Then, Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
+   1. **One container for each volume:** check 8 of section 4 of `deploy.md`, only in the cases that it names. Then, Postgres came back whole. The first command answers `docker-init`, and the second shows nothing:
 
       ```
       docker exec <postgres container> cat /proc/1/comm
@@ -134,83 +136,62 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel does it inside was not tested.
 
-**If the new version started and does not work:** read the log of the service that has the error, and save it before any other Deploy, which erases it (`deploy.md`, section 6). The previous version refuses the updated database, so going back needs the copy of step 2 and the commit of step 1. **If that commit is from before `343ee25b`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only from `343ee25b` on:
+**If the new version started and does not work:** read the log of the service that has the error, and save it before any other Deploy, which erases it (`deploy.md`, section 6). The previous version refuses the updated database, so going back needs the copy of step 2 and the commit of step 1. **If that commit has no `postgres-data-3` in its `deploy/compose.prod.yml`, do not go back to it:** fix the problem in a new version, and ask for help. Which commits need the copy, and what each one loses: "Go back to a version without Locação or Empreendimentos", in `deploy.md`, section 7. Only between versions that have it:
 
 - **Someone already used the new version:** follow `restore-after-changes.md`, which keeps what must not go back.
 - **Nobody did:** "Restore", in `backup.md`. In its step 7, before pressing **Deploy**, choose the commit of step 1 as the Git ref.
-- **There is no copy:** fix it in a new version. With only test data, it is simpler to start from zero, as in part 2.
+- **There is no copy:** fix it in a new version.
 
 **If the problem is only in Imóveis or in Locação, do not go back:** turn them off, as in "Turn Imóveis and Locação off" (`deploy.md`, section 7). It needs no copy and erases nothing. If it is only in Empreendimentos, turning off `DEVELOPMENTS_ENABLED` is enough, and if it is only in the months of the rentals, `RENTAL_MONTHS_ENABLED`: same section.
 
 ## 2. Before real data
 
-Starting from zero **deletes everything**: database, files and the WhatsApp instance. Do it while there is only test data.
+The database and the files start again from empty, in new volumes, and **nothing is destroyed:** neither the service in EasyPanel nor any volume. Do it once, while there is only test data. The WhatsApp stays connected as it is.
 
-1. Write down `<project>` (top of this page) before anything else.
-2. **If the backup of the test is on,** which is when the server has the folder `/opt/imobflix-backup`, take it out of the way: its schedule would go on running without the site, and with its password. Its copies stay in the storage:
+1. Write down `<project>` and the commit that is on the air (top of this page) before anything else.
+2. **If the backup of the test is on,** which is when the server has the folder `/opt/imobflix-backup`, take it out of the way: its schedule would copy the new site into the storage of the test, with the password of the test. Its copies stay in the storage:
 
    ```
    rm -f /etc/cron.d/imobflix-backup &&
    mv /opt/imobflix-backup /opt/imobflix-backup-of-the-test
    ```
 
-3. **Destroying the service erases its variables too.** Before it, open them in EasyPanel and write down the name of the service and the value of each of these that is there. Without one of them the new service starts all the same, with the default, and nothing warns:
-
-   - `TERMS_VERSIONS`: without it, the sign-up records the acceptance of the provisional text;
-   - every name that ends in `_ENABLED`: the area would be off;
-   - `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT`, `API_CPUS`;
-   - every name that starts with `PROPERTY_PHOTOS_`, `FILE_UPLOAD`, `PHONE_CODE_` or `ASSISTANT_`, and `PERSON_EVENT_RETENTION_DAYS`;
-   - `EVOLUTION_PUBLIC_URL`, `EVOLUTION_META_PHONE_NUMBER_ID` and `EVOLUTION_META_BUSINESS_ID`, only with `cloud_api`.
-
-   No secret is on this list, because all of them change. The deploy does not start without the required ones, and `EASYPANEL_PROXY` is found again in step 7.
-
-   Now destroy the Compose service in EasyPanel. Then see that no container of it is left:
-
-   ```
-   docker ps -a --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Status}}'
-   ```
-
-   Nothing may be listed. If a name is, run `docker stop <name>` and then `docker rm <name>`, one by one, until the list is empty. That erases no volume.
-
-   Now list the volumes that are left of it:
-
-   ```
-   docker volume ls --filter label=com.docker.compose.project=<project>
-   ```
-
-   Remove only the four Imobflix volumes (`postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2`, `evolution-instances-2`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. **The four former ones, with the same names without `-2`, show up on this list too, and that is expected: do NOT remove them, unless the owner asks for it.** If any other name shows up, stop and ask. If the answer is `volume is in use`, a container is still there: go back to the first list, and force nothing.
-
-   At the end, the list has none of the four that end in `-2`. **If one is still there, do not go on:** the database in it keeps the passwords of the test, and the new ones would not open it.
-4. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
-5. Create the service again (`deploy.md`, section 2), from `main`, **with the same name** and with **new secrets**: do not reuse the ones of the test. With another name `<project>` changes, and the lists of step 3 would come empty with everything still there: write the new one down.
-   - Write again what you wrote down in step 3, `TERMS_VERSIONS` above all. Where `deploy.md` says "leave out", your list wins, except for `SIGN_UP_OPEN`, below.
-   - Generate again, one by one, all that section 2 calls a secret, and choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`.
-   - What comes from outside is changed there: a new `RESEND_API_KEY` in the panel of Resend and, with `cloud_api`, a new permanent token of Meta in `EVOLUTION_API_KEY`. Then delete the ones of the test in both places.
-   - Add `POSTGRES_BACKUP_PASSWORD`, a new secret, even with the backup service off: only an empty database creates its role, and it cannot be added later from the panel.
+3. **Take the domain `app.` out,** in EasyPanel. From here on nobody opens the site, and nobody signs up before you.
+4. Do the items of `pre-deploy-checklist.md` that can be done before the Deploy.
+5. **The new version, with new secrets, in the same service.**
+   - **First, see that the PR of the new volumes is in `main`:** in GitHub, `deploy/compose.prod.yml` has `postgres-data-3`. Without it, the new passwords do not open the database of the test, and the site stays down.
+   - Generate again, one by one, as section 2 of `deploy.md` says, and do not reuse the ones of the test: `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `RUSTFS_SECRET_KEY`, `S3_SECRET_KEY`, `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY` and `AUTH_JWT_KEY`. Choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`. Nothing warns about one that stayed the same: go through the list twice.
+   - Create a new `RESEND_API_KEY` in the panel of Resend, and delete the one of the test there after step 6.
+   - Write `POSTGRES_BACKUP_PASSWORD`, a new secret, even with the backup service off: only an empty database creates its role, and it cannot be added later from the panel.
+   - **If the backup service is filled in** (the variables that start with `BACKUP_`), turn it off before this Deploy ("To turn it off", in `deploy.md`). When it is turned on again, everything in it is new: the bucket, `BACKUP_PASSWORD`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, `BACKUP_FILES_SECRET` and `BACKUP_RESEND_KEY`. With the ones of the test, the copies of both would be together.
+   - **Do not change the ones of the WhatsApp:** `EVOLUTION_POSTGRES_PASSWORD`, `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY`, `EVOLUTION_API_KEY` and `EVOLUTION_INSTANCE`. Its database keeps some of them, and with others the codes would stop. If one of them was ever shown to somebody, or if the number will be another, stop and ask for help before this step.
    - Set `SIGN_UP_OPEN=true`, even to have the sign-ups closed later: the database is empty, and closed it would lock you out too.
-   - **Do not create the domain `app.` yet.** Without it nobody opens the site, and nobody signs up while the WhatsApp is not ready.
+   - Everything else stays as it is.
 
-   Press **Deploy** and wait until the log of `imobflix-evolution-instance` says `WhatsApp instance ready: created now` (`deploy.md`, section 3). Evolution takes a minute to answer for the first time. With `baileys` it says that no phone is connected yet: connect it as that section says.
+   Press **Deploy** and wait until the log of `imobflix-evolution-instance` says `WhatsApp instance ready: it was there` (`deploy.md`, section 3). If the site had none yet, or came from a commit before `343ee25b`, it says `created now`.
 6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
-   1. Create the domain `app.` (`deploy.md`, section 2).
+   1. Create the domain `app.` again (`deploy.md`, section 2).
    2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
    3. Change it to `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the value is still `true` or the Deploy did not end: check both. It is the line `SIGN_UP_OPEN` itself that has to say `false`: another one next to it, with the name misspelled, is ignored.
-   4. Only now see how many signed up. Before that Deploy somebody could still enter after you looked. Sign in once, to see that your account is there, and read `people_ready` and `people_unfinished` in the line `settings in force` of the log of the API that this last Deploy started:
+   4. Only now see how many signed up. Before that Deploy somebody could still enter after you looked. Sign in once, to see that your account is there, and read `people_ready` and `people_unfinished` in the line `settings in force` of the log of the API that this last Deploy started. The numbers are the ones of the moment when it started:
 
       | `people_ready` | `people_unfinished` | What to do |
       |---|---|---|
       | 1 | 0 | only you are in: go on |
-      | 2 or more | any | somebody else is in. **Put nothing real in:** take the domain `app.` out and ask for help |
-      | 1 | 1 or more | somebody started and can still finish, and the number does not say who. See it with the command below |
+      | 1 | 1 or more | somebody started and can still finish: see who, with the command below |
+      | 2 or more | any | somebody else is in, and the site stays on the air: see who, with the command below |
       | 0, or missing | any | your sign-up did not end, or the database did not answer. Put nothing real in, and ask for help |
 
       ```
       docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT email, created_at, phone_verified_at IS NOT NULL FROM auth.users ORDER BY created_at"
       ```
 
-      One line for each person. Yours has `t` at the end; `f` is who did not confirm the phone. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
+      One line for each person. Yours has `t` at the end; `f` is who did not confirm the phone, and can still finish. **If there is an e-mail that is not yours, the site stays on the air:** that person sees nothing of yours, and the sign-ups are already closed.
+      - Write down the e-mail and the time, and the owner says whether they know the person.
+      - If they do not, suspend that account **before the first real customer** (`suspend-account.md`), and do not erase it: a suspension can be lifted, and keeps what was done there. Until then, whoever has an account can invite others to create theirs, also with the sign-ups closed. Without an account yet there is nothing to suspend: look again on the day before the first real customer.
+      - **Only one case stops everything:** an e-mail that you do not know inside your own account, in **Configurações → Membros**. Put nothing real in, take the domain `app.` out and ask for help.
 
-   5. If `TERMS_VERSIONS` is on your list, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
+   5. If `TERMS_VERSIONS` is in EasyPanel, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
 
    If you closed the sign-ups before having an account, change it back to `SIGN_UP_OPEN=true`, deploy and go back to item 2.
 7. Do sections 4 and 5 of `deploy.md`; checks 1 to 3 are a button on GitHub, with no command. The real sign-up that check 5 asks for is the one you just made.
@@ -218,3 +199,11 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 9. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.
+
+**The data of the test is still on the server,** in `postgres-data-2` and `rustfs-data-2`, with the name and the phone of whoever tested. It stays until somebody with a terminal takes it out, with the yes of the owner and only after step 9. List the volumes:
+
+```
+docker volume ls --filter label=com.docker.compose.project=<project>
+```
+
+Remove only those two, each with `<project>_` before it, one by one, with `docker volume rm <name>`. **`evolution-postgres-data-2` and `evolution-instances-2` end in `-2` too, and are in use: leave them.** The four without a number stay too, unless the owner asks for them. If the answer is `volume is in use`, stop and ask for help: force nothing.
