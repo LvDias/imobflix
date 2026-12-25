@@ -252,6 +252,8 @@ test("a comment, an item and a section are saved by keyboard on the phone", asyn
 test("a file goes to the participant that was chosen", async ({ page }) => {
   const { uploads } = await serve(page);
   await open(page, 1280);
+  await page.getByRole("button", { name: "Enviar arquivo" }).press("Enter");
+  await expect(page.getByLabel("De quem é?")).toBeFocused();
   await page.getByLabel("De quem é?").selectOption("Caio Teste");
   await page.getByLabel("Tipo do documento").selectOption("Contrato");
   const chooser = page.waitForEvent("filechooser");

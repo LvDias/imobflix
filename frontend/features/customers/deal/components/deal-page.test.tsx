@@ -308,6 +308,29 @@ describe("the open card", () => {
     expect(area).not.toHaveTextContent(/honorários/i);
   });
 
+  it("opens the sending of a file only when asked, when there is one already, and then it stays", async () => {
+    const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/contact-documents", () =>
+        HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: null }] }),
+      ),
+    );
+    open();
+    const files = within(await section("Arquivos"));
+    const send = await files.findByRole("button", { name: "Enviar arquivo" });
+    expect(files.queryByLabelText("Tipo do documento")).not.toBeInTheDocument();
+    await userEvent.click(send);
+    expect(files.getByLabelText("De quem é?")).toHaveFocus();
+    expect(files.getByRole("button", { name: "Escolher arquivo" })).toBeInTheDocument();
+    expect(send).not.toBeInTheDocument();
+  });
+
+  it("asks for the first file with nothing to open", async () => {
+    open();
+    expect(await within(await section("Arquivos")).findByLabelText("Tipo do documento")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar arquivo" })).not.toBeInTheDocument();
+  });
+
   it("in an agency, asks to erase a file that only the sender may remove", async () => {
     const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
     server.use(

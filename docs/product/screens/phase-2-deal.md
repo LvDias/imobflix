@@ -82,7 +82,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 
 ### Arquivos (only with `customer:document`)
 
-As in `phase-2-contacts.md`, for the deal. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
+As in `phase-2-contacts.md`, for the deal. With a file already there, the sending waits behind "Enviar arquivo" †, which moves the focus to its first field; open, it does not close again, so that a sending on its way and its refusal stay in sight. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
 
 ### Remover negócio
 
