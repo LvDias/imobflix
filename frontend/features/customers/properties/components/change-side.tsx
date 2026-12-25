@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeftRight } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
@@ -8,12 +9,13 @@ import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
 import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
+import { propertyOpenedBefore } from "@/features/customers/shared/components/opened-before";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import type { Property } from "../api/use-property";
@@ -33,10 +35,10 @@ const words: Record<Action, { button: string; busy: string; send: string; done: 
   cancel: { button: "Cancelar pedido", busy: "Cancelando…", send: "Cancelar pedido", done: "cancelado" },
 };
 
+const unsureOf = (action: Action) => `Não deu para confirmar se o pedido foi ${words[action].done}.`;
+
 function textOf(error: Error, action: Action) {
-  if (isUnconfirmed(error)) {
-    return `Não deu para confirmar se o pedido foi ${words[action].done}. Confira em Captação antes de repetir.`;
-  }
+  if (isUnconfirmed(error)) return `${unsureOf(action)} Confira em Captação antes de repetir.`;
   return error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused"
     ? "O imóvel mudou. Confira e tente de novo."
     : failureText(error);
@@ -79,6 +81,7 @@ export function ChangeSide({
     permissions.includes("property:write");
   const query = useOpenSideRequest(id, takesPart);
   const writes = useSideRequestWrites(id);
+  const router = useRouter();
   const [pending, setPending] = useState<Action>();
   const [failure, setFailure] = useState<string>();
   const closing = useWhenClosed();
@@ -129,14 +132,17 @@ export function ChangeSide({
       const mayBeOver = error instanceof ApiError && [403, 404, 409].includes(error.status);
       if (mayBeOver || isUnconfirmed(error)) await writes.readAgain(true);
       await closed;
-      if (here.current) setFailure(textOf(error, action));
+      if (isUnconfirmed(error) && writes.isGone()) {
+        toast.error(`${unsureOf(action)} Seu acesso a este imóvel mudou.`, lastingNotice);
+      } else if (here.current) setFailure(textOf(error, action));
       else {
-        toast.error(textOf(error, action), {
-          ...lastingNotice,
-          description: isUnconfirmed(error)
-            ? undefined
-            : `A resposta de “${words[action].send}” chegou depois que você saiu da página.`,
-        });
+        const late = isUnconfirmed(error)
+          ? ""
+          : `A resposta de “${words[action].send}” chegou depois que você saiu da página. `;
+        toast.error(
+          textOf(error, action),
+          openRecordNotice(late + propertyOpenedBefore, () => router.push(`/imoveis/${id}`)),
+        );
       }
     } finally {
       setPending(undefined);

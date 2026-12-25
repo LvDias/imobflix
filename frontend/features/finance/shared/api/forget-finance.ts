@@ -6,6 +6,8 @@ import { booksKey, type Book } from "./use-books";
 
 export const isOfFinance = ([feature]: QueryKey) => feature === "finance";
 export const dropFinanceLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, ["finance"]);
+export const readFinanceAgain = (queryClient: QueryClient) =>
+  void queryClient.invalidateQueries({ queryKey: ["finance"] });
 
 // The reconciliation is of two books, and has the second one further in its key.
 export const dropBookLeftBehind = (queryClient: QueryClient, bookId: string) =>

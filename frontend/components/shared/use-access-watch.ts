@@ -3,11 +3,16 @@ import { useEffect, useRef } from "react";
 import { useCurrentUser } from "@/lib/session";
 import { refusalOf } from "./use-refused-record";
 
-// `drop` takes away what the pages left behind read of the area. Both of a module, not of a component.
-type Area = { isOfArea: (queryKey: QueryKey) => boolean; drop: (queryClient: QueryClient) => void };
+// `drop` takes away what the pages left behind read of the area, and `readAgain`, only after a change of access, asks again
+// for what is on the screen. All of a module, not of a component.
+type Area = {
+  isOfArea: (queryKey: QueryKey) => boolean;
+  drop: (queryClient: QueryClient) => void;
+  readAgain?: (queryClient: QueryClient) => void;
+};
 
 // The readings of an area outlive the 5 minutes of the cache, but not the access of the person who read them.
-export function useAccessWatch({ isOfArea, drop }: Area) {
+export function useAccessWatch({ isOfArea, drop, readAgain }: Area) {
   const queryClient = useQueryClient();
   const workspace = useCurrentUser().data?.workspace;
   const known = useRef(workspace);
@@ -31,6 +36,8 @@ export function useAccessWatch({ isOfArea, drop }: Area) {
     // Another account opens another document.
     if (before?.id !== workspace.id) return;
     const hasLost = before.permissions.some((permission) => !workspace.permissions.includes(permission));
-    if (hasLost || before.role !== workspace.role) drop(queryClient);
-  }, [drop, queryClient, workspace]);
+    if (!hasLost && before.role === workspace.role) return;
+    drop(queryClient);
+    readAgain?.(queryClient);
+  }, [drop, queryClient, readAgain, workspace]);
 }

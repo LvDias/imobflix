@@ -11,9 +11,9 @@ use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeho
 use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
-    AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
-    PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
-    StoredProperty,
+    AddressMatch, AuthorizationFilter, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
+    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, PropertySort,
+    RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
@@ -673,6 +673,23 @@ impl PropertyRepository for PostgresPropertyRepository {
                 (of, found)
             });
         Ok(repeated.collect())
+    }
+
+    async fn list_captured(&self, seen: SeenBy) -> Result<Vec<CapturedProperty>, UseCaseError> {
+        let captured = format!(
+            "SELECT p.id, p.code_number, p.title FROM properties.properties p \
+             WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND {}",
+            seen_by("p", 2)
+        );
+        let captured = sqlx::query_as(AssertSqlSafe(captured)).bind(seen.workspace_id);
+        let captured: Vec<(Uuid, i32, String)> =
+            bind_seen!(captured, seen).fetch_all(&self.pool).await?;
+        let property = |(id, code_number, title)| CapturedProperty {
+            id,
+            code: property_code(code_number),
+            title,
+        };
+        Ok(captured.into_iter().map(property).collect())
     }
 
     async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {

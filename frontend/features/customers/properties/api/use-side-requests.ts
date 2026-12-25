@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
 import { useReadsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -40,6 +41,7 @@ export function useSideRequestsToAnswer() {
 
 export function useSideRequestWrites(id: string) {
   const queryClient = useQueryClient();
+  const record = ["properties", "record", id];
   const path = (request_id: string) => ({ params: { path: { id, request_id } } });
   return {
     ask: (belongs_to: Side) =>
@@ -47,12 +49,14 @@ export function useSideRequestWrites(id: string) {
     accept: (request: string) => answer(api.POST("/api/properties/{id}/side-requests/{request_id}/accept", path(request))),
     refuse: (request: string) => answer(api.POST("/api/properties/{id}/side-requests/{request_id}/refuse", path(request))),
     cancel: (request: string) => answer(api.POST("/api/properties/{id}/side-requests/{request_id}/cancel", path(request))),
+    // After reading again: the page may still have to draw that the record is gone.
+    isGone: () => refusalOf(queryClient.getQueryState(record)?.error) !== undefined,
     // `whole`: whose it is may have changed, and with it what each one sees and does in the property and in its deals.
     async readAgain(whole: boolean) {
       if (whole) {
         void queryClient.invalidateQueries({ queryKey: ["customers"] });
         void queryClient.invalidateQueries({ queryKey: ["properties"] });
-        await queryClient.refetchQueries({ queryKey: ["properties", "record", id], exact: true });
+        await queryClient.refetchQueries({ queryKey: record, exact: true });
       }
       await queryClient.invalidateQueries({ queryKey: sideKey });
     },

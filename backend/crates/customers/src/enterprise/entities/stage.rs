@@ -1,19 +1,24 @@
 use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{StageKind, text};
+use crate::enterprise::value_objects::{SimpleStage, StageKind, text};
 
 const MAX_STAGES: usize = 20;
 const MAX_NAME: usize = 40;
 
-const FIRST_STAGES: [(StageKind, &str, i32); 7] = [
-    (StageKind::New, "Novo", 0),
-    (StageKind::Open, "Em contato", 1),
-    (StageKind::Open, "Visita", 2),
-    (StageKind::Open, "Proposta", 3),
-    (StageKind::Documentation, "Documentação", 4),
-    (StageKind::Closed, "Fechado", 1000),
-    (StageKind::Lost, "Perdido", 1001),
+const FIRST_STAGES: [(StageKind, SimpleStage, &str, i32); 7] = [
+    (StageKind::New, SimpleStage::Received, "Novo", 0),
+    (StageKind::Open, SimpleStage::InContact, "Em contato", 1),
+    (StageKind::Open, SimpleStage::Visit, "Visita", 2),
+    (StageKind::Open, SimpleStage::Proposal, "Proposta", 3),
+    (
+        StageKind::Documentation,
+        SimpleStage::Documentation,
+        "Documentação",
+        4,
+    ),
+    (StageKind::Closed, SimpleStage::Closed, "Fechado", 1000),
+    (StageKind::Lost, SimpleStage::NotAdvanced, "Perdido", 1001),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +26,8 @@ pub struct Stage {
     id: Uuid,
     workspace_id: Uuid,
     kind: StageKind,
+    /// What the captor of a property reads, instead of the name.
+    simple: SimpleStage,
     name: String,
     position: i32,
 }
@@ -29,11 +36,12 @@ impl Stage {
     pub fn first_of(workspace_id: Uuid) -> Vec<Self> {
         FIRST_STAGES
             .into_iter()
-            .map(|(kind, name, position)| {
+            .map(|(kind, simple, name, position)| {
                 Self::restore(
                     Uuid::now_v7(),
                     workspace_id,
                     kind,
+                    simple,
                     name.to_string(),
                     position,
                 )
@@ -45,6 +53,7 @@ impl Stage {
         id: Uuid,
         workspace_id: Uuid,
         kind: StageKind,
+        simple: SimpleStage,
         name: String,
         position: i32,
     ) -> Self {
@@ -52,6 +61,7 @@ impl Stage {
             id,
             workspace_id,
             kind,
+            simple,
             name,
             position,
         }
@@ -67,6 +77,10 @@ impl Stage {
 
     pub fn kind(&self) -> StageKind {
         self.kind
+    }
+
+    pub fn simple(&self) -> SimpleStage {
+        self.simple
     }
 
     pub fn name(&self) -> &str {
@@ -113,10 +127,12 @@ impl Funnel {
             ));
         }
         let mut middle = self.middle();
+        let simple = middle.last().map_or(SimpleStage::InContact, Stage::simple);
         let stage = Stage::restore(
             Uuid::now_v7(),
             self.workspace_id,
             StageKind::Open,
+            simple,
             name,
             middle.len() as i32 + 1,
         );
@@ -130,6 +146,21 @@ impl Funnel {
         let mut funnel = self.clone();
         for stage in funnel.stages.iter_mut().filter(|stage| stage.id == id) {
             stage.name = name.clone();
+        }
+        Ok(funnel)
+    }
+
+    pub fn shown_as(&self, id: Uuid, simple: SimpleStage) -> Result<Self, UseCaseError> {
+        self.changeable(id)?;
+        if !simple.is_chosen() {
+            return Err(UseCaseError::validation(
+                "simple_stage",
+                "Escolha uma das etapas da lista.",
+            ));
+        }
+        let mut funnel = self.clone();
+        for stage in funnel.stages.iter_mut().filter(|stage| stage.id == id) {
+            stage.simple = simple;
         }
         Ok(funnel)
     }
@@ -242,6 +273,37 @@ mod tests {
         let positions: Vec<i32> = longer.stages().iter().map(Stage::position).collect();
         assert_eq!(positions, [0, 1, 2, 3, 4, 1000, 1001]);
         assert_eq!(longer.find(added.id()), Some(&added));
+    }
+
+    #[test]
+    fn the_captor_reads_a_stage_as_the_one_before_it_until_somebody_chooses() {
+        let funnel = funnel();
+        let (longer, added) = funnel.added("Vistoria".into()).unwrap();
+        assert_eq!(added.simple(), SimpleStage::Documentation);
+        let chosen = longer.shown_as(added.id(), SimpleStage::Visit).unwrap();
+        let mut ids: Vec<Uuid> = chosen.stages()[1..6].iter().map(Stage::id).collect();
+        ids.rotate_right(1);
+        let moved = chosen.reordered(&ids).unwrap();
+        let moved = moved.renamed(added.id(), "Outra".into()).unwrap();
+        let of = |funnel: &Funnel| funnel.find(added.id()).map(Stage::simple);
+        assert_eq!(of(&moved), Some(SimpleStage::Visit));
+
+        let mut empty = funnel.clone();
+        for stage in &funnel.stages()[1..5] {
+            empty = empty.without(stage.id()).unwrap();
+        }
+        let (_, only) = empty.added("Vistoria".into()).unwrap();
+        assert_eq!(only.simple(), SimpleStage::InContact);
+
+        for (id, simple) in [
+            (funnel.stages()[0].id(), SimpleStage::Visit),
+            (funnel.stages()[5].id(), SimpleStage::Closed),
+            (funnel.stages()[1].id(), SimpleStage::Received),
+            (funnel.stages()[1].id(), SimpleStage::Closed),
+            (funnel.stages()[1].id(), SimpleStage::NotAdvanced),
+        ] {
+            assert!(field(funnel.shown_as(id, simple).unwrap_err()).is_some());
+        }
     }
 
     #[test]

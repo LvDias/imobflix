@@ -8,7 +8,9 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { CustomersWatch } from "@/features/customers/shared/components/customers-watch";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
@@ -881,6 +883,26 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
     expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+  });
+
+  it("shows nothing of a page left behind once the role changed, also when the reading fails", async () => {
+    const { client } = renderSignedIn(
+      <><CustomersWatch /><PageLeftBehind><ContactPage id={bia.id} PrivacyActions={PrivacyActions} /></PageLeftBehind></>,
+      broker,
+      "agency",
+    );
+    await screen.findByRole("heading", { level: 1, name: bia.name });
+    await hidePage(true);
+    await act(async () => {
+      client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>
+        user?.workspace ? { ...user, workspace: { ...user.workspace, role: "assistant" } } : undefined,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    server.use(http.get("*/api/*", () => refuse(500)), http.get("*/api/*/*", () => refuse(500)));
+    await hidePage(false);
+    expect(await screen.findByText("Não foi possível carregar este cliente.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(bia.name);
   });
 
   it("says only that nothing was saved when the click still waited for a list", async () => {

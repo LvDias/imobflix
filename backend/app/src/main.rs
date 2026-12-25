@@ -12,6 +12,7 @@ mod departure_route;
 mod departures;
 mod dispatcher;
 mod finance_members;
+mod followed_deals;
 mod gateways;
 mod healthcheck;
 mod http;

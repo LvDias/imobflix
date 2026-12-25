@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast, type ExternalToast } from "sonner";
 import type { ArrivalNotice } from "@/lib/session";
 
 export const lastingNotice = {
@@ -6,6 +6,24 @@ export const lastingNotice = {
   action: { label: "Fechar", onClick: () => {} },
   classNames: { actionButton: "h-11! md:h-9!" },
 };
+
+// The answer arrived on another page, where it would seem to be about the record on screen. It never says the name.
+export function openRecordNotice(description: string, openRecord: () => void): ExternalToast {
+  const { classNames, action: close } = lastingNotice;
+  return {
+    description,
+    duration: Infinity,
+    action: { label: "Abrir ficha", onClick: openRecord },
+    cancel: close,
+    // Two buttons beside the text would leave it a few letters wide on a phone: they go below it.
+    classNames: {
+      actionButton: `${classNames.actionButton} ml-0!`,
+      cancelButton: classNames.actionButton,
+      toast: "flex-wrap!",
+      content: "grow basis-[calc(100%-2rem)]!",
+    },
+  };
+}
 
 let last: { notice: ArrivalNotice; isShown: () => boolean } | undefined;
 

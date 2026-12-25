@@ -59,6 +59,15 @@ options! {
         Closed = "closed",
         Lost = "lost",
     }
+    SimpleStage {
+        Received = "received",
+        InContact = "in_contact",
+        Visit = "visit",
+        Proposal = "proposal",
+        Documentation = "documentation",
+        Closed = "closed",
+        NotAdvanced = "not_advanced",
+    }
     PartyRole { Buyer = "buyer", CoBuyer = "co_buyer", Seller = "seller" }
     PropertyUse { Residential = "residential", Commercial = "commercial" }
     DocumentKind {
@@ -104,6 +113,13 @@ impl StageKind {
 
     pub fn is_fixed(self) -> bool {
         matches!(self, Self::New | Self::Closed | Self::Lost)
+    }
+}
+
+impl SimpleStage {
+    /// The other three are of the stages that never change.
+    pub fn is_chosen(self) -> bool {
+        !matches!(self, Self::Received | Self::Closed | Self::NotAdvanced)
     }
 }
 

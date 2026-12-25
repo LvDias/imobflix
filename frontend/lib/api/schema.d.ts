@@ -6292,7 +6292,7 @@ export interface components {
             development?: string | null;
             /** Format: date */
             due_on?: string | null;
-            /** @description The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
+            /** @description The open requests to erase a customer of this deal, or an owner of its property, that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing. */
             erasure_request_ids: string[];
             external_reference?: string | null;
             fee?: components["schemas"]["FeeDto"] | null;

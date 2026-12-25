@@ -105,7 +105,7 @@ None uses the destructive color: no customer is erased. Losing access is said in
 
 - Accepting sends the `version` of the customer the dialog was about, never one read on the click. Opening the accept dialog reads the record again. If who is in charge changed, the text changes before the button is available; if it changes with the dialog open, it closes and the section says "O cliente mudou. Leia de novo antes de aceitar.", with focus.
 - If the request goes away with a question open, the question closes and the section says "Este pedido não vale mais.", with focus and no cause.
-- An answer that arrives after the person left the page is said in a notice that stays until closed; a refusal adds "A resposta de “{ação}” chegou depois que você saiu da página."
+- An answer that arrives after the person left the page is said in a notice that stays until closed; a refusal adds "A resposta de “{ação}” chegou depois que você saiu da página." A refusal and a lost answer also say "É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.", with the buttons "Fechar" and "Abrir ficha".
 - During the request: the buttons of the notice are `aria-disabled` and the one pressed says "Aceitando…", "Recusando…" or "Cancelando…".
 
 **Success, and the person still sees the record:** it is read again, the notice leaves, focus on the heading "Atendimento". Toasts: "Pedido aceito.", "Pedido recusado.", "Pedido cancelado."
@@ -122,7 +122,7 @@ None uses the destructive color: no customer is erased. Losing access is said in
 | 403 | shared; read again |
 | 404 | the shared page of customer not found |
 | 429 | shared; the notice stays |
-| Network, 5xx: the answer was lost | read again; "Não deu para confirmar se o pedido foi recusado. Confira na ficha do cliente antes de repetir." † (or "aceito", "cancelado"). The same, alone, to who left the page |
+| Network, 5xx: the answer was lost | read again; "Não deu para confirmar se o pedido foi recusado. Confira na ficha do cliente antes de repetir." † (or "aceito", "cancelado"). The same to who left the page. When the customer is not given any more after reading again, a notice that stays says "Não deu para confirmar se o pedido foi aceito. Você não vê mais o cadastro deste cliente." †, over the page that says it was not found |
 
 ### Never a hint of a repeated customer
 

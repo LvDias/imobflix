@@ -27,9 +27,9 @@ pub use price_list_repository::{
     StoredPriceList,
 };
 pub use property_repository::{
-    AddressMatch, AuthorizationFilter, HistoryEvent, HistoryLine, PricedLine, PropertyAddress,
-    PropertyChange, PropertyFilter, PropertyRepository, PropertySort, RemovedProperty, StatePlaces,
-    StoredProperty,
+    AddressMatch, AuthorizationFilter, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
+    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, PropertySort,
+    RemovedProperty, StatePlaces, StoredProperty,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
 pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};

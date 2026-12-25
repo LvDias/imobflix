@@ -55,7 +55,7 @@ export function AccountsSection({ book, headingRef }: Props) {
                     .filter(Boolean)
                     .join(" · ")}
                   name={
-                    <RecordSheet {...sheet} trigger={<RowButton>{account.name}</RowButton>} title={account.name}>
+                    <RecordSheet {...sheet} trigger={<RowButton>{account.name}</RowButton>} title={account.name} noticeName="Conta bancária">
                       {(close) => (
                         <AccountForm
                           book={book}
