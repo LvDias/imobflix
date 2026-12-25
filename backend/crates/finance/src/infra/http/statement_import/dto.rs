@@ -310,7 +310,7 @@ pub struct RegisteredStatementResponse {
 impl From<RegisteredStatement> for RegisteredStatementResponse {
     fn from(registered: RegisteredStatement) -> Self {
         let (import, columns) = match registered {
-            RegisteredStatement::Preview(preview) => (Some(preview.into()), None),
+            RegisteredStatement::Preview(preview) => (Some((*preview).into()), None),
             RegisteredStatement::ColumnsToChoose(table) => (None, Some(table.into())),
         };
         Self {

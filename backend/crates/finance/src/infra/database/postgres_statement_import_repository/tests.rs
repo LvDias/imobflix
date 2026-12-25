@@ -102,7 +102,7 @@ impl Scene {
             .handle(&self.actor, request)
             .await;
         match sent.map(|response| response.data) {
-            Ok(RegisteredStatement::Preview(preview)) => preview,
+            Ok(RegisteredStatement::Preview(preview)) => *preview,
             _ => panic!("no preview"),
         }
     }
