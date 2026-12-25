@@ -6424,6 +6424,13 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @description Of what `meta.total` counts, in all the pages. The lost ones are the rest. */
+        DealCountsDto: {
+            /** Format: int64 */
+            closed: number;
+            /** Format: int64 */
+            open: number;
+        };
         /** @description fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is */
         DealDto: {
             assignees: components["schemas"]["AssigneeDto"][];
@@ -6510,6 +6517,7 @@ export interface components {
             property_title?: string | null;
         };
         DealListResponse: {
+            counts: components["schemas"]["DealCountsDto"];
             data: components["schemas"]["DealCardDto"][];
             meta: components["schemas"]["PageMeta"];
         };
@@ -14972,7 +14980,7 @@ export interface operations {
                 development_id?: string;
                 stage_id?: string;
                 stopped?: boolean;
-                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped";
+                sort?: "last_change" | "highest_value" | "lowest_value" | "due_date" | "board" | "longest_stopped" | "open_first";
             };
             header?: never;
             path?: never;
@@ -14980,7 +14988,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK; deals without a value or a due date go last */
+            /** @description OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before */
             200: {
                 headers: {
                     [name: string]: unknown;

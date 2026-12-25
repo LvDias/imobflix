@@ -4437,14 +4437,15 @@
                 "lowest_value",
                 "due_date",
                 "board",
-                "longest_stopped"
+                "longest_stopped",
+                "open_first"
               ]
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK; deals without a value or a due date go last",
+            "description": "OK; deals without a value or a due date go last. counts says how many are open and closed, in all the pages; open_first puts the open ones first, the last changed before",
             "content": {
               "application/json": {
                 "schema": {
@@ -37149,6 +37150,26 @@
           }
         }
       },
+      "DealCountsDto": {
+        "type": "object",
+        "description": "Of what `meta.total` counts, in all the pages. The lost ones are the rest.",
+        "required": [
+          "open",
+          "closed"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "DealDto": {
         "type": "object",
         "description": "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is",
@@ -37468,9 +37489,13 @@
         "type": "object",
         "required": [
           "data",
-          "meta"
+          "meta",
+          "counts"
         ],
         "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/DealCountsDto"
+          },
           "data": {
             "type": "array",
             "items": {
