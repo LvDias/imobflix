@@ -23,6 +23,9 @@ pub struct MonthView {
     /// Of the rental of today, and whoever left it and received a transfer of the month. Without the ones who
     /// were anonymized, and empty when the tenant pays the landlord.
     pub landlords: Vec<OwnerContact>,
+    /// To write to, about a late rent that goes through the broker, and only who the actor may open: nobody
+    /// says why another one is not here.
+    pub late_tenants: Vec<OwnerContact>,
     pub today: Date,
 }
 
@@ -65,13 +68,24 @@ impl GetMonthUseCase {
         ids.extend(sheet.account.records.transfers.iter().map(|(id, _)| *id));
         ids.sort_unstable();
         ids.dedup();
-        let landlords = desk.rental_desk.owner_directory.list(actor, &ids).await?;
+        let directory = &desk.rental_desk.owner_directory;
+        let landlords = directory.list(actor, &ids).await?;
+        let is_by_broker = sheet.account.rent_receiver == RentReceiver::Broker;
+        let mut late_tenants = match is_by_broker && sheet.is_late(today) {
+            true => {
+                let ids = &rental.record().terms.tenant_ids;
+                directory.list(actor, ids).await?
+            }
+            false => vec![],
+        };
+        late_tenants.retain(|tenant| !tenant.is_removed);
         Ok(MonthView {
             actions,
             sheet,
             rental,
             ledger,
             landlords,
+            late_tenants,
             today,
         })
     }
