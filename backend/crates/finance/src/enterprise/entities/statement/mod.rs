@@ -19,6 +19,8 @@ use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
 use crate::enterprise::value_objects::{LineSituation, StatementFormat};
 
 pub const SIMILAR_DAYS: i64 = 3;
+/// A commission is paid when the buyer or the developer pays, not on the day that was planned.
+pub const AWAITED_COMMISSION_DAYS: i64 = 60;
 const BANK_ID_MAX: usize = 255;
 const PREVIEW_LASTS: Duration = Duration::hours(24);
 
@@ -86,6 +88,15 @@ pub struct StatementHistory {
     pub entries: Vec<Entry>,
 }
 
+impl StatementHistory {
+    fn unexplained(&self, explained: &HashSet<Uuid>) -> Vec<&Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| !explained.contains(&entry.id()))
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CheckedLine {
     pub situation: LineSituation,
@@ -143,10 +154,10 @@ impl StatementImport {
         self.lines.iter().filter_map(StatementLine::movement)
     }
 
-    pub fn period(&self) -> Option<(Date, Date)> {
+    pub fn period(&self, margin_days: i64) -> Option<(Date, Date)> {
         let first = self.movements().map(|movement| movement.date).min()?;
         let last = self.movements().map(|movement| movement.date).max()?;
-        let margin = Duration::days(SIMILAR_DAYS);
+        let margin = Duration::days(margin_days);
         Some((first - margin, last + margin))
     }
 
@@ -175,28 +186,25 @@ impl StatementImport {
                 }
             })
             .collect();
-        self.mark_similar(history, &explained, &mut checked);
+        self.mark_similar(history.unexplained(&explained), SIMILAR_DAYS, &mut checked);
+        explained.extend(checked.iter().filter_map(|line| line.similar));
+        let mut awaited = history.unexplained(&explained);
+        awaited.retain(|entry| entry.is_awaited_commission());
+        self.mark_similar(awaited, AWAITED_COMMISSION_DAYS, &mut checked);
         checked
     }
 
-    fn mark_similar(
-        &self,
-        history: &StatementHistory,
-        explained: &HashSet<Uuid>,
-        checked: &mut [CheckedLine],
-    ) {
-        let mut candidates: Vec<&Entry> = history
-            .entries
-            .iter()
-            .filter(|entry| !explained.contains(&entry.id()))
-            .collect();
+    fn mark_similar(&self, mut candidates: Vec<&Entry>, days: i64, checked: &mut [CheckedLine]) {
+        if candidates.is_empty() {
+            return;
+        }
         candidates.sort_by_key(|entry| (entry.data().account_id.is_some(), entry.id()));
         let mut by_day: HashMap<(Date, i64), Vec<Uuid>> = HashMap::new();
         for entry in candidates {
             let key = (entry.data().date, signed_cents(entry));
             by_day.entry(key).or_default().push(entry.id());
         }
-        for distance in (0..=SIMILAR_DAYS).map(Duration::days) {
+        for distance in (0..=days).map(Duration::days) {
             for (line, checked) in self.lines.iter().zip(checked.iter_mut()) {
                 let Some(movement) = line.movement() else {
                     continue;

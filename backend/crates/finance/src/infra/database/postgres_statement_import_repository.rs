@@ -10,7 +10,10 @@ use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
 use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
-use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport, StatementLine};
+use crate::enterprise::entities::{
+    AWAITED_COMMISSION_DAYS, ImportedLine, SIMILAR_DAYS, StatementHistory, StatementImport,
+    StatementLine,
+};
 use crate::enterprise::value_objects::StatementFormat;
 
 pub struct PostgresStatementImportRepository {
@@ -96,7 +99,10 @@ async fn read_history(
     conn: &mut PgConnection,
     statement: &StatementImport,
 ) -> Result<StatementHistory, UseCaseError> {
-    let Some((first_day, last_day)) = statement.period() else {
+    let (Some(near), Some(far)) = (
+        statement.period(SIMILAR_DAYS),
+        statement.period(AWAITED_COMMISSION_DAYS),
+    ) else {
         return Ok(StatementHistory::default());
     };
     let bank_ids: Vec<&str> = statement
@@ -125,15 +131,18 @@ async fn read_history(
         "SELECT ",
         entry_columns!(),
         " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
-         AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $4 AND $5 \
+         AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $7 AND $8 \
+         AND (entry_date BETWEEN $4 AND $5 OR (origin = 'commission' AND status = 'pending')) \
          AND amount_cents = ANY ($6) AND status <> 'cancelled' AND deleted_at IS NULL ORDER BY id"
     ))
     .bind(statement.workspace_id)
     .bind(statement.book_id)
     .bind(statement.account_id)
-    .bind(first_day)
-    .bind(last_day)
+    .bind(near.0)
+    .bind(near.1)
     .bind(&amounts)
+    .bind(far.0)
+    .bind(far.1)
     .fetch_all(conn)
     .await?
     .into_iter()

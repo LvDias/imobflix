@@ -9,7 +9,9 @@ use super::InMemoryEntryRepository;
 use crate::application::repositories::traits::{
     EntryRepository, OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
-use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport};
+use crate::enterprise::entities::{
+    AWAITED_COMMISSION_DAYS, ImportedLine, SIMILAR_DAYS, StatementHistory, StatementImport,
+};
 use crate::enterprise::value_objects::EntryStatus;
 
 pub struct InMemoryStatementImportRepository {
@@ -93,7 +95,10 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
     }
 
     async fn history(&self, statement: &StatementImport) -> Result<StatementHistory, UseCaseError> {
-        let Some((first_day, last_day)) = statement.period() else {
+        let (Some(near), Some(far)) = (
+            statement.period(SIMILAR_DAYS),
+            statement.period(AWAITED_COMMISSION_DAYS),
+        ) else {
             return Ok(StatementHistory::default());
         };
         let entries: Vec<_> = self
@@ -119,6 +124,10 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
                 .into_iter()
                 .filter(|entry| {
                     let data = entry.data();
+                    let (first_day, last_day) = match entry.is_awaited_commission() {
+                        true => far,
+                        false => near,
+                    };
                     data.status != EntryStatus::Cancelled
                         && data.account_id.is_none_or(|id| id == statement.account_id)
                         && (first_day..=last_day).contains(&data.date)
