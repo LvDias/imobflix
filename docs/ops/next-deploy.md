@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 184, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 185, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -22,13 +22,13 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 184, the publication before this one, this is all there is, and the table below does not count.** Its commit says `Merge pull request #184`:
+**From the version of PR 185, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #185`, and PRs 186, 187 and 188 go in together, in one Deploy:
 
-- **No migration,** and no variable to add. Leave out all the new ones, `COMPOSE_PROFILES` and the ones of the backup too: the service of the backup stays off.
-- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops.
-- `imobflix-postgres`, `imobflix-rustfs` and its key, `imobflix-migrate`, `imobflix-api`, `imobflix-web` and `imobflix-caddy` are created again, with the same volumes. The site is down for longer than with only the API: how long was not measured. `imobflix-evolution-instance` is new: it looks for the WhatsApp instance, and stops. That is expected.
+- **2 migrations:** an empty column in the deals, for the day one is lost, and a table, which starts empty, for the dashboards that each person arranges. No row changes its content, and the deals lost before stay without a day.
+- No new variable, and nothing changes in the Compose. Only `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 184 as the Git ref and press **Deploy**. What was written stays, and the same containers are created again. If the service of the backup was turned on, read "Go back" first, in `deploy.md`, section 7.
+- **Going back needs the copy of step 2,** finished before this Deploy: the version of PR 185 refuses the updated database. `backup.md` loses what was written after the copy, and `restore-after-changes.md` says what it keeps. In both, every dashboard and the day of each loss are lost. Without a copy, the only ways out are a new version or starting from zero.
 
 | Subject | What to do |
 |---|---|
