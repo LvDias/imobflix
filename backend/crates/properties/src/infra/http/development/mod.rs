@@ -107,7 +107,7 @@ async fn list_developments(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Developments are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "same_name: ask, and send accepts_same_name to register it anyway", body = DevelopmentErrorBody),
+        (status = 409, description = "same_name, never because of a removed one: ask, and send accepts_same_name to register it anyway", body = DevelopmentErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]
@@ -219,7 +219,7 @@ async fn get_development(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, developments are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. same_name: ask, and send accepts_same_name to save it anyway", body = DevelopmentErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. same_name, never because of a removed one: ask, and send accepts_same_name to save it anyway", body = DevelopmentErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]
@@ -339,7 +339,7 @@ async fn list_developers(
     params(("id" = Uuid, Path)),
     request_body = RenameDeveloperBody,
     responses(
-        (status = 200, description = "Renamed in every development of it. The deals keep the text they have", body = DeveloperResponse),
+        (status = 200, description = "Renamed in every development of it, the removed ones too, which developments_count leaves out. The deals keep the text they have", body = DeveloperResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write, no workspace yet, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, developments are turned off, or the account is an agency", body = ErrorBody),

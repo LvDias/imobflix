@@ -112,7 +112,7 @@ pub struct DealCardDto {
     loss_reason: Option<LossReasonDto>,
     #[serde(with = "iso_date::option")]
     due_on: Option<Date>,
-    /// Only in a deal linked to a development, for who sees developments. Absent while no floor plan was chosen.
+    /// Only on the web, for who has property:read. Absent without a floor plan, when it or its development was removed, in an agency, and while developments are turned off.
     #[serde(skip_serializing_if = "Option::is_none")]
     linked_floor_plan_id: Option<Uuid>,
     labels: Vec<CardLabelDto>,
@@ -390,7 +390,7 @@ struct LinkedDevelopmentDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both"
+    description = "fee is absent without deal:close, and contract_url without customer:document. missing is null when the deal is closed or lost. days_to_close counts from the first contact of the main customer. linked_property is the registered property this deal took its data from, null when there is none or the reader does not see properties: the data here is a copy, and does not follow it. linked_development is the same for a development, and a deal never has both. It is null outside the web, in an agency, without property:read and while developments are turned off, and then a link that exists stays as it is"
 )]
 pub struct DealDto {
     id: Uuid,
@@ -750,7 +750,7 @@ pub struct DealPartyBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change"
+    description = "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out"
 )]
 pub struct UpdateDealBody {
     pub version: i64,
