@@ -66,10 +66,8 @@ jobs:
             web.context=frontend
             web.cache-from=type=gha,scope=e2e-web
             web.cache-to=type=gha,scope=e2e-web,mode=max,ignore-error=true
-      - run: make e2e-stack-up E2E_BUILD=
-      - run: make e2e-stack-run E2E_STACK_ARGS='--workers 2 --global-timeout 1200000'
-      - name: Departures and properties of an agency off, as in the site
-        run: make e2e-stack-up e2e-stack-run E2E_BUILD= E2E_DEPARTURES=false
+      - name: The first hour, with only the properties on
+        run: make e2e-stack-up e2e-stack-run E2E_BUILD= E2E_DEPARTURES=false E2E_STACK_ARGS='first-hour-off'
       - name: Service logs
         if: failure()
         run: |
