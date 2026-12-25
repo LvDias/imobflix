@@ -122,7 +122,12 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = everything, listing?: RentalProperty["listing"], purpose = property.purpose) =>
+const open = (
+  permissions = everything,
+  listing?: RentalProperty["listing"],
+  purpose = property.purpose,
+  hasMonths = false,
+) =>
   renderSignedIn(
     <main tabIndex={-1}>
       <RentalSection id="locacao" title="Locação" property={{ ...property, listing, purpose }} />
@@ -131,6 +136,8 @@ const open = (permissions = everything, listing?: RentalProperty["listing"], pur
     permissions,
     listing ? "agency" : "individual",
     true,
+    false,
+    hasMonths,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 // The next step is at sight, and the others behind this button.
@@ -479,6 +486,19 @@ describe("the rental of a property", () => {
     await save(sheet);
     await waitFor(() => expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toHaveFocus());
     expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ["with the monthly control", true, "Residencial", "Com Sim, dá para controlar os pagamentos mês a mês."],
+    ["of a vacation, which has no months", true, "Temporada", "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa."],
+    ["without the monthly control", false, "Residencial", "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa."],
+  ])("says what managing the rent is for: %s", async (_, hasMonths, kind, text) => {
+    open(everything, undefined, property.purpose, hasMonths);
+    const sheet = await openSheet();
+    await choose(sheet, kind);
+    expect(sheet.getByRole("radiogroup", { name: "Você administra este aluguel?" })).toHaveAccessibleDescription(
+      `${text} Você pode mudar a resposta depois, em Corrigir.`,
+    );
   });
 
   it("prefers the chosen option of a refused choice", async () => {

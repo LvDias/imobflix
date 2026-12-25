@@ -366,7 +366,7 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
             <Link href="/negocios?novo=1">Cadastrar cliente e negócio</Link>
           </Button>
         )}
-        <div className="border-t pt-2 empty:hidden">{children}</div>
+        <div className="border-t pt-2 not-has-[a]:hidden">{children}</div>
       </Card>
     </section>
   );
