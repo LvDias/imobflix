@@ -39,7 +39,7 @@ const fields: Field[] = [
   {
     label: "WhatsApp",
     lines: ({ whatsapp }) => [formatInternationalPhone(whatsapp)],
-    show: ([phone]) => <span className="whitespace-nowrap">{phone}</span>,
+    show: ([phone]) => <span className="whitespace-nowrap large-text:whitespace-normal">{phone}</span>,
   },
   { label: "E-mail", lines: ({ email }) => [email] },
   { label: "Tipo", lines: ({ contact_type }) => [typeLabels[contact_type]] },

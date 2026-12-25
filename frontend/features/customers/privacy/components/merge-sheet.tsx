@@ -388,7 +388,7 @@ function Verdict({ kept, discarded, keepsCurrent, detailed = false }: Choice & {
   const identity = ({ contact, deals }: Compared) => (
     <>
       <strong className="font-semibold">{contact.name}</strong>,{" "}
-      <span className="whitespace-nowrap">{formatInternationalPhone(contact.whatsapp)}</span>
+      <span className="whitespace-nowrap large-text:whitespace-normal">{formatInternationalPhone(contact.whatsapp)}</span>
       {detailed && [contact.email, countDeals(deals)].filter(Boolean).map((detail) => `, ${detail}`)}
     </>
   );

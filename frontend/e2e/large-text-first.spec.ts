@@ -856,6 +856,14 @@ test("large text loses nothing while a deal is moved to Perdido", async ({ page 
   await expectNothingLost(page, submitOf(page));
 });
 
+test("large text loses nothing in the question before a customer is removed", async ({ page }) => {
+  await open(page, `/clientes/${id(30)}`, ofPrivacy);
+  await button(page, "Remover cliente").click();
+  const question = page.getByRole("alertdialog", { name: `Remover ${longName}?` });
+  await expect(question).toBeVisible();
+  await expectNothingLost(page, question.getByRole("button", { name: "Remover" }));
+});
+
 test("large text loses nothing while two records are merged", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`, ofPrivacy);
   // A POST that only reads: `load` answers the GETs.
