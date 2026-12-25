@@ -16,8 +16,10 @@ const PREPARES: &str = "still finishes its photos";
 const NEW: &str = "of a property that is born now";
 const OTHER: &str = "of a development, which does not leave";
 
-/// By file and function, with how many lines name one of the tables.
-const DECIDED: [(&str, &[(&str, usize, &str)]); 18] = [
+/// The function, how many of its lines name one of the tables, and what they do.
+type Decision = (&'static str, usize, &'static str);
+
+const DECIDED: [(&str, &[Decision]); 18] = [
     (
         "deal_copies.rs",
         &[
@@ -326,8 +328,7 @@ fn every_statement_on_a_table_of_a_property_was_decided_for_one_that_left() {
     }
     found.sort();
     let decided = DECIDED.iter().flat_map(|(file, functions)| {
-        let line =
-            |(name, lines, _): &(&str, usize, &str)| (file.to_string(), name.to_string(), *lines);
+        let line = |(name, lines, _): &Decision| (file.to_string(), name.to_string(), *lines);
         functions.iter().map(line)
     });
     let mut decided: Vec<_> = decided.collect();

@@ -417,7 +417,7 @@ impl Hidden {
     async fn leaves(&self, captor: Uuid, has_gone: bool) {
         self.belongs("captor", captor).await;
         let leaving = "UPDATE properties.properties SET leaving_since = now(), \
-                       transferred_at = CASE WHEN $1 THEN now() END";
+                       transferred_at = CASE WHEN $1 THEN now() END WHERE belongs_to IS NOT NULL";
         let leaving = sqlx::query(leaving).bind(has_gone);
         leaving.execute(&self.scene.api.pool).await.unwrap();
     }
