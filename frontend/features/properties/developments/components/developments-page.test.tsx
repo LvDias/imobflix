@@ -207,7 +207,7 @@ describe("registering", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
       await waitFor(() => expect(sent).toHaveLength(count));
       expect((await within(dialog).findByRole("alert")).textContent).toBe(
-        "Não deu para confirmar se o empreendimento foi cadastrado. Confira em Empreendimentos antes de salvar de novo.",
+        "Não deu para confirmar se o empreendimento foi cadastrado. Toque de novo em Salvar, sem mudar nada: ele não será cadastrado duas vezes.",
       );
     }
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));

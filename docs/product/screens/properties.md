@@ -133,7 +133,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 - In the record, "Aceita financiamento" and "Aceita permuta" are in "Preços", and the name of the condominium is in "Localização": the sections of the contract, which the history also uses.
 - "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
 
-**Lost answer** (none, or an error of the server): "Não deu para confirmar se o imóvel foi cadastrado. Confira em Imóveis antes de salvar de novo." †, and without any answer "… Verifique sua conexão e confira em Imóveis antes de salvar de novo." †. The list is read again. Saving again with nothing changed registers nothing twice.
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o imóvel foi cadastrado. Toque de novo em {botão}, sem mudar nada: ele não será cadastrado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. The list is read again. Saving again with nothing changed registers nothing twice.
 
 ## 3. Record (`/imoveis/{id}`)
 

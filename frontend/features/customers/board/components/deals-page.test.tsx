@@ -441,11 +441,38 @@ describe("DealsPage", () => {
     await sheet.findByText("Bia Inventada");
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     const before = asked.length;
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    expect(save).not.toHaveAccessibleDescription();
+    await userEvent.click(save);
     expect(await sheet.findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e confira em Negócios antes de repetir\.$/,
+      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão, feche e procure em Negócios\. Se não estiver lá, crie de novo\.$/,
     );
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    // Nothing else would stop a second deal of a customer who was already registered.
+    expect(save).toHaveAccessibleDescription("O negócio pode já ter sido criado. Confira em Negócios antes de continuar.");
+  });
+
+  it("warns, beside the person found after a lost answer, that the deal may have been created too", async () => {
+    const matches: object[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches })),
+      http.post("*/api/deals", () => error({ status: 500, code: "internal", message: "x" })),
+    );
+    open("?novo=1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Cadastrar novo cliente" }));
+    await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
+    await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await userEvent.click(save);
+    expect(await sheet.findByRole("alert")).toHaveTextContent(/criado\. Feche e procure em Negócios\. Se não estiver lá, crie de novo\.$/);
+    matches.push({ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] });
+    await userEvent.click(save);
+    const question = await sheet.findByRole("heading", { name: "Esta pessoa já está cadastrada?" });
+    expect(question).toHaveFocus();
+    expect(question).toHaveAccessibleDescription(
+      "O negócio também pode já ter sido criado. Confira em Negócios antes de continuar.",
+    );
   });
 
   it("says the same in the quick creation, and looks for the person again", async () => {
@@ -466,11 +493,12 @@ describe("DealsPage", () => {
     const before = asked.length;
     await userEvent.keyboard("{Enter}");
     expect(await region.findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se o negócio foi criado\. Confira em Negócios antes de repetir\.$/,
+      /^Não deu para confirmar se o negócio foi criado\. Procure em Negócios antes de adicionar de novo\.$/,
     );
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
     await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
     expect(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" })).toBeInTheDocument();
+    expect(region.getByText(/^O negócio também pode já ter sido criado\./)).toBeInTheDocument();
   });
 
   it("hands closing, losing and reopening to who mounts them", async () => {
