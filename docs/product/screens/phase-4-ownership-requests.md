@@ -105,7 +105,7 @@ None uses the destructive color: no customer is erased. Losing access is said in
 
 - Accepting sends the `version` of the customer the dialog was about, never one read on the click. Opening the accept dialog reads the record again. If who is in charge changed, the text changes before the button is available; if it changes with the dialog open, it closes and the section says "O cliente mudou. Leia de novo antes de aceitar.", with focus.
 - If the request goes away with a question open, the question closes and the section says "Este pedido não vale mais.", with focus and no cause.
-- An answer that arrives after the person left the page is said in a notice that stays until closed; a failure adds "A resposta de “{ação}” chegou depois que você saiu da página."
+- An answer that arrives after the person left the page is said in a notice that stays until closed; a refusal adds "A resposta de “{ação}” chegou depois que você saiu da página."
 - During the request: the buttons of the notice are `aria-disabled` and the one pressed says "Aceitando…", "Recusando…" or "Cancelando…".
 
 **Success, and the person still sees the record:** it is read again, the notice leaves, focus on the heading "Atendimento". Toasts: "Pedido aceito.", "Pedido recusado.", "Pedido cancelado."
@@ -121,7 +121,8 @@ None uses the destructive color: no customer is erased. Losing access is said in
 | 409 `conflict` | "O cliente mudou. Confira e tente de novo."; read again |
 | 403 | shared; read again |
 | 404 | the shared page of customer not found |
-| 429, network | shared; the notice stays |
+| 429 | shared; the notice stays |
+| Network, 5xx: the answer was lost | read again; "Não deu para confirmar se o pedido foi recusado. Confira na ficha do cliente antes de repetir." † (or "aceito", "cancelado"). The same, alone, to who left the page |
 
 ### Never a hint of a repeated customer
 

@@ -11,7 +11,7 @@ import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
@@ -141,10 +141,7 @@ export function OwnershipRequestPart({
   );
 }
 
-const done: Record<RequestAction, string> = {
-  accept: "Pedido aceito.",
-  refuse: "Pedido recusado.", cancel: "Pedido cancelado.",
-};
+const done: Record<RequestAction, string> = { accept: "aceito", refuse: "recusado", cancel: "cancelado" };
 
 const asks: Record<RequestAction, string> = {
   accept: "Aceitar pedido",
@@ -196,7 +193,7 @@ function RequestNotice({
     try {
       await write();
       if (!losesRecord) {
-        toast.success(done[action]);
+        toast.success(`Pedido ${done[action]}.`);
         await writes.readAgain();
       } else if (here.current) {
         // A new document: nothing of the customer stays in memory, and no "not found" shows in between.
@@ -207,10 +204,13 @@ function RequestNotice({
         writes.forget();
       }
     } catch (error) {
-      if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
       if (!(error instanceof Error)) return;
+      const isLost = isUnconfirmed(error);
+      if (isLost || (error instanceof ApiError && [403, 404, 409].includes(error.status))) await writes.readAgain();
       await closed;
-      if (here.current) onFailure(error);
+      const unsure = `Não deu para confirmar se o pedido foi ${done[action]}. Confira na ficha do cliente antes de repetir.`;
+      if (here.current) onFailure(isLost ? unsure : error);
+      else if (isLost) toast.error(unsure, lastingNotice);
       else {
         toast.error(isConflict(error) ? changedText : failureText(error), {
           ...lastingNotice,
