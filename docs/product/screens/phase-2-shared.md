@@ -92,7 +92,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 - Someone who left keeps the name. A change with no person: "Sistema".
 - "Editar" and "Remover" appear only on entries the person may change (C49). Removing asks with `ConfirmDialog`: "Remover este registro?", "Ele sai da linha do tempo. Não dá para desfazer.". Automatic entries have neither.
 - "Carregar mais" at the end (20 per page); focus goes to the first new entry. No infinite scroll.
-- **Registrar** (`FormSheet`): radios "Ligação", "Mensagem", "Visita", "Proposta", "Anotação"; "Data e hora" (now by default; in the future: "Use uma data que já passou."); "Valor da proposta (opcional)" only for Proposta; "Detalhes (opcional)", required for Anotação. Toast "Registro salvo."
+- **Registrar** (`FormSheet`): radios "Ligação", "Mensagem", "Visita", "Proposta", "Anotação"; "Data e hora" (now by default; in the future: "Use uma data que já passou."); "Valor da proposta (opcional)" only for Proposta; "Detalhes (opcional)", required for Anotação. Toast "Registro salvo.", for 10 seconds after a new one, with "Marcar follow-up" †: it opens "Novo follow-up" with the customer or the deal of the page, and closing it gives the focus back to "Registrar contato". With another sheet open, nothing is opened over it: "Salve ou feche o que está aberto antes de marcar o follow-up." †, and the first notice stays for the rest of its time. It leaves with the page. Both need the same permission, `customer:write`.
 - Empty: icon `History`, "Nada registrado ainda", "Ligações, visitas e mudanças aparecerão aqui.". Error: the shared state, only in this block.
 
 ## Common states

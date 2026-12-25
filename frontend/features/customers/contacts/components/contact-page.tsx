@@ -22,7 +22,7 @@ import { ActivitySheet } from "@/features/customers/shared/components/activity-s
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { AskErasureProvider } from "@/features/customers/shared/components/ask-erasure";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
-import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { FollowUpProvider, useOfferFollowUp } from "@/features/customers/shared/components/follow-ups";
 import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
@@ -100,24 +100,36 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
 }
 
 function Actions({ contact }: { contact: Contact }) {
-  const { register } = useContactTimeline(contact.id);
-  const [open, setOpen] = useState(false);
+  const source = useFollowUpSource();
   return (
     <div className="flex flex-wrap gap-2 md:flex-nowrap">
       <Button asChild className="h-11 md:h-9">
         <Link href={newDealPath(contact.id)}>Novo negócio</Link>
       </Button>
-      <ActivitySheet
-        trigger={
-          <Button variant="outline" className="h-11 md:h-9">
-            Registrar contato
-          </Button>
-        }
-        open={open}
-        onOpenChange={setOpen}
-        onSave={register}
-      />
+      <FollowUpProvider source={source} fixed={{ contact: { id: contact.id, name: contact.name } }}>
+        <RegisterContact contactId={contact.id} />
+      </FollowUpProvider>
     </div>
+  );
+}
+
+function RegisterContact({ contactId }: { contactId: string }) {
+  const { register } = useContactTimeline(contactId);
+  const [open, setOpen] = useState(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const offerFollowUp = useOfferFollowUp(openerRef);
+  return (
+    <ActivitySheet
+      trigger={
+        <Button ref={openerRef} variant="outline" className="h-11 md:h-9">
+          Registrar contato
+        </Button>
+      }
+      open={open}
+      onOpenChange={setOpen}
+      onSave={register}
+      onSaved={offerFollowUp}
+    />
   );
 }
 

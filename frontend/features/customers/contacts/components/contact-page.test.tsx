@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
@@ -599,6 +599,62 @@ describe("deals, timeline and removal", () => {
     expect(registered).toEqual([
       expect.objectContaining({ contact_id: bia.id, kind: "call", text: "Combinou a visita" }),
     ]);
+  });
+
+  describe("the notice of a conversation", () => {
+    async function record() {
+      const followUps: unknown[] = [];
+      server.use(
+        http.post("*/api/activities", () => HttpResponse.json({ data: {} }, { status: 201 })),
+        http.post("*/api/follow-ups", async ({ request }) => {
+          followUps.push(await request.json());
+          return HttpResponse.json({ data: {} }, { status: 201 });
+        }),
+      );
+      open();
+      await section("Linha do tempo");
+      await press("Registrar contato");
+      await press("Salvar");
+      await screen.findByText("Registro salvo.");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      return followUps;
+    }
+
+    it("leads to the next follow-up, with the customer chosen, and gives the focus back", async () => {
+      const followUps = await record();
+      await press("Marcar follow-up");
+      const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+      expect(sheet.getByText(bia.name)).toBeInTheDocument();
+      await userEvent.type(sheet.getByLabelText("O que fazer?"), "Enviar a planta");
+      await press("Amanhã");
+      await sheet.findByText(/\(você\)$/);
+      await press("Salvar");
+      await waitFor(() => expect(followUps).toMatchObject([{ contact_id: bia.id, action: "Enviar a planta" }]));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Registrar contato" })).toHaveFocus());
+    });
+
+    it("takes the place of no other sheet, and waits for it to close", async () => {
+      await record();
+      const sheet = await edit("Contato");
+      await userEvent.type(within(sheet).getByLabelText("Nome"), " Silva");
+      fireEvent.click(screen.getByText("Marcar follow-up"));
+      expect(
+        await screen.findByText("Salve ou feche o que está aberto antes de marcar o follow-up."),
+      ).toBeInTheDocument();
+      expect(within(sheet).getByLabelText("Nome")).toHaveValue(`${bia.name} Silva`);
+      expect(screen.queryByRole("dialog", { name: "Novo follow-up" })).not.toBeInTheDocument();
+      await press("Cancelar");
+      await press("Descartar");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await press("Marcar follow-up");
+      expect(await screen.findByRole("dialog", { name: "Novo follow-up" })).toBeInTheDocument();
+    });
+
+    it("leaves with the page", async () => {
+      await record();
+      await hidePage(true);
+      await waitFor(() => expect(screen.queryByText("Marcar follow-up")).not.toBeInTheDocument());
+    });
   });
 
   it("edits an entry with the version that was read", async () => {

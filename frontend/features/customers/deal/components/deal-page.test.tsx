@@ -1561,6 +1561,29 @@ describe("comments and history", () => {
     expect(next.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
+  it("offers the next follow-up of this deal after a conversation", async () => {
+    const followUps: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", () => HttpResponse.json({ data: {} }, { status: 201 })),
+      http.post("*/api/follow-ups", async ({ request }) => {
+        followUps.push(await request.json());
+        return HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    await section("Comentários e histórico");
+    await press("Registrar contato");
+    await press("Salvar");
+    await press("Marcar follow-up");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), "Enviar a proposta");
+    await press("Amanhã");
+    await sheet.findByText(/\(você\)$/);
+    await press("Salvar");
+    await waitFor(() => expect(followUps).toMatchObject([{ deal_id: deal.id, action: "Enviar a proposta" }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Registrar contato" })).toHaveFocus());
+  });
+
   it("edits an entry with the version that was read", async () => {
     const changes: unknown[] = [];
     const entry = {

@@ -39,8 +39,10 @@ export function ActivitySheet({
   saved?: ActivityRecord;
   onSave: SaveActivity;
   onReload?: () => Promise<unknown>;
+  // Says that it was saved, in place of the plain notice.
+  onSaved?: (said: string) => void;
 }) {
-  const { saved, onSave, onReload, ...props } = sheet;
+  const { saved, onSave, onReload, onSaved, ...props } = sheet;
   const changes = useRef(0);
   const change = (next: boolean) => {
     changes.current += 1;
@@ -61,6 +63,7 @@ export function ActivitySheet({
           return () => changes.current === asked && change(false);
         }}
         onReload={onReload}
+        onSaved={onSaved}
       />
     </FormSheet>
   );
@@ -70,10 +73,12 @@ function ActivityForm({
   saved,
   onSave,
   onReload,
+  onSaved = (said) => toast.success(said),
 }: {
   saved?: ActivityRecord;
   onSave: (...activity: Parameters<SaveActivity>) => Promise<() => void>;
   onReload?: () => Promise<unknown>;
+  onSaved?: (said: string) => void;
 }) {
   const [start] = useState(() => localDateTime(saved?.occurred_at));
   const [failure, setFailure] = useState<Error>();
@@ -108,7 +113,7 @@ function ActivityForm({
       if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       return;
     }
-    toast.success("Registro salvo.");
+    onSaved("Registro salvo.");
     close();
   });
 
