@@ -51,13 +51,18 @@ const isAwaited = ({ situation, similar }: StatementLine) => situation === "simi
 export const statusOf = (line: StatementLine): Status =>
   isAwaited(line) ? { label: "Confira", icon: TriangleAlert, tone: "warning" } : lineStatuses[line.situation];
 
+export const askedFilter = "confira";
 export const situationFilters: { value: string; label: string; situation?: Situation }[] = [
   { value: "todas", label: "Todas" },
+  { value: askedFilter, label: "Confira", situation: "similar" },
   { value: "novas", label: "Novas", situation: "new" },
   { value: "ja-importadas", label: "Já importadas", situation: "already_imported" },
   { value: "repetidas", label: "Parecem repetidas", situation: "similar" },
   { value: "com-erro", label: "Com erro", situation: "error" },
 ];
+
+export const fitsFilter = (line: StatementLine, { value, situation }: (typeof situationFilters)[number]) =>
+  !situation || (line.situation === situation && isAwaited(line) === (value === askedFilter));
 
 export const formatCount = (count: number) => count.toLocaleString("pt-BR");
 export const counted = (count: number, one: string, many: string) => `${formatCount(count)} ${count === 1 ? one : many}`;
@@ -125,7 +130,7 @@ export function summaryOf(rows: ImportRow[]) {
     // The same commission in more than one line.
     twice: settled.filter((row) => settled.some(isOf(row))),
     missing: imported.filter(({ category }) => !category),
-    similar: imported.filter(({ line }) => line.situation === "similar").length,
+    similar: imported.filter(({ line, asks }) => line.situation === "similar" && !asks).length,
     incoming: total("in"),
     outgoing: total("out"),
   };

@@ -166,6 +166,22 @@ for (const width of [320, 768, 1280]) {
   });
 }
 
+test("the notice opens the lines to answer and the folded rules, at 320 px with large text", async ({ page }) => {
+  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const };
+  await largeText(page);
+  await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
+  const note = page.getByRole("note");
+  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeHidden();
+  await note.getByText("Ver o que deixar de fora").click();
+  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+  await button(page, "Mostrar só Confira").press("Enter");
+  await expect(page.getByRole("radio", { name: "Confira 1" })).toBeChecked();
+  await expect(page.getByRole("heading", { name: "Linhas do arquivo" })).toBeFocused();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+});
+
 const awaited = Array.from({ length: 21 }, (_, index) => ({
   id: id(100 + index),
   description: index === 0 ? longText : `Comissão ${index + 1}`,

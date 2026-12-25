@@ -116,6 +116,7 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 - **Loading:** 8 skeleton rows.
 - **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu ou importe o extrato do banco, em OFX ou CSV.", buttons "Novo lançamento" and "Importar extrato", both `outline`. With a filter, no import.
 - **Nothing with these filters:** "Nenhum lançamento com esses filtros", button "Limpar filtros".
+- **Nothing with a search:** it looks only at the period, so the page says which one: "Nada em dezembro de 2026" †, or "Nada em dezembro de 2026 com esses filtros" † when there are others, and "A busca olha só o período escolhido." † The button "Buscar em todo o ano de 2026" † keeps the search and the other filters, and puts the focus on the heading of the list. January offers the year before too, and a whole year with nothing offers the one before it. "Limpar filtros" stays.
 - **No category in the book:** in the sheet, "Este livro ainda não tem categorias de {grupo}." with a link to Ajustes.
 - **Error:** "Não foi possível carregar os lançamentos."
 
