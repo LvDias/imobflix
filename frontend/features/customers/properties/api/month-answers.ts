@@ -28,6 +28,7 @@ export const toSummary = (rentalId: string, month: Schemas["PropertyRentalMonthD
   feeToReceive: month.fee_to_receive_cents,
   advanced: month.advanced_cents,
   paidInExcess: month.excess_cents,
+  isToCheck: month.is_to_check,
 });
 
 const toAmounts = (amounts: Schemas["PropertyRentalMonthAmountsDto"]): MonthAmounts => ({

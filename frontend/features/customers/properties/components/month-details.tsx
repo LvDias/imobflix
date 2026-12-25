@@ -27,7 +27,7 @@ import {
   reais,
   recordAmount,
   recordNoun,
-  situations,
+  statusOf,
 } from "./month-texts";
 
 type Heading = React.RefObject<HTMLElement | null>;
@@ -86,7 +86,7 @@ export function MonthLines({ month }: { month: MonthSummary }) {
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={situations[month.situation]} />
+        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={statusOf(month)} />
       </span>{" "}
       <span className="block">{dueText(month)}</span>{" "}
       {missingTexts(month).map((text) => (

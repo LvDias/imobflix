@@ -43,22 +43,39 @@ it("goes up to the last month that the API answers, and keeps the focus there", 
 });
 
 it("shows only the sums that there are", () => {
-  const sums: MonthSums = { toReceive: 0, late: 250_000, ofOwners: null, advanced: 0, paidInExcess: 142_857 };
-  renderSignedIn(<MonthSumsList sums={sums} />);
+  const sums: MonthSums = { toReceive: 0, late: 250_000, ofOwners: null, feeToReceive: null, advanced: 0, paidInExcess: 142_857 };
+  renderSignedIn(<MonthSumsList sums={sums} hasToCheck={false} />);
   expect(screen.getAllByRole("term").map(({ textContent }) => textContent)).toEqual([
     "A receber",
     "Em atraso",
     "Pago a mais por inquilinos",
   ]);
+  expect(screen.queryByText(/meses a conferir/)).not.toBeInTheDocument();
+});
+
+it("shows the fee beside what is late, never added, and says what a month to check counts", () => {
+  const sums: MonthSums = { toReceive: 0, late: 10_714, ofOwners: null, feeToReceive: 25_000, advanced: 0, paidInExcess: 0 };
+  renderSignedIn(<MonthSumsList sums={sums} hasToCheck />);
+  const of = (name: string) => screen.getByText(name, { selector: "dt" }).parentElement;
+  expect(of("Em atraso")).toHaveTextContent(
+    "Em atrasoR$ 107,14De todos os meses. Dos meses a conferir, só o que falta pelo contrato.",
+  );
+  expect(of("A receber")).toHaveTextContent(/só a sua taxa\. Dos meses a conferir, só o que falta pelo contrato\.$/);
+  expect(of("Taxa a receber")).toHaveTextContent(/^Taxa a receberR\$ 250,00.*não some os dois\.$/);
 });
 
 it("filters by what is late or to transfer, of every month", async () => {
   const onChange = vi.fn();
-  renderSignedIn(<RentalFilters value="all" counts={{ late: 2, toTransfer: 3 }} onChange={onChange} />);
+  renderSignedIn(<RentalFilters value="all" counts={{ late: 2, toTransfer: 3, feeToReceive: 1, toCheck: 4 }} onChange={onChange} />);
   const late = screen.getByRole("radio", { name: /^Em atraso \(2\)/ });
   expect(late).toHaveAccessibleDescription("De todos os meses");
   await userEvent.click(late);
   expect(onChange).toHaveBeenCalledExactlyOnceWith("late");
+  for (const name of [/^A repassar \(3\)/, /^Taxa a receber \(1\)/, /^A conferir \(4\)/]) {
+    expect(screen.getByRole("radio", { name })).toHaveAccessibleDescription("De todos os meses");
+  }
+  expect(emptyText("feeToReceive", "2027-03")).toBe("Nenhuma taxa a receber agora.");
+  expect(emptyText("toCheck", "2027-03")).toBe("Nenhum mês a conferir.");
   expect(emptyText("all", "2027-03")).toBe("Nenhum aluguel vence em março de 2027.");
 });
 

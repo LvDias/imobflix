@@ -798,6 +798,7 @@ const lateMonth: Schemas["AccountRentalMonthDto"] = {
     transfer_on: null,
     advanced_cents: 0,
     fee_to_receive_cents: 0,
+    is_to_check: false,
   },
 };
 const asAdmin = { ...owner.workspace!, role: "admin" };

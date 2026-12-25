@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { january, paid, receipt } from "./month-test-support";
-import { contractTexts, dueText, missingTexts, monthChangeText, monthTitle, moveMonth } from "./month-texts";
+import { contractTexts, dueText, missingTexts, monthChangeText, monthTitle, moveMonth, statusOf } from "./month-texts";
 
 it("names a month and moves over the year", () => {
   expect(monthTitle("2027-01")).toBe("Janeiro de 2027");
@@ -32,6 +32,28 @@ describe("what is missing in a month", () => {
     ["given up", january({ situation: "dismissed", missing: 0 }), []],
   ])("%s", (_, month, texts) => {
     expect(missingTexts(month)).toEqual(texts);
+  });
+});
+
+describe("a month to check", () => {
+  const less = "A locação acabou e, pelo contrato, este mês vale menos.";
+  it.each([
+    [
+      "late, with what is missing of the amount kept",
+      january({ situation: "late", daysLate: 12, missing: 240_000 }),
+      ["Em atraso há 12 dias. Faltam R$ 2.400,00", less],
+    ],
+    ["with the contract covered", january({ missing: 142_857 }), ["Faltam R$ 1.428,57", less]],
+    ["paid whole", paid({ toTransfer: 0 }), ["Pago", less]],
+  ])("says so before the situation: %s", (_, month, texts) => {
+    const toCheck = { ...month, isToCheck: true };
+    expect(statusOf(toCheck).label).toBe("A conferir");
+    expect(missingTexts(toCheck)).toEqual(texts);
+  });
+
+  it("does not say that a day that is over is still to come", () => {
+    expect(dueText(january({ isToCheck: true, dueOn: "2026-02-10" }))).toBe("R$ 2.500,00 · venceu em 10/02/2026");
+    expect(dueText(january({ isToCheck: true, dueOn: "2099-02-10" }))).toBe("R$ 2.500,00 · vence em 10/02/2099");
   });
 });
 

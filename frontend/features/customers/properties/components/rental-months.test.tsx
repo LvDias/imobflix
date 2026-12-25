@@ -104,6 +104,7 @@ const monthOf = (month: string): Detail => ({
   transfer_on: null,
   advanced_cents: 0,
   fee_to_receive_cents: 0,
+  is_to_check: false,
   amounts: { rent_cents: 250_000, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 25_000 },
   contract_fee_cents: 25_000,
   parts: [],

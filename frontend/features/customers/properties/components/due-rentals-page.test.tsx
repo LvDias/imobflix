@@ -30,6 +30,7 @@ const row: Schemas["AccountRentalMonthDto"] = {
     transfer_on: null,
     advanced_cents: 0,
     fee_to_receive_cents: 0,
+    is_to_check: false,
   },
 };
 const toTransfer = (transfer_on: string) => ({
@@ -44,7 +45,8 @@ const summary: Schemas["AccountRentalMonthSummaryDto"] = {
   to_transfer_cents: 225_000,
   advanced_cents: 0,
   excess_cents: 0,
-  counts: { all: 8, late: 2, to_transfer: 3 },
+  fee_to_receive_cents: 25_000,
+  counts: { all: 8, late: 2, to_transfer: 3, fee_to_receive: 1, to_check: 4 },
 };
 const documents = ["customer:read", "customer:document", "property:read"];
 
@@ -106,6 +108,16 @@ describe("the rents of a month", () => {
     expect(await screen.findByRole("radio", { name: /^A repassar \(3\)/ })).toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: /^Em atraso \(2\)/ }));
     await waitFor(() => expect(asked.at(-1)).toMatchObject({ filter: "late", page: "1" }));
+  });
+
+  it.each([
+    ["taxa", "fee_to_receive", /^Taxa a receber \(1\)/],
+    ["conferir", "to_check", /^A conferir \(4\)/],
+  ])("opens %s of the address, of every month", async (shown, filter, name) => {
+    open(`?mostrar=${shown}`);
+    await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
+    expect(await screen.findByRole("radio", { name })).toBeChecked();
+    expect(screen.getByText("Taxa a receber", { selector: "dt" }).nextElementSibling).toHaveTextContent("R$ 250,00");
   });
 
   it("says how to turn the control on when nothing is due", async () => {
