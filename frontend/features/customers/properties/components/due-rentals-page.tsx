@@ -23,7 +23,7 @@ const address = {
     parse: (value) => (/^20\d{2}-(0[1-9]|1[0-2])$/.test(value) ? value : null),
     serialize: String,
   }),
-  mostrar: parseAsOption({ late: "Atraso", toTransfer: "Repassar" }),
+  mostrar: parseAsOption({ late: "Atraso", toTransfer: "Repassar", feeToReceive: "Taxa", toCheck: "Conferir" }),
   pagina: parseAsInteger.withDefault(1),
 };
 
@@ -62,7 +62,7 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
         count={ofMonth?.counts.all}
         onChange={(next) => void setAddress({ mes: next === current ? null : next, pagina: null })}
       />
-      {!failed && (ofMonth ? <MonthSumsList sums={ofMonth.sums} /> : <LoadingSums />)}
+      {!failed && (ofMonth ? <MonthSumsList sums={ofMonth.sums} hasToCheck={ofMonth.counts.toCheck > 0} /> : <LoadingSums />)}
       <RentalFilters
         value={filter}
         counts={sums.data?.counts}

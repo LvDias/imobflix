@@ -20,8 +20,9 @@ import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { mayBeSaved } from "@/components/shared/text-loss";
 import { TermsChanged } from "@/components/shared/terms-watch";
-import { createDeal, useRefreshDeals } from "../api/use-deals";
+import { useRefreshDeals } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
+import { useNewDeal } from "./use-new-deal";
 
 export type OnCreated = (deal: { id: string }) => Promise<{ hidden: boolean }>;
 
@@ -87,6 +88,7 @@ function QuickForm({
   });
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const { create, lostTry } = useNewDeal();
   const form = useForm<z.input<typeof personSchema>>({
     resolver: zodResolver(personSchema),
     defaultValues: { name: "", whatsapp: "", ownership: useOwnershipStart() },
@@ -102,17 +104,17 @@ function QuickForm({
     form.handleSubmit(async (person) => {
       setFailure(undefined);
       try {
-        if (!choice && !(await isNew(person))) return;
+        const again = choice ? undefined : lostTry(person);
+        if (!again && !choice && !(await isNew(person))) return;
         const chosen = typeof choice === "object" ? choice : undefined;
         const customer = chosen ? { contact_id: chosen.id } : { ...person, ownership: toOwnership(person.ownership) };
-        const deal = await createDeal({ ...customer, stage_id: stage.id, intent: "buy" });
+        const deal = await create(person, again ?? { ...customer, stage_id: stage.id, intent: "buy" });
         clear();
         reset();
         setRound((current) => current + 1);
         await onCreated(deal, chosen?.name ?? person.name);
       } catch (error) {
         if (error instanceof Error && isUnconfirmed(error)) {
-          // The next try looks again for the person, who may have been registered now.
           clear();
           void refresh();
         }

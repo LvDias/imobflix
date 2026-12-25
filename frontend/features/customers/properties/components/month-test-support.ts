@@ -17,6 +17,7 @@ export const january = (changes: Partial<MonthDetail> = {}): MonthDetail => ({
   feeToReceive: 0,
   advanced: 0,
   paidInExcess: 0,
+  isToCheck: false,
   amounts: { rent: 250_000, condominium: null, propertyTax: null, fee: 25_000 },
   contractFee: 25_000,
   parts: [],

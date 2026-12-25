@@ -29,8 +29,9 @@ import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { mayBeSaved } from "@/components/shared/text-loss";
-import { createDeal, useRefreshDeals } from "../api/use-deals";
+import { useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
+import { useNewDeal } from "./use-new-deal";
 
 type Customer = { id: string; name: string };
 export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
@@ -65,6 +66,7 @@ export function NewDealForm({
   const afterSuccess = useAfterSuccess();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const { create, lostTry } = useNewDeal();
   const noOwnership = useOwnershipStart();
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
@@ -106,12 +108,14 @@ export function NewDealForm({
   }
 
   const save = (choice?: Customer | "new") =>
-    form.handleSubmit(async ({ contact, name, whatsapp, ownership, intent, source, property_title, value }) => {
+    form.handleSubmit(async (typed) => {
+      const { contact, name, whatsapp, ownership, intent, source, property_title, value } = typed;
       setFailure(undefined);
+      const again = choice ? undefined : lostTry(typed);
       const chosen = typeof choice === "object" ? choice : contact;
       try {
-        if (!chosen && !choice && !(await isNew({ name, whatsapp }))) return;
-        const deal = await createDeal({
+        if (!again && !chosen && !choice && !(await isNew({ name, whatsapp }))) return;
+        const deal = await create(typed, again ?? {
           ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
           source: source || null,
@@ -129,7 +133,6 @@ export function NewDealForm({
         await refresh();
       } catch (error) {
         if (error instanceof Error && isUnconfirmed(error)) {
-          // The next try looks again for the person, who may have been registered now.
           clear();
           void refresh();
         }

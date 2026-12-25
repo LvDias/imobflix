@@ -222,12 +222,13 @@ test("another account sees nothing of the months, and changes nothing", async ({
   await expect(page.getByText(owner.name)).toHaveCount(0);
 
   // Neither in what is of the whole account.
-  for (const address of ["rental-months?filter=late", "rental-months?filter=to_transfer", `rental-months?due_month=${month}`, "rental-month-notices?kind=late", "rental-month-notices?kind=transfer"]) {
+  for (const address of ["rental-months?filter=late", "rental-months?filter=to_transfer", "rental-months?filter=fee_to_receive", "rental-months?filter=to_check", `rental-months?due_month=${month}`, "rental-month-notices?kind=late", "rental-month-notices?kind=transfer"]) {
     expect(await get(other, `/properties/${address}`), address).toEqual([]);
   }
   expect(await get(other, `/properties/rental-months/summary?due_month=${month}`)).toMatchObject({
     to_receive_cents: 0, late_cents: 0, to_transfer_cents: null, advanced_cents: 0, excess_cents: 0,
-    counts: { all: 0, late: 0, to_transfer: 0 },
+    fee_to_receive_cents: null,
+    counts: { all: 0, late: 0, to_transfer: 0, fee_to_receive: 0, to_check: 0 },
   });
   await page.goto("/imoveis/alugueis?mostrar=atraso");
   await expect(page.getByText("Nenhum aluguel em atraso.")).toBeVisible();
@@ -331,6 +332,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
       expect(amount(sheet)).toHaveValue("2.500,00"),
     );
     await expect(row).toContainText("Taxa a receber: R$ 250,00");
+    expect(await sums()).toMatchObject({ fee_to_receive_cents: 25_000, counts: { fee_to_receive: 1 } });
     await save(/^Registrar taxa/, "Registrar taxa recebida", "Salvar taxa", async (sheet) => {
       await sheet.getByRole("radio", { name: "Comissão da locação" }).click();
       await expect(amount(sheet)).toHaveValue("1.000,00");
@@ -348,7 +350,8 @@ test("from the notices of Início, the late rents are received, the brokerage an
   await test.step("nothing is left to do, and the month keeps both", async () => {
     expect(await sums()).toMatchObject({
       to_receive_cents: 0, late_cents: 0, to_transfer_cents: 0, advanced_cents: 0, excess_cents: 0,
-      counts: { all: 2, late: 0, to_transfer: 0 },
+      fee_to_receive_cents: 0,
+      counts: { all: 2, late: 0, to_transfer: 0, fee_to_receive: 0, to_check: 0 },
     });
     await page.goto("/imoveis/alugueis");
     await page.getByRole("button", { name: "Mês anterior" }).click();

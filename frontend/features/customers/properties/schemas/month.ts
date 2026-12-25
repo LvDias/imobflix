@@ -28,6 +28,8 @@ export type MonthSummary = {
   feeToReceive: number;
   advanced: number;
   paidInExcess: number;
+  // The rental ended and its contract asks less than the amounts here, until somebody chooses.
+  isToCheck: boolean;
 };
 
 export type MonthAction =
@@ -110,12 +112,14 @@ export type ControlStart = ControlChoices & {
 };
 
 export type MonthRental = { propertyId: string; title: string; code: string; month: MonthSummary };
-export type RentalFilter = "all" | "late" | "toTransfer";
+export type RentalFilter = "all" | "late" | "toTransfer" | "feeToReceive" | "toCheck";
 export type MonthSums = {
   toReceive: number;
   late: number;
   // Null when no rental goes through the account.
   ofOwners: number | null;
+  // Null when no tenant pays the owner. A part of it may be of a late month: never added to `late`.
+  feeToReceive: number | null;
   advanced: number;
   paidInExcess: number;
 };

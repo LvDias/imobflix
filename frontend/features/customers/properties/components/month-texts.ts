@@ -1,4 +1,5 @@
-import { CircleAlert, CircleCheck, CircleOff, Clock } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleOff, Clock, TriangleAlert } from "lucide-react";
+import { businessDate } from "@/components/shared/business-date";
 import { formatMoney } from "@/components/shared/money";
 import type { Status } from "@/components/shared/status-badge";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -32,31 +33,40 @@ export function moveMonth(month: string, by: number) {
   return date.toISOString().slice(0, 7);
 }
 
-export const situations: Record<MonthSummary["situation"], Status> = {
+const situations: Record<MonthSummary["situation"], Status> = {
   due: { label: "A vencer", icon: Clock, tone: "muted" },
   late: { label: "Em atraso", icon: CircleAlert, tone: "warning" },
   paid: { label: "Pago", icon: CircleCheck, tone: "success" },
   dismissed: { label: "Dispensado", icon: CircleOff, tone: "muted" },
 };
 
-export function dueText({ dueOn, situation, total }: Pick<MonthSummary, "dueOn" | "situation" | "total">) {
+// Before the situation: "Pago" or "A vencer" would hide that somebody has to choose the amount.
+export const statusOf = ({ isToCheck, situation }: Pick<MonthSummary, "isToCheck" | "situation">): Status =>
+  isToCheck ? { label: "A conferir", icon: TriangleAlert, tone: "warning" } : situations[situation];
+
+export function dueText({ dueOn, isToCheck, situation, total }: Pick<MonthSummary, "dueOn" | "isToCheck" | "situation" | "total">) {
   const isWeekend = [0, 6].includes(new Date(dueOn).getUTCDay());
-  return `${reais(total)} · ${situation === "late" ? "venceu" : "vence"} em ${formatDay(dueOn)}${isWeekend ? `, ${weekday(dueOn)}` : ""}`;
+  // One to check is not late once the contract is covered, also after its day.
+  const isOver = situation === "late" || (isToCheck && dueOn < businessDate());
+  return `${reais(total)} · ${isOver ? "venceu" : "vence"} em ${formatDay(dueOn)}${isWeekend ? `, ${weekday(dueOn)}` : ""}`;
 }
 
 export const lateText = (days: number) => `há ${days} ${days === 1 ? "dia" : "dias"}`;
 
 // What is missing in a month, the late rent first. Nothing when all is done.
 export function missingTexts(month: MonthSummary) {
-  const { advanced, daysLate, feeToReceive, missing, paidInExcess, situation, total, toTransfer, transferOn, way } = month;
+  const { advanced, daysLate, feeToReceive, isToCheck, missing, paidInExcess, situation, total, toTransfer, transferOn, way } = month;
   if (situation === "dismissed") return [];
   return [
-    situation === "late" && `Há ${lateText(daysLate).slice(3)}. Faltam ${reais(missing)}`,
+    // The badge of one to check does not say these two.
+    isToCheck && situation === "paid" && "Pago",
+    situation === "late" && `${isToCheck ? "Em atraso há" : "Há"} ${lateText(daysLate).slice(3)}. Faltam ${reais(missing)}`,
     situation === "due" && missing < total && `Faltam ${reais(missing)}`,
     way === "account" && toTransfer > 0 && `A repassar: ${reais(toTransfer)}${transferOn ? ` em ${formatDay(transferOn)}` : ""}`,
     way === "direct" && feeToReceive > 0 && `Taxa a receber: ${reais(feeToReceive)}`,
     advanced > 0 && `Você adiantou ${reais(advanced)}`,
     paidInExcess > 0 && `Pago a mais: ${reais(paidInExcess)}`,
+    isToCheck && "A locação acabou e, pelo contrato, este mês vale menos.",
   ].filter((text) => text !== false);
 }
 

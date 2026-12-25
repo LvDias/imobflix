@@ -90,7 +90,7 @@ it("offers the first deal, still without a floor plan", async () => {
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() =>
     expect(created).toEqual([
-      { contact_id: "bia", intent: "buy", source: null, development_id: palms.id, floor_plan_id: null, value_cents: null },
+      { contact_id: "bia", intent: "buy", source: null, development_id: palms.id, floor_plan_id: null, value_cents: null, action_id: expect.any(String) },
     ]),
   );
 });
@@ -106,7 +106,7 @@ it("creates a deal of a floor plan with its price in force", async () => {
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/novo-negocio"));
   expect(created).toEqual([
-    { contact_id: "bia", intent: "buy", source: null, development_id: palms.id, floor_plan_id: plan.id, value_cents: 59_600_000 },
+    { contact_id: "bia", intent: "buy", source: null, development_id: palms.id, floor_plan_id: plan.id, value_cents: 59_600_000, action_id: expect.any(String) },
   ]);
 });
 
