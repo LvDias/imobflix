@@ -139,7 +139,7 @@ function failureText(error: Error, signUpAccess: ReturnType<typeof useSignUpAcce
           <p>
             Não terminou o cadastro?{" "}
             {signUpAccess === "closed"
-              ? "Ele está fechado no momento: peça um convite a quem já usa o sistema."
+              ? "Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você."
               : "Faça o cadastro de novo com o mesmo e-mail."}
           </p>
         )}

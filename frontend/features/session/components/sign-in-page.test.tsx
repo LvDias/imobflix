@@ -104,7 +104,7 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    ["closed", 404, "Ele está fechado no momento: peça um convite a quem já usa o sistema."],
+    ["closed", 404, "Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você."],
     ["closed, with an invitation opened in this browser", 200, "Faça o cadastro de novo com o mesmo e-mail."],
     ["closed, with no answer about the invitation", 500, "Faça o cadastro de novo com o mesmo e-mail."],
   ])("on 401 with the sign-up %s, says what whoever stopped halfway can do", async (_, status, text) => {
