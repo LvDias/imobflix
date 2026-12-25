@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
@@ -294,33 +294,50 @@ test("says what to leave out and how to choose the categories", async () => {
   );
 });
 
-test("a commission that is still awaited starts out and says what to do", async () => {
+test.each([
+  ["cards", false],
+  ["the table", true],
+])("in %s, a commission that is still awaited starts out and says what to do", async (_, matches) => {
+  const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
+  vi.spyOn(window, "matchMedia").mockReturnValue(media);
+  onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
   const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", is_awaited_commission: true };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
   expect(await row(1)).not.toBeChecked();
-  expect(
-    screen.getByText(
-      "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.",
-    ),
-  ).toBeInTheDocument();
+  expect(screen.queryAllByRole("table")).toHaveLength(Number(matches));
+  expect(await row(1)).toHaveAccessibleDescription(
+    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.",
+  );
   expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
 });
+
+const twoLeftOut =
+  "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.";
 
 test.each([
   [
     "one commission",
     ["2026-11-10"],
     "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado.",
-    "11",
+    [["Ver lançamentos aguardando", "2026", "11"]],
   ],
   [
     "commissions of two months",
     ["2026-11-10", "2026-12-05"],
-    "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.",
-    "todos",
+    twoLeftOut,
+    [["Ver lançamentos aguardando", "2026", "todos"]],
   ],
-])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, month) => {
+  [
+    "commissions of two years",
+    ["2027-01-10", "2026-12-20"],
+    twoLeftOut,
+    [
+      ["Ver lançamentos aguardando de 2026", "2026", "12"],
+      ["Ver lançamentos aguardando de 2027", "2027", "1"],
+    ],
+  ],
+])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, links) => {
   const awaits = (number: number, date: string) =>
     line(number, { situation: "similar", similar: { ...similar, date, is_awaited_commission: true } });
   // The last one was ticked: it went in, and there is nothing to remind of.
@@ -331,18 +348,13 @@ test.each([
   await choose(/^Categoria de Linha 9,/, "Vendas");
   await press("Importar 2 lançamentos");
   await heading("Importação concluída");
-  expect(screen.getByText((content) => content.trim() === text)).toBeInTheDocument();
-  const { searchParams } = new URL(
-    screen.getByRole("link", { name: "Ver lançamentos aguardando" }).getAttribute("href") ?? "",
-    "http://localhost",
-  );
-  expect(Object.fromEntries(searchParams)).toEqual({
-    livro: "empresa",
-    ano: "2026",
-    mes: month,
-    grupo: "receita",
-    situacao: "aguardando",
+  expect(screen.getByText(text)).toBeInTheDocument();
+  const shown = screen.getAllByRole("link", { name: /^Ver lançamentos aguardando/ }).map((link) => {
+    const { searchParams } = new URL(link.getAttribute("href") ?? "", "http://localhost");
+    expect(Object.fromEntries(searchParams)).toMatchObject({ livro: "empresa", grupo: "receita", situacao: "aguardando" });
+    return [link.textContent, searchParams.get("ano"), searchParams.get("mes")];
   });
+  expect(shown).toEqual(links);
 });
 
 test("a single line has no shortcut to explain", async () => {

@@ -21,11 +21,13 @@ function leftOutText({ alreadyImported, notSelected, withError }: ImportResult) 
   return `${counted(total, "linha ficou", "linhas ficaram")} de fora: ${parts.join(", ")}.`;
 }
 
-// The month they were planned for, or the whole year when there is more than one.
-function monthsOf(days: string[]) {
-  const [year, month] = days[0].split("-");
-  const isOneMonth = days.every((day) => day.startsWith(`${year}-${month}`));
-  return { ano: year, mes: isOneMonth ? String(Number(month)) : wholeYear, grupo: entryGroups.income.slug, situacao: "aguardando" };
+// By year, because the list shows one at a time: the month they were planned for, or the whole year when there is more than one.
+function awaitedByYear(days: string[]) {
+  return [...new Set(days.map((day) => day.slice(0, 4)))].sort().map((ano) => {
+    const months = new Set(days.filter((day) => day.startsWith(ano)).map((day) => String(Number(day.slice(5, 7)))));
+    const mes = months.size === 1 ? [...months][0] : wholeYear;
+    return { ano, mes, grupo: entryGroups.income.slug, situacao: "aguardando" };
+  });
 }
 
 export function ResultStep({
@@ -42,6 +44,7 @@ export function ResultStep({
   const newest = { ano: year, mes: String(Number(month)) };
   const leftOut = leftOutText(result);
   const { awaited } = result;
+  const years = awaitedByYear(awaited);
   return (
     <div className="max-w-xl space-y-6">
       <StepHeading name="Resultado" steps={result.steps} headingRef={headingRef}>
@@ -53,17 +56,23 @@ export function ResultStep({
         </p>
         {leftOut && <p className="text-muted-foreground">{leftOut}</p>}
         {awaited.length > 0 && (
-          <p>
-            {awaited.length === 1
-              ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado."
-              : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.`}{" "}
-            <Link
-              href={href("/financeiro/lancamentos", monthsOf(awaited))}
-              className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-6"
-            >
-              Ver lançamentos aguardando
-            </Link>
-          </p>
+          <div>
+            <p>
+              {awaited.length === 1
+                ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado."
+                : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.`}
+            </p>
+            {years.map((filters) => (
+              <p key={filters.ano}>
+                <Link
+                  href={href("/financeiro/lancamentos", filters)}
+                  className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-6"
+                >
+                  Ver lançamentos aguardando{years.length > 1 && ` de ${filters.ano}`}
+                </Link>
+              </p>
+            ))}
+          </div>
         )}
         {result.betweenBooks && (
           <p>

@@ -62,11 +62,14 @@ export function LineList({ caption, ...props }: Props & { caption: string }) {
 
 type LineProps = Omit<Props, "rows"> & { row: ImportRow; id: string };
 
+const detailId = (id: string) => `${id}-detail`;
+
 function LineCheckbox({ row, id, onTick }: Pick<LineProps, "row" | "id" | "onTick">) {
   return (
     <Checkbox
       id={id}
       aria-label={nameOf(row.line)}
+      aria-describedby={detailOf(row.line) ? detailId(id) : undefined}
       checked={row.ticked}
       disabled={!row.selectable}
       onCheckedChange={(checked) => onTick(row, checked === true)}
@@ -95,9 +98,15 @@ function Amount({ line: { amount, direction } }: { line: StatementLine }) {
   return <Money cents={amount} sign={direction === "in" ? "+" : "−"} />;
 }
 
-function Detail({ line }: { line: StatementLine }) {
+function Detail({ line, id }: { line: StatementLine; id: string }) {
   const detail = detailOf(line);
-  return detail && <p className="text-xs wrap-anywhere text-muted-foreground tabular-nums">{detail}</p>;
+  return (
+    detail && (
+      <p id={detailId(id)} className="text-xs wrap-anywhere text-muted-foreground tabular-nums">
+        {detail}
+      </p>
+    )
+  );
 }
 
 const mutedClass = ({ selectable }: ImportRow) => !selectable && "text-muted-foreground";
@@ -121,7 +130,7 @@ function LineBlock({ row, id, ...props }: LineProps) {
       </div>
       <div className="space-y-1">
         <StatusBadge status={lineStatuses[line.situation]} />
-        <Detail line={line} />
+        <Detail line={line} id={id} />
       </div>
       <CategorySelect row={row} {...props} />
     </li>
@@ -143,7 +152,7 @@ function LineRow({ row, id, ...props }: LineProps) {
         <div className="xl:hidden">
           <StatusBadge status={lineStatuses[line.situation]} />
         </div>
-        <Detail line={line} />
+        <Detail line={line} id={id} />
       </TableCell>
       <TableCell className="max-xl:hidden">
         <StatusBadge status={lineStatuses[line.situation]} />
