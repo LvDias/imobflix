@@ -316,7 +316,7 @@ describe("owners", () => {
     await press("Salvar");
     await press("É outra pessoa: cadastrar mesmo assim");
     expect(await within(await sheet()).findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e confira em Clientes antes de repetir\.$/,
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
     );
     await press("Salvar");
     expect(await screen.findByRole("button", { name: "Usar este cadastro: Caio Exemplo" })).toBeInTheDocument();

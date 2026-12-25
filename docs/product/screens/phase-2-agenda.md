@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 26, 50 to 55.
 
 ## Follow-up, in every screen
 
-**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name.
+**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name. In "Para hoje", of Início, there is no "Remover": it cannot be undone, and it stays in the agenda, in the customer and in the deal.
 
 It is a button and not a checkbox, because it opens a step.
 
@@ -23,7 +23,7 @@ A new one starts in "O que fazer?"; editing starts at the title, so a phone does
 
 A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
 
-† A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same. With the form in sight, both say that sentence in it, and without any answer "Não deu para confirmar se foi salvo. Verifique sua conexão e confira antes de registrar de novo." †.
+† A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same. With the form in sight, both say "Não deu para confirmar se foi salvo. Toque de novo em Salvar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †: the same content repeats its code.
 
 **Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with the text, customer, deal and person already filled, and the text selected, so typing takes its place. The item leaves the list: toast "Follow-up concluído.", with "Abrir negócio" for 10 seconds when it has a deal, except in the page of that deal and when the next one opens. Closing the second sheet does not undo the first.
 

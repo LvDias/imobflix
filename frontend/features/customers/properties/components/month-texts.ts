@@ -53,6 +53,13 @@ export function dueText({ dueOn, isToCheck, situation, total }: Pick<MonthSummar
 
 export const lateText = (days: number) => `há ${days} ${days === 1 ? "dia" : "dias"}`;
 
+// What may be asked of the tenant. Nothing in a month to check when the only amount is the one kept there, more than the
+// contract asks.
+export function owed({ isToCheck, late, missing, situation, way }: MonthSummary) {
+  if (!isToCheck) return missing;
+  return situation === "late" && way === "account" ? late : 0;
+}
+
 // What is missing in a month, the late rent first. Nothing when all is done.
 export function missingTexts(month: MonthSummary) {
   const { advanced, daysLate, feeToReceive, isToCheck, missing, paidInExcess, situation, total, toTransfer, transferOn, way } = month;
@@ -60,8 +67,12 @@ export function missingTexts(month: MonthSummary) {
   return [
     // The badge of one to check does not say these two.
     isToCheck && situation === "paid" && "Pago",
-    situation === "late" && `${isToCheck ? "Em atraso há" : "Há"} ${lateText(daysLate).slice(3)}. Faltam ${reais(missing)}`,
-    situation === "due" && missing < total && `Faltam ${reais(missing)}`,
+    // In the direct way, what is late is the fee, which has its own text.
+    situation === "late" && way === "direct" && `Em atraso ${lateText(daysLate)}`,
+    situation === "late" &&
+      way === "account" &&
+      `${isToCheck ? "Em atraso há" : "Há"} ${lateText(daysLate).slice(3)}. Faltam ${reais(owed(month))}`,
+    situation === "due" && !isToCheck && missing < total && `Faltam ${reais(missing)}`,
     way === "account" && toTransfer > 0 && `A repassar: ${reais(toTransfer)}${transferOn ? ` em ${formatDay(transferOn)}` : ""}`,
     way === "direct" && feeToReceive > 0 && `Taxa a receber: ${reais(feeToReceive)}`,
     advanced > 0 && `Você adiantou ${reais(advanced)}`,

@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
@@ -31,7 +31,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { mayBeSaved } from "@/components/shared/text-loss";
 import { useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
-import { useNewDeal } from "./use-new-deal";
+import { earlierDeal, useNewDeal } from "./use-new-deal";
 
 type Customer = { id: string; name: string };
 export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
@@ -66,7 +66,8 @@ export function NewDealForm({
   const afterSuccess = useAfterSuccess();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
-  const { create, lostTry } = useNewDeal();
+  const { create, isAnother, lostTry } = useNewDeal();
+  const earlierId = useId();
   const noOwnership = useOwnershipStart();
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
@@ -89,6 +90,7 @@ export function NewDealForm({
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
   const intent = useWatch({ control, name: "intent" });
+  const mayBeSecond = isAnother(newDealSchema.safeParse(useWatch({ control })).data);
   const { data: owners } = useLinkedOwners(property && seesOwners(property) ? property.id : undefined);
   const buysOwn = intent === "buy" && owners?.some(({ contact_id }) => contact_id === contact?.id);
 
@@ -152,7 +154,7 @@ export function NewDealForm({
       {failure && (
         <SaveFailure
           error={failure}
-          unconfirmed={maybeDone(failure, "o negócio foi criado", "em Negócios antes de repetir")}
+          unconfirmed={maybeDone(failure, "o negócio foi criado", sendAgain("Salvar", "ele não será criado duas vezes"))}
         />
       )}
       {property && (
@@ -300,7 +302,10 @@ export function NewDealForm({
         onUse={(match) => void save(match)()}
         onCreateAnyway={() => void save("new")()}
       />
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+      <p id={earlierId} role="status" className="text-sm empty:sr-only">
+        {mayBeSecond && earlierDeal("salvar")}
+      </p>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} describedBy={mayBeSecond ? earlierId : undefined} />
     </form>
   );
 }

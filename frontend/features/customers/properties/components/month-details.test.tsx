@@ -134,6 +134,15 @@ it("says the amounts of each way", () => {
   expect(screen.getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeInTheDocument();
 });
 
+it.each([
+  ["late", january({ situation: "late", daysLate: 12, missing: 240_000, late: 97_143 }), "R$ 971,43Pelo contrato"],
+  ["with the contract covered", january({ missing: 142_857 }), undefined],
+  ["paid to the landlord", january({ way: "direct", situation: "late", daysLate: 12, late: 5_000 }), undefined],
+])("asks only for what is missing by the contract in a month to check: %s", (_, month, text) => {
+  open({ ...month, isToCheck: true });
+  expect(value(month.way === "direct" ? "Falta pagar" : "Falta receber")).toBe(text);
+});
+
 it("says what somebody who left the rental received", () => {
   const landlords = [
     { id: "bia", name: "Bia Inventada", transferred: 50_000, isLandlord: true },

@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
@@ -15,7 +14,7 @@ import { findMatches, searchContacts } from "@/features/customers/shared/api/con
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerCustomer, useDealWrites, type DealParty } from "../api/use-deal";
 import { newPartySchema, partyRoleSchema } from "../schemas/deal";
@@ -116,11 +115,10 @@ export function NewPartyForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      unconfirmed={(error) =>
-        isRegistering.current
-          ? maybeDone(error, "o cliente foi cadastrado", "em Clientes antes de repetir")
-          : undefined
-      }
+      unconfirmed={(error, hasLeft) => {
+        if (!isRegistering.current) return undefined;
+        return hasLeft ? maybeCustomerLate : maybeCustomer(error);
+      }}
       save={async ({ contact, name, whatsapp, ownership, role }) => {
         let customer = contact;
         isRegistering.current = !contact;

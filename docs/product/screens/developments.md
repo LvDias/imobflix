@@ -64,7 +64,7 @@ Under the button: "O resto você completa depois." Success: the new record, focu
 
 **Same name in the same city:** nothing is saved at the first press. `Alert` with the focus: "**Este empreendimento já está cadastrado?**", the link in a new tab, "Residencial Inventado, Setor Bueno. Construtora Exemplo." The button becomes "Salvar mesmo assim".
 
-**Lost answer** (none, or an error of the server): "Não deu para confirmar se o empreendimento foi cadastrado. Confira em Empreendimentos antes de salvar de novo." †, and without any answer "… Verifique sua conexão e confira em Empreendimentos antes de salvar de novo." †. The list is read again. Saving again with nothing changed registers nothing twice.
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o empreendimento foi cadastrado. Toque de novo em {botão}, sem mudar nada: ele não será cadastrado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. The list is read again. Saving again with nothing changed registers nothing twice.
 
 ## 3. Record (`/imoveis/empreendimentos/{id}`)
 

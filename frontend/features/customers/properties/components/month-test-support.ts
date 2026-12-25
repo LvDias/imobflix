@@ -33,6 +33,8 @@ export const january = (changes: Partial<MonthDetail> = {}): MonthDetail => ({
   lateTenants: [],
   brokerage: null,
   actions: ["receipt", "transfer", "deduction", "amounts", "dismissal", "useContract", "removeRecord"],
+  // As the API, for a month that is not to check.
+  late: changes.situation === "late" ? (changes.missing ?? 250_000) : 0,
   ...changes,
 });
 
