@@ -233,7 +233,10 @@ for (const width of [320, 360, 1280]) {
         await main(page).getByRole("link", { name: arrived.title }).press("Enter");
 
         const card = page.getByRole("region", { name: "Este imóvel chegou de uma imobiliária" });
-        await expect(card.getByRole("listitem")).toHaveCount(6);
+        // Six to check, and inside one of them the kinds of the two files that did not come.
+        await expect(card.getByRole("listitem")).toHaveCount(8);
+        const files = card.getByRole("listitem").filter({ hasText: /^2 arquivos não vieram\./ });
+        await expect(files.getByRole("listitem")).toHaveText(["Autorização assinada", "Contrato de locação"]);
         await expect(page.getByText("Faltam 3 fotos deste imóvel. Libere espaço para recebê-las.")).toBeVisible();
         await expectAccessible(page, width);
         for (const name of ["Proprietários", "Autorização", "Locação"]) {
