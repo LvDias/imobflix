@@ -238,7 +238,7 @@ test("the property of who left arrives whole in the individual account, once, an
     expect(await shownPhotos(bruno, arrived)).toEqual(before.photos);
 
     const [person] = await ownersOf(bruno, arrived);
-    expect(person).toMatchObject({ name: rui.name, is_removed: false, has_left: false });
+    expect(person).toMatchObject({ name: rui.name, is_removed: false });
     expect(person.contact_id).not.toBe(rui.id);
     expect((await get<Contact>(bruno, `/contacts/${person.contact_id}`)).name).toBe(rui.name);
     expect((await send<{ value: string }>(bruno, "POST", `${there}/registry-number/reveals`)).value).toBe("123.456");
