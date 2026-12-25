@@ -47,31 +47,6 @@ test("the Mais sheet has no axe violations at 360px dark", async ({ page }) => {
   await expectAccessible(page, 360);
 });
 
-// Only the built site loads ahead: with `pnpm dev` this one does not pass.
-test("Financeiro is not loaded with the menu, and its item says that it is loading", async ({ page }) => {
-  const asked: string[] = [];
-  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
-  await open(page, "/", 1280);
-  for (const path of ["/clientes", "/agenda", "/configuracoes"]) {
-    await expect.poll(() => asked.some((each) => each.startsWith(path))).toBe(true);
-  }
-  await page.waitForLoadState("networkidle");
-  expect(asked.filter((path) => /^\/financeiro(\.|$)/.test(path))).toEqual([]);
-
-  let answer = () => {};
-  const answered = new Promise<void>((resolve) => (answer = resolve));
-  await page.route(/\/financeiro\?.*_rsc/, async (route) => {
-    await answered;
-    await route.continue();
-  });
-  const nav = page.getByRole("navigation", { name: "Principal" });
-  await nav.getByRole("link", { name: "Financeiro" }).click();
-  await expect(nav.getByRole("link", { name: "Financeiro, carregando" })).toBeVisible();
-  answer();
-  await expect(page).toHaveURL(/\/financeiro(\?|$)/);
-  await expect(nav.getByRole("link", { name: "carregando" })).toHaveCount(0);
-});
-
 test.describe("desktop keyboard", () => {
   test("skip link, brand and sidebar come first in tab order and the skip link jumps to main", async ({ page }) => {
     await open(page, "/", 1280);

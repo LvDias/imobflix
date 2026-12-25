@@ -1,9 +1,9 @@
 "use client";
 
-import Link, { useLinkStatus } from "next/link";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useRef, useState } from "react";
-import { Ellipsis, Loader2 } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { cn } from "cn";
 import { brandName } from "@/lib/brand";
 import { useCurrentUser } from "@/lib/session";
@@ -115,21 +115,11 @@ function Sidebar({ account, pathname, items, allowed, counters, help }: NavProps
   );
 }
 
-// In the place of the icon, so that nothing moves.
-function LinkIcon({ icon: Icon }: Pick<NavItem, "icon">) {
-  const { pending } = useLinkStatus();
-  return pending ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Icon className="size-5" aria-hidden />;
-}
-
-function LinkPending() {
-  return useLinkStatus().pending && <span className="sr-only">, carregando</span>;
-}
-
 function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean; counter?: React.ReactNode }) {
+  const Icon = item.icon;
   return (
     <Link
       href={item.href}
-      prefetch={item.isHeavy ? false : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
         sidebarItemClass,
@@ -137,11 +127,10 @@ function SidebarLink({ item, active, counter }: { item: NavItem; active: boolean
           "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary",
       )}
     >
-      <LinkIcon icon={item.icon} />
+      <Icon className="size-5" aria-hidden />
       <span>
         {item.label}
         {counter}
-        <LinkPending />
       </span>
     </Link>
   );
@@ -153,10 +142,10 @@ const bottomItemClass =
 const bottomActiveClass =
   "font-semibold text-primary before:absolute before:inset-x-3 before:top-0 before:h-[3px] before:rounded-b-full before:bg-primary";
 
-function BottomIcon({ icon, active }: { icon: NavItem["icon"]; active: boolean }) {
+function BottomIcon({ icon: Icon, active }: { icon: NavItem["icon"]; active: boolean }) {
   return (
     <span className={cn("rounded-full px-4 py-1 transition-colors duration-150 ease-out", active && "bg-sidebar-accent")}>
-      <LinkIcon icon={icon} />
+      <Icon className="size-5" aria-hidden />
     </span>
   );
 }
@@ -178,7 +167,6 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
             <li key={item.href} className="flex flex-1">
               <Link
                 href={item.href}
-                prefetch={item.isHeavy ? false : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(bottomItemClass, active && bottomActiveClass)}
               >
@@ -186,7 +174,6 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
                 <span data-corner>
                   {item.label}
                   {counters[item.href]}
-                  <LinkPending />
                 </span>
               </Link>
             </li>
@@ -216,7 +203,6 @@ function BottomBar({ pathname, items, more, allowed, counters, help }: NavProps 
               <SheetHeader className="pr-14">
                 <SheetTitle>Mais opções</SheetTitle>
               </SheetHeader>
-              {/* Loaded ahead, the heavy one too, but only with the sheet open: it closes on the tap, and the sign with it. */}
               <ul className="min-h-0 overflow-y-auto px-2 pb-4">
                 {help}
                 {more.filter(allowed).map((item) => {
