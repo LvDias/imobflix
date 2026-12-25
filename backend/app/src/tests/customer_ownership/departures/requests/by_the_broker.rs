@@ -761,6 +761,32 @@ async fn who_anonymizes_here_may_tell_the_agency_that_never_learns_of_the_accoun
     assert_eq!(status, 204, "{answer}");
 }
 
+/// Two clicks at once, and a page that sends it again because the answer was lost.
+#[sqlx::test(migrations = false)]
+async fn telling_the_agency_again_leaves_one_request(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let (of_bia, contact) = arrived(&asked).await;
+    let from = arrived_from(&asked, &of_bia, contact).await;
+    let uri = format!(
+        "/api/departures/{}/customers/{}/requests",
+        from[0]["departure_id"].as_str().unwrap(),
+        from[0]["contact_id"].as_str().unwrap()
+    );
+    let send = || call(&asked.router, &of_bia, "POST", &uri, erasure());
+    let twice = one_behind_the_other(&asked.pool, send(), send()).await;
+    assert_eq!(twice, (SENT, SENT));
+    assert_eq!(send().await, SENT);
+    let recorded = "SELECT concat_ws(' ', \
+         (SELECT count(*) FROM customers.broker_requests), \
+         (SELECT count(*) FROM customers.owner_notices WHERE kind = 'customer_request'), \
+         (SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%customer_request_id%'))";
+    assert_eq!(text(&asked.pool, recorded).await, "1 1 1");
+
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(send().await.0, 404, "erased there");
+    assert_eq!(asked.passed_on().await.len(), 0);
+}
+
 #[sqlx::test(migrations = false)]
 async fn only_who_left_reads_where_a_customer_arrived_from(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
