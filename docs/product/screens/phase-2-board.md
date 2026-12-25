@@ -124,9 +124,9 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 - The board refreshes every 30 s and when the window gets the focus back. It waits while a card is held, a dialog is open or a move is being saved. Scroll and focus stay; a refresh is not announced.
 - If the focused card is gone, focus goes to the heading of its column.
-- **409 on a move:** the card goes to its current place, and a toast says "Este negócio foi alterado por outra pessoa. O quadro já mostra a versão atual.". If a "Mover para" sheet was open, it closes.
+- **409 on a move:** the card goes to its current place, and a toast says "Este negócio mudou em outro lugar. O quadro já mostra a versão atual." †. It blames nobody: most times it was the same person, in another tab, or in a try whose answer was lost. If a "Mover para" sheet was open, it closes.
 - **404:** the card leaves: "Este negócio foi removido.".
-- **Network failure:** the card goes back: "Não foi possível mover. Verifique sua conexão e tente de novo.". With a 5xx, the second sentence of `access-shared.md`.
+- **No answer (network failure or 5xx):** the move may have been saved. The card goes back, the board is read again, and a toast says "Não deu para confirmar se o negócio foi movido. Verifique sua conexão e confira a etapa antes de repetir." †, or "… Confira a etapa antes de repetir." with a 5xx. It says nothing of what the board shows, because reading it again may fail too. "Mover para" stays open: "… toque de novo em Mover, sem mudar nada: ele não será movido duas vezes." † The version of the deal keeps that promise.
 - Refresh fails with cards on screen: they stay, and a line above the board says "Não foi possível atualizar. Última atualização às 14:05." with "Tentar novamente".
 
 ## List view (`?ver=lista`)
