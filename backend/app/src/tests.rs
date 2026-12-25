@@ -39,6 +39,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod agency_deal_links;
 mod agency_property_people;
 mod assistant_chat;
 mod assistant_conversations;
@@ -64,6 +65,7 @@ mod property_files;
 mod property_owners;
 mod property_rental_months;
 mod property_rentals;
+mod property_side_requests;
 mod rental_money;
 mod restore;
 mod restore_owners;
@@ -267,6 +269,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
@@ -1543,6 +1546,7 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
         "DELETE FROM properties.properties",
+        "DELETE FROM properties.side_requests",
         "UPDATE properties.price_changes SET to_cents = 1",
         "DELETE FROM properties.history",
         "DELETE FROM properties.developments",

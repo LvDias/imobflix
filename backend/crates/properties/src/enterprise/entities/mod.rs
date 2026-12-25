@@ -9,6 +9,7 @@ mod property;
 mod rental;
 mod rental_file;
 mod rental_month;
+mod side_request;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -41,3 +42,4 @@ pub use rental_month::{
     MonthPick, MonthRecords, MonthRefusal, MonthSheet, MonthSituation, MonthSums, Receipt,
     RentalMonth, check_control, days_late, due_on, first_month_bounds,
 };
+pub use side_request::{SideChange, SideRequest, TeamMember};

@@ -57,6 +57,12 @@ options!(Category {
     Farm = "farm",
 });
 options!(BelongsTo { Agency = "agency", Captor = "captor" });
+options!(SideRequestStatus {
+    Open = "open",
+    Accepted = "accepted",
+    Refused = "refused",
+    Cancelled = "cancelled",
+});
 options!(TaxPeriod { Monthly = "monthly", Yearly = "yearly" });
 options!(Guarantee {
     Deposit = "deposit",
@@ -83,6 +89,7 @@ options!(Section {
     Owners = "owners",
     RegistryNumber = "registry_number",
     Captor = "captor",
+    Side = "side",
 });
 
 options!(DocumentKind {

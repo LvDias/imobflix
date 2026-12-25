@@ -3,7 +3,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use customers::{HeldContact, Limits, NamedContact, OPENINGS_PER_PERSON, REVEALS_PER_PERSON};
 use properties::{
-    Entering, HeldCustomer, OwnerContact, OwnerDirectory, OwnerLock, RevealLimit, UnseenPerson,
+    Entering, HeldCustomer, NamedCustomer, OwnerContact, OwnerDirectory, OwnerLock, RevealLimit,
+    UnseenPerson,
 };
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::{PgConnection, PgPool};
@@ -116,6 +117,22 @@ impl OwnerLock for CustomersAsOwners {
         let (seen, referred) = (&entering.seen, &entering.referred);
         let contacts = customers::hold_for_rental(conn, actor, seen, referred).await?;
         Ok(held(contacts))
+    }
+
+    async fn read_named(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+        is_held: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError> {
+        let named = customers::read_named_in_record(conn, workspace_id, ids, is_held).await?;
+        let named = named.into_iter().map(|contact| NamedCustomer {
+            id: contact.id,
+            brought_by: contact.owner_member_id,
+            is_held: contact.is_asked_to_be_erased || contact.is_retained,
+        });
+        Ok(named.collect())
     }
 }
 

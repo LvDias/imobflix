@@ -525,6 +525,17 @@ pub(in crate::tests) async fn property_of(
     .execute(pool)
     .await
     .unwrap();
+    // As a registration does, or the next one by the API would take the same code.
+    sqlx::query(
+        "INSERT INTO properties.code_counters AS counter (workspace_id, last_number) \
+         SELECT workspace_id, code_number FROM properties.properties WHERE id = $1 \
+         ON CONFLICT (workspace_id) \
+         DO UPDATE SET last_number = greatest(counter.last_number, excluded.last_number)",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
     for owner in owners {
         sqlx::query("INSERT INTO properties.owners VALUES ($1, $2, $3, $2, now())")
             .bind(workspace_id)

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DealCounts, PropertyDeals } from "@/features/customers/board/components/property-deals";
+import { CreateDeal, DealCounts, PropertyDeals } from "@/features/customers/board/components/property-deals";
 import { AuthorizationSection } from "@/features/customers/properties/components/authorization-section";
-import { ChangeCaptor } from "@/features/customers/properties/components/change-captor";
+import { CaptorActions } from "@/features/customers/properties/components/captor-actions";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
 import { RegistryNumberSection } from "@/features/customers/properties/components/registry-number-section";
@@ -13,7 +13,7 @@ import { HeaderAction } from "./header-action";
 
 export const metadata: Metadata = { title: "Imóvel" };
 
-const deals = { Create: HeaderAction, Counts: DealCounts };
+const deals = { Create: HeaderAction, CreateOfTeam: CreateDeal, OfTeam: PropertyDeals, Counts: DealCounts };
 
 const extra: ExtraSection[] = [
   {
@@ -66,7 +66,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Suspense>
       {params.then(({ id }) => (
-        <PropertyPage key={id} id={id} extra={extra} deals={deals} Notice={RentalEndAlert} Captor={ChangeCaptor} />
+        <PropertyPage key={id} id={id} extra={extra} deals={deals} Notice={RentalEndAlert} Captor={CaptorActions} />
       ))}
     </Suspense>
   );

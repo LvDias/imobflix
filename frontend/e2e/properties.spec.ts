@@ -109,6 +109,9 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
   await page.route("**/api/properties/*-notices?*", (route) =>
     route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 0 } } }),
   );
+  await page.route("**/api/properties/side-requests?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 0 } } }),
+  );
   await page.route("**/api/properties/places", (route) =>
     route.fulfill({ json: { data: [{ state: "GO", city: "Goiânia", districts: ["Centro", "Setor Bueno"] }] } }),
   );
@@ -635,7 +638,9 @@ for (const width of [320, 1280]) {
       await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeFocused();
       await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${other}.`);
       for (const secret of secrets) await expect(main(page)).not.toContainText(secret);
-      await expect(page.getByRole("button", { name: /^Editar|Mudar situação|Criar negócio/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
+      // Whoever sees the property may still sell it.
+      await expect(page.getByRole("button", { name: "Criar negócio" }).first()).toBeVisible();
       await expectAccessible(page, width);
     });
   }
@@ -679,3 +684,67 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await sheet(page, "Editar Descrição").getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeFocused();
 });
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the change of whose the property is, asked and answered, at ${width}px ${colorScheme}`, async ({ page }) => {
+      await serve(page);
+      const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
+      const listing = { belongs_to: "agency" as const, captor, is_captor: false, sees_everything: true, can_edit: true, can_change_captor: true };
+      const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions, role: "admin" };
+      const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "admin" }];
+      await page.route("**/api/me", (route) =>
+        route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces, workspace } } }),
+      );
+      const refusal = "Este imóvel não pode mudar de lado agora. Fale com o titular ou um administrador.";
+      let request: Schemas["PropertySideRequestDto"] | undefined;
+      const sent: string[] = [];
+      await page.route(new RegExp(`/api/properties/${id(1)}(/overview)?$`), (route) =>
+        route.fulfill({ json: { data: { ...record, listing } } }),
+      );
+      await page.route("**/api/properties/side-requests?**", (route) =>
+        route.fulfill({ json: { data: request ? [request] : [], meta: { page: 1, per_page: 1, total: request ? 1 : 0 } } }),
+      );
+      await page.route(`**/api/properties/${id(1)}/side-requests**`, (route) => {
+        sent.push(JSON.stringify(route.request().postDataJSON()));
+        request = {
+          id: id(90),
+          property: { id: id(1), code: "IM-0001", title: record.title },
+          belongs_to: "captor",
+          captor,
+          requested_by: captor,
+          answered_by: null,
+          status: "open",
+          created_at: "2026-12-24T15:00:00Z",
+          answered_at: null,
+          can_answer: true,
+          can_cancel: false,
+        };
+        return route.fulfill({ status: 201, json: { data: request } });
+      });
+      await page.route(`**/api/properties/${id(1)}/side-requests/${id(90)}/accept`, (route) =>
+        route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message: refusal } } }),
+      );
+      await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+      const listed = page.getByRole("region", { name: "Captação" });
+      const dialog = page.getByRole("alertdialog");
+      const rule = `Só dá para passar o imóvel a ${captor.name} se ${captor.name} trouxe os proprietários`;
+
+      await listed.getByRole("button", { name: /^Pedir mudança/ }).press("Enter");
+      await expect(dialog).toContainText(rule);
+      await expectAccessible(page, width);
+      await dialog.getByRole("button", { name: "Enviar pedido" }).press("Enter");
+      await expect(listed.getByRole("heading", { name: /^Pedido para passar o imóvel para Caio/ })).toBeFocused();
+      expect(sent).toEqual(['{"belongs_to":"captor"}']);
+      await expectAccessible(page, width);
+
+      await listed.getByRole("button", { name: "Aceitar" }).press("Enter");
+      await expect(dialog).toContainText(rule);
+      await expectAccessible(page, width);
+      await dialog.getByRole("button", { name: "Aceitar pedido" }).press("Enter");
+      await expect(listed.getByRole("alert")).toHaveText(refusal);
+      await expect(listed.getByRole("alert").locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
+      await expectAccessible(page, width);
+    });
+  }
+}

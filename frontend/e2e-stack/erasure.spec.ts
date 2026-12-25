@@ -90,7 +90,7 @@ async function openQuestion(page: Page, customer: { id: string; name: string }) 
   await row.getByRole("link", { name: /^Responder/ }).click();
   await expect(page).toHaveURL(`${webUrl}/clientes/${customer.id}`);
   await expect(heading(page, question, 3)).toBeVisible();
-  await expect(page.getByText(/^Um negócio foi fechado com o cliente depois do pedido\./)).toBeVisible();
+  await expect(page.getByText(/^Um negócio foi fechado .*depois do pedido/)).toBeVisible();
   await button(page, "Responder").click();
   return page.getByRole("dialog", { name: "Responder sobre o negócio fechado" });
 }

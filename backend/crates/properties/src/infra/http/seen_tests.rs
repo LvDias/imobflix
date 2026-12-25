@@ -14,6 +14,7 @@ use shared_kernel::{Storage, UseCaseError};
 
 use super::rental::tests::{ASSISTANT, Scene, WHOLE, in_days};
 use super::*;
+use crate::application::ports::Member;
 use crate::application::usecases::property::{READ, READ_DOCUMENTS, WRITE};
 use crate::enterprise::entities::{Authorization, Document, Photo, RentalFile};
 use crate::infra::images::tests::jpg;
@@ -25,6 +26,8 @@ const RESTORATION: &str = "POST /properties/{id}/restoration";
 
 /// Only who manages the account does it, whatever the property is.
 const CAPTOR: &str = "PUT /properties/{id}/captor";
+/// The requests to change side: of them, even who sees the overview is told nothing.
+const SIDE: &str = "/side-requests";
 const ASKS_TO_MANAGE: [&str; 2] = [CAPTOR, "DELETE /properties/{id}/rentals/{rental_id}"];
 
 struct Sent {
@@ -70,11 +73,11 @@ fn writes() -> Vec<String> {
         let reads = method == "GET" || is_read;
         !reads && OPEN_TO_AGENCIES.contains(&(method, path))
     });
-    assert_eq!(routes.len(), 29);
+    assert_eq!(routes.len(), 33);
     routes
 }
 
-async fn wait_for_locks(pool: &PgPool, expected: i64) {
+async fn wait_for_locks(pool: &PgPool, expected: i64, case: &str) {
     for _ in 0..1_000 {
         let waiting: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM pg_stat_activity \
@@ -88,7 +91,7 @@ async fn wait_for_locks(pool: &PgPool, expected: i64) {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("fewer than {expected} waited for a lock");
+    panic!("{case}: fewer than {expected} waited for a lock");
 }
 
 impl Hidden {
@@ -151,7 +154,63 @@ impl Hidden {
             let found = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
             hidden.ids.insert(id, found);
         }
+        hidden.ids.insert("request_id", Uuid::now_v7().to_string());
+        let flat = hidden.id("id").parse().unwrap();
         hidden
+            .asked(flat, "agency", [Uuid::now_v7(), Uuid::now_v7()])
+            .await;
+        hidden
+    }
+
+    /// The only request there is, open, by the second of the two.
+    async fn asked(&self, property: Uuid, to: &str, [captor, asks]: [Uuid; 2]) {
+        let pool = &self.scene.api.pool;
+        let gone = sqlx::query("DELETE FROM properties.side_requests");
+        gone.execute(pool).await.unwrap();
+        let asked = "INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, \
+                     captor_member_id, requested_by_member_id, created_at) \
+                     VALUES ($1::uuid, $2, $3, $4, $5, $6, now())";
+        let asked = sqlx::query(asked).bind(self.id("request_id"));
+        let asked = asked.bind(self.scene.owner.workspace_id()).bind(property);
+        let asked = asked.bind(to).bind(captor).bind(asks);
+        asked.execute(pool).await.unwrap();
+    }
+
+    /// What `who` sends to do it in `twin`, with somebody of the agency to answer and to be answered.
+    async fn asking(&self, route: &str, twin: Uuid, who: &Actor) -> Sent {
+        let (pool, api) = (&self.scene.api.pool, &self.scene.api);
+        let listing =
+            "SELECT belongs_to, captor_member_id FROM properties.properties WHERE id = $1";
+        let listing = sqlx::query_as(listing).bind(twin).fetch_one(pool);
+        let (belongs_to, captor): (Option<String>, Option<Uuid>) = listing.await.unwrap();
+        let (captor, manager) = (captor.unwrap_or_else(Uuid::now_v7), Uuid::now_v7());
+        for (id, permissions) in [(captor, &BROKER[..]), (manager, &WHOLE[..])] {
+            let (user_id, name) = (Uuid::now_v7(), "Pessoa Inventada".into());
+            let member = Member { id, user_id, name };
+            api.members.add(self.scene.owner.workspace_id(), member);
+            api.members.allow(id, permissions);
+        }
+        for person in [self.scene.rui, self.scene.lia] {
+            api.owners.bring(person, captor);
+        }
+        let to = match belongs_to.as_deref() {
+            Some("captor") => "agency",
+            _ => "captor",
+        };
+        let who = who.agency_member_id().unwrap_or(captor);
+        let other = if who == captor { manager } else { captor };
+        let asks = if route.ends_with("/cancel") {
+            who
+        } else {
+            other
+        };
+        self.asked(twin, to, [captor, asks]).await;
+        if !route.ends_with(SIDE) {
+            return only("");
+        }
+        let free = sqlx::query("DELETE FROM properties.side_requests");
+        free.execute(pool).await.unwrap();
+        with(json!({ "belongs_to": to }))
     }
 
     fn keep(&mut self, id: &'static str, saved: &Value) {
@@ -265,6 +324,8 @@ impl Hidden {
             ("PATCH", "") => with(json!({ "version": 1 })),
             ("PUT", "/status") => with(json!({ "version": 1, "status": "reserved" })),
             ("PUT", "/captor") => with(json!({ "version": 1, "member_id": key })),
+            ("POST", SIDE) => with(json!({ "belongs_to": "agency" })),
+            ("POST", path) if path.starts_with(SIDE) => only(""),
             ("PUT", "/owners") => with(json!({ "version": 1, "contact_ids": [scene.rui] })),
             ("PUT", "/registry-number") => {
                 with(json!({ "version": 1, "registry_number": "54321" }))
@@ -352,7 +413,7 @@ impl Hidden {
 
     /// What each open route that writes takes to do it, with the version of now, and the property it is sent
     /// to: `twin` where the rental of the other one would refuse it.
-    async fn valid(&self, route: &str, twin: Uuid) -> (Sent, Option<Uuid>) {
+    async fn valid(&self, route: &str, twin: Uuid, who: &Actor) -> (Sent, Option<Uuid>) {
         let pool = &self.scene.api.pool;
         let back =
             "UPDATE properties.properties SET deleted_at = NULL, removed_by_member_id = NULL";
@@ -407,6 +468,7 @@ impl Hidden {
             }
             ("POST", "/documents") => sent("?kind=other", JSON, PDF.into()),
             ("PUT", "/captor") => with(json!({ "version": version, "member_id": key })),
+            ("POST", path) if path.starts_with(SIDE) => self.asking(route, twin, who).await,
             ("PUT", "/owners") => {
                 let owners = [self.scene.rui, self.scene.lia];
                 with(json!({ "version": version, "contact_ids": owners }))
@@ -545,6 +607,7 @@ impl Hidden {
             "rental_months",
             "rental_month_records",
             "history",
+            "side_requests",
         ]
         .map(|table| {
             format!("(SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM properties.{table} t)")
@@ -620,7 +683,7 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
         hidden.belongs(belongs_to, captor).await;
         let before = hidden.trace().await;
         let mut refused = writes();
-        refused.retain(|route| route != RESTORATION);
+        refused.retain(|route| route != RESTORATION && !route.contains(SIDE));
         // It only calculates, for who may end the rental.
         refused.push("POST /properties/{id}/rentals/{rental_id}/penalty-previews".into());
         for route in &routes {
@@ -920,18 +983,19 @@ async fn who_stops_being_the_captor_meanwhile_writes_nothing(pool: PgPool) {
                 continue;
             }
             hidden.belongs(belongs_to, captor_id).await;
-            let (sent, to) = hidden.valid(&route, twin).await;
+            let (sent, to) = hidden.valid(&route, twin, who).await;
             let before = hidden.trace().await;
             let mut giving = pool.begin().await.unwrap();
             let given = sqlx::query(GIVE).bind(colleague);
             given.execute(&mut *giving).await.unwrap();
             let (answer, ()) = tokio::join!(hidden.answer(who, &route, sent, to), async {
-                wait_for_locks(&pool, 1).await;
+                wait_for_locks(&pool, 1, &route).await;
                 giving.commit().await.unwrap();
             });
             // The team does not see a removed one.
             let expected = match (route.as_str(), expected) {
                 (RESTORATION, 403) => 404,
+                (route, 403) if route.contains(SIDE) => 404,
                 (_, expected) => expected,
             };
             assert_eq!(answer.0, expected, "{belongs_to} {route} {}", answer.1);
@@ -969,17 +1033,27 @@ async fn a_property_whose_broker_leaves_meanwhile_is_written_by_nobody(pool: PgP
             if is_removal && who.user_id() == manager.user_id() {
                 continue;
             }
+            // Refused by the permission alone, before anything is locked.
+            if ASKS_TO_MANAGE.contains(&route.as_str()) && who.user_id() == captor.user_id() {
+                hidden.belongs("captor", captor_id).await;
+                let (sent, to) = hidden.valid(&route, twin, who).await;
+                let before = hidden.trace().await;
+                let answer = hidden.answer(who, &route, sent, to).await;
+                assert_eq!(answer.0, 403, "{route} {}", answer.1);
+                assert_eq!(hidden.trace().await, before, "{route}");
+                continue;
+            }
             for is_meanwhile in [true, false] {
                 let case = format!("{route}, gone: {has_gone}, meanwhile: {is_meanwhile}");
                 hidden.belongs("captor", captor_id).await;
-                let (sent, to) = hidden.valid(&route, twin).await;
+                let (sent, to) = hidden.valid(&route, twin, who).await;
                 let before = hidden.trace().await;
                 let mut leaving = pool.begin().await.unwrap();
                 let left = sqlx::query(leave).bind(has_gone);
                 left.execute(&mut *leaving).await.unwrap();
                 let answer = if is_meanwhile {
                     let (answer, ()) = tokio::join!(hidden.answer(who, &route, sent, to), async {
-                        wait_for_locks(&pool, 1).await;
+                        wait_for_locks(&pool, 1, &case).await;
                         leaving.commit().await.unwrap();
                     });
                     answer
@@ -1016,24 +1090,24 @@ async fn a_change_of_the_captor_waits_for_each_write_under_way(pool: PgPool) {
     };
     for route in writes() {
         hidden.belongs("agency", captor_id).await;
-        let (sent, to) = hidden.valid(&route, twin).await;
+        let who = match ASKS_TO_MANAGE.contains(&route.as_str()) {
+            true => &manager,
+            false => &captor,
+        };
+        let (sent, to) = hidden.valid(&route, twin, who).await;
         let before = events().await;
         let mut held = pool.begin().await.unwrap();
         // Where every write ends, with the property already locked.
         let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
         stop.execute(&mut *held).await.unwrap();
         let give = async {
-            wait_for_locks(&pool, 1).await;
+            wait_for_locks(&pool, 1, &route).await;
             let given = sqlx::query(GIVE).bind(Uuid::now_v7());
             given.execute(&pool).await.unwrap();
         };
         let release = async {
-            wait_for_locks(&pool, 2).await;
+            wait_for_locks(&pool, 2, &route).await;
             held.commit().await.unwrap();
-        };
-        let who = match ASKS_TO_MANAGE.contains(&route.as_str()) {
-            true => &manager,
-            false => &captor,
         };
         let (answer, (), ()) = tokio::join!(hidden.answer(who, &route, sent, to), give, release);
         // Some answers read the property again after the write, when it already is of another one.
@@ -1051,9 +1125,10 @@ async fn an_individual_account_writes_without_the_locks_of_an_agency(pool: PgPoo
     hidden.open_to_agencies();
     let twin = hidden.twin().await;
     for route in writes() {
-        let (sent, to) = hidden.valid(&route, twin).await;
-        let (status, answer) = hidden.answer(&hidden.scene.owner, &route, sent, to).await;
-        if route == CAPTOR {
+        let who = &hidden.scene.owner;
+        let (sent, to) = hidden.valid(&route, twin, who).await;
+        let (status, answer) = hidden.answer(who, &route, sent, to).await;
+        if route == CAPTOR || route.contains(SIDE) {
             assert_eq!(status, 403, "{answer}");
             continue;
         }
@@ -1124,7 +1199,7 @@ async fn a_file_already_sent_leaves_the_storage_when_the_captor_changed(pool: Pg
         "POST /properties/{id}/rentals/{rental_id}/files",
     ] {
         hidden.belongs("agency", captor_id).await;
-        let (sent, to) = hidden.valid(route, twin).await;
+        let (sent, to) = hidden.valid(route, twin, &captor).await;
         let before = hidden.trace().await;
         let answer = hidden.answer(&captor, route, sent, to).await;
         assert_eq!(answer.0, 403, "{route} {}", answer.1);
@@ -1268,6 +1343,17 @@ async fn a_deal_says_of_the_owners_only_to_who_sees_the_whole_property(pool: PgP
         (hidden.person(&ASSISTANT, Uuid::now_v7()), &None),
     ] {
         assert_eq!(&owners(&who).await, expected);
+    }
+    // Of a property of a broker, the team is told nothing.
+    hidden.belongs("captor", captor).await;
+    for (who, is_told) in [
+        (hidden.person(&BROKER, captor), true),
+        (hidden.person(&WHOLE, Uuid::now_v7()), true),
+        (hidden.person(&BROKER, Uuid::now_v7()), false),
+        (hidden.person(&ASSISTANT, Uuid::now_v7()), false),
+    ] {
+        let copy = deal_copy(&pool, &who, id).await.unwrap();
+        assert_eq!(copy.is_some(), is_told);
     }
 }
 

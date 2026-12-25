@@ -66,6 +66,7 @@ const deal = (tail: string, name: string): Schemas["DealDto"] => ({
   contract_url: null,
   description: null,
   erasure_request_ids: [],
+  is_link_unavailable: false,
   leads: [],
   missing: null,
   parties: [{ contact_id: uuid(tail === "d1" ? "b1" : "b2"), name, role: "buyer", is_main: true, whatsapp: "+5562999990000" }],

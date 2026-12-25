@@ -2,6 +2,7 @@ use shared_kernel::{Actor, AuditAction, Channel};
 
 use super::*;
 use crate::application::audit::{duplicate_dismissed, lead_form_event};
+use crate::application::ports::fakes::InMemoryPropertyDirectory;
 use crate::application::queries::{DealFilter, DealQuery, DealSort};
 use crate::application::repositories::traits::{LeadFormRepository, SiteSubmission};
 use crate::application::scope::Scope;
@@ -113,7 +114,11 @@ async fn a_visitor_enters_at_the_top_of_novo_and_comes_back_to_the_same_deal(poo
     site.repository.receive(&first).await.unwrap();
     assert_eq!(site.counts().await, [2, 2, 1, 1]);
 
-    let query = PostgresDealQuery::new(pool.clone(), no_properties());
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
     let filter = DealFilter::default();
     let page = PageRequest::default();
     let (cards, _) = query

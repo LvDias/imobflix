@@ -19,9 +19,6 @@ pub async fn property_to_link(
     id: Uuid,
 ) -> Result<RegisteredProperty, UseCaseError> {
     let refuse = |message| UseCaseError::validation("property_id", message);
-    if actor.agency_member_id().is_some() {
-        return Err(refuse("Este imóvel não está mais cadastrado."));
-    }
     actor.require(READ_PROPERTIES)?;
     let property = properties
         .find(actor, id)
@@ -36,19 +33,20 @@ pub async fn property_to_link(
     Ok(property)
 }
 
+/// In an agency, one that was removed is as one that the person does not see any more: the answer says neither.
 pub async fn linked_property(
     properties: &dyn PropertyDirectory,
     actor: &Actor,
     id: Option<Uuid>,
 ) -> Result<Option<RegisteredProperty>, UseCaseError> {
-    match id {
-        Some(id)
-            if actor.agency_member_id().is_none() && actor.require(READ_PROPERTIES).is_ok() =>
-        {
-            properties.find(actor, id).await
-        }
-        _ => Ok(None),
-    }
+    let Some(id) = id.filter(|_| actor.require(READ_PROPERTIES).is_ok()) else {
+        return Ok(None);
+    };
+    let found = properties.find(actor, id).await?;
+    let is_hidden = |property: &RegisteredProperty| {
+        actor.agency_member_id().is_some() && (property.is_removed || property.is_anonymized)
+    };
+    Ok(found.filter(|property| !is_hidden(property)))
 }
 
 pub fn sees_developments(properties: &dyn PropertyDirectory, actor: &Actor) -> bool {

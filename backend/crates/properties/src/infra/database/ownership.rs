@@ -28,6 +28,7 @@ use uuid::Uuid;
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
+use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::{Photo, property_code};
@@ -207,6 +208,30 @@ pub async fn export_owned(
         .collect()
 }
 
+/// Everybody whom the property names, by id.
+pub(super) async fn list_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT o.contact_id AS id FROM properties.owners o WHERE o.workspace_id = $1 AND o.property_id = $2 \
+         UNION SELECT s.contact_id FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = $1 AND a.property_id = $2 \
+         UNION SELECT t.contact_id FROM properties.rentals r JOIN properties.rental_parties t \
+         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 \
+         UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND m.contact_id IS NOT NULL ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own.
 /// Nobody can become an owner, give an authorization or enter a rental meanwhile, because the caller holds the
 /// contact.
@@ -218,8 +243,8 @@ pub async fn lock_owned(
     lock_linked(conn, workspace_id, &[contact_id], None).await
 }
 
-/// All that a departure may change: the ones of the customers it holds, and the ones that `leaver` captures, of
-/// both sides and also removed.
+/// All that a departure may change: the ones of the customers it holds, the ones that `leaver` captures, of both
+/// sides and also removed, and the ones of others that they asked to change side.
 pub async fn lock_for_departure(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -257,7 +282,9 @@ async fn lock_linked(
 ) -> Result<(), UseCaseError> {
     let lock = format!(
         "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (p.captor_member_id = $3 OR {}) ORDER BY p.id FOR UPDATE",
+         AND (p.captor_member_id = $3 OR p.id IN (SELECT s.property_id FROM properties.side_requests s \
+         WHERE s.workspace_id = $1 AND s.requested_by_member_id = $3 AND s.status = 'open') OR {}) \
+         ORDER BY p.id FOR UPDATE",
         linked_to("$2")
     );
     sqlx::query(AssertSqlSafe(lock))
@@ -417,6 +444,7 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
+    cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =

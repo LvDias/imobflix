@@ -72,8 +72,8 @@ mod tests {
                     is_captor,
                     sees_everything: true,
                     can_edit: true,
-                    // Until the route that changes it opens.
-                    can_change_captor: false,
+                    // Who manages the account, and only of the agency's own (criterion 45).
+                    can_change_captor: !is_captor && side == BelongsTo::Agency,
                 };
                 assert_eq!(listing, expected);
                 assert_eq!(scene.overview(reader, id).await.unwrap().listing, expected);

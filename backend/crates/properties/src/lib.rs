@@ -22,8 +22,8 @@ pub use infra::database::ownership::{
     lock_owned, lock_waiting, move_owner, owns_any, waiting_leave, would_waiting_leave,
 };
 pub use infra::database::{
-    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, OwnerLock,
-    deal_copy, developer_names, development_copy, hold_development, hold_property,
+    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
+    OwnerLock, deal_copy, developer_names, development_copy, hold_development, hold_property,
     hold_property_owners, linked_floor_plans, property_owners, refuse_own_properties,
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};

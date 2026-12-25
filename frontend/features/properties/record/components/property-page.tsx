@@ -62,6 +62,7 @@ const sections = {
   description: { id: "descricao", title: "Descrição" },
   notes: { id: "anotacoes", title: "Anotações internas" },
   history: { id: "historico", title: "Histórico" },
+  deals: { id: "negocios", title: "Negócios" },
   removal: { id: "remover", title: "Remover imóvel" },
 };
 type SectionName = keyof typeof sections;
@@ -175,12 +176,13 @@ export function PropertyPage({
           before={<BackLink href="/imoveis">Imóveis</BackLink>}
           details={shown && <PropertyDetails property={shown} />}
           actions={
-            property &&
-            !property.anonymized_at && (
+            property && !property.anonymized_at ? (
               <>
                 {deals && <deals.Create property={property} />}
                 {canEdit && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
               </>
+            ) : (
+              overview && hasOnlyOverview && deals && hasSale(overview.purpose) && <deals.CreateOfTeam property={overview} />
             )
           }
         />
@@ -208,7 +210,7 @@ export function PropertyPage({
             Não foi possível carregar o resto da ficha.
           </LoadFailure>
         )}
-        {overview && !property && (hasOnlyOverview || recordQuery.isError) && <Overview overview={overview} />}
+        {overview && !property && (hasOnlyOverview || recordQuery.isError) && <Overview overview={overview} Deals={deals?.OfTeam} />}
         {property?.anonymized_at && (
           <Alert role="note">
             <Info aria-hidden />
@@ -252,14 +254,16 @@ const withSide = "lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:
 const sideClass = "min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1";
 const mainClass = "min-w-0 space-y-6 lg:col-start-1";
 
-function Overview({ overview }: { overview: PropertyOverview }) {
+function Overview({ overview, Deals }: { overview: PropertyOverview; Deals: DealSlots["OfTeam"] | undefined }) {
+  const seesDeals = useCurrentUser().data?.workspace?.permissions.includes("customer:read") && Deals;
   const { listing, prices, features, location, description } = sections;
   return (
     <>
-      <SectionJump sections={[listing, prices, features, location, description]} />
+      <SectionJump sections={[listing, ...(seesDeals ? [sections.deals] : []), prices, features, location, description]} />
       <div className={cn(grid, withSide)}>
         <div className={sideClass}>
           <ListingSection {...listing} listing={overview.listing} />
+          {seesDeals && Deals && <Deals {...sections.deals} property={overview} />}
         </div>
         <div className={mainClass}>
           <OverviewSections overview={overview} headings={sections} />

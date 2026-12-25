@@ -17,6 +17,7 @@ type Picked = {
   use: "residential" | "commercial" | null;
   type: string;
   sale_price_cents: number | null;
+  listing: PropertySummary["listing"];
 };
 
 function resultText(total: number) {
@@ -42,7 +43,7 @@ export function PropertySearch({ onPick, ...props }: SearchProps<Picked>) {
 }
 
 function Row({ property, onPick }: { property: PropertySummary; onPick: (property: Picked) => void }) {
-  const { category, code, district, id, purpose, sale_price_cents, status, title } = property;
+  const { category, code, district, id, listing, purpose, sale_price_cents, status, title } = property;
   const content = (
     <>
       <span className="line-clamp-2 font-semibold wrap-anywhere">{title}</span>
@@ -73,6 +74,7 @@ function Row({ property, onPick }: { property: PropertySummary; onPick: (propert
           use: dealUseOf(category),
           type: categoryLabels[category],
           sale_price_cents: sale_price_cents ?? null,
+          listing,
         })
       }
     >

@@ -9,11 +9,20 @@ use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit, 
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {
     members: Mutex<Vec<(Uuid, Member)>>,
+    permissions: Mutex<Vec<(Uuid, Vec<String>)>>,
 }
 
 impl InMemoryMemberDirectory {
     pub fn add(&self, workspace_id: Uuid, member: Member) {
         self.members.lock().unwrap().push((workspace_id, member));
+    }
+
+    pub fn allow(&self, member_id: Uuid, permissions: &[&str]) {
+        let permissions = permissions.iter().map(|name| name.to_string()).collect();
+        self.permissions
+            .lock()
+            .unwrap()
+            .push((member_id, permissions));
     }
 
     pub fn remove(&self, member_id: Uuid) {
@@ -28,6 +37,24 @@ impl MemberDirectory for InMemoryMemberDirectory {
         let members = self.members.lock().unwrap();
         let of_workspace = members.iter().filter(|(id, _)| *id == workspace_id);
         Ok(of_workspace.map(|(_, member)| member.clone()).collect())
+    }
+
+    async fn list_with(
+        &self,
+        workspace_id: Uuid,
+        permission: &str,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let mut ids = Vec::new();
+        for member in self.list_active(workspace_id).await? {
+            let permissions = self.permissions.lock().unwrap();
+            let is_theirs = |(id, names): &(Uuid, Vec<String>)| {
+                *id == member.id && names.iter().any(|name| name == permission)
+            };
+            if permissions.iter().any(is_theirs) {
+                ids.push(member.id);
+            }
+        }
+        Ok(ids)
     }
 }
 

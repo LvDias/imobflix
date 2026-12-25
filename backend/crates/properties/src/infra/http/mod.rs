@@ -15,6 +15,7 @@ mod registry_number;
 mod rental;
 mod rental_file;
 mod rental_month;
+mod side_request;
 
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/removed"),
     ("GET", "/properties/rental-notices"),
     ("GET", "/properties/rentals-of/{contact_id}"),
+    ("GET", "/properties/side-requests"),
     ("GET", "/properties/{id}"),
     ("GET", "/properties/{id}/authorizations"),
     ("GET", "/properties/{id}/authorizations/situation"),
@@ -78,6 +80,10 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     // These write, each one by `WriteDoor`.
     ("POST", "/properties"),
     ("PUT", "/properties/{id}/captor"),
+    ("POST", "/properties/{id}/side-requests"),
+    ("POST", "/properties/{id}/side-requests/{request_id}/accept"),
+    ("POST", "/properties/{id}/side-requests/{request_id}/refuse"),
+    ("POST", "/properties/{id}/side-requests/{request_id}/cancel"),
     ("PATCH", "/properties/{id}"),
     ("PUT", "/properties/{id}/status"),
     ("PUT", "/properties/{id}/registry-number"),
@@ -128,6 +134,7 @@ pub struct ApiDoc;
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = property::ApiDoc::openapi();
+        doc.merge(side_request::ApiDoc::openapi());
         doc.merge(photo::ApiDoc::openapi());
         doc.merge(document::ApiDoc::openapi());
         doc.merge(authorization::ApiDoc::openapi());
@@ -164,6 +171,7 @@ fn routes(context: &PropertiesContext) -> Router {
     let photos = photo_desk(context);
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
     property::router(context, covers.clone())
+        .merge(side_request::router(context))
         .merge(photo::router(photos))
         .merge(document::router(context))
         .merge(authorization::router(context))

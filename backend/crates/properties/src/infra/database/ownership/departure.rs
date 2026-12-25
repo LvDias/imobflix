@@ -144,6 +144,17 @@ pub async fn captor_leaves(
     .bind(now)
     .execute(&mut *conn)
     .await?;
+    // Nobody could answer what they asked, nor what was asked about a property that they captured.
+    sqlx::query(
+        "UPDATE properties.side_requests SET status = 'cancelled', answered_at = $4, answered_by_member_id = $3 \
+         WHERE workspace_id = $1 AND $2 IN (captor_member_id, requested_by_member_id) AND status = 'open'",
+    )
+    .bind(workspace_id)
+    .bind(captor)
+    .bind(actor.agency_member_id())
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
     let mut without_captor: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE properties.properties SET captor_member_id = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND captor_member_id = $2 AND belongs_to = 'agency' RETURNING id",

@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub struct PropertiesOfDeals {
     pub pool: PgPool,
     pub is_enabled: bool,
+    pub is_open_to_agencies: bool,
     pub has_developments: bool,
 }
 
@@ -28,7 +29,8 @@ impl PropertyDirectory for PropertiesOfDeals {
         actor: &Actor,
         id: Uuid,
     ) -> Result<Option<RegisteredProperty>, UseCaseError> {
-        if !self.is_enabled {
+        let is_open = actor.agency_member_id().is_none() || self.is_open_to_agencies;
+        if !self.is_enabled || !is_open {
             return Ok(None);
         }
         let found = properties::deal_copy(&self.pool, actor, id).await?;
