@@ -421,9 +421,10 @@ for (const width of [360, 1280]) {
     await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");
     // The whole sheet at once: where the scroll stops, the buttons that stay below cover part of a row.
     await page.setViewportSize({ width, height: 1600 });
-    await expect(sheet.getByLabel("Título", { exact: true })).toBeHidden();
-    for (const name of ["Exemplos prontos", "Usar um cartão", "Funções", "Título, formato e tamanho"]) await sheet.getByText(name).click();
     await expect(sheet.getByLabel("Título", { exact: true })).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Porcentagem (%)" })).toBeHidden();
+    for (const name of ["Exemplos prontos", "Usar um cartão", "Funções", "Formato e tamanho"]) await sheet.getByText(name).click();
+    await expect(sheet.getByRole("radio", { name: "Porcentagem (%)" })).toBeVisible();
     await expectAccessible(page, width);
     await sheet.getByRole("button", { name: "Pôr no painel" }).click();
     await expect(page.getByRole("region", { name: "Minha conta" })).toBeFocused();
@@ -441,7 +442,7 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await expect(page.getByRole("listbox", { name: "Sugestões" })).toBeVisible();
   await expectNothingLost(page);
   await page.keyboard.press("Escape");
-  await page.getByText("Título, formato e tamanho").click();
+  await page.getByText("Formato e tamanho").click();
   await expectNothingLost(page);
 });
 

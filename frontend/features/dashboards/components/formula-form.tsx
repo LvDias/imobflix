@@ -158,6 +158,9 @@ export function FormulaForm({
           )}
         </div>
       </section>
+      <FormField label="Título" help="Não escreva nome de pessoa.">
+        {(control) => <Input {...control} autoComplete="off" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} />}
+      </FormField>
       <div className="divide-y border-y">
         {examples.length > 0 && (
           <details className="group">
@@ -215,17 +218,14 @@ export function FormulaForm({
         <details className="group">
           <summary className={summary}>
             <span className="min-w-0">
-              Título, formato e tamanho
+              Formato e tamanho
               <span className="block text-xs font-normal wrap-anywhere text-muted-foreground">
-                {[shownTitle, units.find(({ value }) => value === unit)?.label, widthName(size.width)].filter(Boolean).join(" · ")}
+                {[units.find(({ value }) => value === unit)?.label, widthName(size.width)].filter(Boolean).join(" · ")}
               </span>
             </span>
             {arrow}
           </summary>
           <div className="space-y-6 pt-2 pb-4">
-            <FormField label="Título" help="Não escreva nome de pessoa.">
-              {(control) => <Input {...control} autoComplete="off" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} />}
-            </FormField>
             <RadioField legend="Mostrar como" value={unit} onValueChange={(format) => setChosen(format as Unit)} options={units} />
             <SizeFields card={{ ...start, ...size }} onChange={(part) => setSize({ ...size, ...part })} />
           </div>
