@@ -10185,7 +10185,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: everybody in the deal was anonymized */
+            /** @description refused: everybody in the deal was anonymized. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11341,7 +11341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file */
+            /** @description refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13785,7 +13785,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: late, already attached, or no longer open */
+            /** @description refused, with the message to show: late, already attached, or no longer open. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18057,6 +18057,15 @@ export interface operations {
             };
             /** @description Not a book this person can open */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22514,6 +22523,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Wrong type or too large */
             422: {
                 headers: {
@@ -22684,6 +22702,15 @@ export interface operations {
             };
             /** @description No workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description server_full, with the message to show: the disk is almost full */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23729,7 +23756,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, lost the data of its owner, or already has 100 */
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24082,7 +24109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed */
+            /** @description conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24294,7 +24321,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, or lost the data of its owner */
+            /** @description refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;

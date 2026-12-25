@@ -1823,7 +1823,7 @@
             }
           },
           "409": {
-            "description": "refused: everybody in the deal was anonymized",
+            "description": "refused: everybody in the deal was anonymized. server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
@@ -3340,7 +3340,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file",
+            "description": "refused, with the message to show: it needs no request, who brought the customer left the agency, one is already open, or the one before fell and this one needs the file. server_full, with the message to show: the disk is almost full, and without a file the request is registered",
             "content": {
               "application/json": {
                 "schema": {
@@ -6690,7 +6690,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: late, already attached, or no longer open",
+            "description": "refused, with the message to show: late, already attached, or no longer open. server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
@@ -12557,6 +12557,16 @@
               }
             }
           },
+          "409": {
+            "description": "server_full, with the message to show: the disk is almost full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Field file: wrong type, too large, too many lines, empty or unreadable. Field account or a column: not a valid choice",
             "content": {
@@ -18202,6 +18212,16 @@
               }
             }
           },
+          "409": {
+            "description": "server_full, with the message to show: the disk is almost full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Wrong type or too large",
             "content": {
@@ -18393,6 +18413,16 @@
           },
           "403": {
             "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
@@ -19798,7 +19828,7 @@
             }
           },
           "409": {
-            "description": "refused: the property was removed, lost the data of its owner, or already has 100",
+            "description": "refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
@@ -20307,7 +20337,7 @@
             }
           },
           "409": {
-            "description": "conflict: changed after the page was read. refused, with the message to show: the property is closed",
+            "description": "conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
@@ -20585,7 +20615,7 @@
             }
           },
           "409": {
-            "description": "refused: the property was removed, or lost the data of its owner",
+            "description": "refused: the property was removed, or lost the data of its owner. server_full, with the message to show: the disk is almost full",
             "content": {
               "application/json": {
                 "schema": {
