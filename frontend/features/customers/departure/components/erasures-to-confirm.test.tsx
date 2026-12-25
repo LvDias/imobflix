@@ -18,7 +18,7 @@ const bia: ErasureToConfirm = {
 };
 const gone: ErasureToConfirm = { ...bia, contact_id: "outro", customer_name: null };
 const items: components["schemas"]["ErasureItemsDto"] = {
-  properties: [{ id: "casa", code: "IM-0001", title: "Casa", is_removed: false, has_other_owners: false }],
+  properties: [{ id: "casa", code: "IM-0001", title: "Casa", is_removed: false, has_left: false, has_other_owners: false }],
   erased_property_authorizations: [],
   erased_rental_files: [],
   kept_property_authorizations: [],

@@ -52,7 +52,7 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
-const party = { contact_id: bia.id, name: longName, is_removed: false };
+const party = { contact_id: bia.id, name: longName, is_removed: false, has_left: false };
 const rental: Schemas["PropertyRentalDto"] = {
   id: "locacao",
   version: 1,
@@ -97,7 +97,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
   let isOnlyOwner = false;
   let undone: Partial<typeof rental> = {};
   let version = 1;
-  const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
+  const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false, has_left: false };
   let owners = hasOwner ? [first] : [];
   const addresses: string[] = [];
   page.on("request", (request) => addresses.push(request.url()));
@@ -186,8 +186,8 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
     if (path === `contacts/${bia.id}`) return reply(bia);
     if (path === `contacts/${bia.id}/anonymize`) {
       const properties: Schemas["OwnedPropertyDto"][] = [
-        { id: "so-dela", code: "IM-0001", title: longTitle, is_removed: false, has_other_owners: false },
-        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_other_owners: !isOnlyOwner },
+        { id: "so-dela", code: "IM-0001", title: longTitle, is_removed: false, has_left: false, has_other_owners: false },
+        { id: "dos-dois", code: "IM-0002", title: longTitle, is_removed: false, has_left: false, has_other_owners: !isOnlyOwner },
       ];
       if (method === "POST") {
         // Like the API: it erases nothing that the page did not say it showed.
@@ -200,7 +200,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
         if (isShown) return route.fulfill({ status: 204 });
         return route.fulfill({ status: 409, json: { error: { code: "conflict", field: null, message: "Mudou" } } });
       }
-      const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false };
+      const file = { property_id: "dos-dois", code: "IM-0002", is_removed: false, has_left: false };
       return reply({
         rentals: [],
         erased_rental_files: [],

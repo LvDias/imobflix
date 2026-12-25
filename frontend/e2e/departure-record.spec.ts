@@ -69,10 +69,10 @@ const properties: Schemas["DepartedPropertyDto"][] = [
 
 const items: Schemas["ErasureItemsDto"] = {
   properties: [
-    { id: "imovel", code: "IM-0002", title: "Casa".repeat(20), is_removed: false, has_other_owners: false },
-    { id: "outro", code: "IM-0003", title: "Lote", is_removed: true, has_other_owners: true },
+    { id: "imovel", code: "IM-0002", title: "Casa".repeat(20), is_removed: false, has_left: false, has_other_owners: false },
+    { id: "outro", code: "IM-0003", title: "Lote", is_removed: true, has_left: false, has_other_owners: true },
   ],
-  erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
+  erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
   erased_rental_files: [],
   kept_property_authorizations: [],
   kept_property_files: [],

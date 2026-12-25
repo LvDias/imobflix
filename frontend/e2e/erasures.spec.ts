@@ -123,9 +123,9 @@ async function serve(page: Page, { reader = ana as typeof ana | typeof caio, ope
     if (path.endsWith("/anonymize")) return reply({ contest_until: until.contest_until, rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] });
     if (path.endsWith("/erasure-items") && call.method() === "GET") {
       return reply({
-        properties: [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }],
-        erased_property_authorizations: [{ ids: ["a", "b"], property_id: "so-dela", code: "IM-0001", is_removed: false, count: 2, signed_files: 1 }],
-        erased_rental_files: [{ id: "f", property_id: "so-dela", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" }],
+        properties: [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false }],
+        erased_property_authorizations: [{ ids: ["a", "b"], property_id: "so-dela", code: "IM-0001", is_removed: false, has_left: false, count: 2, signed_files: 1 }],
+        erased_rental_files: [{ id: "f", property_id: "so-dela", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" }],
         kept_property_files: [],
         kept_property_photos: [],
         kept_property_authorizations: [],

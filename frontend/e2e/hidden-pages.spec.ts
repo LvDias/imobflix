@@ -1850,7 +1850,7 @@ test.describe("a property left behind", () => {
     created_at: "2026-12-22T15:00:00Z",
     updated_at: "2026-12-22T15:00:00Z",
   } as Schemas["PropertyDto"];
-  const party = { contact_id: uuid("b1"), name: "Bia Teste", is_removed: false };
+  const party = { contact_id: uuid("b1"), name: "Bia Teste", is_removed: false, has_left: false };
   const rental = {
     id: "locacao",
     version: 1,

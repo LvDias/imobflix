@@ -247,7 +247,7 @@ const charge: Schemas["ChargeDto"] = {
 const commission: Schemas["CommissionDto"] = {
   id: id(91),
   status: "to_review",
-  deal: { id: id(40), property_title: title, buyer_name: longName },
+  deal: { id: id(40), property_title: title, buyer_name: longName, can_open: true },
   closed_on: "2026-12-20",
   sale_value: most,
   fee: most,
@@ -542,8 +542,8 @@ const ofPrivacy: typeof answers = [
       rentals: [],
       erased_rental_files: [],
       deals_with_other_people: [
-        { id: id(40), property_title: title, is_removed: false },
-        { id: id(44), property_title: title, is_removed: true },
+        { id: id(40), property_title: title, is_removed: false, has_left: false },
+        { id: id(44), property_title: title, is_removed: true, has_left: false },
       ],
       properties: [],
       kept_property_files: [],
@@ -1327,9 +1327,9 @@ const passedOn: Schemas["BrokerRequestDto"] = {
   is_late: true,
 };
 const itemsOfErasure: Schemas["ErasureItemsDto"] = {
-  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_other_owners: false }],
+  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_left: false, has_other_owners: false }],
   erased_property_authorizations: [
-    { property_id: id(144), code: "IM-0007", is_removed: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
+    { property_id: id(144), code: "IM-0007", is_removed: false, has_left: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
   ],
   erased_rental_files: [],
   kept_property_authorizations: [],

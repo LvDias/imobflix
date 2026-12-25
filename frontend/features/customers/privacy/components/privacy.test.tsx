@@ -549,7 +549,7 @@ describe("exporting", () => {
   });
 
   it("says after the download that the files of a rental are not there, with the area off", async () => {
-    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false }];
+    const rentals = [{ property_code: "IM-0001", has_ending_reason: false, has_adjustment_index: false, is_removed: false, has_left: false }];
     server.use(http.post("*/api/contacts/:id/exports", () => HttpResponse.json({ data: { files_of_removed_deals: 0, rentals } })));
     open();
     await press("Exportar dados");
@@ -684,8 +684,8 @@ describe("anonymizing", () => {
 
   it("shows the deals of the preview before the field, and leaves with a new page", async () => {
     preview = [
-      { ...deal, is_removed: false },
-      { id: "removido", property_title: "Casa Exemplo", is_removed: true },
+      { ...deal, is_removed: false, has_left: false },
+      { id: "removido", property_title: "Casa Exemplo", is_removed: true, has_left: false },
     ];
     open();
     await press("Anonimizar");
@@ -704,11 +704,51 @@ describe("anonymizing", () => {
     expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
   });
 
+  it("names without a link the deal that left the agency with its broker", async () => {
+    preview = [{ ...deal, is_removed: false, has_left: true }];
+    open();
+    await press("Anonimizar");
+    const live = await screen.findByRole("list", { name: "Nestes negócios há outra pessoa. Textos, arquivos e follow-ups dela ficam e podem citar quem pediu." });
+    expect(live).toHaveTextContent("Apartamento Exemplo (saiu da imobiliária)");
+    expect(within(live).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("names without a link each property that left the agency, and asks nothing about it that cannot be done", async () => {
+    const left = { property_id: "saiu", code: "IM-0007", is_removed: false, has_left: true };
+    owned = [{ id: "saiu", code: "IM-0007", title: "Casa Exemplo", is_removed: false, has_left: true, has_other_owners: true }];
+    rentalFiles = [{ id: "f1", property_id: "saiu", code: "IM-0007", is_property_removed: false, has_left: true, kind: "contract", sent_at: "2020-05-10T15:00:00Z" }];
+    rentalMoney = [{ property_id: "saiu", code: "IM-0007", is_property_removed: false, has_left: true, is_party: true, has_money_to_transfer: true, has_excess_to_return: false }];
+    keptOfProperties = {
+      ...keptOfProperties,
+      kept_property_files: [{ ...left, id: "a", kind: "registry_record", file_name: "matricula.pdf" }],
+      kept_property_photos: [{ ...left, count: 2 }],
+      erased_property_authorizations: [{ ...left, ids: [], count: 1, signed_files: 0 }],
+    };
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    expect(await screen.findByRole("list", { name: /outro proprietário.*Eles podem citar esta pessoa:$/ })).toHaveTextContent("IM-0007, Casa Exemplo (saiu da imobiliária)");
+    expect(screen.getByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent("IM-0007 (saiu da imobiliária): 1 autorização");
+    expect(screen.getByRole("list", { name: "Dinheiro de locações" })).toHaveTextContent("IM-0007 (saiu da imobiliária)");
+    expect(screen.getByRole("list", { name: "Arquivos e fotos que ficam" })).toHaveTextContent("IM-0007 (saiu da imobiliária)Matrícula: matricula.pdf2 fotos");
+    expect(screen.getByRole("list", { name: /não apague ainda/ })).toHaveTextContent("IM-0007 (saiu da imobiliária): Contrato");
+    expect(screen.queryByRole("link", { name: /IM-0007/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Guarde uma cópia|troque antes|Confira se citam/)).not.toBeInTheDocument();
+  });
+
+  it("still opens the property that stays, beside one that left the agency", async () => {
+    const left = { property_id: "saiu", code: "IM-0007", is_removed: false, has_left: true, count: 2 };
+    keptOfProperties.kept_property_photos = [left, { ...left, property_id: "fica", code: "IM-0008", has_left: false }];
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    expect(await screen.findByRole("link", { name: /IM-0008/ })).toHaveAttribute("href", "/imoveis/fica");
+    expect(screen.getByText("O que é de um imóvel que saiu da imobiliária não pode mais ser aberto nem trocado aqui.")).toBeInTheDocument();
+  });
+
   it("says what is erased of the properties that nobody else owns, and what stays", async () => {
     owned = [
-      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false },
-      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
-      { id: "removido", code: "IM-0003", title: "Sala Exemplo", is_removed: true, has_other_owners: true },
+      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false },
+      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_left: false, has_other_owners: true },
+      { id: "removido", code: "IM-0003", title: "Sala Exemplo", is_removed: true, has_left: false, has_other_owners: true },
     ];
     open(undefined, undefined, true);
     await press("Anonimizar");
@@ -727,8 +767,8 @@ describe("anonymizing", () => {
 
   it("says the same with properties off, because what is erased does not come back when they are turned on", async () => {
     owned = [
-      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false },
-      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true },
+      { id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false },
+      { id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_left: false, has_other_owners: true },
     ];
     open();
     await press("Anonimizar");
@@ -746,7 +786,7 @@ describe("anonymizing", () => {
   });
 
   it("lists the files of old rentals that are erased, and sends only the ones that it showed", async () => {
-    const file = { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
+    const file = { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
     rentalFiles = [file, { ...file, id: "f2", property_id: "b", code: "IM-0002", is_property_removed: true, kind: "inspection" }];
     open(undefined, undefined, true);
     await press("Anonimizar");
@@ -775,7 +815,7 @@ describe("anonymizing", () => {
 
   it("asks for no copy of the files of old rentals when the area is not there to open them", async () => {
     rentalFiles = [
-      { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+      { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, has_left: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
     ];
     open();
     await press("Anonimizar");
@@ -786,7 +826,7 @@ describe("anonymizing", () => {
   });
 
   it("only says which rentals hold the person when the area is not there to end them", async () => {
-    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
+    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_left: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
     rentals = [held, { ...held, property_id: "b", code: "IM-0002", has_end_passed: true, ends_on: "2026-11-30" }];
     open();
     await press("Anonimizar");
@@ -798,7 +838,7 @@ describe("anonymizing", () => {
   });
 
   it("says in which rentals there is still money, which refuses nothing", async () => {
-    const rental = { property_id: "a", code: "IM-0001", is_property_removed: false, is_party: true, has_money_to_transfer: true, has_excess_to_return: true };
+    const rental = { property_id: "a", code: "IM-0001", is_property_removed: false, has_left: false, is_party: true, has_money_to_transfer: true, has_excess_to_return: true };
     rentalMoney = [
       rental,
       { ...rental, is_party: false, has_money_to_transfer: false },
@@ -829,8 +869,8 @@ describe("anonymizing", () => {
   });
 
   it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {
-    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
-    const file = { id: "a", property_id: "so-dela", code: "IM-0001", is_removed: false, kind: "authorization", file_name: "assinada.pdf" };
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false }];
+    const file = { id: "a", property_id: "so-dela", code: "IM-0001", is_removed: false, has_left: false, kind: "authorization", file_name: "assinada.pdf" };
     keptOfProperties = {
       ...keptOfProperties,
       kept_property_files: [
@@ -839,8 +879,8 @@ describe("anonymizing", () => {
         { ...file, id: "c", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
       ],
       kept_property_photos: [
-        { property_id: "vendido", code: "IM-0002", is_removed: false, count: 12 },
-        { property_id: "removido", code: "IM-0003", is_removed: true, count: 1 },
+        { property_id: "vendido", code: "IM-0002", is_removed: false, has_left: false, count: 12 },
+        { property_id: "removido", code: "IM-0003", is_removed: true, has_left: false, count: 1 },
       ],
     };
     open(undefined, undefined, true);
@@ -862,7 +902,7 @@ describe("anonymizing", () => {
   });
 
   it("says where the authorizations go or stay, also when the person owns nothing any more", async () => {
-    const row = { property_id: "vendido", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    const row = { property_id: "vendido", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 0 };
     keptOfProperties.erased_property_authorizations = [
       { ...row, ids: [] },
       { ...row, ids: [], property_id: "removido", code: "IM-0003", is_removed: true, signed_files: 1 },
@@ -884,8 +924,8 @@ describe("anonymizing", () => {
   });
 
   it("says that an authorization goes with the only property of the person, and another stays without the name", async () => {
-    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_other_owners: false }];
-    const row = { property_id: "so-dela", code: "IM-0001", is_removed: false, count: 1, signed_files: 1 };
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false }];
+    const row = { property_id: "so-dela", code: "IM-0001", is_removed: false, has_left: false, count: 1, signed_files: 1 };
     keptOfProperties.erased_property_authorizations = [{ ...row, ids: [] }];
     keptOfProperties.kept_property_authorizations = [{ ...row, signed_files: 0 }];
     open();
@@ -895,8 +935,8 @@ describe("anonymizing", () => {
   });
 
   it("says that a signed file that stays keeps the data of the person, and what another owner loses", async () => {
-    owned = [{ id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_other_owners: true }];
-    const row = { property_id: "dos-dois", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 };
+    owned = [{ id: "dos-dois", code: "IM-0002", title: "Lote Exemplo", is_removed: false, has_left: false, has_other_owners: true }];
+    const row = { property_id: "dos-dois", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 0 };
     keptOfProperties.erased_property_authorizations = [{ ...row, ids: [] }];
     keptOfProperties.kept_property_authorizations = [row, { ...row, property_id: "outro", code: "IM-0004", signed_files: 1 }];
     open();
@@ -915,7 +955,7 @@ describe("anonymizing", () => {
 
   it("only says why the files stay when the area is not there to replace them", async () => {
     keptOfProperties.kept_property_files = [
-      { id: "a", property_id: "removido", code: "IM-0003", is_removed: true, kind: "floor_plan", file_name: "planta.pdf" },
+      { id: "a", property_id: "removido", code: "IM-0003", is_removed: true, has_left: false, kind: "floor_plan", file_name: "planta.pdf" },
     ];
     open();
     await press("Anonimizar");
@@ -927,7 +967,7 @@ describe("anonymizing", () => {
   });
 
   it("counts the photos alone, without speaking of replacing files", async () => {
-    keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, count: 3 }];
+    keptOfProperties.kept_property_photos = [{ property_id: "vendido", code: "IM-0002", is_removed: false, has_left: false, count: 3 }];
     open();
     await press("Anonimizar");
     expect(await screen.findByRole("heading", { name: "Fotos que ficam" })).toBeInTheDocument();
@@ -1131,7 +1171,7 @@ describe("anonymizing", () => {
 
     it("says that the agency was told when what would be erased changed after it, and does not ask twice", async () => {
       const authorized = (id: string) => ({
-        property_id: id, code: `IM-${id}`, is_removed: false, count: 1, signed_files: 0, ids: [id],
+        property_id: id, code: `IM-${id}`, is_removed: false, has_left: false, count: 1, signed_files: 0, ids: [id],
       });
       keptOfProperties.erased_property_authorizations = [authorized("0002")];
       server.use(
@@ -1318,7 +1358,7 @@ describe("anonymizing", () => {
   });
 
   const authorized = (property_id: string, ids: string[]) => ({
-    property_id, code: `IM-${property_id}`, is_removed: false, count: ids.length, signed_files: 0, ids,
+    property_id, code: `IM-${property_id}`, is_removed: false, has_left: false, count: ids.length, signed_files: 0, ids,
   });
 
   it("asks again when it would erase an authorization that was not on the screen", async () => {
@@ -1352,9 +1392,9 @@ describe("anonymizing", () => {
 
   it("sends the properties that lose their data, and shows the one that now does too", async () => {
     const property = (id: string, over = {}) => ({
-      id, code: `IM-${id}`, title: "", is_removed: false, has_other_owners: false, ...over,
+      id, code: `IM-${id}`, title: "", is_removed: false, has_left: false, has_other_owners: false, ...over,
     });
-    owned = [property("0001"), property("0002", { is_removed: true }), property("0003", { has_other_owners: true })];
+    owned = [property("0001"), property("0002", { is_removed: true, has_left: false }), property("0003", { has_other_owners: true })];
     let after = () => refuse(409, { code: "conflict" });
     server.use(
       http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
@@ -1366,7 +1406,7 @@ describe("anonymizing", () => {
     await press("Anonimizar");
     await type();
     // The other owner left it after the sheet opened.
-    owned = [property("0001"), property("0002", { is_removed: true }), property("0003")];
+    owned = [property("0001"), property("0002", { is_removed: true, has_left: false }), property("0003")];
     await submit();
     expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
     expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
@@ -1446,7 +1486,7 @@ describe("anonymizing", () => {
   });
 
   it("says which rentals hold the person before asking for the name, with no link to a removed property", async () => {
-    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
+    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_left: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
     rentals = [
       held,
       { ...held, property_id: "b", code: "IM-0002", is_property_removed: true, has_end_passed: true, ends_on: "2026-11-30" },
@@ -1469,6 +1509,16 @@ describe("anonymizing", () => {
     expect(screen.getByText("E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Ver imóvel/ }).map((link) => link.getAttribute("href"))).toEqual(["/imoveis/a"]);
     expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
+  });
+
+  it("does not ask to end a rental of a property that left the agency", async () => {
+    rentals = [{ property_id: "a", code: "IM-0001", is_property_removed: false, has_left: true, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null }];
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    expect(
+      await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001 (saiu da imobiliária). Os dados dela só podem ser apagados depois que a locação acabar."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Ver imóvel/ })).not.toBeInTheDocument();
   });
 
   it.each([

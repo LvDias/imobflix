@@ -99,7 +99,7 @@ function CommissionRow({ commission, headingRef, onReview }: RowProps) {
 function DealName({ commission }: { commission: Commission }) {
   const { data: user } = useCurrentUser();
   const name = dealName(commission);
-  if (!user?.workspace?.permissions.includes("customer:read")) {
+  if (!commission.deal.can_open || !user?.workspace?.permissions.includes("customer:read")) {
     return <p className="font-semibold wrap-anywhere">{name}</p>;
   }
   return (

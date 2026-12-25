@@ -655,7 +655,7 @@ describe("the search of a customer who left", () => {
   });
 
   it("shows what leaves of the properties, sends only that, and asks again when it changed", async () => {
-    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_other_owners: false });
+    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_left: false, has_other_owners: false });
     items = { ...noItems, properties: [owned("casa", "IM-0001")] };
     openSearch();
     await search();
