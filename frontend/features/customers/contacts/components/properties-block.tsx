@@ -1,28 +1,85 @@
 "use client";
 
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
-import { useAfterRedraw } from "@/components/shared/focus-next";
+import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { propertyPrices, propertyStatuses } from "@/components/shared/property-text";
+import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { useRefusal } from "@/components/shared/use-refused-record";
 import { Button } from "@/components/ui/button";
+import { states } from "@/features/customers/properties/components/rental-texts";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import type { ContactProperty, useContactProperties } from "../api/use-record";
+import type { ContactProperty, ContactRental, useContactProperties, useContactRentals } from "../api/use-record";
 
 const shownAtFirst = 5;
 
-export function PropertiesBlock({
+type Rows<Row> = Pick<ReturnType<typeof useContactProperties>, "error" | "errorUpdateCount" | "isLoadingError" | "isPending"> & {
+  data?: { rows: Row[]; total: number };
+};
+type Section = { id: string; title: string; hadFocusRef: React.RefObject<boolean> };
+
+// Whether the record has the block: most customers have nothing to show in it. When it leaves with the focus, the title of
+// the page takes it.
+export function useOwnBlock(contactId: string, query: Rows<unknown>, isAllowed: boolean) {
+  const { seesOnlySome } = usePropertyAccess();
+  const isRetrying = query.isPending && query.errorUpdateCount > 0;
+  // "Not found" is also the answer of an account without properties: asking again brings the same.
+  const hasNone = useRefusal(contactId, query) === "gone";
+  const isShown =
+    !hasNone && ((isAllowed && seesOnlySome) || query.isLoadingError || isRetrying || Boolean(query.data?.total));
+  const hadFocusRef = useRef(false);
+  useEffect(() => {
+    if (isShown || !hadFocusRef.current) return;
+    hadFocusRef.current = false;
+    focusNext(null, shownTitle());
+  }, [isShown]);
+  return { isShown, hadFocusRef };
+}
+
+export function PropertiesBlock(props: Section & { query: ReturnType<typeof useContactProperties> }) {
+  return (
+    <OwnBlock
+      {...props}
+      what="os imóveis deste cliente"
+      onlySome="Aqui aparecem só os imóveis cujo proprietário você pode ver."
+      none="Nenhum imóvel para mostrar."
+      draw={(property) => <PropertyRow key={property.id} property={property} />}
+    />
+  );
+}
+
+export function RentalsBlock(props: Section & { query: ReturnType<typeof useContactRentals> }) {
+  return (
+    <OwnBlock
+      {...props}
+      what="as locações deste cliente"
+      onlySome="Aqui aparecem só as locações dos imóveis que você pode ver."
+      none="Nenhuma locação para mostrar."
+      draw={(rental) => <RentalRow key={rental.id} rental={rental} />}
+    />
+  );
+}
+
+function OwnBlock<Row extends { id: string }>({
   query,
   hadFocusRef,
+  what,
+  onlySome,
+  none,
+  draw,
   ...section
-}: {
-  id: string;
-  title: string;
-  query: ReturnType<typeof useContactProperties>;
-  hadFocusRef: React.RefObject<boolean>;
+}: Section & {
+  query: UseInfiniteQueryResult<{ rows: Row[]; total: number }>;
+  what: string;
+  onlySome: string;
+  none: string;
+  draw: (row: Row) => React.ReactNode;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -39,18 +96,14 @@ export function PropertiesBlock({
   }, [hadFocusRef]);
   return (
     <RecordSection {...section} headingRef={headingRef}>
-      {seesOnlySome && (
-        <p className="text-sm text-muted-foreground">Aqui aparecem só os imóveis cujo proprietário você pode ver.</p>
-      )}
-      <RecordBlock query={query} headingRef={headingRef} what="os imóveis deste cliente">
+      {seesOnlySome && <p className="text-sm text-muted-foreground">{onlySome}</p>}
+      <RecordBlock query={query} headingRef={headingRef} what={what}>
         {({ rows, total }) => (
           <>
-            {rows.length === 0 && <p className="text-sm text-muted-foreground">Nenhum imóvel para mostrar.</p>}
+            {rows.length === 0 && <p className="text-sm text-muted-foreground">{none}</p>}
             {rows.length > 0 && (
               <ul ref={listRef} className="divide-y">
-                {(all ? rows : rows.slice(0, shownAtFirst)).map((property) => (
-                  <PropertyRow key={property.id} property={property} />
-                ))}
+                {(all ? rows : rows.slice(0, shownAtFirst)).map(draw)}
               </ul>
             )}
             {!all && total > shownAtFirst && (
@@ -99,6 +152,38 @@ function PropertyRow({ property }: { property: ContactProperty }) {
         </p>
       ))}
       {prices.length === 0 && <p className="text-muted-foreground">Preço não informado</p>}
+    </li>
+  );
+}
+
+const roles: Record<ContactRental["roles"][number], string> = {
+  landlord: "Locador",
+  tenant: "Inquilino",
+  guarantor: "Fiador",
+};
+
+function RentalRow({ rental }: { rental: ContactRental }) {
+  const { code, ended_on, ends_on, is_property_removed, property_id, rental_id, starts_on, state, title } = rental;
+  const end = ended_on ? `encerrada em ${formatDay(ended_on)}` : ends_on ? `até ${formatDay(ends_on)}` : "sem prazo";
+  return (
+    <li tabIndex={-1} className="space-y-1 py-3 text-sm first:pt-0">
+      <p className="wrap-anywhere">
+        {is_property_removed ? (
+          `${title} (imóvel removido)`
+        ) : (
+          <Link href={`/imoveis/${property_id}?locacao=${rental_id}`} className="text-primary underline">
+            {title}
+          </Link>
+        )}
+      </p>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="tabular-nums">{code}</span>
+        <StatusBadge status={states[state]} />
+      </p>
+      <p>{rental.roles.map((role) => roles[role]).join(" e ")}</p>
+      <p className="tabular-nums">
+        De {formatDay(starts_on)}, {end}
+      </p>
     </li>
   );
 }

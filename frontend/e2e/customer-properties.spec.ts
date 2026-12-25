@@ -113,6 +113,13 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
     if (path === "me") return reply(user);
     if (path.startsWith("finance")) return route.fallback();
     if (path === `properties/of-owner/${bia.id}`) return list(owned.slice(0, total));
+    if (path === `properties/rentals-of/${bia.id}`) {
+      const theirs = { rental_id: "locacao", property_id: "imovel", code: "IM-0042", title: longTitle, starts_on: "2026-02-01" };
+      return list([
+        { ...theirs, roles: ["landlord", "guarantor"], state: "in_force", ends_on: null, ended_on: null, is_property_removed: false },
+        { ...theirs, rental_id: "outra", roles: ["tenant"], state: "ended", ends_on: null, ended_on: "2026-06-30", is_property_removed: true },
+      ] satisfies Schemas["ContactRentalDto"][]);
+    }
     if (path === "properties/imovel") {
       if (!erased) return reply({ ...property, version });
       return reply({ ...property, title: "Casa, Goiânia", district: "", status: "off_market", anonymized_at: property.created_at });
@@ -242,6 +249,14 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 const record = `/clientes/${bia.id}`;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
+test("the record of a customer leads to the rental at 320px", async ({ page }) => {
+  await serve(page);
+  await open(page, record, 320);
+  await region(page, "Locações").getByRole("link").press("Enter");
+  await expect(page).toHaveURL(/\/imoveis\/imovel\?locacao=locacao$/);
+  await expect(region(page, "Locação").getByRole("heading", { name: "Residencial" })).toBeVisible();
+});
+
 for (const { losesOwner, width } of [
   { losesOwner: false, width: 360 },
   { losesOwner: true, width: 360 },
@@ -286,6 +301,9 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await block.getByRole("button", { name: "Ver todos (6)" }).press("Enter");
       await expect(block.getByRole("listitem")).toHaveCount(6);
       await expect(block.getByRole("listitem").last()).toBeFocused();
+      const rentals = region(page, "Locações");
+      await expect(rentals.getByRole("listitem")).toHaveCount(2);
+      await expect(rentals.getByRole("link")).toHaveCount(1);
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Anonimizar" }).press("Enter");
       const dialog = page.getByRole("dialog");
