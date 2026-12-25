@@ -188,11 +188,7 @@ describe("cards", () => {
   it("shows the limit in sentences and the invoice to pay first", async () => {
     open("?livro=empresa&ano=2025&mes=3");
     const card = (await screen.findByRole("heading", { name: "Cartão Azul" })).closest("li")!;
-    expect(card).toHaveTextContent("Fecha dia 5 · Vence dia 12");
-    expect(card).toHaveTextContent("Usado R$ 3.200,00 de R$ 8.000,00");
-    expect(card).toHaveTextContent("Disponível R$ 4.800,00");
-    expect(card).toHaveTextContent("Atrasada");
-    expect(card).toHaveTextContent("Vence em 12/01/2026");
+    expect(card).toHaveTextContent(/Atrasada.*Fecha em 05\/01\/2026 · Vence em 12\/01\/2026.*Disponível R\$ 4\.800,00 de R\$ 8\.000,00/);
     expect(card).not.toHaveTextContent("Limite ultrapassado");
     expect(within(card).getByRole("link", { name: "Ver faturas de Cartão Azul" })).toHaveAttribute(
       "href",
