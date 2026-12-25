@@ -489,7 +489,7 @@ test("a commission that came with another amount is chosen in its line, again af
     await confirmBoth.click();
     const response = await refusal;
     expect([response.status(), (await response.json()).error.code]).toEqual([409, "commission_changed"]);
-    await expect(page.getByText("Uma comissão escolhida mudou. Confira e importe de novo.")).toBeVisible();
+    await expect(page.getByText(/^Nada foi importado: uma comissão que você escolheu mudou no livro\./)).toBeVisible();
     await expect(line(page, received[3]).getByRole("checkbox")).not.toBeChecked();
     expect(await stored()).toEqual(changed);
     await page.getByRole("radio", { name: "Todas 2" }).click();
