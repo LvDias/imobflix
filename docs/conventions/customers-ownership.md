@@ -398,7 +398,11 @@ WITH due AS (
         UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m ON m.rental_id = r.id
          WHERE r.property_id = g.property_id AND m.contact_id IS NOT NULL) AS person
      WHERE NOT EXISTS (SELECT 1 FROM customers.departure_contacts l
-         WHERE l.departure_id = g.departure_id AND l.contact_id = person.contact_id AND l.left_at IS NOT NULL)
+         LEFT JOIN customers.departure_packages k ON k.departure_id = l.departure_id AND k.contact_id = l.contact_id
+         WHERE l.departure_id = g.departure_id AND l.contact_id = person.contact_id AND l.left_at IS NOT NULL
+           AND (k.erased_at IS NULL OR NOT EXISTS (SELECT 1 FROM customers.departure_requests r
+               WHERE r.departure_id = l.departure_id AND r.contact_id = l.contact_id AND r.kind = 'erasure'
+                 AND r.block IS NULL AND r.document_id IS NULL AND r.answer IN ('done', 'expired'))))
 ), property_files AS (
     SELECT f.of_id AS id FROM going_properties g JOIN properties.departure_package_files f ON f.package_id = g.package_id
      WHERE f.storage_key IS NULL AND NOT EXISTS (SELECT 1 FROM properties.departure_losses l
@@ -426,6 +430,6 @@ SELECT (SELECT count(*) FROM going) AS customers_that_go, (SELECT min(left_at)::
 SQL
 ```
 
-**`property_files_only_here`:** the signed authorizations and the files of a rental that name somebody who did not go with the broker. The package has at most their line, without the file, by design, so the check of the copies finds nothing wrong and **the term erases the only one there is.** Turning it on needs Luan's yes to that number too. A file that the operation decided to go on without is not counted, unless it also names somebody who stayed.
+**`property_files_only_here`:** the signed authorizations and the files of a rental that name somebody who did not go with the broker, or whose own package was erased after they asked for it. The package has at most their line, without the file, by design, so the check of the copies finds nothing wrong and **the term erases the only one there is.** Turning it on needs Luan's yes to that number too. A file that the operation decided to go on without is not counted, unless it also names one of these people. It may count too many: the last owner of a property goes with it also when their request ended without an answer, and what they signed is still counted.
 
 The routine reads the closed deals again, also the ones a customer was taken out of, and waits for the open requests: it may erase fewer. Notes and comments that the agency wrote are erased and are not counted.
