@@ -92,7 +92,8 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true, o
     id: flat.id,
     code: flat.code,
     is_removed: false,
-    lacks_owner_in_deal: lacks,
+    // Null, as the server answers, to who does not see the owners.
+    lacks_owner_in_deal: listing.sees_everything ? lacks : null,
     ...(inAgency && { captor_follows }),
   });
   if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
