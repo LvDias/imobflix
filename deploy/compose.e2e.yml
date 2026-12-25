@@ -25,7 +25,9 @@ services:
       FILE_UPLOADS_PER_ACCOUNT_PER_DAY: "60"
       SIGN_UP_OPEN: "true"
       PROPERTIES_ENABLED: "true"
-      DEVELOPMENTS_ENABLED: "true"
+      # Only the properties, as in the site.
+      DEVELOPMENTS_ENABLED: "false"
+      RENTAL_MONTHS_ENABLED: "false"
   web:
     container_name: !reset null
     image: imobflix-web:e2e
