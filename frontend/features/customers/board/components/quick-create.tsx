@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
-import { maybeDone } from "@/components/shared/failure-text";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
@@ -152,7 +152,7 @@ function QuickForm({
         {failure && (
           <SaveFailure
             error={failure}
-            unconfirmed={maybeDone(failure, "o negócio foi criado", "em Negócios antes de repetir")}
+            unconfirmed={maybeDone(failure, "o negócio foi criado", sendAgain("Adicionar", "ele não será criado duas vezes"))}
           />
         )}
         <FormField label="Nome" error={errors.name?.message}>

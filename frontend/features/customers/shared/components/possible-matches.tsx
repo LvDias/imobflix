@@ -1,9 +1,10 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { beforeSending } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 
 const reasonLabels = { whatsapp: "Mesmo WhatsApp", email: "Mesmo e-mail", name: "Nome parecido" };
@@ -15,6 +16,17 @@ export type PossibleMatch = {
   email?: string | null;
   reasons: (keyof typeof reasonLabels)[];
 };
+
+// For the forms that look for a repeated person again after a lost answer.
+export const maybeCustomer = (error: unknown, button = "Salvar") =>
+  maybeDone(
+    error,
+    "o cliente foi cadastrado",
+    `toque de novo em ${button}: se ele já estiver em Clientes, você verá o cadastro antes`,
+  );
+
+// Once the form is gone there is no button to press again.
+export const maybeCustomerLate = mayBeSaved("Novo cliente", "Confira em Clientes antes de repetir.");
 
 export function usePossibleMatches<Person>(find: (person: Person) => Promise<PossibleMatch[]>) {
   const [matches, setMatches] = useState<PossibleMatch[]>([]);

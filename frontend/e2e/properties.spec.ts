@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
@@ -941,8 +941,13 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await page.route("**/api/profile", (route) => route.fulfill({ json: { data: { public: { professional_name: null, creci } } } }));
     await open(page, `/imoveis/${id(1)}`, 320);
     const send = page.getByRole("link", { name: "Enviar no WhatsApp (abre em nova aba)" });
-    await expect(send).toBeInViewport({ ratio: 0.99 });
-    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(send).toBeVisible();
+    await settled(page);
+    // Under the title, the situation and the price: at this size they fill the first screen, and one more is enough.
+    const { height, y } = (await send.boundingBox())!;
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(y + height).toBeLessThanOrEqual(2 * page.viewportSize()!.height);
+    await expectInReach(send);
     const address = new URL((await send.getAttribute("href"))!);
     expect(address.origin + address.pathname).toBe("https://wa.me/");
     const text = address.searchParams.get("text")!;

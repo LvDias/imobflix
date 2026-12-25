@@ -5,8 +5,8 @@ import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
@@ -152,7 +152,7 @@ export function NewDealForm({
       {failure && (
         <SaveFailure
           error={failure}
-          unconfirmed={maybeDone(failure, "o negócio foi criado", "em Negócios antes de repetir")}
+          unconfirmed={maybeDone(failure, "o negócio foi criado", sendAgain("Salvar", "ele não será criado duas vezes"))}
         />
       )}
       {property && (

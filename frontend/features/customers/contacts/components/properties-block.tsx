@@ -32,7 +32,7 @@ export function useOwnBlock(contactId: string, query: Rows<unknown>, isAllowed: 
   // "Not found" is also the answer of an account without properties: asking again brings the same.
   const hasNone = useRefusal(contactId, query) === "gone";
   const isShown =
-    !hasNone && ((isAllowed && seesOnlySome) || query.isLoadingError || isRetrying || Boolean(query.data?.total));
+    isAllowed && !hasNone && (seesOnlySome || query.isLoadingError || isRetrying || Boolean(query.data?.total));
   const hadFocusRef = useRef(false);
   useEffect(() => {
     if (isShown || !hadFocusRef.current) return;

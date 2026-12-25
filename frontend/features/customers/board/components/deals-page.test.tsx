@@ -443,7 +443,7 @@ describe("DealsPage", () => {
     const before = asked.length;
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await sheet.findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e confira em Negócios antes de repetir\.$/,
+      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes\.$/,
     );
     await waitFor(() => expect(asked.length).toBeGreaterThan(before));
   });
@@ -487,7 +487,9 @@ describe("DealsPage", () => {
     it("goes as it was after a lost answer, without asking about the person, and the next one has another code", async () => {
       refusals = [() => error({ status: 500, code: "internal", message: "x" }), lost];
       const region = await quick();
-      expect(await region.findByRole("alert")).toHaveTextContent(/^Não deu para confirmar se o negócio foi criado\./);
+      expect(await region.findByRole("alert")).toHaveTextContent(
+        /^Não deu para confirmar se o negócio foi criado\. Toque de novo em Adicionar, sem mudar nada: ele não será criado duas vezes\.$/,
+      );
       await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
       await waitFor(() => expect(sent).toHaveLength(2));
       await region.findByText(/Verifique sua conexão/);
@@ -515,6 +517,20 @@ describe("DealsPage", () => {
       await waitFor(() => expect(sent).toHaveLength(2));
       expect(sent[1]).toMatchObject({ contact_id: "bia" });
       expect(sent[1]!.action_id).not.toBe(sent[0]!.action_id);
+    });
+
+    it("is still the same one when what was changed was refused and is typed back", async () => {
+      server.use(http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })));
+      refusals = [lost, () => error({ status: 422, code: "validation", message: "Recusado." })];
+      const region = await quick();
+      await region.findByRole("alert");
+      const name = region.getByLabelText("Nome");
+      await userEvent.type(name, "s{Enter}");
+      await region.findByText("Recusado.");
+      await userEvent.type(name, "{Backspace}{Enter}");
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[1]!.action_id).not.toBe(sent[0]!.action_id);
+      expect(sent[2]).toEqual(sent[0]);
     });
 
     it("repeats the person chosen in the list, and not what was typed", async () => {

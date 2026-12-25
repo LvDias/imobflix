@@ -5,7 +5,7 @@ import { useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { maybeDone } from "@/components/shared/failure-text";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
@@ -134,7 +134,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
         if (!isSubmitting) void submit(event);
       }}
     >
-      {failure && <SaveFailure error={failure} unconfirmed={maybeDone(failure, "foi salvo", "antes de repetir")} />}
+      {failure && <SaveFailure error={failure} unconfirmed={maybeDone(failure, "foi salvo", sendAgain("Comentar", "não vai repetir"))} />}
       <FormField label="Escreva um comentário" error={errors.text?.message}>
         {(control) => <Textarea {...control} {...form.register("text")} readOnly={isSubmitting} />}
       </FormField>

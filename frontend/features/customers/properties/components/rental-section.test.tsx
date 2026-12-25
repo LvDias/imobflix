@@ -580,6 +580,22 @@ describe("the rental of a property", () => {
     ]);
   });
 
+  it("says which button to press again when the answer about a new tenant is lost", async () => {
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", () => HttpResponse.error()),
+    );
+    open();
+    const group = within((await openSheet()).getByRole("group", { name: "Inquilinos" }));
+    await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(group.getByLabelText("Nome"), "Davi Modelo");
+    await userEvent.type(group.getByLabelText("WhatsApp"), "62999990002");
+    await userEvent.click(group.getByRole("button", { name: "Cadastrar e incluir" }));
+    expect(await group.findByRole("alert")).toHaveTextContent(
+      /Verifique sua conexão e toque de novo em Cadastrar e incluir: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
+    );
+  });
+
   it("lets who is not the captor of a broker's own property choose a tenant, but not register one", async () => {
     open(everything, {
       belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" }, sees_everything: true, can_edit: true, can_change_captor: false,
