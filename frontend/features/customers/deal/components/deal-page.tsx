@@ -115,7 +115,7 @@ export function DealPage({
                 : deal && (deal.property_title || "Imóvel não informado")
             }
             before={<BackLink href={dealsPath}>Negócios</BackLink>}
-            details={deal && <DealDetails deal={deal} stage={stage} />}
+            details={deal && <DealDetails deal={deal} customer={mainPartyOf(deal)} stage={stage} />}
             actions={
               deal &&
               stage &&
