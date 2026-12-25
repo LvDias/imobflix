@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { RecordRows } from "@/components/shared/record-rows";
+import { RecordSection } from "@/components/shared/record-section";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -51,6 +53,25 @@ const send = async (kind: string, name: string) => {
 };
 
 describe("the files of a rental", () => {
+  it.each([
+    [false, "Locação Falta o contrato assinado"],
+    [true, "Locação"],
+  ])("says it in the closed row, only of a rental in force (ended: %s)", async (hasEnded, name) => {
+    files = [];
+    const { client } = renderSignedIn(
+      <RecordRows>
+        <RecordSection id="locacao" title="Locação">
+          <RentalFiles propertyId="imovel" rentalId="locacao" hasEnded={hasEnded} />
+        </RecordSection>
+      </RecordRows>,
+      ["customer:document", "property:read", "property:write"],
+      "individual",
+      true,
+    );
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(await screen.findByRole("button", { name, expanded: false })).toBeInTheDocument();
+  });
+
   it("says that the contract is missing until it is sent, with its name out of the address", async () => {
     files = [];
     const sent: { address: string; name: string | null }[] = [];

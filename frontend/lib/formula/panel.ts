@@ -14,7 +14,7 @@ import {
   zero,
   type Fraction,
 } from "./number";
-import { plain, tokensOf, treeOf, type Comparison, type Node, type Reference, type Writing } from "./read";
+import { plain, tokensOf, treeOf, withoutInvisible, type Comparison, type Node, type Reference, type Writing } from "./read";
 
 export const MAX_ROWS = 1_000;
 /** Of the whole panel. A row read is one step, and so is each number or sign of a formula. */
@@ -84,11 +84,12 @@ export function namesOf(cards: Pick<Card, "id" | "title">[]) {
 function rewritten(text: string, from: Writing, write: (card: string) => string) {
   let done = 0;
   let result = "";
-  for (const { type, value, start } of tokensOf(text, from)) {
+  for (const { type, value, start, end } of tokensOf(text, from)) {
     if (type !== "reference" && type !== "text") continue;
     // Straight quotes, whatever the phone typed: the server looks for the cards outside them.
     result += text.slice(done, start) + (type === "text" ? `"${value}"` : write(value));
-    done = start + value.length + 2;
+    // The end of a card has its column too, and a text may have lost what nobody sees.
+    done = type === "text" ? end : start + value.length + 2;
   }
   return result + text.slice(done);
 }
@@ -110,7 +111,7 @@ export function toSaved(typed: string, id: string, cards: Card[]): { saved: stri
       if (!card) throw new FormulaError(`Não há um cartão chamado "${name.trim()}" neste painel.`);
       return `{${card}}`;
     });
-    treeOf(tokensOf(saved, "saved"));
+    refuseLoosePercent(treeOf(tokensOf(saved, "saved")), new Map(cards.map((card) => [card.id, card])), names);
     const loop = loopFrom(id, citedBy(cards).set(id, referencesIn(saved)), names);
     return loop ? { message: loop } : { saved };
   } catch (error) {
@@ -161,6 +162,50 @@ function loopFrom(id: string, cited: Map<string, string[]>, names: Map<string, s
   return undefined;
 }
 
+type ById = Map<string, Card>;
+
+/** Money or how many: not a part of something, as a percentage or one card divided by another. */
+function isAmount(node: Node, byId: ById): boolean {
+  switch (node.type) {
+    case "reference": {
+      const card = byId.get(node.id);
+      const read = card && "source" in card ? card.source : card;
+      return !(read && "unit" in read && read.unit === "percent");
+    }
+    case "negate":
+      return isAmount(node.of, byId);
+    case "math":
+      if (node.sign === "/") return isAmount(node.left, byId) && !isAmount(node.right, byId);
+      return isAmount(node.left, byId) || isAmount(node.right, byId);
+    case "call": {
+      const from = node.name === "SE" ? 1 : node.name === "SOMASE" ? 2 : 0;
+      return node.items.slice(from).some((item) => isAmount(item, byId));
+    }
+    default:
+      return false;
+  }
+}
+
+/** "[Receitas]-10%" takes ten cents, as in a spreadsheet, and who types it means a tenth. */
+function refuseLoosePercent(node: Node, byId: ById, names: Map<string, string>): void {
+  const check = (one: Node) => refuseLoosePercent(one, byId, names);
+  if (node.type === "call") return node.items.forEach(check);
+  if (node.type === "negate" || node.type === "percent") return check(node.of);
+  if (node.type !== "math" && node.type !== "compare") return;
+  check(node.left);
+  check(node.right);
+  if (node.sign !== "+" && node.sign !== "-") return;
+  for (const [side, amount] of [[node.right, node.left], [node.left, node.right]]) {
+    let [rate, sign]: [Node, string] = [side, node.sign];
+    for (; rate.type === "negate"; rate = rate.of) sign = sign === "+" ? "-" : "+";
+    if (rate.type !== "percent" || rate.of.type !== "number" || !isAmount(amount, byId)) continue;
+    const { top, bottom } = rate.of.value;
+    const percent = (Number(top) / Number(bottom)).toLocaleString("pt-BR", { useGrouping: false, maximumFractionDigits: 10 });
+    const whose = amount.type === "reference" && !amount.column ? `[${names.get(amount.id)}]` : "(a conta)";
+    throw new FormulaError(`Para ${sign === "-" ? "tirar" : "somar"} ${percent}%, escreva ${whose}*(1${sign}${percent}%).`);
+  }
+}
+
 export const isList = (source: Source): source is List => "rows" in source;
 
 function amountOf(value: number | string, unit: Unit, name: string): Fraction {
@@ -172,7 +217,7 @@ function amountOf(value: number | string, unit: Unit, name: string): Fraction {
   return unit === "number" ? amount : divided(amount, whole(100));
 }
 
-const sameText = (text: string) => text.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
+const sameText = (text: string) => withoutInvisible(text).normalize("NFC").trim().toLocaleLowerCase("pt-BR");
 
 function holds(sign: Comparison, order: number) {
   if (sign === "=") return order === 0;
@@ -194,8 +239,16 @@ function holdsText(sign: Comparison, left: string, right: string) {
   return holds(sign, Number(left !== right));
 }
 
+/** "40,000" is forty, and forty thousand for who writes thousands with a comma. Never "0,125", which is only a decimal. */
+function noteThousands(typed: string, notes: Set<string>) {
+  if (!/^[1-9]\d{0,2},\d{3}$/.test(typed)) return;
+  const read = typed.replace(/,?0+$/, "");
+  const how = read === typed ? "com três casas decimais" : `como ${read}`;
+  notes.add(`Lemos ${typed} ${how}. Para ${typed.replace(",", ".")}, escreva ${typed.replace(",", "")}.`);
+}
+
 /** The criterion of SOMASE: a number, a text, or either after a sign, as ">100". */
-function criterionOf(value: Value, isText: boolean): { sign: Comparison; value: Value } {
+function criterionOf(value: Value, isText: boolean, notes: Set<string>): { sign: Comparison; value: Value } {
   if (typeof value !== "string") return { sign: "=", value };
   if (/[*?]/.test(value)) throw new FormulaError("Escreva o texto inteiro, sem * nem ?.");
   const signs: Comparison[] = ["<=", ">=", "<>", "<", ">", "="];
@@ -204,6 +257,7 @@ function criterionOf(value: Value, isText: boolean): { sign: Comparison; value: 
   if (isText) return { sign: sign ?? "=", value: rest };
   const [, minus, digits, percent] = /^(-?)(\d{1,20}(?:,\d{1,10})?)(%?)$/.exec(rest) ?? [];
   if (!digits) throw new FormulaError(mismatch);
+  if (!percent) noteThousands(digits, notes);
   const amount = divided(decimal(digits, ","), whole(percent ? 100 : 1));
   return { sign: sign ?? "=", value: minus ? negate(amount) : amount };
 }
@@ -271,7 +325,12 @@ export function calculate(cards: Card[]): Map<string, Result> {
     const cited = citations.get(card.id)!;
     const stopped = stopping(cited);
     if (stopped) return { result: stopped };
+    refuseLoosePercent(tree, byId, names);
     const notes = new Set<string>();
+    // Of the whole formula, also the part of SE that is not used now.
+    tokens.forEach(({ type, value }, index) => {
+      if (type === "number" && tokens[index + 1].value !== "%") noteThousands(value, notes);
+    });
     const value = single(tree, notes);
     const isPartial = cited.some((id) => {
       const read = sourceOrResult(id);
@@ -392,23 +451,24 @@ export function calculate(cards: Card[]): Map<string, Result> {
     const [tested, summed] = [where, what].map((node) => (node.type === "reference" ? columnOf(node) : undefined));
     if (!tested || !summed || tested.list !== summed.list) throw new FormulaError("SOMASE precisa de duas colunas do mesmo cartão.");
     if (summed.unit === "text") throw new FormulaError("Aqui precisa ser um número.");
-    const wanted = criterionOf(single(criterion, notes), tested.unit === "text");
+    const wanted = criterionOf(single(criterion, notes), tested.unit === "text", notes);
     spend(tested.list.rows.length);
     const labels = tested.unit === "text" ? textsOf(tested.list, tested.index) : undefined;
     const wantedText = typeof wanted.value === "string" ? sameText(wanted.value) : "";
     let total = zero;
-    let found = 0;
+    let hasText = false;
     for (const [place, row] of tested.list.rows.entries()) {
       const [cell, amount] = [row[tested.index], row[summed.index]];
       if (cell === null) continue;
+      if (labels?.[place] === wantedText) hasText = true;
       const isMatch = labels
         ? holdsText(wanted.sign, labels[place], wantedText)
         : matches(wanted.sign, amountOf(cell, tested.unit as Unit, tested.name), wanted.value);
       if (!isMatch) continue;
-      found++;
       if (amount !== null) total = add(total, amountOf(amount, summed.unit, summed.name));
     }
-    if (!found && wanted.sign === "=" && typeof wanted.value === "string") notes.add(`Nenhuma linha é "${wanted.value}".`);
+    // Also when it asks for the others: a wrong name there would add everything.
+    if (!hasText && (wanted.sign === "=" || wanted.sign === "<>") && typeof wanted.value === "string") notes.add(`Nenhuma linha é "${wanted.value}".`);
     return total;
   }
 

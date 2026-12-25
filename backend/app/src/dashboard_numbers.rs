@@ -17,7 +17,7 @@ use properties::{
 use shared_kernel::{Actor, UseCaseError, clock};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use time::Duration;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 use crate::finance_members::AuthFinanceMembers;
@@ -116,7 +116,12 @@ impl NumbersOfScreens {
                 values: ask
                     .measures
                     .iter()
-                    .map(|measure| value_of(measure, &group.total))
+                    .map(|measure| {
+                        let is_to_come = is_by_month
+                            && group.total.count == 0
+                            && is_after(&group.key, ask.today);
+                        value_of(measure, &group.total).filter(|_| !is_to_come)
+                    })
                     .collect(),
                 name: group
                     .name
@@ -258,6 +263,7 @@ fn of_book(ask: &Ask) -> Result<BookAsk, UseCaseError> {
         to: span.to,
         category_id: ask.category_id,
         with_pending: ask.with_pending,
+        today: ask.today,
     })
 }
 
@@ -265,13 +271,19 @@ fn from_book(numbers: BookNumbers) -> Reading {
     let row = |row: BookRow| ReadingRow {
         key: row.key,
         name: row.name,
-        values: row.values.into_iter().map(Some).collect(),
+        values: row.values,
     };
     Reading {
         totals: numbers.totals.into_iter().map(Some).collect(),
         rows: numbers.rows.map(|rows| rows.into_iter().map(row).collect()),
         ..Reading::default()
     }
+}
+
+/// Of a month as 2026-12.
+fn is_after(month: &str, today: Date) -> bool {
+    let current = format!("{:04}-{:02}", today.year(), u8::from(today.month()));
+    month > current.as_str()
 }
 
 fn count(total: u64) -> i64 {
@@ -330,5 +342,21 @@ impl ReadingLimit for ReadingsPerPerson {
             .reserve(&[(READINGS, subject.as_str())], clock::now())
             .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::is_after;
+
+    #[test]
+    fn only_a_month_after_the_one_of_today_is_to_come() {
+        let last_day = date!(2026 - 12 - 31);
+        assert!(!is_after("2026-11", last_day));
+        assert!(!is_after("2026-12", last_day));
+        assert!(is_after("2027-01", last_day));
+        assert!(!is_after("2027-01", date!(2027 - 01 - 01)));
     }
 }
