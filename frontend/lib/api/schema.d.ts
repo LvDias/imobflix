@@ -5702,7 +5702,7 @@ export interface components {
         ChooseAssistantPersonalBooksBody: {
             enabled: boolean;
         };
-        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
+        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
         ChosenLineBody: {
             /** Format: uuid */
             category?: string | null;
@@ -5886,7 +5886,7 @@ export interface components {
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
-        /** @description entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
+        /** @description entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
             entries: number;
             /** Format: date */
@@ -6256,6 +6256,7 @@ export interface components {
         };
         CreateInvitationBody: {
             email?: string;
+            kind?: components["schemas"]["InvitationKindDto"];
             role?: components["schemas"]["RoleDto"];
         };
         CreateLeadFormBody: {
@@ -7793,6 +7794,7 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description role comes only with the kind member */
         InvitationDto: {
             email: string;
             /** Format: date-time */
@@ -7800,8 +7802,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_expired: boolean;
-            role: components["schemas"]["RoleDto"];
+            kind: components["schemas"]["InvitationKindDto"];
+            role?: components["schemas"]["RoleDto"] | null;
         };
+        /**
+         * @description member: to join this account, with a role. own_account: only to create an account of their own
+         * @enum {string}
+         */
+        InvitationKindDto: "member" | "own_account";
         InvitationListResponse: {
             data: components["schemas"]["InvitationDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -8459,15 +8467,16 @@ export interface components {
             /** @description The side it would go to. */
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
         };
-        /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
+        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             /** Format: uuid */
             id: string;
-            role: components["schemas"]["RoleDto"];
+            kind: components["schemas"]["InvitationKindDto"];
+            role?: components["schemas"]["RoleDto"] | null;
             rule?: components["schemas"]["RuleTermsDto"] | null;
             viewer: components["schemas"]["InvitationViewerDto"];
-            workspace_kind: components["schemas"]["WorkspaceKindDto"];
-            workspace_name: string;
+            workspace_kind?: components["schemas"]["WorkspaceKindDto"] | null;
+            workspace_name?: string | null;
         };
         OpenedInvitationResponse: {
             data: components["schemas"]["OpenedInvitationDto"];
@@ -10897,17 +10906,19 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
-        /** @description awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
+        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
+            /** @description Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan. */
+            can_settle: boolean;
             /** Format: date */
             date: string;
             description: string;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["SimilarKindDto"];
-            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled. */
+            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled. */
             status: components["schemas"]["EntryStatusDto"];
         };
         SimilarIncomeDto: {
@@ -23452,7 +23463,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer */
+            /** @description Every chosen line is now a settled entry, new or one that was Aguardando, and the preview is gone. Repeating it changes nothing and gives the same answer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23488,7 +23499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not an entry that can be settled and is suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23497,7 +23508,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an entry to settle, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -25248,6 +25259,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Without kind, it is member, which needs role. With own_account, role is ignored */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateInvitationBody"];
@@ -25281,7 +25293,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid email or role, already a member or already invited */
+            /** @description Invalid email or role, already a member or already invited, or an agency that invites to create an account (kind) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -27209,7 +27221,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description None opened, or it can no longer be used */
+            /** @description None opened, it can no longer be used, or it is only to create an account */
             404: {
                 headers: {
                     [name: string]: unknown;
