@@ -10,6 +10,7 @@ const request: ErasureRequest = {
   is_contact_removed: false,
   is_only_agency_copy: false,
   contact_id: "bia",
+  contact_name: "Bia Inventada",
   broker_id: "caio",
   requested_by_id: "ana",
   created_at: "2026-12-29T15:00:00Z",
@@ -108,6 +109,15 @@ describe("status of a request to erase", () => {
     ],
   ])("says that %s", async (_, over, text) => {
     await shows(over, false, text);
+  });
+
+  it("does not say what keeps the data to who does not see the customer any more", async () => {
+    const unseen = { contact_name: null };
+    const kept = "Estes dados precisam ficar guardados. Eles só podem ser apagados a partir de 10/03/2031.";
+    const container = await shows({ ...unseen, retained_until: "2031-03-10" }, true, kept);
+    expect(container).not.toHaveTextContent(/negócio|locação/);
+    const over = "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.";
+    expect(await shows({ ...unseen, contest_until: "2027-01-02" }, true, over)).not.toHaveTextContent("em breve");
   });
 
   it("says that a rental that ended keeps the data, and not a deal", async () => {

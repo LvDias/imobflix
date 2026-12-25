@@ -55,12 +55,17 @@ function Term({ request, isBroker }: Props) {
   const contestDay = formatDay(contest_until);
 
   const rented = isRented(request);
+  // Who does not see the customer any more is not told what keeps the data.
+  const isUnseen = !request.contact_name;
 
   if (retained_until) {
     if (rented) return null;
     return (
       <p>
-        {request.kept_by === "ended_rental" ? "Uma locação encerrada" : "Um negócio fechado"} guarda estes dados. Eles só podem ser apagados a partir de {formatDay(retained_until)}.
+        {isUnseen
+          ? "Estes dados precisam ficar guardados."
+          : `${request.kept_by === "ended_rental" ? "Uma locação encerrada" : "Um negócio fechado"} guarda estes dados.`}{" "}
+        Eles só podem ser apagados a partir de {formatDay(retained_until)}.
       </p>
     );
   }
@@ -95,7 +100,13 @@ function Term({ request, isBroker }: Props) {
     );
   }
   if (contest_until < today && !can_contest) {
-    return waits_for_answer || rented ? null : <p>O prazo terminou. Os dados serão apagados em breve.</p>;
+    if (waits_for_answer || rented) return null;
+    return (
+      <p>
+        O prazo terminou. Os dados{" "}
+        {isUnseen ? "são apagados quando nada mais obrigar a guardá-los." : "serão apagados em breve."}
+      </p>
+    );
   }
 
   const attacher = attached_by_id ? <> por <MemberName id={attached_by_id} /></> : null;
