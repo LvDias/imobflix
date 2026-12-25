@@ -3,7 +3,10 @@ use uuid::Uuid;
 
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
 pub const CAPTION: usize = 120;
-const WIDTHS: [u32; 4] = [320, 640, 1024, 1920];
+/// Of all the versions of a photo together. Held until they are ready, so none may take more.
+pub const MAX_VERSIONS_BYTES: i64 = 6_000_000;
+const WIDTHS: [u32; 4] = [320, 640, 1024, LARGEST];
+const LARGEST: u32 = 1920;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhotoKind {
@@ -59,17 +62,38 @@ pub struct PhotoVersion {
 }
 
 impl PhotoVersion {
-    /// From the smallest to the largest, never larger than the photo.
+    /// From the smallest to the largest, never larger than the photo. One much taller than wide has
+    /// narrower ones, with the same pixels as one of 2 by 3. The largest may always have the pixels of
+    /// 1920 by 2880, or a narrow photo would lose what it has.
     pub fn of(width: u32, height: u32) -> Vec<Self> {
         let mut widths = WIDTHS.map(|target| target.min(width)).to_vec();
         widths.dedup();
+        let last = widths.len() - 1;
         widths
             .into_iter()
-            .map(|target| Self {
-                width: target,
-                height: scaled(height, target, width),
+            .enumerate()
+            .map(|(place, target)| {
+                let side = u64::from(if place == last { LARGEST } else { target });
+                Self::within(side * side * 3 / 2, target, (width, height))
             })
             .collect()
+    }
+
+    fn within(max_pixels: u64, target: u32, (width, height): (u32, u32)) -> Self {
+        let whole = Self {
+            width: target,
+            height: scaled(height, target, width),
+        };
+        if u64::from(whole.width) * u64::from(whole.height) <= max_pixels {
+            return whole;
+        }
+        let narrower = (max_pixels * u64::from(width) / u64::from(height)).isqrt();
+        let narrower = u32::try_from(narrower).unwrap_or(target).max(1);
+        let tallest = u32::try_from(max_pixels / u64::from(narrower)).unwrap_or(u32::MAX);
+        Self {
+            width: narrower,
+            height: scaled(height, narrower, width).min(tallest),
+        }
     }
 }
 
@@ -226,5 +250,44 @@ mod tests {
         assert_eq!(sizes(500, 700), [(320, 448), (500, 700)]);
         assert_eq!(sizes(200, 1), [(200, 1)]);
         assert_eq!(sizes(16_383, 1)[0], (320, 1));
+    }
+
+    #[test]
+    fn a_very_tall_photo_is_reduced_whole_and_no_version_passes_its_pixels() {
+        let sizes = |width, height| -> Vec<(u32, u32)> {
+            let versions = PhotoVersion::of(width, height).into_iter();
+            versions.map(|size| (size.width, size.height)).collect()
+        };
+        // An A1 or an A2 standing, and the tallest that keeps the width.
+        assert_eq!(sizes(4961, 7016)[3], (1920, 2715));
+        assert_eq!(
+            sizes(1920, 2880),
+            [(320, 480), (640, 960), (1024, 1536), (1920, 2880)]
+        );
+        assert_eq!(sizes(1920, 16_383)[3], (805, 6869));
+        // Narrow, but with few pixels: it stays as it was sent.
+        assert_eq!(sizes(330, 16_383)[1], (330, 16_383));
+        for (width, height) in [
+            (1920, 2881),
+            (1920, 16_383),
+            (3000, 16_383),
+            (700, 16_383),
+            (321, 16_383),
+            (320, 16_383),
+            (1, 16_383),
+        ] {
+            let versions = sizes(width, height);
+            let largest = versions[versions.len() - 1];
+            assert!(largest.0 * largest.1 <= 1920 * 2880, "{width} {largest:?}");
+            for (one, target) in versions[..versions.len() - 1].iter().zip(WIDTHS) {
+                assert!(one.0 * one.1 <= target * target * 3 / 2, "{width} {one:?}");
+            }
+            // Each one is a file named by its width.
+            assert!(versions.windows(2).all(|pair| pair[0].0 < pair[1].0));
+            for (w, h) in versions {
+                let shape = f64::from(h) / f64::from(w) * f64::from(width) / f64::from(height);
+                assert!((shape - 1.0).abs() < 0.02, "{width} {w}x{h}");
+            }
+        }
     }
 }

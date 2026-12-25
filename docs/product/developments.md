@@ -88,7 +88,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 ### Images
 
 21. **Photos and perspectives of the development,** up to 40, and **images of each floor plan,** up to 5, with the preparation, the order, the cover, the captions, the signed addresses and the limits of space of P 36 and P 37. The same limit of the account covers properties and developments together. They use the same queue, one image at a time in the whole API.
-22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). Test: the text of a drawing in the 1920 px version. **The memory of the API is measured again, with these drawings, before `DEVELOPMENTS_ENABLED` is turned on** (`docs/ops/deploy.md`).
+22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). One whose versions pass 6 MB together is made again with the quality of a photo, and fails if it still passes. Test: the text of a drawing in the 1920 px version. **The memory of the API is measured again, with these drawings, before `DEVELOPMENTS_ENABLED` is turned on** (`docs/ops/deploy.md`).
 23. Beside the button: "Diga na legenda quando for perspectiva ou imagem ilustrativa." † and the warning of P 38. **[confirmar]**
 24. Files (book, price list in PDF, specifications) are not in P7a. The screen does not offer what does not exist.
 

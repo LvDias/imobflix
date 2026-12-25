@@ -611,7 +611,7 @@ async fn a_photo_is_captioned_prepared_again_and_erased_with_every_version(pool:
 async fn uploads_at_the_same_time_never_pass_the_space_of_the_account_or_of_the_server(
     pool: PgPool,
 ) {
-    let photo = i64::try_from(jpg(30, 10).len()).unwrap() + 3_100_000;
+    let photo = i64::try_from(jpg(30, 10).len()).unwrap() + 6_100_000;
     let (ample, tight) = (100 * photo, 2 * photo + 1_000_000);
     for (space, accounts, code) in [
         (photo_space(tight, ample, 50), 1, "photo_space_full"),
@@ -663,7 +663,7 @@ async fn a_disk_almost_full_takes_no_photo_and_a_removed_photo_gives_its_space_b
     assert_eq!(answer, (409, &json!("photo_server_full")));
     assert!(api.files().await.is_empty());
 
-    let api = Api::with_space(&pool, photo_space(3_500_000, 20_000_000_000, 50)).await;
+    let api = Api::with_space(&pool, photo_space(6_500_000, 20_000_000_000, 50)).await;
     let sent = api.sent(jpg(30, 10)).await;
     assert_eq!(api.send(jpg(40, 10)).await.0, 409);
     let uri = format!("{}/{sent}", api.photos());
