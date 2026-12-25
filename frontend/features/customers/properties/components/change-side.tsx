@@ -133,7 +133,9 @@ export function ChangeSide({
       else {
         toast.error(textOf(error, action), {
           ...lastingNotice,
-          description: `A resposta de “${words[action].send}” chegou depois que você saiu da página.`,
+          description: isUnconfirmed(error)
+            ? undefined
+            : `A resposta de “${words[action].send}” chegou depois que você saiu da página.`,
         });
       }
     } finally {

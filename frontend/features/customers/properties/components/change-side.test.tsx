@@ -185,6 +185,22 @@ describe("changing whose the property is", () => {
     else expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["lost", () => HttpResponse.error(), "Não deu para confirmar se o pedido foi enviado. Confira em Captação antes de repetir.", false],
+    ["a refusal", () => refuse(409, "refused", "Agora não."), "Agora não.", true],
+  ])("says to who left the page that the answer came late only when it did: %s", async (_, reply, said, isLate) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post(at, () => held.then(reply)));
+    const { rerender } = show();
+    await press(await ask(/^Pedir mudança/), "Enviar pedido");
+    await screen.findByRole("button", { name: /^Enviando…/ });
+    rerender(<Toaster />);
+    release();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryAllByText(/chegou depois que você saiu da página/)).toHaveLength(isLate ? 1 : 0);
+  });
+
   it("does not ask about a property that waits for a departure", async () => {
     show({ can_edit: false });
     await waitFor(() => expect(asked).toHaveLength(1));
