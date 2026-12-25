@@ -292,7 +292,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ### Files that left the bucket
 
-A customer who leaves an agency with a broker has their files copied. When they arrive in the individual account the copy is erased, and 30 days after the departure the files of the agency are too. A database from before that points to files that are gone, and **the only ones left may be in the `rustfs.tar` of the same copy.** Take only these out of it: the whole of it would bring back the files of erased customers.
+A customer who leaves an agency with a broker has their files copied. When they arrive in the individual account the copy is erased, and 30 days after the departure the files of the agency are too. A database from before that points to files that are gone, and **the only ones left may be in the `rustfs.tar` of the same copy.** Take only these out of it: the whole of it would bring back the files of erased customers. Run steps 1 and 2 in the folder where that `rustfs.tar` is: `/opt/imobflix-backup/restored`, also after `restore-after-changes.md`.
 
 1. Write the list, with no names. In a plain restore, from both databases:
 

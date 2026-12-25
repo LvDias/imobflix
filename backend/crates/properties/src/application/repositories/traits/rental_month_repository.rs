@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use super::RentedProperty;
 use crate::enterprise::entities::{
-    MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRefusal, Rental, RentalMonth,
+    MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRefusal, Receipt, Rental,
+    RentalMonth,
 };
 use crate::enterprise::value_objects::{DeductionReason, MonthFeeKind, MonthRecordKind};
 
@@ -70,8 +71,14 @@ pub trait RentalMonthRepository: Send + Sync {
         rental_id: Uuid,
     ) -> Result<Option<MonthLedger>, UseCaseError>;
     /// Every rental with the months on that still takes a record. The receipts of a month come added in one,
-    /// at the day of the last, unless the day of its transfer depends on each; and nobody of a transfer comes.
+    /// at the day of the last: the day of its transfer needs `list_receipts`. Nobody of a transfer comes.
     async fn list_ledgers(&self, workspace_id: Uuid) -> Result<Vec<RentalLedger>, UseCaseError>;
+    /// One by one, the oldest first, each with its rental and its month.
+    async fn list_receipts(
+        &self,
+        workspace_id: Uuid,
+        months: &[(Uuid, RentalMonth)],
+    ) -> Result<Vec<(Uuid, RentalMonth, Receipt)>, UseCaseError>;
     /// Turns them on or adjusts them, and moves the version of the rental. The rules are checked with the
     /// property held.
     async fn save_control(

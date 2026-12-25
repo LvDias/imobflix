@@ -183,7 +183,10 @@ async fn before_the_body(
     };
     // A photo has a check of its own, which counts its versions and answers a repeated send. The
     // confirmation of a statement brings no file, and finishes what was already read.
-    if !matches!(path, PROPERTY_PHOTOS | STATEMENT_CONFIRMATION) {
+    if !matches!(
+        path,
+        PROPERTY_PHOTOS | DEVELOPMENT_PHOTOS | FLOOR_PLAN_PHOTOS | STATEMENT_CONFIRMATION
+    ) {
         let kept_percent = if ERASURE_FILES.contains(&path) {
             10
         } else {
