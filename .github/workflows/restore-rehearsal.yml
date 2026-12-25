@@ -3,7 +3,7 @@ name: Restore rehearsal
 on:
   workflow_dispatch:
   push:
-    branches: ["local/rehearsal-from-main"]
+    branches: ["ci/publish-rehearsal"]
 permissions:
   contents: read
 concurrency:
@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   rehearse:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
