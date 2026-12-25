@@ -28,6 +28,8 @@ type Me = Schemas["CurrentUserDto"];
 type Failure = Schemas["ErrorBody"];
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+// Of the rentals: the same in every account, so it tells none from the other.
+const thisMonth = today.slice(0, 7);
 const invited = "Você recebeu um convite no Imobflix";
 const me = (context: BrowserContext) => get<Me>(context, "/me");
 const activeId = async (context: BrowserContext) => (await me(context)).workspace?.id;
@@ -389,13 +391,15 @@ const sendAuthorizationFile = (context: BrowserContext, path: string) => sendByt
 
 const sendRentalFile = (context: BrowserContext, rental: string) => sendBytes(context, `${rental}/files?kind=contract`);
 
-/** A rental of the property, already adjusted once so that there is something to undo, and with its contract. */
+/** A rental of the property, already adjusted once so that there is something to undo, with its contract and a receipt in this month. */
 async function rent(context: BrowserContext, id: string, landlord: string, mark: string) {
   const tenant = await send<{ id: string }>(context, "POST", "/contacts", { name: `Inquilino ${mark}`, whatsapp: newPhone() });
   const { version: property_version } = await get<Schemas["PropertyDto"]>(context, `/properties/${id}`);
   const terms = {
     kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [landlord], tenant_ids: [tenant.id],
     rent_cents: 250_000, due_day: 10, adjustment_index: `Índice ${mark}`,
+    // Without it there is no control of the months.
+    management: { rent_receiver: "broker", fee_percentage: "10", fee_base: "rent", transfer_day: 15 },
   } satisfies Schemas["PropertyRentalTerms"];
   const rentals = `/properties/${id}/rentals`;
   const { id: rental, version } = await send<Schemas["PropertyRentalDto"]>(context, "POST", `${rentals}?action_id=${randomUUID()}`, {
@@ -407,13 +411,33 @@ async function rent(context: BrowserContext, id: string, landlord: string, mark:
   const response = await sendRentalFile(context, `${rentals}/${rental}`);
   expect(response.status(), await response.text()).toBe(201);
   const file = ((await response.json()) as Schemas["PropertyRentalFileResponse"]).data.id;
-  return { rentals: rental, "rental-adjustments": adjusted.last_adjustment!.id, "rental-files": file };
+  const one = `${rentals}/${rental}`;
+  const { rental_version } = await get<Schemas["PropertyRentalMonthControlDto"]>(context, `${one}/month-control`);
+  await send(context, "PUT", `${one}/month-control`, { rental_version, first_month: thisMonth, charged_month: "current" });
+  const month = `${one}/months/${thisMonth}`;
+  const about = await get<Schemas["PropertyRentalMonthDetailDto"]>(context, month);
+  await send(context, "POST", `${month}/records`, {
+    action_id: randomUUID(), rental_version: about.rental_version, month_version: 0, record: { kind: "receipt", on: today, amount_cents: 1_000 },
+  });
+  const [record] = await get<Schemas["PropertyRentalMonthChangeDto"][]>(context, `${month}/changes`);
+  return { rentals: rental, "rental-adjustments": adjusted.last_adjustment!.id, "rental-files": file, "rental-month-records": record.id };
 }
 
 /** Every write of a rental but sending a file, with the records of the given account in the body. */
-function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment, "rental-files": file }: Account["ids"]) {
+function rentalWrites(path: string, { contacts, "rental-adjustments": adjustment, "rental-files": file, "rental-month-records": record }: Account["ids"]) {
   const terms = { kind: "residential", starts_on: "2026-01-02", has_no_end: true, landlord_ids: [contacts], tenant_ids: [contacts], rent_cents: 1_000, due_day: 1 };
+  const month = `${path}/months/${thisMonth}`;
+  const versions = { rental_version: 2, month_version: 1 };
+  const amounts = { ...versions, rent_cents: 1_000, fee_cents: 100 };
+  const inQuery = "rental_version=2&month_version=1";
   const writes: [string, string, object?][] = [
+    ["PUT", `${path}/month-control`, { rental_version: 2, first_month: thisMonth, charged_month: "current" }],
+    ["PUT", `${month}/amounts`, { ...amounts, action_id: randomUUID() }],
+    ["POST", `${month}/contract-amounts`, { ...amounts, action_id: randomUUID() }],
+    ["POST", `${month}/dismissal`, versions],
+    ["DELETE", `${month}/dismissal?${inQuery}`],
+    ["POST", `${month}/records`, { ...versions, action_id: randomUUID(), record: { kind: "receipt", on: today, amount_cents: 1_000 } }],
+    ["DELETE", `${month}/records/${record}?${inQuery}`],
     ["PUT", path, { version: 2, terms }],
     ["POST", `${path}/adjustments`, { version: 2, agreed_rent_cents: 300_000, starts_on: today, from_rent_cents: 260_000 }],
     ["DELETE", `${path}/adjustments/${adjustment}?version=2`],
@@ -558,7 +582,7 @@ const ofThePerson = /^\/api\/(departures|health|me|marketing-consent|opened-invi
 /** Every reading of an account in the contract, with the records of the given one in the address. */
 function readings({ ids, book, personal }: Account) {
   const [year, month] = today.split("-").map(Number);
-  const query = `year=${year}&month=${month}&view=to_review&kind=business&per_page=100&company_book=${book}&personal_book=${personal}`;
+  const query = `year=${year}&month=${month}&view=to_review&per_page=100&company_book=${book}&personal_book=${personal}`;
   const missing: string[] = [];
   const found = Object.entries(openapi.paths).flatMap(([template, methods]) => {
     if (!("get" in methods) || ofThePerson.test(template)) return [];
@@ -567,14 +591,15 @@ function readings({ ids, book, personal }: Account) {
     const path = template.replace("/api", "").replace("{book_id}", book).replace("{contact_id}", ids.contacts)
       .replace("{authorization_id}", ids.authorizations ?? "{authorization_id}")
       .replace("{rental_id}", ids.rentals ?? "{rental_id}").replace("{floor_plan_id}", ids["floor-plans"] ?? "{floor_plan_id}")
-      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{id}", known ? known[1] : "{id}");
+      .replace("{price_list_id}", ids["price-lists"] ?? "{price_list_id}").replace("{month}", thisMonth).replace("{id}", known ? known[1] : "{id}");
     if (path.includes("{")) {
       missing.push(template);
       return [];
     }
+    const kind = template.endsWith("/rental-month-notices") ? "&kind=late" : "&kind=business";
     const owner = template.endsWith("/contact-documents") ? `&contact_id=${ids.contacts}` : "";
     const group = template === "/api/departure-preview/customers" ? "&group=goes" : "";
-    return [{ template, path: `${path}?${query}${owner}${group}`, byAddress: template.includes("{") }];
+    return [{ template, path: `${path}?${query}${kind}${owner}${group}`, byAddress: template.includes("{") }];
   });
   return { found, missing };
 }
@@ -836,7 +861,9 @@ test("nobody changes or opens the authorization, the rental and the development 
   expect(await get(elsewhere, listed)).toEqual(before);
 
   const rentals = `/properties/${other.ids.properties}/rentals`;
-  const readRentals = () => Promise.all(["", `/${other.ids.rentals}/changes`, `/${other.ids.rentals}/files`].map((path) => get(elsewhere, `${rentals}${path}`)));
+  const readRentals = () => Promise.all([
+    "", ...["changes", "files", "month-control", "months", `months/${thisMonth}`, `months/${thisMonth}/changes`].map((part) => `/${other.ids.rentals}/${part}`),
+  ].map((path) => get(elsewhere, `${rentals}${path}`)));
   const rented = await readRentals();
   for (const property of [other.ids.properties, own.ids.properties]) {
     const crossed = `/properties/${property}/rentals/${other.ids.rentals}`;
