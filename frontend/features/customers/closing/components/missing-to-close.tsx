@@ -206,7 +206,7 @@ export function MissingToClose({
               <p className="text-muted-foreground">Estes dados vão para o cadastro do cliente.</p>
             </div>
           )}
-          {people.map(({ contact_id, name }) => {
+          {people.map(({ contact_id, name, left_on }) => {
             const fields = fieldsOf(contact_id);
             if (fields.length === 0) {
               return (
@@ -222,7 +222,13 @@ export function MissingToClose({
             };
             if (isRestricted(fields)) {
               return (
-                <RestrictedBuyer key={contact_id} ref={ref} name={name} onCheck={() => checkAgain(contact_id)} />
+                <RestrictedBuyer
+                  key={contact_id}
+                  ref={ref}
+                  name={name}
+                  hasLeft={Boolean(left_on)}
+                  onCheck={() => checkAgain(contact_id)}
+                />
               );
             }
             return (
@@ -258,10 +264,12 @@ export function MissingToClose({
 
 function RestrictedBuyer({
   name,
+  hasLeft,
   onCheck,
   ref,
 }: {
   name: string;
+  hasLeft: boolean;
   onCheck: () => Promise<void>;
   ref: React.Ref<BuyerHandle>;
 }) {
@@ -279,7 +287,7 @@ function RestrictedBuyer({
       <h4 id={id} ref={headingRef} tabIndex={-1} className="text-sm font-semibold wrap-anywhere">
         {name}
       </h4>
-      <RestrictedData />
+      <RestrictedData hasLeft={hasLeft} />
     </section>
   );
 }

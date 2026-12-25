@@ -182,7 +182,7 @@ function PartyRow({
             O cadastro foi entregue ao corretor em <time dateTime={left_on}>{formatDay(left_on)}</time>.
           </p>
         )}
-        {isRestricted(missing) && <RestrictedData />}
+        {isRestricted(missing) && <RestrictedData hasLeft={Boolean(left_on)} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
       {!deal.closed_on && (

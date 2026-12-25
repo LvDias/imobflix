@@ -621,6 +621,22 @@ describe("what is missing", () => {
     for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
   });
 
+  it("says what to do about who left the agency, whom nobody there can complete", async () => {
+    deal = {
+      ...openDeal,
+      parties: openDeal.parties.map((party) =>
+        party.is_main ? { ...party, access: "deal", whatsapp: null, left_on: "2026-12-21" } : party,
+      ),
+      missing: { deal: [], contacts: [{ ...bia, fields: ["restricted"] }] },
+    };
+    open();
+    for (const title of ["Falta para fechar", "Participantes"]) {
+      const block = await section(title);
+      expect(block).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, tire ou troque o participante.");
+      expect(block).not.toHaveTextContent("Fale com quem o atende");
+    }
+  });
+
   it("is collapsed before Documentação and leads to each field", async () => {
     open();
     const block = within(await section("Falta para fechar"));

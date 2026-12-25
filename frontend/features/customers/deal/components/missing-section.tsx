@@ -21,12 +21,14 @@ export function MissingSection({
   id,
   title,
   missing,
+  parties,
   near,
   onSolve,
 }: {
   id: string;
   title: string;
   missing: Missing;
+  parties: Deal["parties"];
   near: boolean;
   onSolve: (field: DealField, opener: HTMLElement) => void;
 }) {
@@ -61,7 +63,7 @@ export function MissingSection({
         )}
         {count > 0 && (
           <div id={listId} hidden={!near && !expanded}>
-            <MissingList missing={missing} onSolve={onSolve} />
+            <MissingList missing={missing} parties={parties} onSolve={onSolve} />
           </div>
         )}
       </Card>
@@ -71,9 +73,11 @@ export function MissingSection({
 
 function MissingList({
   missing: { contacts, deal },
+  parties,
   onSolve,
 }: {
   missing: Missing;
+  parties: Deal["parties"];
   onSolve: (field: DealField, opener: HTMLElement) => void;
 }) {
   const canSeeDocuments = useCanSeeDocuments();
@@ -81,10 +85,11 @@ function MissingList({
     <ul className="space-y-3 text-sm">
       {contacts.map(({ contact_id, name, fields: missing }) => {
         const fields = missing.filter((field) => field !== "restricted");
+        const hasLeft = parties.some((party) => party.contact_id === contact_id && party.left_on);
         return (
           <li key={contact_id} className="space-y-1">
             <p className="font-semibold wrap-anywhere">{name}</p>
-            {isRestricted(missing) && <RestrictedData />}
+            {isRestricted(missing) && <RestrictedData hasLeft={hasLeft} />}
             {fields.length > 0 && (
             <ul className="flex flex-wrap gap-x-4">
               {fields.map((field) => {
