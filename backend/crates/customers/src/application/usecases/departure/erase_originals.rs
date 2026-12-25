@@ -173,11 +173,12 @@ impl EraseOriginalsUseCase {
         }
         let kept = self.originals.kept_properties(now).await?;
         if kept != KeptOriginals::default() {
-            let (removed, emptied) = (kept.removed, kept.emptied);
+            let (removed, emptied, whole) = (kept.removed, kept.emptied, kept.whole);
             tracing::info!(
                 removed,
                 emptied,
-                "properties without a copy stay after the term: removed before leaving, and emptied with a rental"
+                whole,
+                "properties without a copy stay after the term: removed before leaving, emptied with a rental, and whole"
             );
         }
         Ok((must_tell, unread))

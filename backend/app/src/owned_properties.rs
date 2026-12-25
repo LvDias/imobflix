@@ -410,6 +410,7 @@ impl OwnedProperties for PropertiesOfCustomers {
         Ok(KeptOriginals {
             removed: kept.removed,
             emptied: kept.emptied,
+            whole: kept.whole,
         })
     }
 

@@ -226,19 +226,73 @@ async fn a_property_without_a_copy_is_kept_and_counted(pool: PgPool) {
     for (day, count) in [(today, 0), (today.next_day().unwrap(), 1)] {
         let counted = properties::count_kept_originals(&mut conn, day).await;
         let counted = counted.unwrap();
-        assert_eq!((counted.removed, counted.emptied), (count, count));
+        let counted = (counted.removed, counted.emptied, counted.whole);
+        assert_eq!(counted, (count, count, 0));
     }
 }
 
 /// There is no copy outside to count on any more.
 #[sqlx::test(migrations = false)]
-async fn a_property_whose_package_was_erased_is_not_reached_by_the_term(pool: PgPool) {
+async fn a_property_whose_package_was_erased_is_kept_and_counted(pool: PgPool) {
     let asked = Asked::whole_and_copied(pool).await;
+    let tomorrow = clock::business_date(clock::now()).next_day().unwrap();
+    let counted = async || {
+        let mut conn = asked.app.acquire().await.unwrap();
+        let kept = properties::count_kept_originals(&mut conn, tomorrow).await;
+        let kept = kept.unwrap();
+        (kept.removed, kept.emptied, kept.whole)
+    };
+    assert_eq!(counted().await, (0, 0, 0));
     asked
         .run("UPDATE properties.departure_packages SET content = NULL, erased_at = now()")
         .await;
     asked.originals(40).await;
     assert_eq!(asked.property().await, WHOLE);
+    assert_eq!(counted().await, (0, 0, 1));
+}
+
+/// A deal of the agency linked to the property closes as the term reaches it. A property that left has no owner
+/// for the closing to record, so both go on, one after the other.
+async fn a_deal_closes_during_the_term(pool: PgPool, closes_first: bool) {
+    let asked = Asked::whole_and_copied(pool).await;
+    let buyer = closing_questions::complete(&asked.router, &asked.of_ana, CPFS[1]).await;
+    let deal = closing_questions::sale_of(&asked.router, &asked.of_ana, buyer).await;
+    let link = "UPDATE customers.deals SET property_id = p.id FROM properties.properties p WHERE deals.id = $1";
+    let linked = sqlx::query(link).bind(deal).execute(&asked.pool).await;
+    assert_eq!(linked.unwrap().rows_affected(), 1);
+
+    let uri = format!("/api/deals/{deal}");
+    let body = json!({
+        "property_title": "Casa Inventada", "sale_value_cents": 35_000_000,
+        "fee": { "amount_cents": 910_000 }, "closed_on": "2026-01-10", "erasure_request_ids": [],
+    });
+    let body = with_version(&asked.router, &asked.of_ana, &uri, body).await;
+    let uri = format!("{uri}/close");
+    let close = call(&asked.router, &asked.of_ana, "POST", &uri, body);
+    let term = asked.originals(31);
+    let (status, answer) = if closes_first {
+        one_behind_the_other(&asked.pool, close, term).await.0
+    } else {
+        one_behind_the_other(&asked.pool, term, close).await.1
+    };
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.packaged().await, PACKED);
+    let closed = "SELECT concat_ws(' ', count(d.closing_id), count(p.id), \
+                  (SELECT count(*) FROM customers.closing_owners)) \
+                  FROM customers.deals d JOIN properties.properties p ON p.id = d.property_id";
+    assert_eq!(text(&asked.pool, closed).await, "1 1 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_term_waits_for_a_deal_that_closes(pool: PgPool) {
+    a_deal_closes_during_the_term(pool, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_that_closes_waits_for_the_term(pool: PgPool) {
+    a_deal_closes_during_the_term(pool, false).await;
 }
 
 #[sqlx::test(migrations = false)]

@@ -27,13 +27,15 @@ pub struct FileOutside {
     pub lost_original: Option<String>,
 }
 
-/// The properties whose term is over and that never had a copy. They stay until there is a rule for them.
+/// The properties whose term is over and that have no copy outside. They stay until there is a rule for them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeptOriginals {
     /// The broker had removed it before leaving.
     pub removed: i64,
-    /// Emptied before its copy, with somebody still in an ended rental of it.
+    /// Emptied, with somebody still in an ended rental of it.
     pub emptied: i64,
+    /// With all its data, and no copy outside: it was never made, or it was erased.
+    pub whole: i64,
 }
 
 /// A file that names nobody and that someone decided that nobody has.

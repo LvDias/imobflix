@@ -35,6 +35,8 @@ pub struct KeptOriginals {
     pub removed: i64,
     /// Emptied, with somebody still in an ended rental of it.
     pub emptied: i64,
+    /// With all its data, and no copy outside: it was never made, or it was erased.
+    pub whole: i64,
 }
 
 /// $1 is the first day that is still inside the term, and $2 until when a package was checked.
@@ -231,14 +233,16 @@ pub async fn count_kept_originals(
          AND (p.leaving_since AT TIME ZONE 'America/Sao_Paulo')::date < $1 \
          AND NOT EXISTS (SELECT FROM properties.departure_properties d \
          WHERE d.workspace_id = p.workspace_id AND d.property_id = p.id)) AS removed, \
-         (SELECT count(*) FROM properties.departure_properties d \
-         JOIN properties.properties p ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
-         WHERE (d.left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 AND p.anonymized_at IS NOT NULL \
-         AND NOT EXISTS (SELECT FROM properties.departure_packages k \
-         WHERE k.workspace_id = p.workspace_id AND k.property_id = p.id AND k.erased_at IS NULL) \
+         count(*) FILTER (WHERE p.anonymized_at IS NOT NULL \
          AND EXISTS (SELECT FROM properties.rentals r JOIN properties.rental_parties t \
          ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id)) AS emptied",
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id)) AS emptied, \
+         count(*) FILTER (WHERE p.anonymized_at IS NULL) AS whole \
+         FROM properties.departure_properties d \
+         JOIN properties.properties p ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
+         WHERE (d.left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 \
+         AND NOT EXISTS (SELECT FROM properties.departure_packages k \
+         WHERE k.workspace_id = p.workspace_id AND k.property_id = p.id AND k.erased_at IS NULL)",
     )
     .bind(left_before)
     .fetch_one(conn)
