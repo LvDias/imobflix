@@ -6,6 +6,10 @@ import { actionForbidden, checkConnection, ourFailure, recordGone, serverFailed,
 export const isTermsOutdated = (error: unknown) =>
   error instanceof TermsOutdatedError || (error instanceof ApiError && error.detail?.code === "terms_outdated");
 
+// Somebody changed the data first: only reading it again helps.
+export const isStale = (error: Error) =>
+  error instanceof ApiError && error.status === 409 && !["refused", "server_full"].includes(error.detail?.code ?? "");
+
 export function failureText(error: Error) {
   if (isTermsOutdated(error)) return termsChanged;
   if (!(error instanceof ApiError)) return submitFailed;
