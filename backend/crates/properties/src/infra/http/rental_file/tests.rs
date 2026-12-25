@@ -262,3 +262,100 @@ async fn the_cleanup_erases_only_old_files_that_no_rental_points_to(pool: PgPool
     let left = BTreeSet::from([in_use, recent, new.clone()]);
     assert_eq!(stored(&scene).await, left);
 }
+
+/// How many rows there are of rentals and of everything that is of a rental.
+async fn rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM properties.rentals) \
+         + (SELECT count(*) FROM properties.rental_parties) \
+         + (SELECT count(*) FROM properties.rental_adjustments) \
+         + (SELECT count(*) FROM properties.rental_events) \
+         + (SELECT count(*) FROM properties.rental_files)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_registered_by_mistake_leaves_nothing_but_the_audit(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (one, files) = rented(&scene).await;
+    sent(&scene, &files, "contract").await;
+    let adjustment = json!({ "version": 1, "agreed_rent_cents": 300_000,
+        "starts_on": in_days(-5), "from_rent_cents": 250_000, "confirms_early_adjustment": true });
+    let uri = format!("{one}/adjustments");
+    let adjusted = scene.call("POST", &uri, adjustment).await;
+    assert_eq!(adjusted.0, 200, "{}", adjusted.1);
+    let listed = format!("{}/rentals", scene.flat);
+    let can_remove = async |who: &Actor| {
+        let listed = scene.read(who, &listed).await;
+        listed["data"][0]["can_remove"].as_bool().unwrap()
+    };
+
+    let account = scene.owner.workspace_id();
+    let writer = scene
+        .api
+        .person(account, &[READ, WRITE, "customer:document"]);
+    let stranger = scene.api.person(Uuid::now_v7(), &WHOLE);
+    assert!(can_remove(&scene.owner).await && !can_remove(&writer).await);
+    for (who, version, status) in [
+        (&writer, 2, 403),
+        (&stranger, 2, 404),
+        (&scene.owner, 1, 409),
+    ] {
+        let uri = format!("{one}?version={version}");
+        let refused = scene.api.call(who, "DELETE", &uri, vec![]).await;
+        assert_eq!(refused.0, status, "{}", refused.1);
+    }
+    assert_eq!(stored(&scene).await.len(), 1);
+
+    let uri = format!("{one}?version=2");
+    assert_eq!(scene.call("DELETE", &uri, Value::Null).await.0, 204);
+    assert_eq!(scene.call("DELETE", &uri, Value::Null).await.0, 404);
+    assert_eq!(rows(&pool).await, 0);
+    assert!(stored(&scene).await.is_empty());
+    let property = scene.read(&scene.owner, &scene.flat).await;
+    assert_eq!(property["data"]["status"], "off_market");
+    let audit: Value = sqlx::query_scalar(
+        "SELECT payload FROM kernel.outbox WHERE payload->>'entity' = 'property_rental' \
+         AND payload->>'action' = 'deleted'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let changes = &audit["changes"];
+    assert_eq!(changes["removed_tenant_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(changes["removed_landlord_ids"].as_array().unwrap().len(), 1);
+    assert!(!audit.to_string().contains("Inventado"), "{audit}");
+
+    // The right one is registered in its place. The one that ended does not move the property.
+    let (first, _) = rented(&scene).await;
+    let ending = json!({ "version": 1, "ended_on": in_days(-1) });
+    let ended = scene.call("POST", &format!("{first}/ending"), ending).await;
+    assert_eq!(ended.0, 200, "{}", ended.1);
+    let (second, _) = rented(&scene).await;
+    let uri = format!("{first}?version=2");
+    assert_eq!(scene.call("DELETE", &uri, Value::Null).await.0, 204);
+    let property = scene.read(&scene.owner, &scene.flat).await;
+    assert_eq!(property["data"]["status"], "rented");
+    let left = scene.read(&scene.owner, &listed).await;
+    assert_eq!(left["data"].as_array().unwrap().len(), 1);
+    assert!(second.ends_with(left["data"][0]["id"].as_str().unwrap()));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_sent_while_the_rental_is_removed_leaves_nothing(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (one, files) = rented(&scene).await;
+    let named = ("contract", Some("a.pdf"));
+    let uri = format!("{one}?version=1");
+    let (sent, removed) = tokio::join!(
+        send(&scene, &scene.owner, &files, named, PDF),
+        scene.call("DELETE", &uri, Value::Null)
+    );
+    assert!(matches!(sent.0, 201 | 404), "{}", sent.1);
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    assert_eq!(rows(&pool).await, 0);
+    assert!(stored(&scene).await.is_empty());
+}

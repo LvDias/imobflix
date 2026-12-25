@@ -94,6 +94,15 @@ pub trait RentalRepository: Send + Sync {
         before_version: i64,
         adjustment: Option<AdjustmentChange>,
     ) -> Result<(), UseCaseError>;
+    /// It, its history and its files. The answer is the keys of the files, for the storage. `Conflict`
+    /// when it is not in that version any more.
+    async fn remove(
+        &self,
+        rental: &Rental,
+        property: PropertyMove,
+        member_id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<Vec<String>, UseCaseError>;
     /// The newest first.
     async fn list_changes(
         &self,

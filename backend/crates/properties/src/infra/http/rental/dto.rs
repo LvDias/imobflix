@@ -490,8 +490,7 @@ impl From<RentalView> for PropertyRentalDto {
             can_go_on_without_end: view.steps.can_go_on_without_end,
             can_end: view.steps.can_end,
             can_undo_ending: view.steps.can_undo_ending,
-            // shortcut: comes with the route of the removal, in the slice of the files
-            can_remove: false,
+            can_remove: view.can_remove,
             created_at: record.created_at,
         }
     }

@@ -43,7 +43,7 @@ impl Change {
     }
 }
 
-fn of_role(rental: &Rental, role: RentalRole) -> Vec<Uuid> {
+pub(super) fn of_role(rental: &Rental, role: RentalRole) -> Vec<Uuid> {
     let parties = rental.record().terms.parties();
     let ours = parties.filter(|(theirs, _)| *theirs == role);
     ours.map(|(_, id)| id).collect()

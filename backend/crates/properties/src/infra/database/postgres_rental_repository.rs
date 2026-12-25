@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -755,6 +755,50 @@ impl RentalRepository for PostgresRentalRepository {
         record_event(&mut tx, &update, adjustment.as_ref()).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    async fn remove(
+        &self,
+        rental: &Rental,
+        property: PropertyMove,
+        member_id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<Vec<String>, UseCaseError> {
+        let record = rental.record();
+        let mut tx = self.pool.begin().await?;
+        // A file on its way waits here too, so none is left without its rental.
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM properties.properties \
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+        )
+        .bind(record.workspace_id)
+        .bind(record.property_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("property"))?;
+        let keys = sqlx::query_scalar(
+            "SELECT storage_key FROM properties.rental_files WHERE workspace_id = $1 AND rental_id = $2",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .fetch_all(&mut *tx)
+        .await?;
+        // The database takes the rows of the other tables with it: the API may not erase the history.
+        let removed = sqlx::query(
+            "DELETE FROM properties.rentals WHERE workspace_id = $1 AND id = $2 AND version = $3",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(record.version)
+        .execute(&mut *tx)
+        .await?;
+        if removed.rows_affected() == 0 {
+            return Err(UseCaseError::Conflict("property rental".into()));
+        }
+        move_property(&mut tx, &property, member_id).await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(keys)
     }
 
     async fn list_changes(

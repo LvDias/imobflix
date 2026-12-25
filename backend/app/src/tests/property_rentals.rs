@@ -397,6 +397,63 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_rental_registered_by_mistake_does_not_hold_its_people(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let body = ready.registration.clone();
+    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+    let one = format!(
+        "{}/{}",
+        ready.rentals,
+        saved["data"]["id"].as_str().unwrap()
+    );
+    let file = format!("{one}/files?kind=contract");
+    let sent = upload(&router, &session, ("POST", &file), JPG.to_vec()).await;
+    assert_eq!(sent.0, 201);
+    let adjustment = json!({ "version": 1, "agreed_rent_cents": 300_000,
+        "starts_on": "2026-02-01", "from_rent_cents": 250_000 });
+    let uri = format!("{one}/adjustments");
+    let adjusted = call(&router, &session, "POST", &uri, adjustment).await;
+    assert_eq!(adjusted.0, 200, "{}", adjusted.1);
+
+    // The history only goes with the rental: the API may not erase nor change a line of it.
+    for sql in [
+        "DELETE FROM properties.rental_events",
+        "UPDATE properties.rental_events SET kind = 'corrected'",
+        "DELETE FROM properties.rental_adjustments",
+    ] {
+        let refused = sqlx::query(sql).execute(&app).await.unwrap_err();
+        assert!(refused.to_string().contains("permission denied"), "{sql}");
+    }
+    let refused = anonymize(&router, &session, &ready.lia, "Lia Inventada").await;
+    assert_eq!(refused.0, 409, "{}", refused.1);
+    let uri = format!("{one}?version=2");
+    let removed = call(&router, &session, "DELETE", &uri, Value::Null).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    for table in [
+        "rentals",
+        "rental_parties",
+        "rental_adjustments",
+        "rental_events",
+        "rental_files",
+    ] {
+        let sql = format!("SELECT count(*) FROM properties.{table}");
+        let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "{table}");
+    }
+    let erased = anonymize(&router, &session, &ready.lia, "Lia Inventada").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let ana = Person::ana(&pool).await;
