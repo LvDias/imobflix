@@ -44,6 +44,7 @@ pub fn router(context: &CustomersContext) -> Router {
     let query = Arc::new(PostgresDealQuery::new(
         pool.clone(),
         context.properties.clone(),
+        context.property_lock.clone(),
     ));
     Router::new()
         .route("/deals/{id}/close", post(close_deal))

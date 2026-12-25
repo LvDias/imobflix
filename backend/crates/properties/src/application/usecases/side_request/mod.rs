@@ -61,7 +61,7 @@ impl SideRequestDesk {
         Ok(team.collect())
     }
 
-    /// One that is still open, of a property that the actor sees everything of and that is as it was when it was asked.
+    /// One that is still open, of a property that the actor sees everything of.
     async fn find_open(
         &self,
         actor: &Actor,
@@ -78,8 +78,7 @@ impl SideRequestDesk {
         if !may(&request) {
             return Err(UseCaseError::Forbidden);
         }
-        let listing = property.record().listing.as_ref();
-        if request.status != SideRequestStatus::Open || !request.change.is_of(listing) {
+        if request.status != SideRequestStatus::Open {
             return Err(UseCaseError::Refused(NO_LONGER_OPEN.into()));
         }
         Ok((property, request))

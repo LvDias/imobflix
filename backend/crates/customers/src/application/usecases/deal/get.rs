@@ -22,6 +22,7 @@ pub struct DealView {
     pub card: CardView,
     pub missing: Option<MissingToClose>,
     pub linked_property: Option<RegisteredProperty>,
+    pub is_link_unavailable: bool,
     pub linked_development: Option<RegisteredDevelopment>,
     pub shows_fee: bool,
     pub shows_contract: bool,
@@ -88,6 +89,7 @@ impl GetDealUseCase {
         let (properties, link) = (self.properties.as_ref(), &detail.deal.data().property);
         let linked_property = linked_property(properties, actor, link.id).await?;
         let linked_development = linked_development(properties, actor, link).await?;
+        let is_in_agency = actor.agency_member_id().is_some();
 
         Ok(GetDealResponse {
             data: DealView {
@@ -98,10 +100,11 @@ impl GetDealUseCase {
                 detail,
                 card,
                 missing,
+                is_link_unavailable: is_in_agency && link.id.is_some() && linked_property.is_none(),
                 linked_property,
                 linked_development,
                 shows_fee,
-                is_in_agency: actor.agency_member_id().is_some(),
+                is_in_agency,
                 shows_contract: actor.require("customer:document").is_ok(),
             },
         })
