@@ -57,6 +57,7 @@ export async function addEntry(page: Page, { type, amount, description, category
   await form.getByLabel("Data", { exact: true }).fill(date);
   if (source) await form.getByLabel("Conta ou cartão").selectOption(source);
   if (installments) {
+    await form.getByRole("button", { name: /^Mais detalhes/ }).click();
     await form.getByRole("checkbox", { name: "Parcelar" }).click();
     await form.getByLabel("Número de parcelas").fill(installments);
   }
