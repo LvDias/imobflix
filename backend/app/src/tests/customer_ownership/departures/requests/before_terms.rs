@@ -269,3 +269,53 @@ async fn who_left_reads_and_answers_before_accepting(pool: PgPool) {
     asked.settle(30).await;
     assert!(asked.copies().await.ends_with("waits 1"), "it was answered");
 }
+
+#[sqlx::test(migrations = false)]
+async fn who_arrived_and_a_correction_have_no_term_and_are_answered_before_accepting(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, caio] = &asked.people;
+    asked.copy().await;
+    asked.open_account(bia).await;
+    asked.arrive().await;
+    asked.ask_to_erase(CPFS[0]).await;
+    let uri = asked.found(CPFS[1]).await;
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let (status, answer) = call(&asked.router, &asked.of_ana, "POST", &uri, correction).await;
+    assert_eq!(status, 204, "{answer}");
+
+    let router = router_asking_for(&asked.app, IN_FORCE);
+    let done = json!({ "answer": "done", "current_password": PASSWORD, "saw_arrival": true });
+    let contested = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    for (person, kind, note, has_arrived, answers) in [
+        (
+            bia,
+            "erasure",
+            Value::Null,
+            true,
+            [(&done, 409), (&contested, 200)],
+        ),
+        (
+            caio,
+            "correction",
+            json!("O telefone"),
+            false,
+            [(&contested, 422), (&done, 200)],
+        ),
+    ] {
+        let session = person.sign_in(&router).await;
+        let rows = waiting(&router, &session).await;
+        assert_eq!(rows.len(), 1, "{kind}");
+        let (shown, departure) = (&rows[0], &rows[0]["departure"]);
+        assert_eq!(shown["kind"], kind);
+        assert_eq!(shown["answer_until"], Value::Null, "{kind}");
+        assert_eq!(departure["note"], note);
+        assert_eq!(departure["has_arrived"], has_arrived, "{kind}");
+        let page = asked.departure_of(person).await;
+        let uri = format!("{page}/{}/answer", shown["id"].as_str().unwrap());
+        for (body, expected) in answers {
+            let (status, answer) = call(&router, &session, "POST", &uri, body.clone()).await;
+            assert_eq!(status, expected, "{kind}: {answer}");
+        }
+        assert!(waiting(&router, &session).await.is_empty(), "{kind}");
+    }
+}

@@ -62,7 +62,7 @@ struct RequestAfterLeavingDto {
     agency_name: Option<String>,
     /// What to correct.
     note: Option<String>,
-    /// The customer is in the individual account of this person: the answer is only recorded, and erasing is done there, after accepting the terms.
+    /// The customer is in the individual account of this person, and any erasing is done there, after accepting the terms. About the whole customer, done is refused until the record there is anonymized. About one item, done is only recorded.
     has_arrived: bool,
     /// The customer is still held in the agency: the agency reads this answer, and done also erases there.
     is_held: bool,
