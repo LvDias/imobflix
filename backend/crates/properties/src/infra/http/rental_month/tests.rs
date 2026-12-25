@@ -1303,3 +1303,45 @@ async fn in_an_agency_the_list_the_sums_and_the_notices_are_only_of_who_sees_the
     assert_eq!(read(&of_one).await, nothing);
     assert_eq!(read(&owner).await, whole);
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_numbers_of_a_dashboard_are_the_ones_of_the_page_and_closed_to_an_agency(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let scene = &months.scene;
+    let numbers = crate::rental_month_numbers(pool.clone());
+    for due_month in [None, Some(month_in(-1)), Some(month_in(-9))] {
+        let query = due_month.map_or(String::new(), |month| format!("?due_month={month}"));
+        let page = months.account(&format!("/summary{query}")).await["data"].clone();
+        let read = numbers.handle(&scene.owner, due_month).await.unwrap();
+        assert_eq!(page["due_month"], read.due_month.to_string());
+        assert_eq!(page["to_receive_cents"], read.sums.to_receive_cents);
+        assert_eq!(page["late_cents"], read.sums.late_cents);
+        assert_eq!(
+            page["to_transfer_cents"],
+            json!(read.sums.to_transfer_cents)
+        );
+        assert_eq!(
+            page["fee_to_receive_cents"],
+            json!(read.sums.fee_to_receive_cents)
+        );
+        assert!(read.sums.late_cents > 0);
+    }
+
+    let account = scene.owner.workspace_id();
+    let whole = scene.api.person(account, &WHOLE);
+    let status = async |who: &Actor| {
+        let refused = numbers.handle(who, None).await;
+        refused.err().map(|error| error.status().as_u16())
+    };
+    assert_eq!(status(&whole).await, None);
+    assert_eq!(status(&whole.in_agency(Uuid::now_v7())).await, Some(404));
+    assert_eq!(
+        status(&scene.api.person(account, &ASSISTANT)).await,
+        Some(403)
+    );
+    let finance = [READ_DOCUMENTS, "finance:access"];
+    assert_eq!(
+        status(&scene.api.person(account, &finance)).await,
+        Some(403)
+    );
+}
