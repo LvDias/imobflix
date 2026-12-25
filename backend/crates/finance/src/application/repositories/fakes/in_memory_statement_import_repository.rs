@@ -9,7 +9,9 @@ use super::InMemoryEntryRepository;
 use crate::application::repositories::traits::{
     EntryRepository, OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
-use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport, days_searched};
+use crate::enterprise::entities::{
+    ImportedLine, StatementHistory, StatementImport, StatementLine, days_searched,
+};
 
 pub struct InMemoryStatementImportRepository {
     entries: Arc<InMemoryEntryRepository>,
@@ -102,6 +104,15 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
             })
             .collect();
         let imported = self.imported.lock().unwrap();
+        let came_from_a_line = |id: Uuid| {
+            imported.iter().any(|(account_id, line)| {
+                let has_its_code =
+                    |read: &StatementLine| read.bank_id.as_ref() == Some(&line.bank_id);
+                line.entry_id == id
+                    && *account_id == statement.account_id
+                    && statement.lines.iter().any(has_its_code)
+            })
+        };
         Ok(StatementHistory {
             imported: imported
                 .iter()
@@ -116,8 +127,10 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
                 .filter(|entry| {
                     let data = entry.data();
                     let period = days_searched(entry).and_then(|days| statement.period(days));
+                    let is_near =
+                        period.is_some_and(|(first, last)| (first..=last).contains(&data.date));
                     data.account_id.is_none_or(|id| id == statement.account_id)
-                        && period.is_some_and(|(first, last)| (first..=last).contains(&data.date))
+                        && (is_near || (entry.is_awaited() && came_from_a_line(entry.id())))
                 })
                 .collect(),
             // The entries know the payment of their invoice, not its account.
@@ -143,6 +156,7 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
         statements.retain(|stored| stored.id != statement.id);
         let imported = confirmation.imported.iter().cloned();
         let mut stored = self.imported.lock().unwrap();
+        stored.retain(|(_, line)| !ids.contains(&line.entry_id));
         stored.extend(imported.map(|line| (statement.account_id, line)));
         self.events.lock().unwrap().push(confirmation.event.clone());
         Ok(ids)
