@@ -1862,7 +1862,7 @@ test.describe("a property left behind", () => {
     if (path === `${at}/rentals`) return { json: { data: [rental], meta: { page: 1, per_page: 20, total: 1 }, can_register: false } };
     if (path === `${at}/photos`) return { json: { data: [], meta: { version: 1 } } };
   };
-  const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
+  const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write", "property:manage"];
 
   // Answers how to change what the person may do, as another computer would.
   async function open(page: Page) {
@@ -1914,7 +1914,11 @@ test.describe("a property left behind", () => {
     await page.getByRole("button", { name: "Editar Descrição" }).click();
     await sheet(page).getByRole("textbox", { name: "Descrição" }).fill("Texto digitado");
     await leave(page);
-    await change(everything.filter((permission) => permission !== "customer:document"));
+    // The link goes away when the page knows about the permission, and not only when the answer arrives.
+    const removed = page.getByRole("link", { name: "Imóveis removidos" }).filter({ visible: true });
+    await expect(removed).toBeVisible();
+    await change(everything.filter((permission) => permission !== "customer:document" && permission !== "property:manage"));
+    await expect(removed).toHaveCount(0);
     await page.route(`**/api/${at}`, (route) => route.fulfill({ status: 400, json: { error: { code: "error", field: null, message: "Erro" } } }));
     await page.goForward();
     await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);

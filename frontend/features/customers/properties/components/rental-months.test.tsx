@@ -174,6 +174,7 @@ const open = (permissions = everything, isOn = true) =>
     permissions,
     "individual",
     true,
+    false,
     isOn,
   );
 const heading = () => screen.findByRole("heading", { name: /^Meses/ });
@@ -457,7 +458,7 @@ it("keeps for an hour what the sheets of the months need, with what was typed", 
       <RentalSection id="locacao" title="Locação" property={property} />
     </Activity>
   );
-  const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true, true);
+  const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true, false, true);
   await typeReceipt();
   const kept = client.getQueryCache().findAll({ queryKey: ["customers", "property-rentals", "imovel", "months"] });
   const hourly = kept.filter(({ queryKey }) => queryKey[5] !== "changes");
@@ -482,7 +483,7 @@ it("takes the focus to the notice of an old link only once, and not again on the
       </Activity>
     </>
   );
-  const { rerender } = renderSignedIn(page("visible"), everything, "individual", true, true);
+  const { rerender } = renderSignedIn(page("visible"), everything, "individual", true, false, true);
   const text = "O mês deste link não aparece mais nesta locação.";
   await waitFor(() => expect(screen.getByText(text).closest("[role=note]")).toHaveFocus());
   rerender(page("hidden"));

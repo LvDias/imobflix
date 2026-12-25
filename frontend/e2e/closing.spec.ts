@@ -899,7 +899,12 @@ test.describe("the page left behind", () => {
         await expect(sheet(page).getByText("O que você digitou continua aqui; os outros campos mostram os valores novos.")).toHaveCount(ending === "close" ? 1 : 0);
         if (ending === "close") {
           await expect(sheet(page).getByLabel("Título do imóvel")).toHaveValue("Casa de outro título");
-          await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+          // Safari does not take the focus to a link that is clicked: the page was hidden with the cursor in this field, which is
+          // written as an amount only when the person leaves it.
+          const fee = sheet(page).getByLabel("Honorários em reais");
+          await fee.focus();
+          await fee.blur();
+          await expect(fee).toHaveValue("9.100,00");
         } else await expect(sheet(page).getByRole("radio", { name: "Preço" })).toBeChecked();
         expect(sent).toHaveLength(0);
         await leaveAndComeBack(page, state);
