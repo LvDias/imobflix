@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useController, useFormContext, useWatch } from "react-hook-form";
 import { Combobox } from "@/components/shared/combobox";
 import { FormField } from "@/components/shared/form-field";
@@ -15,10 +15,16 @@ export function StateField({ label }: { label: string }) {
   const { clearErrors, trigger } = useFormContext<Place>();
   const { field, fieldState } = useController<Place, "state">({ name: "state" });
   const [typed, setTyped] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
   const value = field.value ?? "";
   const found = typed === undefined ? states : findStates(typed);
   // The whole code leaves nothing to choose.
   const options = typed !== undefined && isState(typed) ? [] : found;
+
+  // Filled by the city while the person was already here, or chosen in the list: what is typed next takes its place.
+  useLayoutEffect(() => {
+    if (value && typed === undefined && document.activeElement === input.current) input.current?.select();
+  }, [value, typed]);
 
   function change(state: string) {
     // Before the first save, the form does not check again what is typed.
@@ -31,7 +37,10 @@ export function StateField({ label }: { label: string }) {
       {(control) => (
         <Combobox
           {...control}
-          ref={field.ref}
+          ref={(element) => {
+            field.ref(element);
+            input.current = element;
+          }}
           name={field.name}
           browse
           // A click and "SP" change the "GO" that was there.
@@ -64,7 +73,7 @@ export function StateField({ label }: { label: string }) {
 /** It helps and never holds: a city that is not in the list is saved as it was written. */
 // `recorded` is the state that the record already has, where the form does not ask for it.
 export function CityField({ label, used = [], recorded }: { label: string; used?: City[]; recorded?: string }) {
-  const { clearErrors, formState, setValue } = useFormContext<Place>();
+  const { clearErrors, formState, getValues, setValue } = useFormContext<Place>();
   const { field, fieldState } = useController<Place, "city">({ name: "city" });
   const [cities, setCities] = useState<Cities>();
   const [hasTyped, setTyped] = useState(false);
@@ -104,7 +113,8 @@ export function CityField({ label, used = [], recorded }: { label: string; used?
   }
 
   function fillState(code: string) {
-    if (state || !asksState) return;
+    // The list may take a moment, and the person may have begun the state meanwhile.
+    if (state || !asksState || getValues("state")) return;
     clearErrors("state");
     setValue("state", code, { shouldDirty: true });
   }

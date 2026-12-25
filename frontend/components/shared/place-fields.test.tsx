@@ -118,6 +118,26 @@ test("a city brings its state, and says which when the name is of many", async (
   expect(state()).toHaveValue("PI");
 });
 
+test("the state that the city brings gives way to who is already typing it", async () => {
+  const onSave = open({}, { fields: ["city", "state"] });
+  await type(city(), "goiania");
+  await tab();
+  expect(state()).toHaveFocus();
+  await waitFor(() => expect(state()).toHaveValue("GO"));
+  await keyboard("GO");
+  expect(state()).toHaveValue("GO");
+  await keyboard("{Backspace}{Backspace}");
+  await type(city(), "{Backspace}a");
+  // Now the first letter is there before the city brings anything.
+  await tab();
+  await keyboard("S");
+  await waitFor(() => expect(city()).toHaveValue("Goiânia"));
+  await keyboard("P");
+  expect(state()).toHaveValue("SP");
+  await save();
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith({ ...empty, city: "Goiânia", state: "SP" }));
+});
+
 test("a city is only of the state chosen, and is written as in the list when the field is left", async () => {
   const onSave = open();
   await type(state(), "GO");
