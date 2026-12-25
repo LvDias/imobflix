@@ -2888,7 +2888,7 @@
             }
           },
           "409": {
-            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again",
+            "description": "retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again",
             "content": {
               "application/json": {
                 "schema": {
@@ -29352,6 +29352,12 @@
             "items": {
               "$ref": "#/components/schemas/ExportedDto_ExportedAuthorizationDto"
             }
+          },
+          "rentals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedDto_ExportedRentalDto"
+            }
           }
         }
       },
@@ -33315,6 +33321,149 @@
           }
         ]
       },
+      "ExportedDto_ExportedRentalDto": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason: there is a written reason, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
+            "required": [
+              "property_code",
+              "roles",
+              "kind",
+              "starts_on",
+              "rent_cents",
+              "adjustments",
+              "due_day",
+              "has_ending_reason"
+            ],
+            "properties": {
+              "adjustment_index": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "adjustments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedRentAdjustmentDto"
+                }
+              },
+              "agreed_penalty_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "condominium_fee_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "due_day": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "ended_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "ends_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "guarantee": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "guarantee_ends_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "has_ending_reason": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "landlord": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExportedLandlordTermsDto"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "next_adjustment_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "penalty_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "property_code": {
+                "type": "string",
+                "example": "IM-0042"
+              },
+              "property_tax_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "rent_cents": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "starts_on": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "is_removed"
+            ],
+            "properties": {
+              "is_removed": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
       "ExportedDto_LabelTagDto": {
         "allOf": [
           {
@@ -33523,6 +33672,51 @@
           }
         }
       },
+      "ExportedLandlordTermsDto": {
+        "type": "object",
+        "description": "rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges",
+        "properties": {
+          "brokerage_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "fee_base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fee_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "fee_percentage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rent_receiver": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transfer_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "ExportedOwnerClosingDto": {
         "type": "object",
         "required": [
@@ -33625,6 +33819,36 @@
           "sent_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ExportedRentAdjustmentDto": {
+        "type": "object",
+        "required": [
+          "starts_on",
+          "old_rent_cents",
+          "new_rent_cents"
+        ],
+        "properties": {
+          "new_rent_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "old_rent_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when the rent was agreed.",
+            "example": "4.5"
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

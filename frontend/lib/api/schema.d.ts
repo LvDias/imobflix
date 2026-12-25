@@ -5062,6 +5062,7 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
         };
         ContactExportResponse: {
             data: components["schemas"]["ContactExportDto"];
@@ -6101,6 +6102,41 @@ export interface components {
         } & {
             is_removed: boolean;
         };
+        ExportedDto_ExportedRentalDto: {
+            adjustment_index?: string | null;
+            adjustments: components["schemas"]["ExportedRentAdjustmentDto"][];
+            /** Format: int64 */
+            agreed_penalty_cents?: number | null;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            /** Format: int32 */
+            due_day: number;
+            /** Format: date */
+            ended_on?: string | null;
+            /** Format: date */
+            ends_on?: string | null;
+            guarantee?: string | null;
+            /** Format: date */
+            guarantee_ends_on?: string | null;
+            has_ending_reason: boolean;
+            kind: string;
+            landlord?: components["schemas"]["ExportedLandlordTermsDto"] | null;
+            /** Format: date */
+            next_adjustment_on?: string | null;
+            /** Format: int64 */
+            penalty_cents?: number | null;
+            /** @example IM-0042 */
+            property_code: string;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            /** Format: int64 */
+            rent_cents: number;
+            roles: string[];
+            /** Format: date */
+            starts_on: string;
+        } & {
+            is_removed: boolean;
+        };
         ExportedDto_LabelTagDto: {
             /** @example blue */
             color: string;
@@ -6149,6 +6185,18 @@ export interface components {
             status: components["schemas"]["ErasureStatusDto"];
             target: string;
         };
+        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
+        ExportedLandlordTermsDto: {
+            /** Format: int64 */
+            brokerage_cents?: number | null;
+            fee_base?: string | null;
+            /** Format: int64 */
+            fee_cents?: number | null;
+            fee_percentage?: string | null;
+            rent_receiver?: string | null;
+            /** Format: int32 */
+            transfer_day?: number | null;
+        };
         ExportedOwnerClosingDto: {
             /** Format: date */
             closed_on: string;
@@ -6179,6 +6227,19 @@ export interface components {
             caption?: string | null;
             /** Format: date-time */
             sent_at: string;
+        };
+        ExportedRentAdjustmentDto: {
+            /** Format: int64 */
+            new_rent_cents: number;
+            /** Format: int64 */
+            old_rent_cents: number;
+            /**
+             * @description Null when the rent was agreed.
+             * @example 4.5
+             */
+            percentage?: string | null;
+            /** Format: date */
+            starts_on: string;
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -11609,7 +11670,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
