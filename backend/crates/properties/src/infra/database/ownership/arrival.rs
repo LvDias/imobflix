@@ -8,6 +8,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::lost::end_losses;
 use crate::application::audit::property_arrived;
 use crate::application::ports::PhotoSpace;
 use crate::enterprise::entities::{Authorization, Document, Photo, PhotoRecord, RentalFile};
@@ -392,6 +393,7 @@ pub async fn arrive_property(
     .execute(&mut *conn)
     .await?;
     let delivered = erase_files(conn, package_id, &PAPERS).await?;
+    end_losses(&mut *conn, package_id, now).await?;
 
     let actor = Actor::new(Uuid::nil(), workspace_id, Vec::new(), Channel::System);
     let changes = AuditChanges::new()
@@ -688,6 +690,11 @@ async fn insert_papers(
         }
         let new_key = copy.map(|copy| copy.new_key.as_str());
         let part = match row.kind.as_str() {
+            "document" if new_key.is_none() => {
+                let kind = details.kind.unwrap_or_else(|| row.kind.clone());
+                files.missing.push(kind);
+                continue;
+            }
             "document" => {
                 let id = Uuid::now_v7();
                 sqlx::query(
@@ -818,6 +825,7 @@ pub async fn erase_package(
     .await?;
     let mut keys = erase_files(conn, package_id, &PAPERS).await?;
     keys.extend(erase_files(conn, package_id, &PHOTO).await?);
+    end_losses(&mut *conn, package_id, now).await?;
     for sql in [
         "DELETE FROM properties.departure_package_people WHERE package_id = $1",
         "DELETE FROM properties.departure_package_rentals WHERE package_id = $1",
@@ -990,14 +998,33 @@ async fn hold_photo_room(
     Ok(Some((packed, PhotoRoom::Free)))
 }
 
+/// A photo that lost its original or a version, which the operation goes on without: it arrives whole or not at all.
+async fn is_photo_lost(
+    conn: &mut PgConnection,
+    arriving: ArrivingPhoto,
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM properties.departure_package_files \
+         WHERE package_id = $1 AND kind = ANY ($2) AND of_id = $3 AND storage_key IS NULL)",
+    )
+    .bind(arriving.package_id)
+    .bind(PHOTO)
+    .bind(arriving.of_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// The files to copy, when there is room for them; the caller ends the transaction before it copies. Empty when the
-/// person already sent the same photo.
+/// person already sent the same photo, or when it is lost.
 pub async fn photo_to_arrive(
     conn: &mut PgConnection,
     encryption: &Encryption,
     space: &PhotoSpace,
     arriving: ArrivingPhoto,
 ) -> Result<Vec<ArrivingFile>, UseCaseError> {
+    if is_photo_lost(&mut *conn, arriving).await? {
+        return Ok(Vec::new());
+    }
     let held = hold_photo_room(conn, encryption, space, arriving).await?;
     Ok(match held {
         Some((packed, PhotoRoom::Free)) => packed.files,
@@ -1005,14 +1032,31 @@ pub async fn photo_to_arrive(
     })
 }
 
-/// Writes the photo, of which the caller copied every file, and takes it out of the package.
+/// Writes the photo, of which the caller copied every file, and takes it out of the package. The page of the arrival
+/// counts one that is lost, also when the person had already seen it.
 pub async fn arrive_photo(
     conn: &mut PgConnection,
     encryption: &Encryption,
     space: &PhotoSpace,
     arriving: ArrivingPhoto,
     copied: &[ArrivingFile],
+    now: OffsetDateTime,
 ) -> Result<ArrivedFiles, UseCaseError> {
+    if is_photo_lost(&mut *conn, arriving).await? {
+        let delivered = take_photo(&mut *conn, arriving, now).await?;
+        sqlx::query(
+            "UPDATE properties.arrivals SET missing_files = missing_files || 'photo'::text, reviewed_at = NULL \
+             WHERE package_id = $1 AND workspace_id = $2",
+        )
+        .bind(arriving.package_id)
+        .bind(arriving.workspace_id)
+        .execute(conn)
+        .await?;
+        return Ok(ArrivedFiles {
+            unused: copied.iter().map(|file| file.new_key.clone()).collect(),
+            delivered,
+        });
+    }
     let all = || copied.iter().map(|file| file.new_key.clone()).collect();
     let held = hold_photo_room(&mut *conn, encryption, space, arriving).await?;
     let Some((packed, room)) = held else {
@@ -1030,17 +1074,25 @@ pub async fn arrive_photo(
         // The same one was there when the files were read, and was removed since then.
         PhotoRoom::Free => return Err(UseCaseError::Conflict("photo".into())),
     };
-    let delivered: Vec<Option<String>> = sqlx::query_scalar(
+    let delivered = take_photo(conn, arriving, now).await?;
+    Ok(ArrivedFiles { unused, delivered })
+}
+
+/// Out of the package. Answers the keys to erase.
+async fn take_photo(
+    conn: &mut PgConnection,
+    arriving: ArrivingPhoto,
+    now: OffsetDateTime,
+) -> Result<Vec<String>, UseCaseError> {
+    let keys: Vec<Option<String>> = sqlx::query_scalar(
         "DELETE FROM properties.departure_package_files WHERE package_id = $1 AND kind = ANY ($2) AND of_id = $3 \
          RETURNING storage_key",
     )
     .bind(arriving.package_id)
     .bind(PHOTO)
     .bind(arriving.of_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(ArrivedFiles {
-        unused,
-        delivered: delivered.into_iter().flatten().collect(),
-    })
+    end_losses(conn, arriving.package_id, now).await?;
+    Ok(keys.into_iter().flatten().collect())
 }

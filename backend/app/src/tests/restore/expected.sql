@@ -68,8 +68,9 @@ SELECT what FROM (VALUES
 ('the files that the operation goes on without are as they are now',
     (SELECT array_agg(id ORDER BY files) FROM customers.departure_losses WHERE decided_by = 'new' AND (ended_at IS NULL) = (files = 1)) = ARRAY[id('l', 1), id('l', 2)]),
 ('of who arrived after the backup, only the ones still there are copied again',
-    (SELECT array_agg(id ORDER BY id) FROM customers.departure_packages WHERE arrived_at IS NOT NULL)
-    = (SELECT array_agg(id('p', n) ORDER BY id('p', n)) FROM generate_series(4, 6) n)),
+    (SELECT array_agg(id) FROM customers.departure_packages WHERE arrived_at IS NOT NULL) = ARRAY[id('p', 5)]),
+('who was erased there is known as erased, and not as arrived',
+    (SELECT bool_and(erased_at IS NOT NULL AND arrived_at IS NULL) AND count(*) = 2 FROM customers.departure_packages WHERE id IN (id('p', 4), id('p', 6)))),
 ('nobody is in charge of what they had to do', (SELECT assignee_id IS NULL FROM customers.follow_ups WHERE id = id('w', 2)) AND (SELECT assignee_id IS NOT NULL FROM customers.follow_ups WHERE id = id('w', 1))),
 ('the documents erased at the end of the wait stay erased, and who was told is not told again',
     (SELECT warned_on IS NOT NULL AND documents_erased_on IS NOT NULL AND erased_blocks = '{document,files}' AND told_days = 7

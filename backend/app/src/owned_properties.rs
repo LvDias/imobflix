@@ -276,8 +276,10 @@ impl OwnedProperties for PropertiesOfCustomers {
         conn: &mut PgConnection,
         property: &PropertyToCopy,
         going: &[Uuid],
+        decided_until: OffsetDateTime,
     ) -> Result<Vec<PropertyFile>, UseCaseError> {
-        let files = properties::files_to_copy(conn, &to_copy(property), going).await?;
+        let property = to_copy(property);
+        let files = properties::files_to_copy(conn, &property, going, decided_until).await?;
         let files = files.into_iter().map(|file| PropertyFile {
             kind: file.kind,
             of_id: file.of_id,
@@ -286,6 +288,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             content_type: file.content_type,
             size_bytes: file.size_bytes,
             sha256: file.sha256,
+            is_given_up: file.is_given_up,
         });
         Ok(files.collect())
     }
@@ -315,6 +318,7 @@ impl OwnedProperties for PropertiesOfCustomers {
                     content_type: file.content_type,
                     size_bytes: file.size_bytes,
                     sha256: file.sha256,
+                    is_given_up: file.is_given_up,
                 },
                 storage_key: copy.storage_key.clone(),
                 sha256: copy.sha256.clone(),
@@ -326,6 +330,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             held: package.held,
             going: package.going,
             files: &copied.collect::<Vec<_>>(),
+            decided_until: package.decided_until,
             now: package.now,
         };
         properties::store_package(conn, &self.encryption, package).await
@@ -466,12 +471,23 @@ impl OwnedProperties for PropertiesOfCustomers {
         conn: &mut PgConnection,
         photo: ArrivingPropertyPhoto,
         copied: &[PropertyFileArriving],
+        now: OffsetDateTime,
     ) -> Result<ArrivedPropertyFiles, UseCaseError> {
         let (space, photo) = (self.photo_space()?, arriving_photo(photo));
         let copied: Vec<_> = copied.iter().map(copied_file).collect();
         let arrived =
-            properties::arrive_photo(conn, &self.encryption, space, photo, &copied).await?;
+            properties::arrive_photo(conn, &self.encryption, space, photo, &copied, now).await?;
         Ok(arrived_files(arrived))
+    }
+
+    async fn give_up_file(
+        &self,
+        conn: &mut PgConnection,
+        file_id: Uuid,
+        decided_until: OffsetDateTime,
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        properties::give_up_file(conn, file_id, decided_until, now).await
     }
 
     async fn last_copies(

@@ -14,6 +14,7 @@ use crate::application::repositories::traits::{
     ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, Departed,
     PropertyArrivalRepository, PropertyFileArriving,
 };
+use crate::enterprise::value_objects::original_term;
 
 pub struct PostgresPropertyArrivalRepository {
     pool: PgPool,
@@ -298,11 +299,26 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
         &self,
         photo: ArrivingPropertyPhoto,
         copied: &[PropertyFileArriving],
+        now: OffsetDateTime,
     ) -> Result<ArrivedPropertyFiles, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let arrived = self.properties.arrive_photo(&mut tx, photo, copied).await?;
+        let arrived = self
+            .properties
+            .arrive_photo(&mut tx, photo, copied, now)
+            .await?;
         tx.commit().await?;
         Ok(arrived)
+    }
+
+    async fn give_up(&self, file_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let decided_until = original_term::loss_decided_until(now);
+        let is_given_up = self
+            .properties
+            .give_up_file(&mut tx, file_id, decided_until, now)
+            .await?;
+        tx.commit().await?;
+        Ok(is_given_up)
     }
 }
 

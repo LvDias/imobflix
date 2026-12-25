@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
+use customers::{LossEmail, LostBy, RequestEmail, WaitingEmail, WaitingMailer};
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::Date;
@@ -168,18 +168,21 @@ impl WaitingMailer for EmailWaitingMailer {
         let day = written(from.date());
         let (hour, minute) = (from.hour(), from.minute());
         let ids: Vec<String> = email.loss_ids.iter().map(Uuid::to_string).collect();
+        let (what, label, id) = match email.of {
+            LostBy::Customer(id) => ("um cliente que saiu", "Cliente", id),
+            LostBy::Property(id) => ("um imóvel que saiu", "Imóvel", id),
+        };
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
             to,
-            subject: "Imobflix: decisão de seguir sem arquivo de cliente que saiu".into(),
+            subject: "Imobflix: decisão de seguir sem arquivo de quem saiu".into(),
             text: format!(
-                "Alguém da operação decidiu seguir sem arquivos de um cliente que saiu com o corretor.\n\n\
-                 Saída: {}\nCliente: {}\nDecisões: {}\n\n\
+                "Alguém da operação decidiu seguir sem arquivos de {what} com o corretor.\n\n\
+                 Saída: {}\n{label}: {id}\nDecisões: {}\n\n\
                  Vale a partir de {day}, {hour:02}:{minute:02}, no horário de São Paulo. Depois disso a cópia da \
                  imobiliária pode ser apagada, e não dá para desfazer. Se não foi você, desfaça antes como diz o \
                  guia restore-after-changes.md, no fim.\n",
                 email.departure_id,
-                email.contact_id,
                 ids.join(", ")
             ),
         };

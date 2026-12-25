@@ -325,8 +325,19 @@ impl OwnedProperties for NoProperties {
         _: &mut PgConnection,
         _: ArrivingPropertyPhoto,
         _: &[PropertyFileArriving],
+        _: OffsetDateTime,
     ) -> Result<ArrivedPropertyFiles, UseCaseError> {
         Ok(ArrivedPropertyFiles::default())
+    }
+
+    async fn give_up_file(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: OffsetDateTime,
+        _: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
     }
 
     async fn list_to_copy(
@@ -349,6 +360,7 @@ impl OwnedProperties for NoProperties {
         _: &mut PgConnection,
         _: &PropertyToCopy,
         _: &[Uuid],
+        _: OffsetDateTime,
     ) -> Result<Vec<PropertyFile>, UseCaseError> {
         Ok(Vec::new())
     }

@@ -32,7 +32,7 @@ impl CopyPropertiesUseCase {
         for property in waiting {
             if let Err(error) = self.copy(&property, now).await {
                 let departure_id = property.departure_id;
-                tracing::error!(%departure_id, %error, "a property of who left was not copied, will run again");
+                tracing::error!(%departure_id, property_id = %property.property_id, %error, "a property of who left was not copied, will run again");
             }
         }
         Ok(())
@@ -43,7 +43,7 @@ impl CopyPropertiesUseCase {
         property: &PropertyToCopy,
         now: OffsetDateTime,
     ) -> Result<(), UseCaseError> {
-        let Some(files) = self.properties.files(property).await? else {
+        let Some(files) = self.properties.files(property, now).await? else {
             return Ok(());
         };
         let copied = files.iter().filter(|file| file.storage_key.is_some());
@@ -83,6 +83,12 @@ impl CopyPropertiesUseCase {
             let storage = self.storage.as_ref();
             let expected = file.sha256.as_deref();
             let copied = copy_checked(storage, from, to, &file.content_type, expected).await?;
+            let is_whole = copied.as_ref().is_some_and(|(sha256, _)| {
+                expected.is_none_or(|expected| expected == sha256.as_slice())
+            });
+            if file.is_given_up && !is_whole {
+                continue;
+            }
             // Unlike a customer, it waits whole: who left would not know what is missing.
             let Some((sha256, size_bytes)) = copied else {
                 return Err(UseCaseError::ExternalService(

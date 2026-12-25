@@ -126,15 +126,15 @@ What the script copies from the current database:
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost. One that has the table without `departed_at` or `agreed_at` has no place for what they say: if any request has one of them, step 6 ends with `ERROR` and applies nothing |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost. One from before `customers.broker_requests` loses only the notices of what a person who left passed on, and one from before `property_id` in that table only the ones about a property. The notice of a property registered after the backup is lost with it |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing. The same for one that has `customers.departure_contacts` without `original_erased_at` or `document_hash`, if any customer who left has one of them |
-| Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
+| Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back, and who was erased is no longer among the ones who arrived, on the page of who left. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
 | What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 |
-| The files of who left that the operation goes on without | as they are now. A version from before `customers.departure_losses` has no place for them: decide them again |
+| The files of who left that the operation goes on without, also the ones of a property | as they are now. A version from before `customers.departure_losses`, or `properties.departure_losses`, has no place for them: decide them again |
 | What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
 | Chat with Claude: on or off in each account, personal books, acceptances, conversations and spend | only as they are now: nothing of it comes from the backup, so an erased conversation stays erased. A conversation of a membership that was lost does not come. A version from before `assistant` has no place for them: they are only in the copy of step 4 |
 | Properties | the removed ones stay removed, the ones emptied with an anonymized owner stay empty and closed to changes, address and notes that were emptied stay empty, a code already used is never given again, and the owners of each property are as they are now. What a merge made after the backup had moved goes back to who owned it in the backup, because the merge is undone. When the backup does not say who, and the customer that was kept is lost, it goes to every customer merged into it, and so does an authorization: somebody may then be shown as an owner, or as who gave an authorization, without having been, and the list below says where. One that was only edited goes back to the data, price and status of the backup, as a deal does. A version from before `properties` has no place for them: they are only in the copy of step 4, and the codes start over. One that has it without `properties.documents` and `properties.authorizations` has no place for the documents and the authorizations: they are only in the copy of step 4. A version from before the source "Captação" has no place for it: step 6 ends with `ERROR` and applies nothing if a removed customer has it. The same for a removed property whose history has a change of owner or of registry number. In an agency, whose a property is and who looks after it are as they are now; a version that has `properties.properties` without `belongs_to` has no place for that: if an agency has any property, step 6 ends with `ERROR` and applies nothing. What left an agency with its broker, or waits to, stays so; a version without `leaving_since` has no place for that: if any property did, step 6 ends with `ERROR` and applies nothing |
-| The copy of a property that left with its broker, and what arrived | as they are now. One that arrived after the backup is not in the individual account any more, and arrives again: from the agency while it has the property, or else from what the backup has. Not one that the broker removed, or whose data was erased there. A version from before `properties.departure_packages` or `properties.arrivals` has no place for them: if there is any, step 6 ends with `ERROR` and applies nothing |
+| The copy of a property that left with its broker, and what arrived | as they are now. One that arrived after the backup is not in the individual account any more, and arrives again: from the agency while it has the property, or else from what the backup has. **It arrives as it left:** what the broker changed, removed or erased only in part after the arrival, such as a file, a photo or an owner, and what they added there, has to be done again, and what they had marked as checked is asked again. Not one that the broker removed, or whose data was erased there: the photos of it that had not arrived yet are erased. Nor one whose owners were all erased, in the agency or there. A version from before `properties.departure_packages` or `properties.arrivals` has no place for them: if there is any, step 6 ends with `ERROR` and applies nothing |
 | Rentals | every one of a property that exists is as it is now, with its people, adjustments, history and files: the reason and the people that were erased do not come back. A property with a rental in force is Alugado, unless it is Vendido, and is for sale and rent when the backup had it only for sale. When a merge is undone, each role goes back to who had it in the backup; when the backup does not say, to all the merged customers, and all of them are held by the rental. The rental of a property registered after the backup is lost. A version from before `properties.rentals` has no place for them: they are only in the copy of step 4, and the list below has their ids. One from before `properties` does not even list them: **anonymize no customer** before reading them there |
 | Months of the rentals: receipts, returns, deductions, transfers, fees and changed amounts | as they are now, with their rental. Who was erased does not come back to a transfer. When a merge is undone, a transfer goes back to who had it in the backup; one made after the backup, to the only landlord of the rental among the merged customers, and when there is not exactly one it goes to the list below. A version that has `properties.rentals` without `properties.rental_months`, or none of them, has no place for the months: if any payment was recorded, step 6 ends with `ERROR` and applies nothing. With a control turned on and no month recorded, it goes on, and the control is lost without a warning: turn it on again |
 | Photos of properties, images of developments and floor plans | as they are now, with their order and captions, while what has them exists. An erased one stays erased |
@@ -151,7 +151,7 @@ It ends with a list of what needs a person:
 | customer, deal or file of a broker who left, created after the backup | it is only in the copy of step 4: the broker does not get it until someone enters it again |
 | `customer who arrived in an individual account and has nowhere to come from` | the broker lost this customer: the record of their account is only in the copy of step 4. Check there whether somebody of the same deal asked to be erased, and give the broker the rest to enter again |
 | `file of a customer who arrives again, to put back` | the file already left the bucket. Put it back before step 7: "Files that left the bucket", in `backup.md` |
-| `property that arrived in an individual account and has nowhere to come from` | the broker lost this property: the record of their account is only in the copy of step 4. Check there whether one of its people asked to be erased, and give the broker the rest to register again |
+| `property that arrived in an individual account and has nowhere to come from` | the broker lost this property: the record of their account is only in the copy of step 4. Check there whether one of its people asked to be erased, and give the broker the rest to register again. The photos that had not arrived yet are still in the bucket, and nothing delivers or erases them: `properties.departure_package_files` has their paths. Once the broker has them, delete those lines, and the cleanup erases the files |
 | `file of a property that arrives again, to put back` | the file already left the bucket. Put it back before step 7: "Files that left the bucket", in `backup.md` |
 | `property of a broker who left, registered after the backup and not copied` | it is only in the copy of step 4: the broker does not get it until they register it again |
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
@@ -279,6 +279,9 @@ DO $$ BEGIN
     IF to_regclass('customers.departure_losses') IS NOT NULL THEN
         UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
+    IF to_regclass('properties.departure_losses') IS NOT NULL THEN
+        UPDATE properties.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
+    END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
         INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)
@@ -398,6 +401,45 @@ docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
 ```
 
 After that `undo` is refused, even if a file with no customer named is still in the deal. If its original comes back, the file stays past the term and the daily e-mail goes on, with no command to end it: ask for help the same day, and do not touch the database by hand. Taking a decision back sends no e-mail: write it in the diary.
+
+### A file of a property
+
+A property that left with its broker waits whole for a file that is missing or changed: before it is copied, and again before it arrives. Every hour the log of the API says `a property of who left was not copied` or `a property of who left did not arrive whole`, with the `departure_id` and the `property_id`. **No e-mail says so: only the log does.**
+
+```
+docker exec <api> /usr/local/bin/app lost-property-files show <departure_id> <property_id>
+```
+
+Each line has the id of a file, its kind and its two states, as above. `outside not copied yet` means that only the original counts so far. A photo has a line for the original and one for each size, all with the same id.
+
+1. **Outside is `missing` or `changed`, and the original is `ok`:** copy it in the bucket, as in 2 above. The paths and the `sha256`:
+
+   ```
+   docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+   SELECT f.kind, f.of_id AS id, f.width, k.departure_id || '/' || f.storage_key AS outside, encode(f.sha256, 'hex') AS sha256,
+          k.workspace_id || '/' || coalesce(d.storage_key, a.storage_key, r.storage_key, 'property-photos/' || p.file_id
+              || coalesce('/' || f.width || '.webp', '/original')) AS original
+     FROM properties.departure_packages k JOIN properties.departure_package_files f ON f.package_id = k.id
+     LEFT JOIN properties.documents d ON d.id = f.of_id
+     LEFT JOIN properties.authorizations a ON a.id = f.of_id
+     LEFT JOIN properties.rental_files r ON r.id = f.of_id
+     LEFT JOIN properties.photos p ON p.id = f.of_id
+    WHERE k.departure_id = '<departure_id>' AND k.property_id = '<property_id>' AND f.storage_key IS NOT NULL;
+   SQL
+   ```
+
+2. **The original is `missing` too, or it was not copied yet:** look in the last copies: "Files that left the bucket", in `backup.md`. Put back only the same file.
+3. **No copy has it:** Luan decides, and it goes in the diary, as in 4 above. Then:
+
+   ```
+   docker exec <api> /usr/local/bin/app lost-property-files accept <departure_id> <property_id> --decided-by "<who>" --reason lost --file <id>
+   ```
+
+`lost`, `by-hand`, the 24 hours and the e-mail are as above. A photo goes whole or not at all: one that lost any size does not go. Then the property arrives in up to three hours, and the page of the arrival counts the files that did not. A file that is found meanwhile goes as always. **A decision taken before the copy does not cover the package:** if the file is lost again outside, decide again. Take it back, until the property goes on, with:
+
+```
+docker exec <api> /usr/local/bin/app lost-property-files undo <decision_id>
+```
 
 ## Rehearse
 

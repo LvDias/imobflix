@@ -15,4 +15,4 @@ pub use property_directory::{
     FloorPlanLink, ListedPrice, PropertyDirectory, PropertyName, RegisteredDevelopment,
     RegisteredFloorPlan, RegisteredProperty,
 };
-pub use waiting_mailer::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
+pub use waiting_mailer::{LossEmail, LostBy, RequestEmail, WaitingEmail, WaitingMailer};

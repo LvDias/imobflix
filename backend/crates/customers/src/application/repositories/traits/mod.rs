@@ -18,6 +18,7 @@ mod label_repository;
 mod lead_form_repository;
 mod lead_repository;
 mod lost_file_repository;
+mod lost_property_file_repository;
 mod original_term_repository;
 mod owner_notice_repository;
 mod ownership_repository;
@@ -80,6 +81,9 @@ pub use lead_form_repository::{LeadFormRepository, ListedLeadForm};
 pub use lead_repository::LeadRepository;
 pub use lost_file_repository::{
     FileOfWhoLeft, FilesOfWhoLeft, Loss, LostFileRepository, LostReason,
+};
+pub use lost_property_file_repository::{
+    FilesOfProperty, LostPropertyFileRepository, PropertyLoss, StoredPropertyFile,
 };
 pub use original_term_repository::{
     CopyOutside, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles, StoredFile,

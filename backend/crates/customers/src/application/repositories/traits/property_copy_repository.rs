@@ -25,6 +25,8 @@ pub struct PropertyFile {
     pub size_bytes: i64,
     /// Recorded when it was sent, of the original of a photo.
     pub sha256: Option<Vec<u8>>,
+    /// The operation goes on without it, when it is not there.
+    pub is_given_up: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,11 +47,12 @@ pub trait PropertyCopyRepository: Send + Sync {
     async fn files(
         &self,
         property: &PropertyToCopy,
+        now: OffsetDateTime,
     ) -> Result<Option<Vec<PropertyFile>>, UseCaseError>;
 
     fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError>;
 
-    /// The whole package or nothing. It reads everything again, and is false when something changed.
+    /// The whole package or nothing, without the files that were given up. It reads everything again, and is false when something changed.
     async fn store(
         &self,
         property: &PropertyToCopy,

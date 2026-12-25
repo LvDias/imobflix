@@ -138,6 +138,17 @@ const DECIDED: [(&str, &[Decision]); 22] = [
         ],
     ),
     (
+        "ownership/lost.rs",
+        &[
+            (
+                "files_of_property",
+                1,
+                "is of the command of the operation, which only shows ids",
+            ),
+            ("accept_losses", 1, "holds it for that command"),
+        ],
+    ),
+    (
         "ownership/rentals.rs",
         &[
             ("MINE", 1, REACHES),

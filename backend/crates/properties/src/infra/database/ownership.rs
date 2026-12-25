@@ -5,6 +5,7 @@ mod arrival;
 mod authorizations;
 mod copy;
 mod departure;
+mod lost;
 mod package_erasure;
 mod rentals;
 
@@ -24,6 +25,10 @@ pub use copy::{
 pub use departure::{
     CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, is_in_the_only_copy,
     list_captured, list_departed, lock_waiting, on_the_way, waiting_leave, would_waiting_leave,
+};
+pub use lost::{
+    FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,
+    give_up_file, undo_loss,
 };
 pub use package_erasure::{
     PersonOnTheWay, erase_from_packages, has_files_on_the_way, last_rental_on_the_way,

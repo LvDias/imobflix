@@ -82,5 +82,10 @@ pub trait PropertyArrivalRepository: Send + Sync {
         &self,
         photo: ArrivingPropertyPhoto,
         copied: &[PropertyFileArriving],
+        now: OffsetDateTime,
     ) -> Result<ArrivedPropertyFiles, UseCaseError>;
+
+    /// The file of the package is missing, or is another one. True when the operation had decided to go on without
+    /// it: only its line is there from now on.
+    async fn give_up(&self, file_id: Uuid, now: OffsetDateTime) -> Result<bool, UseCaseError>;
 }

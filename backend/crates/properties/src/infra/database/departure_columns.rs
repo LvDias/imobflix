@@ -51,6 +51,10 @@ pub(super) const DECIDED: &[Decided] = &[
     },
     stays("code_counters", "last_number workspace_id"),
     stays(
+        "departure_losses",
+        "decided_at decided_by departure_id ended_at file_id id property_id reason workspace_id",
+    ),
+    stays(
         "departure_package_files",
         "arrived_at details id kind of_id package_id sha256 size_bytes storage_key width workspace_id",
     ),
