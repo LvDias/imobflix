@@ -1,10 +1,11 @@
 import { expectAccessible } from "../e2e/axe";
-import { button, expect, get, heading, signUpOwner, test, type Schemas } from "./test";
+import { button, expect, get, heading, newPhone, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
 
 test("a property goes from the registration with only what is required to sold, removed and restored", async ({ page, context }) => {
   const ana = await signUpOwner(context, "Ana");
+  const owner = "Rui Inventado";
   await page.emulateMedia({ reducedMotion: "reduce" });
   const sheet = (name: string) => page.getByRole("dialog", { name });
   const section = (name: string) => page.getByRole("region", { name, exact: true }).filter({ visible: true });
@@ -70,6 +71,27 @@ test("a property goes from the registration with only what is required to sold, 
     await expect(button(page, "Falta 1 dado")).toBeVisible();
     await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Proprietário"]);
     await expect(button(page, "Ver histórico de preços")).toHaveCount(0);
+  });
+
+  await test.step("the last one missing is the owner, registered on the property", async () => {
+    await section("Falta preencher").getByRole("button", { name: "Proprietário" }).click();
+    await expect(button(page, "Adicionar proprietário")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const adding = sheet("Adicionar proprietário");
+    await adding.getByLabel("Buscar cliente").fill(owner);
+    await adding.getByRole("button", { name: "Cadastrar novo cliente" }).click();
+    await expect(adding.getByLabel("Nome")).toHaveValue(owner);
+    await adding.getByLabel("WhatsApp").fill(newPhone());
+    await save("Adicionar proprietário", "Proprietário adicionado.");
+    await expect(section("Proprietários").getByRole("listitem")).toHaveCount(1);
+    await expect(section("Falta preencher")).toHaveCount(0);
+    await expect(section("Histórico")).toContainText("Proprietários alterados");
+
+    await section("Proprietários").getByRole("link", { name: owner }).click();
+    await expect(heading(page, owner)).toBeVisible();
+    await section("Imóveis").getByRole("link", { name: "Apartamento de 3 quartos, Setor Bueno" }).click();
+    await expect(page).toHaveURL(record);
+    await expect(section("Proprietários").getByRole("link", { name: owner })).toBeVisible();
   });
 
   await test.step("changes the price twice", async () => {

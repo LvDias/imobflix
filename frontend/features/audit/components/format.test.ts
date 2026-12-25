@@ -18,6 +18,15 @@ describe("audit format", () => {
     expect(actionLabel("merged")).toBe("merged");
   });
 
+  it("labels the records of properties", () => {
+    expect(["property", "property_photo", "property_document", "property_authorization"].map(entityLabel)).toEqual([
+      "Imóvel",
+      "Foto de imóvel",
+      "Arquivo de imóvel",
+      "Autorização para anunciar",
+    ]);
+  });
+
   it("labels the finance records and keeps the name of the others", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
