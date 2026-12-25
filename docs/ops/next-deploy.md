@@ -83,7 +83,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
    **Two more conditions.** The backup of step 2, if it was not skipped, has **finished**: never deploy while the database is being copied. And nobody is using the site. In both cases a migration may find a table busy, which keeps the site down for longer or stops the update.
 
-   **After a backup, wait for the storage of the files.** The backup pauses it, and for some seconds after `backup finished` Docker may still call it `unhealthy`: a Deploy then stops, because the API waits for it. This must answer `healthy`. If it does not, repeat it every few seconds. After one minute without `healthy`, do not press Deploy: ask for help.
+   **After a backup, wait for the storage of the files.** The backup pauses it, and for some seconds after `backup finished` Docker may still call it `unhealthy`: a Deploy then stops, because the API waits for it. This must answer `healthy`. If it does not, repeat it every few seconds. After one minute without `healthy`, do not press Deploy: ask for help. The `backup.sh` of this version already waits for it before `backup finished`, but the copy on the server may be an older one: look all the same.
 
    ```
    docker inspect -f '{{.State.Health.Status}}' <rustfs container>
