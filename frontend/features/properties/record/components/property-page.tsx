@@ -13,7 +13,7 @@ import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
-import { shownTitle } from "@/components/shared/shown-element";
+import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -34,7 +34,9 @@ import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
 import { RepeatedNotice } from "./repeated-notice";
+import { propertyAlbum } from "../api/photo-album";
 import { useForgetRefused } from "../api/use-forget-refused";
+import { usePhotos } from "../api/use-photos";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
 import { FollowedDealsSection } from "./followed-deals-section";
@@ -94,6 +96,12 @@ export type ExtraSection = {
 type OnMissing = (id: string, solve: (() => void) | null) => void;
 type MissingField = Property["missing"][number];
 
+// The photos are not among what the API says is missing.
+const addPhotos: MissingItem = {
+  name: "photos",
+  label: "Fotos",
+  solve: () => shownElement("[data-add-photos]")?.focus(),
+};
 const missingLabels: Record<MissingField, string> = {
   price: "Preço",
   area: "Área",
@@ -109,6 +117,7 @@ export function PropertyPage({
   deals,
   Notice,
   Captor,
+  Send,
 }: {
   id: string;
   extra?: ExtraSection[];
@@ -116,6 +125,8 @@ export function PropertyPage({
   // Of another feature, above every section.
   Notice?: React.ComponentType<{ property: Property }>;
   Captor?: CaptorSlot;
+  // Gives an available property to a customer. Only for who sees the whole record.
+  Send?: React.ComponentType<{ property: Property }>;
 }) {
   const inAgency = useInAgency();
   const overviewQuery = usePropertyOverview(id, inAgency);
@@ -180,7 +191,13 @@ export function PropertyPage({
           title={refused ? refused.title : (shown?.title ?? "Imóvel")}
           description={refused?.description}
           before={<BackLink href="/imoveis">Imóveis</BackLink>}
-          details={shown && <PropertyDetails property={shown} />}
+          details={
+            shown && (
+              <PropertyDetails property={shown}>
+                {Send && property?.status === "available" && !property.anonymized_at && <Send property={property} />}
+              </PropertyDetails>
+            )
+          }
           actions={
             property && !property.anonymized_at ? (
               <>
@@ -236,7 +253,7 @@ export function PropertyPage({
   );
 }
 
-function PropertyDetails({ property }: { property: Property | PropertyOverview }) {
+function PropertyDetails({ property, children }: { property: Property | PropertyOverview; children: React.ReactNode }) {
   const { category, code, purpose, status } = property;
   return (
     <div className="space-y-2">
@@ -251,6 +268,7 @@ function PropertyDetails({ property }: { property: Property | PropertyOverview }
       <div className="text-xl">
         <PriceText property={property} charges={property} />
       </div>
+      {children}
     </div>
   );
 }
@@ -348,7 +366,10 @@ function Sections({
       content,
       following: kept.filter((section) => section.hidesItself || isAllowed(section)).filter(({ place }) => place !== "side" && place.after === name),
     }));
-  const missing = missingOrder.flatMap((name): MissingItem[] => [
+  const photos = usePhotos(propertyAlbum(id)).data;
+  // The ones that come from an agency arrive by themselves.
+  const hasNoPhoto = photos?.data.length === 0 && !photos.meta.photos_waiting;
+  const ofFields = missingOrder.flatMap((name): MissingItem[] => [
     ...allowed.flatMap(({ id, missing }) => {
       const solve = solutions[id];
       return missing?.before === name && solve ? [{ name: id, label: missing.label, solve }] : [];
@@ -357,6 +378,7 @@ function Sections({
       ? [{ name, label: missingLabels[name], solve: (opener: HTMLElement) => fill(name, opener) }]
       : []),
   ]);
+  const missing = hasNoPhoto ? [addPhotos, ...ofFields] : ofFields;
   const hasMissing = canEdit && missing.length > 0;
   const jumps = [
     ...(hasMissing ? [sections.missing] : []),

@@ -11,6 +11,7 @@ pub struct NamedContact {
     pub id: Uuid,
     pub name: String,
     pub whatsapp: String,
+    pub is_company: bool,
     pub is_removed: bool,
     pub is_seen: bool,
 }
@@ -44,7 +45,8 @@ async fn names(
     let scope = Scope::from(actor);
     let sees = sees_contact("contacts", 3);
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT id, name, whatsapp, deleted_at IS NOT NULL AS is_removed, \
+        "SELECT id, name, whatsapp, contact_type = 'company' AS is_company, \
+         deleted_at IS NOT NULL AS is_removed, \
          coalesce({sees}, FALSE) AS is_seen FROM customers.contacts \
          WHERE workspace_id = $1 AND id = ANY ($2) AND {STILL_STORED} \
          AND ({sees} OR ($4 AND transferred_at IS NULL)) ORDER BY name_key, id"
@@ -174,4 +176,26 @@ pub async fn hold_for_rental(
         !(contact.is_asked_to_be_erased || contact.is_retained) || seen.contains(&contact.id)
     });
     Ok(held)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{actor, insert_contact};
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_company_is_told_from_a_person(pool: PgPool) {
+        let broker = actor(Uuid::now_v7(), &["customer:read"]);
+        let person = insert_contact(&pool, broker.workspace_id(), "Ana Inventada").await;
+        let company = insert_contact(&pool, broker.workspace_id(), "Empresa Inventada").await;
+        sqlx::query("UPDATE customers.contacts SET contact_type = 'company' WHERE id = $1")
+            .bind(company.id())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let ids = [person.id(), company.id()];
+        let named = contact_names(&pool, &broker, &ids).await.unwrap();
+        let kinds: Vec<_> = named.iter().map(|one| (one.id, one.is_company)).collect();
+        assert_eq!(kinds, [(person.id(), false), (company.id(), true)]);
+    }
 }

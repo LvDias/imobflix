@@ -176,7 +176,7 @@ describe("books", () => {
     await press("Ver as 2 categorias");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
     await submit();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/financeiro?livro=novo"));
     expect(bodies[0]).toMatchObject({ kind: "business", name: "Empresa", left_out_categories: ["Marketing"] });
@@ -233,7 +233,7 @@ describe("books", () => {
       await userEvent.click(within(dialog).getByRole("radio", { name: kind }));
       await submit();
       await waitFor(() => expect(bodies).toHaveLength(sentBefore + 1));
-      await within(dialog).findByText(/Verifique sua conexão/);
+      await within(dialog).findByText(/^Não deu para confirmar se foi salvo/);
     }
     expect(bodies[1].action_id).not.toBe(bodies[0].action_id);
     expect(bodies[2]).toEqual(bodies[0]);

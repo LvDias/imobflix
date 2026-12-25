@@ -16,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerOwner, type Property } from "../api/use-property";
 import { newOwnerSchema, type Customer } from "../schemas/property";
@@ -85,11 +85,10 @@ export function NewOwnerForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
-      unconfirmed={() =>
-        linking.current
-          ? "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."
-          : undefined
-      }
+      unconfirmed={(error, hasLeft) => {
+        if (linking.current) return "Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários.";
+        return hasLeft ? maybeCustomerLate : maybeCustomer(error);
+      }}
       save={async ({ contact, name, whatsapp, ownership, source }, isLeaving) => {
         let customer = contact;
         linking.current = null;
@@ -97,7 +96,12 @@ export function NewOwnerForm({
         const isNewHere = !contact || contact.id === registered?.id;
         const tellWhereItIs = (name: string) => toast.info(`O cadastro de ${name} ficou em Clientes, mas não entrou neste imóvel.`);
         if (!customer) {
-          const { id } = await registerOwner({ name, whatsapp, ownership: toOwnership(ownership), source: source || null });
+          const person = { name, whatsapp, ownership: toOwnership(ownership), source: source || null };
+          const { id } = await registerOwner(person).catch((error) => {
+            // After a lost answer the person may already be there: the next try looks again.
+            personChanged();
+            throw error;
+          });
           customer = { id, name };
           if (isOpen()) {
             choose({ contact: customer, registering: false });

@@ -1,13 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
@@ -24,9 +24,11 @@ import { sourceLabels } from "@/features/customers/shared/components/lead-source
 import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { dealMayExist, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
+import { ApiError } from "@/lib/api/client";
 import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 
@@ -59,7 +61,9 @@ export function NewDealForm({
   onClose: () => void;
 }) {
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const [mayExist, setMayExist] = useState(false);
+  const mayExistId = useId();
+  const saidLate = useLateFailure(mayBeSaved("Novo negócio", "Confira em Negócios antes de repetir."));
   const afterSuccess = useAfterSuccess();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -126,6 +130,12 @@ export function NewDealForm({
         // After: the first deal of a property takes the button that opened this form away.
         await refresh();
       } catch (error) {
+        if (error instanceof Error && isUnconfirmed(error)) {
+          // The next try looks again for the person, who may have been registered now.
+          clear();
+          setMayExist(true);
+          void refresh();
+        }
         if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       }
     });
@@ -139,7 +149,14 @@ export function NewDealForm({
         if (!isSubmitting) void save()();
       }}
     >
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={`Não deu para confirmar se o negócio foi criado. ${
+            failure instanceof ApiError ? "Feche" : "Verifique sua conexão, feche"
+          } e procure em Negócios. Se não estiver lá, crie de novo.`}
+        />
+      )}
       {property && (
         <p className="text-sm">
           Imóvel
@@ -282,10 +299,21 @@ export function NewDealForm({
       <PossibleMatches
         matches={matches}
         pending={isSubmitting}
+        notice={mayExist ? `O negócio também ${dealMayExist}` : undefined}
         onUse={(match) => void save(match)()}
         onCreateAnyway={() => void save("new")()}
       />
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting} />
+      {/* Nothing asks about a customer who was already registered: saving again creates another deal. */}
+      {mayExist && contact && (
+        <p id={mayExistId} className="text-sm">
+          O negócio {dealMayExist}
+        </p>
+      )}
+      <FormSheetFooter
+        dirty={isDirty}
+        pending={isSubmitting}
+        describedBy={mayExist && contact ? mayExistId : undefined}
+      />
     </form>
   );
 }

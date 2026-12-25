@@ -172,8 +172,11 @@ export async function beforeSending<Answer>(reading: Promise<Answer>) {
 }
 
 // The request may have been done: the answer was lost.
-export const isUnconfirmed = (error: Error) =>
-  !failedBefore.has(error) && !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
+export const isUnconfirmed = (error: Error) => {
+  if (failedBefore.has(error) || isTermsOutdated(error)) return false;
+  // `server_busy` is answered before anything is read, and says by itself what to do.
+  return !(error instanceof ApiError) || (error.status >= 500 && error.detail?.code !== "server_busy");
+};
 const ifUnconfirmed = (error: unknown, text: string) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
 
 const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
@@ -182,6 +185,11 @@ const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidde
 export function useLateDescription(name?: string) {
   const { title } = useContext(SheetState);
   return (place: SheetPlace) => `O envio de “${name ?? title}” falhou${howLate[place]}.`;
+}
+
+// The same for a sending that may have been saved.
+export function useUnconfirmedText() {
+  return mayBeSaved(useContext(SheetState).title);
 }
 
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left

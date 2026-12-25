@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
@@ -16,6 +16,7 @@ import { MonthChanges, MonthDetails, monthRow, MonthRow, type SheetAction } from
 import { MonthAmountsForm, MonthRecordForm, recordTexts, RentalControlForm } from "./month-forms";
 import { monthText } from "./month-texts";
 import { PropertySheet } from "./property-form";
+import { monthsHeading } from "./rental-places";
 
 type OpenSheet = (action: SheetAction, month: MonthDetail, opener: HTMLElement) => void;
 type Heading = React.RefObject<HTMLElement | null>;
@@ -54,12 +55,11 @@ export function RentalMonths({
   controlsOf: ReturnType<typeof useMonthSheetControls>;
   wanted: string | undefined;
 }) {
-  const headingId = useId();
+  const headingId = monthsHeading(rental.id).id;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useMonthControl(property.id, rental.id);
   const { setting, writing } = controlsOf(rental.id);
   const { openSheet, sheets } = useMonthSheets(property, rental, writing, headingRef);
-  const { setControl } = useMonthWrites(property.id, rental.id);
   // What the sheet was opened for: the control may be turned on elsewhere behind it.
   const [isAdjusting, setIsAdjusting] = useState(false);
   const control = query.data;
@@ -72,17 +72,6 @@ export function RentalMonths({
     setIsAdjusting(isOn);
     setting.show(opener);
     setting.landOn(() => (opener.isConnected ? opener : headingRef.current));
-  }
-
-  async function reload() {
-    const { data } = await query.refetch({ throwOnError: true });
-    // Turned on elsewhere: the months are already there.
-    if (data?.is_on !== isAdjusting) {
-      setting.landOn(() => headingRef.current);
-      setting.sheet.onOpenChange(false);
-      return undefined;
-    }
-    return data;
   }
 
   return (
@@ -128,26 +117,67 @@ export function RentalMonths({
         </section>
       )}
       {/* Out of the conditions: what is typed stays when a new reading takes the button away. */}
-      {control && (
-        <PropertySheet
-          title={isAdjusting ? "Ajustar controle" : "Controlar o mês a mês"}
-          data={control}
-          reload={reload}
-          control={setting}
-        >
-          {({ onSaved, start, ...props }) => (
-            <RentalControlForm
-              {...props}
-              start={toControlStart(start)}
-              fieldNames={controlFields}
-              save={(choices) => setControl(start, choices)}
-              onSaved={() => onSaved(() => headingRef.current)}
-            />
-          )}
-        </PropertySheet>
-      )}
+      <ControlSheet
+        propertyId={property.id}
+        rentalId={rental.id}
+        isAdjusting={isAdjusting}
+        control={setting}
+        landing={() => headingRef.current}
+      />
       {sheets}
     </>
+  );
+}
+
+export function ControlSheet({
+  propertyId,
+  rentalId,
+  isAdjusting = false,
+  description,
+  control,
+  landing,
+}: {
+  propertyId: string;
+  rentalId: string;
+  isAdjusting?: boolean;
+  description?: string;
+  control: DocumentSheet;
+  // The title of the months, once they are there.
+  landing: () => HTMLElement | null;
+}) {
+  const query = useMonthControl(propertyId, rentalId);
+  const { setControl } = useMonthWrites(propertyId, rentalId);
+
+  async function reload() {
+    const { data } = await query.refetch({ throwOnError: true });
+    // Turned on elsewhere: the months are already there.
+    if (data?.is_on !== isAdjusting) {
+      control.landOn(landing);
+      control.sheet.onOpenChange(false);
+      return undefined;
+    }
+    return data;
+  }
+
+  if (!query.data) return null;
+  return (
+    <PropertySheet
+      title={isAdjusting ? "Ajustar controle" : "Controlar o mês a mês"}
+      description={description}
+      data={query.data}
+      reload={reload}
+      control={control}
+    >
+      {({ onSaved, start, ...props }) => (
+        <RentalControlForm
+          {...props}
+          start={toControlStart(start)}
+          fieldNames={controlFields}
+          save={(choices) => setControl(start, choices)}
+          onSaved={() => onSaved(landing)}
+        />
+      )}
+    </PropertySheet>
   );
 }
 

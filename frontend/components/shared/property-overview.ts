@@ -19,10 +19,11 @@ export async function rereadOverviewIfRefused<Data>(queryClient: QueryClient, id
 
 // For a write in a part of a property, which is read again also after a refusal: it often means that something changed
 // meanwhile. The property itself waits, then, until the form knows that it was refused, as above.
-export async function rereadPropertyAfter(queryClient: QueryClient, part: QueryKey, request: Promise<unknown>) {
+export async function rereadPropertyAfter<Data>(queryClient: QueryClient, part: QueryKey, request: Promise<Data>) {
   const rereadProperty = () => void queryClient.invalidateQueries({ queryKey: ["properties"] });
+  let data: Data;
   try {
-    await request;
+    data = await request;
   } catch (error) {
     await queryClient.invalidateQueries({ queryKey: part });
     setTimeout(rereadProperty);
@@ -30,4 +31,5 @@ export async function rereadPropertyAfter(queryClient: QueryClient, part: QueryK
   }
   rereadProperty();
   await queryClient.invalidateQueries({ queryKey: part });
+  return data;
 }

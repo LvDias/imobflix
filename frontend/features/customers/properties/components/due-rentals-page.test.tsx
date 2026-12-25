@@ -150,7 +150,8 @@ describe("on Início", () => {
     total = 7;
     show(kind);
     const block = await screen.findByRole("region", { name: title });
-    expect(within(block).getByText(text)).toBeInTheDocument();
+    expect(within(block).getByRole("listitem")).toHaveTextContent(`${notice.code} · ${text}`);
+    expect(within(block).getByRole("link", { name: /^Ver .* \(mais 6\)$/ })).toBeInTheDocument();
     expect(block).not.toHaveTextContent("R$");
     expect(asked).toEqual([{ kind, per_page: "5" }]);
   });

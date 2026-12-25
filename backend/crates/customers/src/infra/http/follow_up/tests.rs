@@ -133,7 +133,7 @@ async fn a_follow_up_is_created_changed_and_completed_once(pool: PgPool) {
         "action": "Texto reservado",
         "due_on": "2026-12-30",
         "due_time": "14:05",
-        "contact": { "id": ana.id(), "name": "Ana Inventada" },
+        "contact": { "id": ana.id(), "name": "Ana Inventada", "whatsapp": "+5562900000001" },
         "deal": { "id": deal.id(), "property_title": null },
         "assignee": { "id": me.id, "name": "Rui Inventado" },
     });
@@ -599,5 +599,55 @@ async fn follow_ups_leave_with_the_deal_or_the_contact_they_are_about(pool: PgPo
     for id in [of_contact, of_deal] {
         let uri = format!("/follow-ups/{id}/complete");
         assert_eq!(send(&app, &broker, "POST", &uri, json!({})).await.0, 404);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_follow_up_has_the_number_of_a_customer_who_is_still_registered(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), BROKER);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app(&pool, &[(workspace_id, &me)]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let eva = insert_contact(&pool, workspace_id, "Eva Inventada").await;
+    let deal = insert_deal(&pool, &[&ana, &eva]).await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, workspace_id, ana.id(), me.user_id, due).await;
+    sqlx::query("UPDATE customers.follow_ups SET deal_id = $1 WHERE id = $2")
+        .bind(deal.id())
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let becomes = async |state: &str| {
+        let sql = format!("UPDATE customers.contacts SET {state} WHERE id = $1");
+        let query = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(ana.id());
+        query.execute(&pool).await.unwrap();
+    };
+    let number = async || {
+        let (_, listed) = send(&app, &broker, "GET", "/follow-ups", json!({})).await;
+        assert_eq!(listed["meta"]["total"], 1, "{listed}");
+        let contact = &listed["data"][0]["contact"];
+        assert_eq!(contact["id"], json!(ana.id()));
+        contact["whatsapp"].clone()
+    };
+
+    // The second time, after they were taken out of the deal: it changes nothing for who sees the record.
+    for _ in 0..2 {
+        assert_eq!(number().await, "+5562900000001");
+        for state in [
+            "deleted_at = now()",
+            "transferred_at = now()",
+            "anonymized_at = now(), deleted_at = now()",
+        ] {
+            becomes(state).await;
+            assert_eq!(number().await, Value::Null, "{state}");
+            becomes("anonymized_at = NULL, deleted_at = NULL, transferred_at = NULL").await;
+        }
+        sqlx::query("DELETE FROM customers.deal_parties WHERE contact_id = $1")
+            .bind(ana.id())
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

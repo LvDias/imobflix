@@ -28,10 +28,15 @@ export const metadata: Metadata = { title: "Início" };
 
 const entries: HomeEntry[] = [
   { id: "today", permission: "customer:read", block: <TodayBlock /> },
+  { id: "late-months", permission: "property:read", block: <MonthNoticesBlock kind="late" /> },
+  { id: "transfers", permission: "property:read", block: <MonthNoticesBlock kind="transfer" /> },
   { id: "charges", permission: "finance:access", block: <ChargesBlock /> },
-  { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
   { id: "birthdays", permission: "customer:read", block: <BirthdaysBlock /> },
-  // Asks for nothing: after the work of the day.
+  { id: "stopped-deals", permission: "customer:read", block: <StoppedDealsBlock /> },
+  // Of the next weeks, and what asks for nothing: after the work of the day.
+  { id: "authorizations", permission: "property:read", block: <AuthorizationNoticesBlock /> },
+  { id: "rentals", permission: "property:read", block: <RentalNoticesBlock /> },
+  { id: "price-lists", permission: "property:read", block: <PriceListNoticesBlock /> },
   { id: "followed-deals", permission: "property:read", block: <FollowedDealsBlock /> },
 ];
 
@@ -45,11 +50,6 @@ export default function Page() {
       <PropertyArrivalsBlock />
       <RequestsBlock />
       <NoticesBlock />
-      <AuthorizationNoticesBlock />
-      <PriceListNoticesBlock />
-      <RentalNoticesBlock />
-      <MonthNoticesBlock kind="late" />
-      <MonthNoticesBlock kind="transfer" />
       <FirstCustomer>
         <FirstStepsBook />
         <FirstStepsProfile />

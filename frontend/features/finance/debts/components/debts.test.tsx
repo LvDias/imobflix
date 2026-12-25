@@ -8,6 +8,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { saveUnanswered } from "../../shared/messages";
 import { DebtsPage } from "./debts-page";
 import { NetWorthPage } from "./net-worth-page";
 
@@ -495,6 +496,42 @@ describe("loans", () => {
     await waitFor(() => expect(failed).toBe(true));
     await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
+  });
+
+  it("keeps the installment after a lost answer that was saved, while the list shows the next one", async () => {
+    const numbers: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/loans/:id/payments`, async ({ request }) => {
+        numbers.push(((await request.json()) as { number: number }).number);
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        return HttpResponse.error();
+      }),
+    );
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    await press("Registrar parcela 13");
+    expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
+    await press("Registrar parcela 13");
+    await waitFor(() => expect(numbers).toEqual([13, 13]));
+  });
+
+  it("says why the sheet closed when the lost answer was of the last installment", async () => {
+    loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
+    server.use(
+      http.post(`${inBook}/loans/:id/payments`, () => {
+        loans = [loan("Carro", { version: 3, paid_installments: 48, remaining_installments: 0, outstanding: 0 })];
+        return HttpResponse.error();
+      }),
+    );
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    await press("Registrar parcela 48");
+    expect(
+      await screen.findByText("O envio de “Registrar parcela paga” pode ter sido salvo. Confira antes de repetir."),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Quitados (1)")).toBeInTheDocument();
   });
 
   it("points to Ajustes when the book has no category of expense", async () => {

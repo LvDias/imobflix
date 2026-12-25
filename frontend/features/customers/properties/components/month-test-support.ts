@@ -29,6 +29,7 @@ export const january = (changes: Partial<MonthDetail> = {}): MonthDetail => ({
   transferred: 0,
   byContract: null,
   landlords: [{ id: "bia", name: "Bia Inventada", transferred: 0, isLandlord: true }],
+  lateTenants: [],
   brokerage: null,
   actions: ["receipt", "transfer", "deduction", "amounts", "dismissal", "useContract", "removeRecord"],
   ...changes,

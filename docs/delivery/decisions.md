@@ -1168,3 +1168,16 @@ Decided by the Maestro:
 Taken by the developer of the task; reversible:
 
 - **At most 100 authorizations per property.**
+
+## 2026-12-25 — Search of properties by neighborhood and city
+
+- **No index and no new column.** The neighborhood and the city are compared inside the query of the list. `search_text`, which has an index, stays as it was, so there is no migration.
+- **Measured** with invented rows, one query in Postgres 18: 500 properties of an account take 2 ms, the same as before; 5,000 take 16 ms (2 ms before); 20,000 take 62 ms (5 ms before). The list makes two of them, the page and the count.
+- **Look at it again** when one account passes 20,000 properties: then the two fields need an index of their own.
+
+## 2026-12-25 — Início starts with what is of today
+
+Decided by the Maestro; the product owner may review it:
+
+- **"Para hoje" shows the follow-ups of today first, up to 5, and then up to 3 late ones.** Before, the five oldest came first, and five late ones hid a visit of the same day. The number in the title is still of all of them, and "Ver agenda (mais 4)" says how many are not in the block.
+- **The blocks go by what cannot wait:** today, late rents, transfers, charges, birthdays, stopped deals, and last the authorizations, rentals and price lists of the next weeks. The notices of properties were above "Para hoje" before.

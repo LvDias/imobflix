@@ -600,7 +600,7 @@ describe("the missing side", () => {
     await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue(income));
     refusal = { status: 500, code: "internal", message: "x" };
     await press("Criar e parear");
-    await screen.findByText(/Não foi possível concluir/);
+    await screen.findByText(/^Não deu para confirmar se foi salvo/);
     refusal = { status: 409, code: "refused", message: "Este lançamento já tem par." };
     await press("Criar e parear");
     expect(await screen.findByText("Este lançamento já tem par.")).toBeInTheDocument();

@@ -41695,6 +41695,7 @@
       },
       "FollowUpContactDto": {
         "type": "object",
+        "description": "whatsapp is null when the person may not write to this customer any more, and the answer does not say why",
         "required": [
           "id",
           "name"
@@ -41716,6 +41717,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -46634,6 +46641,14 @@
           "farm"
         ]
       },
+      "PropertyContactTypeDto": {
+        "type": "string",
+        "description": "The `contact_type` of the customer.",
+        "enum": [
+          "person",
+          "company"
+        ]
+      },
       "PropertyDocumentDto": {
         "type": "object",
         "required": [
@@ -48939,6 +48954,7 @@
               "transferred_cents",
               "by_contract",
               "landlords",
+              "late_tenants",
               "brokerage",
               "actions"
             ],
@@ -48994,6 +49010,15 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "late_tenants": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/PropertyRentalMonthLateTenantDto"
+                }
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -49023,7 +49048,7 @@
             }
           }
         ],
-        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
       },
       "PropertyRentalMonthDto": {
         "type": "object",
@@ -49165,6 +49190,30 @@
           "transferred_cents": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PropertyRentalMonthLateTenantDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "contact_type",
+          "name",
+          "whatsapp"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_type": {
+            "$ref": "#/components/schemas/PropertyContactTypeDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "whatsapp": {
+            "type": "string"
           }
         }
       },

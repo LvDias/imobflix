@@ -312,6 +312,11 @@ async fn in_an_agency_the_tools_show_a_broker_only_their_customers(pool: PgPool)
     let listed = ask(&api, &chat, "list_follow_ups", json!({}))
         .await
         .unwrap();
+    // The screen has the number of the customer, and the chat never does.
+    let session = bia.sign_in(&web).await;
+    let (_, on_screen) = call(&web, &session, "GET", "/api/follow-ups", Value::Null).await;
+    let number = on_screen["data"][0]["contact"]["whatsapp"].as_str();
+    assert!(!listed.to_string().contains(number.unwrap()), "{listed}");
     let of = |follow_up: &Value| follow_up["contact"]["id"].clone();
     let listed: Vec<_> = listed["follow_ups"]
         .as_array()

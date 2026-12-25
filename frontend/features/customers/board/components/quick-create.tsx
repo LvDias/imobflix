@@ -5,7 +5,9 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
@@ -13,11 +15,12 @@ import { Input } from "@/components/ui/input";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { dealMayExist, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { TermsChanged } from "@/components/shared/terms-watch";
-import { createDeal } from "../api/use-deals";
+import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
 
 export type OnCreated = (deal: { id: string }) => Promise<{ hidden: boolean }>;
@@ -77,8 +80,13 @@ function QuickForm({
 }) {
   const [round, setRound] = useState(0);
   const [failure, setFailure] = useState<Error>();
+  const [mayExist, setMayExist] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const saidLate = useLateFailure(mayBeSaved("Adicionar negócio", "Confira em Negócios antes de repetir."), {
+    name: "Adicionar negócio",
+  });
+  const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof personSchema>>({
     resolver: zodResolver(personSchema),
@@ -101,16 +109,29 @@ function QuickForm({
         const deal = await createDeal({ ...customer, stage_id: stage.id, intent: "buy" });
         clear();
         reset();
+        setMayExist(false);
         setRound((current) => current + 1);
         await onCreated(deal, chosen?.name ?? person.name);
       } catch (error) {
-        if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+        if (error instanceof Error && isUnconfirmed(error)) {
+          // The next try looks again for the person, who may have been registered now.
+          clear();
+          setMayExist(true);
+          void refresh();
+        }
+        if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
     });
 
   function cancel() {
     if (isDirty) setAsking(true);
-    else onClose();
+    else leave();
+  }
+
+  function leave() {
+    // A search still on its way creates nothing after this.
+    clear();
+    onClose();
   }
 
   return (
@@ -129,7 +150,12 @@ function QuickForm({
           cancel();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure
+            error={failure}
+            unconfirmed={maybeDone(failure, "o negócio foi criado", "procure em Negócios antes de adicionar de novo")}
+          />
+        )}
         <FormField label="Nome" error={errors.name?.message}>
           {(field) => (
             <Input
@@ -159,6 +185,7 @@ function QuickForm({
         <PossibleMatches
           matches={matches}
           pending={isSubmitting}
+          notice={mayExist ? `O negócio também ${dealMayExist}` : undefined}
           onUse={(match) => void save(match)()}
           onCreateAnyway={() => void save("new")()}
         />
@@ -175,7 +202,7 @@ function QuickForm({
       <LeaveDialog
         open={asking}
         onStay={() => setAsking(false)}
-        onLeave={onClose}
+        onLeave={leave}
         fallbackFocus={cancelRef}
         title="Descartar o que você digitou?"
         description="O que você digitou será perdido."

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { DateField } from "@/components/shared/date-field";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { maybeRegistered } from "@/components/shared/messages";
@@ -113,7 +114,13 @@ function ActivityForm({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={saved ? undefined : maybeDone(failure, "foi salvo", sendAgain("Salvar", "não vai repetir"))}
+          onReload={onReload}
+        />
+      )}
       <Controller
         control={control}
         name="kind"

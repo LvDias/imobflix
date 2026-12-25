@@ -71,6 +71,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 - Below: "É outra pessoa: cadastrar mesmo assim" (`variant="outline"`).
 - It appears on the first submit, not while typing. Focus goes to the heading. Changing name, WhatsApp or e-mail removes the list, and the next submit checks again.
 - No match: the form saves at once, with no extra step.
+- After a lost answer of a new deal, a line under the heading says that the deal may have been created too (`phase-2-board.md`).
 - If the check fails, nothing is saved: form alert with the shared network text.
 
 ### Timeline

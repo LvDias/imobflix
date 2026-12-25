@@ -134,7 +134,7 @@ it("shows who the reader does not see without a link, and without a way to take 
   const people = within(await section("Proprietários"));
   expect(await people.findByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
   expect(people.getByText("Rui Inventado")).toBeInTheDocument();
-  expect(people.queryByRole("link", { name: /Rui/ })).not.toBeInTheDocument();
+  expect(people.queryByRole("link", { name: "Rui Inventado" })).not.toBeInTheDocument();
   expect(people.getAllByRole("button", { name: /Tirar/ })).toHaveLength(1);
   expect(people.getByText("Só o titular ou um administrador pode tirar quem não é seu cliente.")).toBeInTheDocument();
   expect(document.body.innerHTML).not.toContain("/clientes/linha");
@@ -173,7 +173,7 @@ describe("owners", () => {
   const fillNew = async () => {
     await press("Cadastrar novo cliente");
     await userEvent.type(await screen.findByLabelText("Nome"), "Nova Pessoa");
-    await userEvent.type(screen.getByLabelText(/WhatsApp/), "62988887777");
+    await userEvent.type(screen.getByLabelText("WhatsApp"), "62988887777");
   };
 
   it("links each one to the record, and not the removed one", async () => {
@@ -183,6 +183,18 @@ describe("owners", () => {
     expect(await list.findByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
     expect(list.queryByRole("link", { name: "Pessoa Fora" })).not.toBeInTheDocument();
     expect(list.getByText("Cliente removido")).toBeInTheDocument();
+  });
+
+  it("writes to each one and calls them, and not the removed one", async () => {
+    owners = [bia, owner("saiu", "Pessoa Fora", true)];
+    open();
+    const list = within(await section("Proprietários"));
+    expect(await list.findByRole("link", { name: "Escrever no WhatsApp: Bia Inventada (abre em nova aba)" })).toHaveAttribute(
+      "href",
+      "https://wa.me/5562999990000",
+    );
+    expect(list.getByRole("link", { name: "Ligar: Bia Inventada" })).toHaveAttribute("href", "tel:+5562999990000");
+    expect(list.queryByRole("link", { name: /Pessoa Fora/ })).not.toBeInTheDocument();
   });
 
   it("adds a customer who exists, and never one who is there already", async () => {
@@ -287,6 +299,28 @@ describe("owners", () => {
     expect(await screen.findByText("Proprietário adicionado.")).toBeInTheDocument();
     expect(bodyOf("POST /api/contacts")).toEqual([]);
     expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "caio"] }]);
+  });
+
+  it("asks again who the new one is after a lost answer, instead of registering twice", async () => {
+    matches.people = [{ id: "caio", name: "Caio Exemplo", whatsapp: "+5562988887777", reasons: ["whatsapp"] }];
+    let registered = 0;
+    server.use(
+      http.post("*/api/contacts", () => {
+        registered++;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await press("É outra pessoa: cadastrar mesmo assim");
+    expect(await within(await sheet()).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
+    );
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Usar este cadastro: Caio Exemplo" })).toBeInTheDocument();
+    expect(registered).toBe(1);
   });
 
   it("registers the person only once when the property changed meanwhile", async () => {

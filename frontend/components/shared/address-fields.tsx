@@ -30,7 +30,6 @@ export function AddressFields({
   suggestions?: Partial<Record<AddressField, string>>;
 }) {
   const { formState, register } = useFormContext<Record<AddressField, string>>();
-  const zipCode = register("zip_code");
   return (
     <>
       {addressFields
@@ -42,6 +41,8 @@ export function AddressFields({
               if (name !== "zip_code") {
                 return <Input {...control} {...register(name)} autoComplete="off" list={suggestions[name]} />;
               }
+              // Only where it shows: a form without it would count as changed for a value that is not in its defaults.
+              const zipCode = register(name);
               return (
                 <Input
                   {...control}

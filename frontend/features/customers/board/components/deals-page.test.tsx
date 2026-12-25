@@ -427,7 +427,78 @@ describe("DealsPage", () => {
     const sheet = await screen.findByRole("dialog", { name: "Novo negócio" });
     await within(sheet).findByText("Bia Inventada");
     await userEvent.click(within(sheet).getByRole("radio", { name: "Vender" }));
-    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release });
+    const unconfirmed = "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir.";
+    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release, unconfirmed });
+  });
+
+  it("says that a new deal may have been created after a lost answer, and reads the board again", async () => {
+    server.use(
+      http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id, name: "Bia Inventada" } })),
+      http.post("*/api/deals", () => HttpResponse.error()),
+    );
+    open("?novo=1&cliente=0193e0a0-0000-7000-8000-0000000000b1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await sheet.findByText("Bia Inventada");
+    await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
+    const before = asked.length;
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    expect(save).not.toHaveAccessibleDescription();
+    await userEvent.click(save);
+    expect(await sheet.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão, feche e procure em Negócios\. Se não estiver lá, crie de novo\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    // Nothing else would stop a second deal of a customer who was already registered.
+    expect(save).toHaveAccessibleDescription("O negócio pode já ter sido criado. Confira em Negócios antes de continuar.");
+  });
+
+  it("warns, beside the person found after a lost answer, that the deal may have been created too", async () => {
+    const matches: object[] = [];
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches })),
+      http.post("*/api/deals", () => error({ status: 500, code: "internal", message: "x" })),
+    );
+    open("?novo=1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await userEvent.click(await sheet.findByRole("button", { name: "Cadastrar novo cliente" }));
+    await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
+    await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await userEvent.click(save);
+    expect(await sheet.findByRole("alert")).toHaveTextContent(/criado\. Feche e procure em Negócios\. Se não estiver lá, crie de novo\.$/);
+    matches.push({ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] });
+    await userEvent.click(save);
+    const question = await sheet.findByRole("heading", { name: "Esta pessoa já está cadastrada?" });
+    expect(question).toHaveFocus();
+    expect(question).toHaveAccessibleDescription(
+      "O negócio também pode já ter sido criado. Confira em Negócios antes de continuar.",
+    );
+  });
+
+  it("says the same in the quick creation, and looks for the person again", async () => {
+    let searches = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () => {
+        searches += 1;
+        const bia = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+        return HttpResponse.json({ data: searches === 1 ? [] : [bia] });
+      }),
+      http.post("*/api/deals", () => error({ status: 500, code: "internal", message: "x" })),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    const before = asked.length;
+    await userEvent.keyboard("{Enter}");
+    expect(await region.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o negócio foi criado\. Procure em Negócios antes de adicionar de novo\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+    await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+    expect(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" })).toBeInTheDocument();
+    expect(region.getByText(/^O negócio também pode já ter sido criado\./)).toBeInTheDocument();
   });
 
   it("hands closing, losing and reopening to who mounts them", async () => {
@@ -486,6 +557,66 @@ describe("DealsPage", () => {
     await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus());
+  });
+
+  it.each([
+    ["may have been created, after a lost answer", () => HttpResponse.error(), "O envio de “Adicionar negócio” pode ter sido salvo. Confira em Negócios antes de repetir."],
+    ["was refused", () => error({ status: 409, code: "refused", message: "Esta etapa não recebe negócios." }), "Esta etapa não recebe negócios."],
+  ])("says that the quick creation left during the sending %s", async (_, answer, text) => {
+    const { held, release } = heldRequest();
+    const sent = vi.fn();
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/deals", async () => {
+        sent();
+        await held;
+        return answer();
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(region.queryByLabelText("Nome")).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("creates nothing when the quick creation was left during the search for the person", async () => {
+    const { held, release } = heldRequest();
+    const searched = vi.fn();
+    const answered = vi.fn();
+    const sent = vi.fn();
+    server.use(
+      http.post("*/api/contacts/matches", async () => {
+        searched();
+        await held;
+        answered();
+        return HttpResponse.json({ data: [] });
+      }),
+      http.post("*/api/deals", () => {
+        sent();
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(searched).toHaveBeenCalledOnce());
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    release();
+    await waitFor(() => expect(answered).toHaveBeenCalledOnce());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it("in an agency, asks who brought the customer each time one is registered", async () => {

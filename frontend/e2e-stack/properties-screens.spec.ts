@@ -40,7 +40,7 @@ test("a property goes from the registration with only what is required to sold, 
   const record = page.url();
 
   await test.step("completes from what is missing", async () => {
-    await button(page, "Faltam 6 dados").click();
+    await button(page, "Faltam 7 dados").click();
     await button(page, "Área").click();
     const features = sheet("Editar Características");
     await expect(features.getByLabel("Área privativa (m²)")).toBeFocused();
@@ -68,12 +68,12 @@ test("a property goes from the registration with only what is required to sold, 
     await button(page, "Preço").click();
     await sheet("Editar Preços").getByLabel("Preço de venda").fill("650000");
     await save("Editar Preços");
-    await expect(button(page, "Falta 1 dado")).toBeVisible();
-    await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Proprietário"]);
+    await expect(button(page, "Faltam 2 dados")).toBeVisible();
+    await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Fotos", "Proprietário"]);
     await expect(button(page, "Ver histórico de preços")).toHaveCount(0);
   });
 
-  await test.step("the last one missing is the owner, registered on the property", async () => {
+  await test.step("the owner is missing too, registered on the property", async () => {
     await section("Falta preencher").getByRole("button", { name: "Proprietário" }).click();
     await expect(button(page, "Adicionar proprietário")).toBeFocused();
     await page.keyboard.press("Enter");
@@ -84,14 +84,14 @@ test("a property goes from the registration with only what is required to sold, 
     await adding.getByLabel("WhatsApp").fill(newPhone());
     await save("Adicionar proprietário", "Proprietário adicionado.");
     await expect(section("Proprietários").getByRole("listitem")).toHaveCount(1);
-    await expect(section("Falta preencher")).toHaveCount(0);
+    await expect(section("Falta preencher").getByRole("listitem")).toHaveText(["Fotos"]);
     await expect(section("Histórico")).toContainText("Proprietários alterados");
 
-    await section("Proprietários").getByRole("link", { name: owner }).click();
+    await section("Proprietários").getByRole("link", { name: owner, exact: true }).click();
     await expect(heading(page, owner)).toBeVisible();
     await section("Imóveis").getByRole("link", { name: "Apartamento de 3 quartos, Setor Bueno" }).click();
     await expect(page).toHaveURL(record);
-    await expect(section("Proprietários").getByRole("link", { name: owner })).toBeVisible();
+    await expect(section("Proprietários").getByRole("link", { name: owner, exact: true })).toBeVisible();
   });
 
   await test.step("changes the price twice", async () => {

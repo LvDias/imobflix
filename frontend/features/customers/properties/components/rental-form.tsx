@@ -33,8 +33,9 @@ export type RentalStart = PropertyOwners & { rental?: Rental };
 export function RentalForm({
   start: { owners, property_version, rental },
   property,
+  onRegistered,
   ...props
-}: PropertyFormProps<RentalStart> & { property: RentalProperty }) {
+}: PropertyFormProps<RentalStart> & { property: RentalProperty; onRegistered?: (rental: Rental) => void }) {
   const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
   const hasMonths = useHasRentalMonths();
@@ -70,7 +71,7 @@ export function RentalForm({
             : "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
         }
         before={async () => true}
-        save={(values) => {
+        save={async (values) => {
           const terms = toRentalTerms(values);
           if (rental) {
             const { confirms_new_ended_on, ended_on } = values;
@@ -81,7 +82,7 @@ export function RentalForm({
               confirms_new_ended_on,
             });
           }
-          return registerRental(actionIdOf(terms), property_version, terms);
+          onRegistered?.(await registerRental(actionIdOf(terms), property_version, terms));
         }}
       >
         {rental && (

@@ -48,7 +48,9 @@ describe("ActivitySheet", () => {
     await userEvent.clear(screen.getByLabelText("Valor da proposta em reais (opcional)"));
     await userEvent.type(screen.getByLabelText("Valor da proposta em reais (opcional)"), "350.000");
     await save();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se foi salvo\. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: não vai repetir\.$/,
+    );
     expect(onSave.mock.calls[0][0]).toMatchObject({ kind: "proposal", amount_cents: 35000000 });
     await userEvent.click(screen.getByRole("radio", { name: "Visita" }));
     await save();

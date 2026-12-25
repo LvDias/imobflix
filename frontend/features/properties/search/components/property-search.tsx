@@ -29,7 +29,7 @@ export function PropertySearch({ onPick, ...props }: SearchProps<Picked>) {
   return (
     <SearchBox
       {...props}
-      label="Buscar imóvel por título, código ou condomínio"
+      label="Buscar imóvel por título, bairro ou código"
       listLabel="Imóveis encontrados"
       refusal={searchRefusal}
       resultText={resultText}
