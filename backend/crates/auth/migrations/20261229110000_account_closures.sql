@@ -4,7 +4,8 @@ SET LOCAL lock_timeout = '3s';
 -- Only ids and dates, and no foreign key: the row outlives the account.
 CREATE TABLE auth.account_closures (
     id UUID PRIMARY KEY,
-    workspace_id UUID NOT NULL,
+    -- Null for who only takes part in accounts of others.
+    workspace_id UUID,
     user_id UUID NOT NULL,
     asked_at TIMESTAMPTZ NOT NULL,
     erase_from TIMESTAMPTZ NOT NULL,

@@ -69,12 +69,14 @@ fn unless_violates(
     }
 }
 
+/// Refused too when the login was closed while this waited: no account begins or opens for it.
 async fn lock_person(conn: &mut PgConnection, user_id: Uuid) -> Result<(), UseCaseError> {
-    sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
+    sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
         .bind(user_id)
-        .execute(conn)
-        .await?;
-    Ok(())
+        .fetch_optional(conn)
+        .await?
+        .map(|_| ())
+        .ok_or(UseCaseError::Unauthorized)
 }
 
 async fn lock_account(conn: &mut PgConnection, workspace_id: Uuid) -> Result<(), UseCaseError> {

@@ -180,6 +180,17 @@ async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(po
     .await
     .unwrap();
     assert_eq!(kept, (1, vec!["old@example.com".to_string()]));
+    let is_waiting: bool = sqlx::query_scalar(
+        "SELECT array_agg(concat_ws(' ', user_id, member_ids, erase_from - asked_at)) \
+         = ARRAY[concat_ws(' ', id('u', 9), ARRAY[id('m', 8)], interval '30 days')] FROM auth.account_closures",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert!(
+        is_waiting,
+        "an account closed since goes on waiting for the same day"
+    );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

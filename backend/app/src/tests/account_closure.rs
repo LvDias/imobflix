@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use sqlx::Connection;
 use sqlx::types::time::OffsetDateTime;
 
@@ -7,6 +9,9 @@ use super::*;
 
 const SCRIPT: &str = include_str!("../../../../docs/ops/erase-account.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/erase-account.md");
+const FILL: &str = include_str!("account_closure/fill.sql");
+/// A request whose wait is over.
+const ASKED: &str = "2020-01-10 09:00-03";
 
 /// The script as psql sends it, with the values of the command line in their places.
 fn script(step: &str, person: &Person, asked_at: &str) -> String {
@@ -190,6 +195,18 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     let (ana, _, _) = two_accounts(&pool, &router).await;
     // The command of the guide that makes the preview, and the one line it changes.
     assert!(GUIDE.contains("sed 's/^COMMIT;$/ROLLBACK;/' erase-account.sql"));
+    // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
+    let sent: Vec<&str> = GUIDE
+        .lines()
+        .filter(|line| line.contains("docker exec -i"))
+        .collect();
+    assert_eq!(sent.len(), 2);
+    for command in sent {
+        assert!(
+            command.starts_with("grep -qx 'COMMIT;' erase-account.sql && "),
+            "{command}"
+        );
+    }
     assert_eq!(SCRIPT.matches("\nCOMMIT;\n").count(), 1);
     let ending = |sql: String, end: &str| sql.replace("\nCOMMIT;\n", end);
 
@@ -229,9 +246,9 @@ async fn each_reason_to_refuse_changes_nothing(pool: PgPool) {
     refused("close", &broker, "now", "is or was in an agency").await;
     change(&pool, left).await;
     refused("close", &broker, "now", "is or was in an agency").await;
-    refused("close", &broker, "now", "no individual account").await;
     refused("close", &dora, "2999-01-01", "in the future").await;
-    refused("erase", &dora, "now", "the step is close or reopen").await;
+    refused("wipe", &dora, "now", "the step is close, reopen or erase").await;
+    refused("erase", &dora, ASKED, "no account waiting").await;
     refused("reopen", &dora, "now", "no account waiting").await;
     for (row, undo, reason) in [
         (
@@ -443,4 +460,658 @@ async fn two_withdrawals_at_once_give_the_account_back_once(pool: PgPool) {
     );
     assert_eq!(member_of(&pool, &ana).await, member_id);
     assert_eq!(members_in(&pool, ana.workspace_id).await, 1);
+}
+
+/// Somebody who signed up and has no account of their own.
+async fn without_an_account(pool: &PgPool) -> Person {
+    let email = "dora@example.com";
+    let dora = Person::insert(pool, email, "+5562900000009", "52998224725", "owner").await;
+    change(
+        pool,
+        &format!(
+            "DELETE FROM auth.members WHERE user_id = '{}'; DELETE FROM auth.workspaces WHERE id = '{}'",
+            dora.user_id, dora.workspace_id
+        ),
+    )
+    .await;
+    dora
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_only_takes_part_in_accounts_of_others_closes_only_the_login(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let dora = without_an_account(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &dora, bia.workspace_id).await;
+    let of_bia = bia.sign_in(&router).await;
+    create_form(&router, &of_bia).await;
+    let session = dora.sign_in(&router).await;
+    let before = everything(&pool).await;
+
+    // The count of the accounts of others is the one shown, also without an account to compare with.
+    let counted = script("close", &dora, "now").replace(
+        "SELECT what, how_many FROM done;",
+        "DO $$ BEGIN ASSERT (SELECT how_many FROM done WHERE what LIKE 'accounts of others%') = 1; \
+         ASSERT (SELECT min(how_many) FROM done) = 0; END $$;",
+    );
+    assert!(counted.contains("ASSERT"));
+    run(&pool, counted).await.unwrap();
+
+    assert_eq!(get_as(&router, &session, "/api/me").await.0, 401);
+    assert_eq!(sign_in_status(&router, &dora).await, 401);
+    let closed = everything(&pool).await;
+    // Bia, the forms and the place of Dora there stay as they were.
+    for table in [
+        "auth.workspaces",
+        "auth.members",
+        "auth.invitations",
+        "customers.lead_forms",
+    ] {
+        assert_eq!(closed[table], before[table], "{table}");
+    }
+    let row = &closed["auth.account_closures"][0];
+    assert_eq!(
+        (&row["workspace_id"], &row["member_ids"], &row["form_ids"]),
+        (&Value::Null, &json!([]), &json!([]))
+    );
+
+    step(&pool, "reopen", &dora).await.unwrap();
+    let session = dora.sign_in(&router).await;
+    let (status, me) = get_as(&router, &session, "/api/me").await;
+    assert_eq!(status, 200);
+    assert_eq!(me["data"]["workspace"]["id"], json!(bia.workspace_id));
+    app.close().await;
+}
+
+/// Whichever comes first, no account is left with a closed login as its owner.
+#[sqlx::test(migrations = false)]
+async fn an_account_created_while_the_login_closes_is_refused_or_closed_too(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let dora = without_an_account(&pool).await;
+    let body = json!({
+        "name": "Conta da Dora", "kind": "individual", "document_type": "cpf", "document": "529.982.247-25",
+    });
+
+    for script_first in [true, false] {
+        let session = dora.sign_in(&router).await;
+        let request = call(&router, &session, "POST", "/api/workspaces", body.clone());
+        // The last row that both of them write, so that the other one arrives in the middle.
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM auth.sessions FOR UPDATE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let release = async {
+            wait_for_locks(&pool, 2).await;
+            held.rollback().await.unwrap();
+        };
+        let (closed, (status, answer)) = if script_first {
+            let request = async {
+                wait_for_locks(&pool, 1).await;
+                request.await
+            };
+            let (closed, answer, ()) = tokio::join!(step(&pool, "close", &dora), request, release);
+            (closed, answer)
+        } else {
+            let closing = async {
+                wait_for_locks(&pool, 1).await;
+                step(&pool, "close", &dora).await
+            };
+            let (answer, closed, ()) = tokio::join!(request, closing, release);
+            (closed, answer)
+        };
+
+        closed.unwrap();
+        assert_eq!(status, if script_first { 401 } else { 201 }, "{answer}");
+        let (accounts, open): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM auth.workspaces), \
+             (SELECT count(*) FROM auth.members WHERE deleted_at IS NULL)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((accounts, open), (i64::from(!script_first), 0));
+        let known: bool = sqlx::query_scalar(
+            "SELECT workspace_id IS NOT DISTINCT FROM (SELECT id FROM auth.workspaces) \
+             FROM auth.account_closures WHERE withdrawn_at IS NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(known, "script first {script_first}");
+        step(&pool, "reopen", &dora).await.unwrap();
+    }
+    app.close().await;
+}
+
+/// Where the ids of an erased person stay, without a name: in their own emptied rows, and in what they recorded in
+/// accounts of others. A new column with a person comes here or into the script.
+const STAYS: &[&str] = &[
+    "assistant.account_choices.member_id",
+    "audit.records.actor_id",
+    "auth.account_closures.member_ids",
+    "auth.account_closures.user_id",
+    "auth.invitations.invited_by",
+    "auth.members.id",
+    "auth.members.user_id",
+    "auth.rule_acceptances.member_id",
+    "auth.users.id",
+    "customers.activities.action_user_id",
+    "customers.activities.author_id",
+    "customers.broker_requests.answered_by_member_id",
+    "customers.broker_requests.answered_by_user_id",
+    "customers.contact_data_facts.member_id",
+    "customers.contact_documents.sender_member_id",
+    "customers.contacts.assignee_member_id",
+    "customers.contacts.owner_member_id",
+    "customers.deal_assignees.user_id",
+    "customers.departure_commissions.recorded_by_member_id",
+    "customers.departure_contests.answered_by_member_id",
+    "customers.departure_requests.recorded_by_member_id",
+    "customers.departure_requests.recorded_by_user_id",
+    "customers.departures.ended_by_member_id",
+    "customers.departures.member_id",
+    "customers.departures.user_id",
+    "customers.erasure_closings.closed_by_member_id",
+    "customers.erasure_closings.confirmed_by_member_id",
+    "customers.erasure_request_emails.member_id",
+    "customers.erasure_requests.attached_by_member_id",
+    "customers.erasure_requests.broker_member_id",
+    "customers.erasure_requests.cancelled_by_member_id",
+    "customers.erasure_requests.closing_refused_by_member_id",
+    "customers.erasure_requests.contested_by_member_id",
+    "customers.erasure_requests.requested_by_member_id",
+    "customers.erasure_requests.requested_by_user_id",
+    "customers.follow_ups.action_user_id",
+    "customers.follow_ups.assignee_id",
+    "customers.hold_facts.ended_by_member_id",
+    "customers.hold_facts.member_id",
+    "customers.owner_notice_emails.member_id",
+    "customers.owner_notices.actor_member_id",
+    "customers.owner_notices.member_id",
+    "customers.owner_notices.removed_user_ids",
+    "customers.ownership_requests.answered_by_member_id",
+    "customers.ownership_requests.from_member_id",
+    "customers.ownership_requests.requested_by_member_id",
+    "customers.ownership_requests.to_member_id",
+    "finance.actions.user_id",
+    "finance.book_access.member_id",
+    "finance.charge_emails.user_id",
+    "finance.recurring_charges.responsible_id",
+    "finance.statement_imports.user_id",
+    "properties.authorization_events.member_id",
+    "properties.authorizations.registered_by_member_id",
+    "properties.development_history.changed_by_member_id",
+    "properties.developments.registered_by_member_id",
+    "properties.developments.removed_by_member_id",
+    "properties.documents.sent_by_member_id",
+    "properties.floor_plans.added_by_member_id",
+    "properties.history.changed_by_member_id",
+    "properties.owners.linked_by_member_id",
+    "properties.photos.sent_by_member_id",
+    "properties.price_changes.changed_by_member_id",
+    "properties.price_list_changes.changed_by_member_id",
+    "properties.price_lists.saved_by_member_id",
+    "properties.properties.captor_member_id",
+    "properties.properties.registered_by_member_id",
+    "properties.properties.removed_by_member_id",
+    "properties.rental_controls.turned_on_by_member_id",
+    "properties.rental_events.member_id",
+    "properties.rental_files.sent_by_member_id",
+    "properties.rental_month_events.member_id",
+    "properties.rental_month_records.recorded_by_member_id",
+    "properties.rental_month_records.removed_by_member_id",
+    "properties.rentals.registered_by_member_id",
+    "properties.side_requests.answered_by_member_id",
+    "properties.side_requests.captor_member_id",
+    "properties.side_requests.requested_by_member_id",
+];
+
+/// What stays of an erased account. No row has anything that the person wrote.
+const STAYS_OF_THE_ACCOUNT: [&str; 6] = [
+    "assistant.model_calls.workspace_id",
+    "auth.account_closures.workspace_id",
+    "auth.members.workspace_id",
+    "auth.workspaces.id",
+    "customers.erased_accounts.workspace_id",
+    "properties.code_counters.workspace_id",
+];
+
+type Tables = BTreeMap<String, Vec<Value>>;
+
+/// Every row of every table.
+async fn whole_database(pool: &PgPool) -> Tables {
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT oid::regclass::text FROM pg_class WHERE relkind = 'r' AND relname <> '_sqlx_migrations' \
+         AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema')",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut tables = Tables::new();
+    for name in names {
+        let sql = format!("SELECT to_jsonb(t) FROM {name} t ORDER BY to_jsonb(t)::text");
+        let rows = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(pool);
+        tables.insert(name, rows.await.unwrap());
+    }
+    tables
+}
+
+fn mentions(value: &Value, ids: &[Uuid]) -> bool {
+    let text = value.to_string();
+    ids.iter().any(|id| text.contains(&id.to_string()))
+}
+
+fn columns_with(tables: &Tables, ids: &[Uuid]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for (table, rows) in tables {
+        for (column, value) in rows.iter().flat_map(|row| row.as_object().unwrap()) {
+            if mentions(value, ids) {
+                found.insert(format!("{table}.{column}"));
+            }
+        }
+    }
+    found
+}
+
+fn only(tables: &Tables, keep: impl Fn(&str, &Value) -> bool) -> Tables {
+    let kept = tables.iter().map(|(table, rows)| {
+        let rows = rows.iter().filter(|row| keep(table, row)).cloned();
+        (table.clone(), rows.collect())
+    });
+    kept.collect()
+}
+
+/// The filler writes any text in any column.
+async fn without_checks(pool: &PgPool) {
+    change(
+        pool,
+        "DO $$ DECLARE c record; BEGIN \
+         FOR c IN SELECT conrelid::regclass AS target, conname FROM pg_constraint WHERE contype = 'c' AND conrelid <> 0 \
+         AND connamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') LOOP \
+         EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.target, c.conname); END LOOP; END $$",
+    )
+    .await;
+}
+
+/// One row in every table, of this person in this account.
+async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
+    let person = person.user_id;
+    let sql = format!(
+        "BEGIN; CREATE TEMP TABLE filling ON COMMIT DROP AS \
+         SELECT '{account}'::uuid AS account, '{person}'::uuid AS person; {FILL}; COMMIT;"
+    );
+    run(pool, sql).await.unwrap();
+}
+
+async fn members_of(pool: &PgPool, person: &Person) -> Vec<Uuid> {
+    sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+        .bind(person.user_id)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &ana, bia.workspace_id).await;
+    without_checks(&pool).await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    fill(&pool, ana.workspace_id, &ana).await;
+    // First Ana: where an account has only one row, it is the one that has to stay without her name.
+    fill(&pool, bia.workspace_id, &ana).await;
+    fill(&pool, bia.workspace_id, &bia).await;
+    let before = whole_database(&pool).await;
+    let empty: Vec<&String> = before
+        .iter()
+        .filter(|(_, rows)| rows.is_empty())
+        .map(|(table, _)| table)
+        .collect();
+    assert_eq!(
+        empty,
+        [
+            "assistant.spend_warnings",
+            "auth.rate_limits",
+            "customers.erased_accounts"
+        ]
+    );
+    let of_ana = members_of(&pool, &ana).await;
+    let person = [&[ana.user_id][..], &of_ana].concat();
+
+    let ending = |end: &str| script("erase", &ana, ASKED).replace("\nCOMMIT;\n", end);
+    assert!(run(&pool, ending("\nROLLBACK;\n")).await.unwrap() > 100);
+    assert_eq!(whole_database(&pool).await, before);
+    let cut = run(&pool, ending("\nSELECT 1 / 0;\n")).await.unwrap_err();
+    assert!(cut.contains("division by zero"), "{cut}");
+    assert_eq!(whole_database(&pool).await, before);
+
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+
+    let after = whole_database(&pool).await;
+    assert_eq!(
+        columns_with(&after, &[ana.workspace_id]),
+        BTreeSet::from(STAYS_OF_THE_ACCOUNT.map(String::from))
+    );
+    assert_eq!(
+        columns_with(&after, &person),
+        STAYS
+            .iter()
+            .map(|column| column.to_string())
+            .collect::<BTreeSet<_>>()
+    );
+    for known in [ana.email, "+5562900000001", "52998224725"] {
+        let has = |tables: &Tables| {
+            let mut rows = tables.values().flatten();
+            rows.any(|row| row.to_string().contains(known))
+        };
+        assert!(has(&before) && !has(&after), "{known}");
+    }
+    let (name, password): (String, String) =
+        sqlx::query_as("SELECT name, password_hash FROM auth.users WHERE id = $1")
+            .bind(ana.user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((name.as_str(), password.as_str()), ("Pessoa removida", ""));
+
+    let all = [&[ana.workspace_id][..], &person].concat();
+    // Rows that only their parent links to the person: what is left of these is of Bia.
+    let children = [
+        "assistant.messages",
+        "assistant.conversation_records",
+        "auth.refresh_tokens",
+        "auth.recovery_codes",
+    ];
+    for table in children {
+        assert_eq!((before[table].len(), after[table].len()), (3, 1), "{table}");
+    }
+    let of_nobody_else = |tables: &Tables| {
+        only(tables, |table, row| {
+            !mentions(row, &all) && !children.contains(&table) && table != "assistant.model_calls"
+        })
+    };
+    assert_eq!(of_nobody_else(&after), of_nobody_else(&before));
+    let recorded_there = |tables: &Tables| {
+        only(tables, |table, row| {
+            row["workspace_id"] == json!(bia.workspace_id)
+                && !table.starts_with("assistant.")
+                && !["auth.members", "auth.invitations"].contains(&table)
+        })
+    };
+    assert_eq!(recorded_there(&after), recorded_there(&before));
+
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    assert_eq!(whole_database(&pool).await, after);
+
+    // A restore brings the data back and keeps the row that says it was erased.
+    fill(&pool, ana.workspace_id, &ana).await;
+    assert_ne!(whole_database(&pool).await, after);
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    let but_the_cost = |tables: &Tables| only(tables, |table, _| table != "assistant.model_calls");
+    assert_eq!(
+        but_the_cost(&whole_database(&pool).await),
+        but_the_cost(&after)
+    );
+
+    // The e-mail, the phone and the document are free.
+    let again = Person::ana(&pool).await;
+    assert_eq!(sign_in_status(&router, &again).await, 200);
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_reason_to_keep_the_data_erases_nothing(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    step(&pool, "reopen", &ana).await.unwrap();
+    let refused = async |asked_at: &str, reason: &str| {
+        let before = whole_database(&pool).await;
+        let sql = script("erase", &ana, asked_at);
+        let error = run(&pool, sql).await.unwrap_err();
+        assert!(error.contains(reason), "{reason}: {error}");
+        assert_eq!(whole_database(&pool).await, before, "{reason}");
+    };
+    refused(ASKED, "no account waiting").await;
+
+    without_checks(&pool).await;
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    fill(&pool, ana.workspace_id, &ana).await;
+    // The later of the two days counts: the table of a restored copy may have an earlier request.
+    refused("now", "the wait ends on").await;
+    let today = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+    for (table, holds, frees, reason) in [
+        (
+            "auth.users",
+            "deleted_at = NULL".to_string(),
+            "deleted_at = now()",
+            "the login is open",
+        ),
+        (
+            "auth.account_closures",
+            "asked_at = now()".into(),
+            "asked_at = '2020-01-10 09:00-03'",
+            "the wait ends on",
+        ),
+        (
+            "kernel.outbox",
+            "processed_at = NULL".into(),
+            "processed_at = now()",
+            "not delivered yet",
+        ),
+        (
+            "customers.erasure_requests",
+            "status = 'open'".into(),
+            "status = 'applied'",
+            "open request to be erased",
+        ),
+        (
+            "customers.deals",
+            format!("closed_on = ({today} - interval '5 years')::date + 1"),
+            "closed_on = NULL",
+            "a deal closed less than 5 years ago",
+        ),
+        (
+            "customers.activities",
+            "kind = 'deal_closed', occurred_at = now(), deleted_at = NULL".into(),
+            "kind = 'note'",
+            "a deal closed less than 5 years ago",
+        ),
+        (
+            "customers.closing_owners",
+            "recorded_at = now()".into(),
+            "recorded_at = '2001-01-01'",
+            "a deal closed less than 5 years ago",
+        ),
+        (
+            "properties.rentals",
+            "ended_on = NULL".into(),
+            "ended_on = '2001-01-01'",
+            "a rental is in force",
+        ),
+        (
+            "properties.rentals",
+            format!("ended_on = ({today} - interval '5 years')::date + 1"),
+            "ended_on = '2001-01-01'",
+            "a rental is in force",
+        ),
+    ] {
+        change(&pool, &format!("UPDATE {table} SET {holds}")).await;
+        refused(ASKED, reason).await;
+        change(&pool, &format!("UPDATE {table} SET {frees}")).await;
+    }
+
+    // Five years to the day.
+    change(
+        &pool,
+        &format!(
+            "UPDATE customers.deals SET closed_on = {today} - interval '5 years'; \
+             UPDATE properties.rentals SET ended_on = {today} - interval '5 years'"
+        ),
+    )
+    .await;
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    let error = step(&pool, "reopen", &ana).await.unwrap_err();
+    assert!(error.contains("no account waiting"), "{error}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_is_erased_leaves_the_accounts_of_others_and_their_invitations(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    let caio = Person::insert(
+        &pool,
+        "caio@example.com",
+        "+5562900000003",
+        "39053344705",
+        "owner",
+    )
+    .await;
+    let dora = without_an_account(&pool).await;
+    for (person, account) in [(&ana, &bia), (&ana, &caio), (&dora, &caio)] {
+        join_too(&pool, person, account.workspace_id).await;
+    }
+    let invite = async |token: &str, account: &Person, by: &Person, to: &str, accepted: &str| {
+        change(
+            &pool,
+            &format!(
+                "INSERT INTO auth.invitations (id, workspace_id, email, email_normalized, role, token_hash, invited_by, \
+                 expires_at, accepted_at, created_at, updated_at) VALUES (gen_random_uuid(), '{}', '{to}', '{to}', 'broker', \
+                 '{token}', '{}', now() + interval '7 days', {accepted}, now(), now())",
+                account.workspace_id, by.user_id
+            ),
+        )
+        .await;
+    };
+    invite("a", &caio, &caio, ana.email, "now()").await;
+    invite("b", &caio, &caio, ana.email, "NULL").await;
+    invite("c", &caio, &ana, "nova@example.com", "NULL").await;
+    invite("d", &caio, &caio, "antigo@example.com", "now()").await;
+    change(
+        &pool,
+        &format!(
+            "INSERT INTO auth.previous_emails (user_id, email, replaced_at) VALUES ('{}', 'antigo@example.com', now()); \
+             INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at) \
+             VALUES (gen_random_uuid(), '{}', 'x', '{{}}', now())",
+            ana.user_id, caio.workspace_id
+        ),
+    )
+    .await;
+    for person in [&ana, &dora] {
+        run(&pool, script("close", person, ASKED)).await.unwrap();
+    }
+    step(&pool, "close", &bia).await.unwrap();
+    // Sent after the login of Ana closed: it may be for who signs up with this address now.
+    invite("e", &bia, &bia, ana.email, "NULL").await;
+    assert_eq!(members_in(&pool, caio.workspace_id).await, 3);
+
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+
+    assert_eq!(members_in(&pool, caio.workspace_id).await, 2);
+    let invitations: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT token_hash, email, deleted_at IS NOT NULL FROM auth.invitations ORDER BY token_hash",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let removed = "removida@example.invalid";
+    let expected = [
+        ("a", removed, false),
+        ("b", removed, true),
+        ("c", "nova@example.com", true),
+        ("d", removed, false),
+        ("e", ana.email, false),
+    ];
+    assert_eq!(
+        invitations,
+        expected.map(|(token, email, gone)| (token.to_string(), email.to_string(), gone))
+    );
+
+    // Without an account there is nothing else to erase, and what waits in the one of Caio holds nothing.
+    run(&pool, script("erase", &dora, ASKED)).await.unwrap();
+    assert_eq!(members_in(&pool, caio.workspace_id).await, 1);
+    let (accounts, removed, waiting): (Vec<Uuid>, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT array_agg(workspace_id) FROM customers.erased_accounts), \
+         (SELECT count(*) FROM auth.users WHERE name = 'Pessoa removida'), (SELECT count(*) FROM kernel.outbox)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((accounts, removed, waiting), (vec![ana.workspace_id], 2, 1));
+
+    // Bia changes her mind, and Ana does not come back with her account.
+    step(&pool, "reopen", &bia).await.unwrap();
+    assert_eq!(members_in(&pool, bia.workspace_id).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_withdrawal_and_the_erasure_at_once_do_only_the_first(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    for (person, first, second) in [(&ana, "erase", "reopen"), (&bia, "reopen", "erase")] {
+        run(&pool, script("close", person, ASKED)).await.unwrap();
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM auth.account_closures FOR UPDATE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let later = async {
+            wait_for_locks(&pool, 1).await;
+            run(&pool, script(second, person, ASKED)).await
+        };
+        let release = async {
+            wait_for_locks(&pool, 2).await;
+            held.commit().await.unwrap();
+        };
+        let (done, late, ()) =
+            tokio::join!(run(&pool, script(first, person, ASKED)), later, release);
+        done.unwrap_or_else(|error| panic!("{first}: {error}"));
+        let late = late.unwrap_err();
+        assert!(late.contains("no account waiting"), "{first}: {late}");
+        assert_eq!(
+            members_in(&pool, person.workspace_id).await,
+            i64::from(first == "reopen")
+        );
+    }
+}
+
+/// As after a restore to a version from before the table, and then back to this one.
+#[sqlx::test(migrations = false)]
+async fn a_closed_account_without_its_row_is_written_down_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    join_too(&pool, &bia, ana.workspace_id).await;
+    let lose_the_row = "DELETE FROM auth.account_closures";
+    let write_again = async || {
+        change(&pool, lose_the_row).await;
+        let error = run(&pool, script("erase", &ana, ASKED)).await.unwrap_err();
+        assert!(error.contains("no account waiting"), "{error}");
+        run(&pool, script("close", &ana, ASKED)).await.unwrap();
+        let account: Uuid = sqlx::query_scalar("SELECT workspace_id FROM auth.account_closures")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(account, ana.workspace_id);
+    };
+
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    write_again().await;
+    step(&pool, "reopen", &ana).await.unwrap();
+    assert_eq!(members_in(&pool, ana.workspace_id).await, 1);
+
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    write_again().await;
+    let error = step(&pool, "reopen", &ana).await.unwrap_err();
+    assert!(error.contains("already erased"), "{error}");
+    run(&pool, script("erase", &ana, ASKED)).await.unwrap();
 }
