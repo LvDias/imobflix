@@ -13,6 +13,7 @@ import { OwnersSection } from "./owners-section";
 import { RegisterRental } from "./register-rental";
 import { RentalEndAlert } from "./rental-end-alert";
 import { RentalSection } from "./rental-section";
+import { RentalStep } from "./rental-step";
 
 const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
 const path = "*/api/properties/imovel/rentals";
@@ -1155,6 +1156,43 @@ describe("the end of a rental", () => {
     expect(await screen.findByText("Locação encerrada em 20/12/2026.")).toBeInTheDocument();
     expect(screen.queryByText(/Fora do mercado/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar como Disponível" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the step in the header", () => {
+  const header = (permissions = everything) =>
+    renderSignedIn(
+      <>
+        <RegisterRental property={property} otherwise={<RentalStep property={property} />} />
+        <h2 id="locacao" tabIndex={-1}>
+          Locação
+        </h2>
+      </>,
+      permissions,
+      "individual",
+      true,
+    );
+  const ownerFirst = "Para registrar a locação, adicione antes o proprietário.";
+
+  it("asks for the owner that is missing, and leads to the section", async () => {
+    owners = [];
+    header();
+    expect(await screen.findByText(ownerFirst)).toBeInTheDocument();
+    await press("Ir para Locação");
+    expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus();
+  });
+
+  it("only leads to the section with a rental in force, or without the permission", async () => {
+    rentals = [rental];
+    const { unmount } = header();
+    expect(await screen.findByRole("button", { name: "Ir para Locação" })).toBeInTheDocument();
+    expect(screen.queryByText(ownerFirst)).not.toBeInTheDocument();
+    unmount();
+    owners = [];
+    header(["customer:read", "property:read"]);
+    expect(screen.getByRole("button", { name: "Ir para Locação" })).toBeInTheDocument();
+    await act(async () => {});
+    expect(screen.queryByText(ownerFirst)).not.toBeInTheDocument();
   });
 });
 

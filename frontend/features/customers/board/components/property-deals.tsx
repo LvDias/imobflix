@@ -35,11 +35,7 @@ export const useCanCreateDeals = () =>
   useCurrentUser().data?.workspace?.permissions.includes("customer:write") ?? false;
 
 export function CreateDeal({ property }: { property: DealProperty }) {
-  if (!useCanCreateDeals()) return null;
-  if (property.purpose === "rent") {
-    return <p className="text-sm text-muted-foreground">Negócios de locação ainda não estão disponíveis.</p>;
-  }
-  return <CreateButton property={property} />;
+  return useCanCreateDeals() ? <CreateButton property={property} /> : null;
 }
 
 // `of` tells apart the buttons of a list.

@@ -127,7 +127,7 @@ Under the button, `text-sm`: "Só finalidade, categoria, estado, cidade e bairro
 
 - "← Imóveis" (back to the list as it was); `h1` title; "IM-0042" with `CopyButton` ("Copiar código IM-0042"); `StatusBadge`; purpose, category and "{bairro}, {cidade}" in one line; the price, `text-xl`.
 - "Criar negócio" (default) and "Mudar situação" (`outline`).
-- **Only for rent:** in place of "Criar negócio", "Negócios de locação ainda não estão disponíveis." No disabled button.
+- **Only for rent:** in place of "Criar negócio", "Registrar locação" or the way to "Locação" (see that section). No disabled button.
 - **With a closed deal** and situation not Vendido: `Alert`, "Este imóvel tem um negócio fechado." + "Marcar como vendido". It saves at once, toast "Situação alterada para Vendido."; focus on the `h1`. The alert leaves if the deal is reopened; the situation does not change by itself.
 
 **"Mudar situação":** `FormSheet`, radios with the current one marked "(situação atual)". "Vendido" is absent when it is only for rent, "Alugado" when it is only for sale. "Salvar", toast "Situação alterada para {situação}." With open deals and one of the last three chosen: "{N} negócios em andamento usam este imóvel. Eles não mudam."
@@ -194,7 +194,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 
 **Reading**
 
-- **None:** "Nenhuma locação registrada.", or "Nenhuma locação em vigor." when only ended ones are there or to who has only `property:read`, + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Negócios de locação ainda não estão disponíveis." Without both, that sentence stays.
+- **None:** "Nenhuma locação registrada.", or "Nenhuma locação em vigor." when only ended ones are there or to who has only `property:read`, + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Criar negócio". While none can be registered there (no owner, one in force, or without both), the header has "Ir para Locação" (`outline`), which puts the focus on the title of the section, and, with both and no owner: "Para registrar a locação, adicione antes o proprietário." †
 - **With only `property:read`:** "Alugado até 30/11/2028", "Alugado, sem prazo" or, before the start, "Alugado a partir de 01/02/2027, até 31/01/2030". Nothing else is shown or requested.
 - **Whole contract,** with `customer:document`, in `Values`: "Tipo de locação"; "Locador", "Inquilinos", "Fiadores" (names with the link to the record); "Início"; "Fim" or "Sem prazo"; "Aluguel"; "Condomínio", "IPTU"; "Dia do vencimento"; "Garantia" and "Garantia até"; "Índice", "Próximo reajuste"; "Comissão da locação". With "Você administra": "Taxa de administração" ("10% do aluguel", "10% do aluguel, condomínio e IPTU" or "R$ 250,00 por mês"), "Aluguel menos a taxa", "Quem recebe o aluguel" ("Passa pela minha conta" or "O inquilino paga direto ao proprietário") and, only in the first case, "Dia do repasse". What was not filled is left out, except the next adjustment: "Próximo reajuste não informado."
 - Under "Aluguel menos a taxa": "É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU." Under the amounts: "Nada daqui entra no Financeiro."
