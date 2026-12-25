@@ -182,7 +182,9 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await form.getByRole("radio", { name: "Prazo indeterminado" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
     await save(page, "Registrar autorização", "Salvar", "Autorização registrada.");
-    await expect(section.getByText("Em vigor", { exact: true })).toBeVisible();
+    // Above the list, one more line for each purpose says the same.
+    const registered = section.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Venda e locação" }) });
+    await expect(registered.getByText("Em vigor", { exact: true })).toBeVisible();
     expect((await authorizations()).map(({ signers }) => signers.length)).toEqual([2]);
   });
 
