@@ -143,6 +143,55 @@ describe("Início", () => {
     expect(block.getByRole("link", { name: "Ver pedidos" })).toHaveAttribute("href", "/clientes/pedidos");
   });
 
+  it("shows the requests about properties with the ones of customers, and also alone", async () => {
+    let ofCustomers = 1;
+    const row = (id: string, belongs_to: string) => ({
+      id,
+      property: { id: `imovel-${id}`, code: `IM-${id}`, title: "Casa inventada" },
+      belongs_to,
+      captor: { name: "Caio Teste" },
+      requested_by: { name: "Caio Teste" },
+      answered_by: null,
+      status: "open",
+      created_at: "2026-12-23T15:00:00Z",
+      answered_at: null,
+      can_answer: true,
+      can_cancel: false,
+    });
+    server.use(
+      http.get("*/api/ownership-requests", () =>
+        HttpResponse.json({
+          data: ofCustomers
+            ? [{ id: "p", contact_id: "bia", contact_name: "Bia Inventada", to: "agency", broker_id: ana, created_at: "2026-12-23T15:00:00Z" }]
+            : [],
+          meta: { page: 1, per_page: 5, total: ofCustomers },
+        }),
+      ),
+      http.get("*/api/properties/side-requests", ({ request }) => {
+        expect(new URL(request.url).search).toBe("?answerable=true&per_page=5");
+        return HttpResponse.json({
+          data: [row("0042", "agency"), row("0043", "captor")],
+          meta: { page: 1, per_page: 5, total: 3 },
+        });
+      }),
+    );
+    const home = () => renderSignedIn(<RequestsBlock />, [permission, "property:read"], "agency", true);
+    const both = home();
+    const block = within(await screen.findByRole("region", { name: "Pedidos para responder (4)" }));
+    expect(block.getByRole("link", { name: "IM-0042: passar o imóvel para a imobiliária" })).toHaveAttribute(
+      "href",
+      "/imoveis/imovel-0042#captacao",
+    );
+    expect(block.getByRole("link", { name: "IM-0043: passar o imóvel para Caio Teste" })).toBeInTheDocument();
+    expect(block.getByText("Há mais 1 pedido sobre um imóvel.")).toBeInTheDocument();
+    expect(block.getByRole("link", { name: "Ver pedidos" })).toBeInTheDocument();
+    both.unmount();
+    ofCustomers = 0;
+    home();
+    await screen.findByRole("region", { name: "Pedidos para responder (3)" });
+    expect(screen.queryByRole("link", { name: "Ver pedidos" })).not.toBeInTheDocument();
+  });
+
   it("shows the new notices only in an agency, without the replaced values", async () => {
     const asked: string[] = [];
     let total = 0;

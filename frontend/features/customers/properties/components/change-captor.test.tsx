@@ -26,6 +26,7 @@ const refuse = (status: number, code: string, message: string, field: string | n
   HttpResponse.json({ error: { code, field, message } }, { status });
 
 let sent: unknown[];
+let openRequests: { id: string }[];
 let answer: () => Response;
 
 function Page({ of }: { of: Partial<Listing> }) {
@@ -53,6 +54,7 @@ const choose = async (sheet: HTMLElement, name: string) => {
 
 beforeEach(() => {
   sent = [];
+  openRequests = [];
   answer = () => HttpResponse.json({ data: { id: "imovel", version: 4, listing } });
   serveMembers([
     { ...member("ana", "Ana Exemplo", true), role: "owner" },
@@ -62,6 +64,9 @@ beforeEach(() => {
     { ...member("eva", "Eva Teste"), role: "finance" },
   ]);
   server.use(
+    http.get("*/api/properties/side-requests", () =>
+      HttpResponse.json({ data: openRequests, meta: { page: 1, per_page: 1, total: openRequests.length } }),
+    ),
     http.put(`${at}/captor`, async ({ request }) => {
       sent.push(await request.json());
       return answer();
@@ -129,6 +134,14 @@ describe("changing the captor", () => {
     await choose(sheet, "Caio Teste");
     expect(await screen.findByText("Captador alterado.")).toBeInTheDocument();
     expect(sent).toEqual([3, 8].map((version) => ({ version, member_id: "caio" })));
+  });
+
+  it("says that the open request to change whose it is falls", async () => {
+    openRequests = [{ id: "pedido" }];
+    show();
+    expect(
+      await within(await open()).findByText("O pedido aberto para mudar de quem é o imóvel é cancelado."),
+    ).toBeInTheDocument();
   });
 
   it("asks to choose one when there is none, without saying who stops seeing", async () => {
