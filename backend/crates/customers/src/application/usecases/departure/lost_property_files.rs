@@ -150,7 +150,7 @@ fn losses_of(
         if parts.iter().all(|part| part.needed() == FileState::Whole) {
             return refused(format!("{id} is there and whole"));
         }
-        // A photo does not go when one of its files is lost, and the term keeps the property while another one opens.
+        // The term keeps the property while the agency has any file of it, also one that is not as it was.
         let is_lost = reason == LostReason::Lost;
         let is_gone = |part: &CheckedPropertyFile| {
             part.outside.is_some() && part.needed() != FileState::Whole
@@ -159,7 +159,7 @@ fn losses_of(
         if originals.any(|part| part.original == FileState::Unread) {
             return refused(format!("the original of {id} could not be read, try later"));
         }
-        if is_lost && parts.iter().any(|part| part.original == FileState::Whole) {
+        if is_lost && parts.iter().any(|part| part.original != FileState::Missing) {
             return refused(format!(
                 "the agency still has the original of {id}, or another size of the photo: copy it, or give it by hand"
             ));
@@ -207,12 +207,15 @@ mod tests {
         use LostReason::{ByHand, Lost};
         // Before the copy, only the original counts.
         assert!(decided(&[(None, Missing)], Lost));
-        assert!(decided(&[(None, Changed)], Lost));
+        assert!(!decided(&[(None, Changed)], Lost));
+        assert!(decided(&[(None, Changed)], ByHand));
         assert!(!decided(&[(None, Whole)], ByHand));
         assert!(!decided(&[(None, Unread)], Lost));
         // Then the one of the package, and the original may still be copied.
         assert!(decided(&[(Some(Missing), Missing)], Lost));
-        assert!(decided(&[(Some(Changed), Changed)], Lost));
+        assert!(decided(&[(Some(Changed), Missing)], Lost));
+        assert!(!decided(&[(Some(Changed), Changed)], Lost));
+        assert!(decided(&[(Some(Changed), Changed)], ByHand));
         assert!(!decided(&[(Some(Missing), Whole)], Lost));
         assert!(decided(&[(Some(Missing), Whole)], ByHand));
         assert!(!decided(&[(Some(Missing), Unread)], ByHand));
@@ -221,7 +224,8 @@ mod tests {
         // A photo that lost one version.
         assert!(!decided(&[(None, Whole), (None, Missing)], Lost));
         assert!(decided(&[(None, Whole), (None, Missing)], ByHand));
-        assert!(decided(&[(None, Missing), (None, Changed)], Lost));
+        assert!(decided(&[(None, Missing), (None, Missing)], Lost));
+        assert!(!decided(&[(None, Missing), (None, Changed)], Lost));
         let lost_outside = [(Some(Missing), Missing), (Some(Whole), Whole)];
         assert!(!decided(&lost_outside, Lost));
         assert!(decided(&lost_outside, ByHand));

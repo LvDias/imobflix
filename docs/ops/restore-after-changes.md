@@ -149,9 +149,9 @@ It ends with a list of what needs a person:
 | membership to invite again | invite again. If this person looked after properties of the agency, the owner or an administrator chooses again who does |
 | rule accepted by a membership that was lost | nothing: the new invitation asks for it. The proof is in the copy of step 4 |
 | customer, deal or file of a broker who left, created after the backup | it is only in the copy of step 4: the broker does not get it until someone enters it again |
-| `customer who arrived in an individual account and has nowhere to come from` | the broker lost this customer: the record of their account is only in the copy of step 4. Check there whether somebody of the same deal asked to be erased, and give the broker the rest to enter again. The files are erased an hour after step 7: take them out first, with the command below the table |
+| `customer who arrived in an individual account and has nowhere to come from` | the broker lost this customer: the record of their account is only in the copy of step 4. Check there whether somebody of the same deal asked to be erased, and give the broker the rest to enter again. The files are erased as soon as the API starts: step 7 saves them first, and says how to give them back |
 | `file of a customer who arrives again, to put back` | the file already left the bucket. Put it back before step 7: "Files that left the bucket", in `backup.md` |
-| `property that arrived in an individual account and has nowhere to come from` | the broker lost this property: the record of their account is only in the copy of step 4. Check there whether one of its people asked to be erased, and give the broker the rest to register again. Its files are erased an hour after step 7: take them out first, with the command below the table. The photos that had not arrived yet are still in the bucket, and nothing delivers or erases them: `properties.departure_package_files` has their paths. Once the broker has them, delete those lines, and the cleanup erases the files |
+| `property that arrived in an individual account and has nowhere to come from` | the broker lost this property: the record of their account is only in the copy of step 4. Check there whether one of its people asked to be erased, and give the broker the rest to register again. Its files are erased as soon as the API starts: step 7 saves them first, and says how to give them back. The photos that had not arrived yet are still in the bucket, and nothing delivers or erases them: `properties.departure_package_files` has their paths. Once the broker has them, delete those lines, and the cleanup erases the files |
 | `file of a property that arrives again, to put back` | the file already left the bucket. Put it back before step 7: "Files that left the bucket", in `backup.md` |
 | `property of a broker who left, registered after the backup and not copied` | it is only in the copy of step 4: the broker does not get it until they register it again |
 | customer edited after the backup | a corrected value went back to the old one: check it in the copy |
@@ -175,38 +175,6 @@ It ends with a list of what needs a person:
 | `development that was lost` | the version has no developments, or its account was lost: it is only in the copy of step 4. Before the Deploy, decide whether to restore a version that has them, because their images are erased less than an hour after it. Otherwise register it again, with its floor plans and the price list that the developer confirms |
 | property only for sale with a rental in force | in the backup it was only for sale. The restore made it for sale and rent, because of the rental: check the purpose and the prices |
 | `written request to erase a person, check that the file is there` | the file is in the bucket, which the backup of the database does not bring. Open it in the request. If it is gone, ask the agency for it again. If the list of requests below says that the request is `lost`, there is nothing to open: the agency asks again |
-
-**Before step 7, take out of the bucket the files of who has `nowhere to come from`.** Nothing in the restored database points to them, so the cleanup erases them an hour after the API starts. The ids are the ones of the two lists, and the paths come from the old database:
-
-```
-docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix_before -At > files-of-nowhere.txt <<'SQL'
-WITH listed (id) AS (VALUES ('<id>'::uuid), ('<id>')),
-     homes AS (SELECT arrived_as AS id FROM properties.departure_packages WHERE property_id IN (SELECT id FROM listed)),
-     people AS (SELECT a.workspace_id, a.contact_id FROM customers.arrivals a
-         JOIN customers.departure_packages k ON k.id = a.package_id WHERE k.contact_id IN (SELECT id FROM listed))
-SELECT p.workspace_id || '/property-photos/' || p.file_id || '/' || name FROM properties.photos p,
-       unnest(ARRAY['original'] || ARRAY(SELECT width || '.webp' FROM unnest(p.version_widths) AS width)) AS name
- WHERE p.property_id IN (SELECT id FROM homes)
-UNION
-SELECT workspace_id || '/' || storage_key FROM properties.documents WHERE property_id IN (SELECT id FROM homes)
-UNION
-SELECT workspace_id || '/' || storage_key FROM properties.authorizations
- WHERE property_id IN (SELECT id FROM homes) AND storage_key IS NOT NULL
-UNION
-SELECT f.workspace_id || '/' || f.storage_key FROM properties.rental_files f JOIN properties.rentals r ON r.id = f.rental_id
- WHERE r.property_id IN (SELECT id FROM homes)
-UNION
-SELECT d.workspace_id || '/' || d.storage_key FROM customers.contact_documents d JOIN people ON people.workspace_id = d.workspace_id
- WHERE d.deleted_at IS NULL AND (d.contact_id = people.contact_id OR (d.contact_id IS NULL AND d.deal_id IN (
-       SELECT p.deal_id FROM customers.deal_parties p WHERE p.workspace_id = people.workspace_id AND p.contact_id = people.contact_id)));
-SQL
-test -s files-of-nowhere.txt && docker stop <rustfs container> &&
-  docker run --rm --network none -v <project>_rustfs-data-2:/data:ro postgres:18.7 \
-    tar c -C /data $(sed 's|^|./imobflix-private/|' files-of-nowhere.txt) > files-of-nowhere.tar
-docker start <rustfs container>
-```
-
-The `tar` is in the format of the storage, holds personal data and follows the rules of the copy of step 4, with the same last day. Do not put it back in the bucket of the server: open it in a storage of a separate machine, to give the files to the broker.
 
 **An authorization that "Corrigir" refuses:** ask the account. If another one took its place, the signed file can still be replaced by a copy without the data of who was lost. If the property lost the data of its owner, nothing changes in it.
 
@@ -476,7 +444,7 @@ Each line has the id of a file, its kind and its two states, as above. `outside 
    docker exec <api> /usr/local/bin/app lost-property-files accept <departure_id> <property_id> --decided-by "<who>" --reason lost --file <id>
    ```
 
-`lost`, `by-hand`, the 24 hours and the e-mail are as above. A photo goes whole or not at all: one that lost any size does not go. While the agency has another size of it, `lost` is refused: give the broker what is left and use `by-hand`. Then the property arrives in up to three hours, and the page of the arrival counts the files that did not. A file that is found meanwhile goes as always. **A decision taken before the copy does not cover the package:** if the file is lost again outside, decide again. Take it back, until the property goes on, with:
+`lost`, `by-hand`, the 24 hours and the e-mail are as above. A photo goes whole or not at all: one that lost any size does not go. While the agency still has any file of it, another size or one that changed, `lost` is refused, because the term would keep the property for good: give the broker what is left and use `by-hand`. Then the property arrives in up to three hours, and the page of the arrival counts the files that did not. A file that is found meanwhile goes as always. **A decision taken before the copy does not cover the package:** if the file is lost again outside, decide again. Take it back, until the property goes on, with:
 
 ```
 docker exec <api> /usr/local/bin/app lost-property-files undo <decision_id>

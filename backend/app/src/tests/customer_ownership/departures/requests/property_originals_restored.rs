@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 
+use super::property_copies::EXPIRED;
 use super::*;
-use crate::tests::restore::{GUIDE, command_between, keep_from, run};
+use crate::tests::restore::{command_between, keep_from, run};
 
 const ALL: &str = "properties 1, owners 1, authorizations 1, rentals 1 lost 0, files 3, photos 1";
 /// Of the property in the agency: emptied, marked by the term, and its owners.
@@ -209,7 +210,7 @@ async fn a_property_whose_package_was_lost_comes_from_the_original_of_the_backup
 
 /// The backup is from before the departure. Nothing delivers the property by itself, and a person is told.
 #[sqlx::test(migrations = false)]
-async fn a_property_with_nowhere_to_come_from_is_listed_with_its_files(pool: PgPool) {
+async fn a_property_with_nowhere_to_come_from_is_listed(pool: PgPool) {
     let asked = left(pool).await;
     let mut restored = asked.backup().await;
     restored
@@ -224,19 +225,6 @@ async fn a_property_with_nowhere_to_come_from_is_listed_with_its_files(pool: PgP
     let property: Uuid = text(&asked.pool, property).await.parse().unwrap();
     assert_eq!(listed(&lists, NOWHERE), [property]);
     assert_eq!(restored.original().await, ERASED);
-
-    // The old database still has the record, and says where its files are.
-    let start = GUIDE.find("WITH listed (id) AS").unwrap();
-    let end = start + GUIDE[start..].find("\nSQL").unwrap();
-    let command = with_ids(&GUIDE[start..end], &[property]);
-    let paths = run(&asked.pool, &command).await;
-    assert_eq!(paths.len(), 6);
-    for row in paths {
-        let path: String = row.get(0);
-        let (account, key) = path.split_once('/').unwrap();
-        let file = asked.context.storage.read(account.parse().unwrap(), key);
-        assert!(file.await.unwrap().is_some(), "{path}");
-    }
     restored.dropped(&asked).await;
 }
 
@@ -321,4 +309,39 @@ async fn an_authorization_that_nobody_who_left_gave_is_counted(pool: PgPool) {
     asked.copy_properties().await;
     left_long_ago(&asked).await;
     assert_eq!(before_the_term(&asked).await, (1, 1));
+}
+
+/// Lia left too, and her package was erased: the contract that names her does not go, and once the property
+/// arrives nothing of the package says so.
+#[sqlx::test(migrations = false)]
+async fn the_files_that_name_who_was_erased_outside_are_counted_after_the_arrival(pool: PgPool) {
+    let asked = left(pool).await;
+    asked.copy().await;
+    let lia = register(
+        &asked.router,
+        &asked.of_ana,
+        "Lia Inventada",
+        Some("agency"),
+    )
+    .await;
+    for sql in [
+        "INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role) \
+         SELECT workspace_id, id, $1, 'tenant' FROM properties.rentals",
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT workspace_id, id, $1, now() FROM customers.departures",
+        "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, erased_at) \
+         SELECT uuidv7(), workspace_id, id, $1, now(), now() FROM customers.departures",
+        EXPIRED,
+    ] {
+        let added = sqlx::query(sql).bind(lia).execute(&asked.pool).await;
+        assert_eq!(added.unwrap().rows_affected(), 1);
+    }
+    asked.copy_properties().await;
+    left_long_ago(&asked).await;
+    assert_eq!(before_the_term(&asked).await, (1, 1));
+    asked.arrive().await;
+    asked.arrive_properties().await;
+    let arrived = "SELECT count(*)::text FROM properties.arrivals";
+    assert_eq!(text(&asked.pool, arrived).await, "1");
+    assert_eq!(before_the_term(&asked).await, (1, 1), "arrived");
 }
