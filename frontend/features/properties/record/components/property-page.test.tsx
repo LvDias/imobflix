@@ -1,11 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "@/test/server";
-import type { Property } from "../../shared/api/use-properties";
+import { propertyKey, type Property } from "../../shared/api/use-properties";
 import { broker, flat, list, refuse, renderSignedIn, servePlaces } from "../../shared/test-support";
 import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
@@ -602,6 +602,54 @@ describe("removed by somebody else while a sheet is open", () => {
     server.use(http.get(at, () => refuse(404)));
     await save(dialog);
     await landsOnTitle();
+  });
+});
+
+describe("a property that the API refuses after it was read", () => {
+  const families = ["property-owners", "property-registry-number", "property-files", "property-authorizations"];
+  const readings = (id: string) => [
+    ...families.map((family) => ["customers", family, id]),
+    [...propertyKey(id), "history"],
+  ];
+  const list = ["properties", "list", {}, 1, 20];
+  const contact = ["customers", "contact", "bia"];
+  // A whole page, because the history on the screen reads it by pages.
+  const before = { pages: [{ data: [], meta: { page: 1, per_page: 20, total: 0 } }], pageParams: [1] };
+  const reread = (client: ReturnType<typeof open>["client"]) =>
+    act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+
+  it.each([
+    ["403", () => refuse(403, "Sem permissão", null, "forbidden"), "Acesso não permitido", false],
+    ["404", () => refuse(404, "Não encontrado", null, "not_found"), "Não encontramos este imóvel", true],
+  ])("%s: takes away what was read, and it does not come back after a failure", async (_, answer, title, keepsOthers) => {
+    const { client } = open();
+    await section("Preços");
+    for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, contact]) {
+      client.setQueryData(key, before);
+    }
+    server.use(http.get(at, answer));
+    await reread(client);
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
+    expect(screen.queryByRole("region", { name: "Preços" })).not.toBeInTheDocument();
+    for (const key of [propertyKey(flat.id), ...readings(flat.id)]) expect(client.getQueryData(key), String(key)).toBeUndefined();
+    for (const key of [propertyKey("outro"), ...readings("outro"), list]) {
+      expect(client.getQueryData(key) !== undefined, String(key)).toBe(keepsOthers);
+    }
+    expect(client.getQueryData(contact)).toBeDefined();
+    server.use(http.get(at, () => refuse(400)));
+    await reread(client);
+    expect(await screen.findByText("Não foi possível carregar este imóvel.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(flat.title);
+  });
+
+  it("goes on after new terms, which are only a question", async () => {
+    const { client } = open();
+    await section("Preços");
+    server.use(http.get(at, () => refuse(403, "Aceite os termos", null, "terms_outdated")));
+    await reread(client);
+    expect(screen.getByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    expect(client.getQueryData(propertyKey(flat.id))).toBeDefined();
   });
 });
 

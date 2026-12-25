@@ -285,7 +285,7 @@ Rows: main customer (link to the deal), stage, people in charge, value. Open one
 
 Last, with `can_manage` (titular, admin or who registered it): "Remover imóvel" (`text-destructive`). `ConfirmDialog`: "Remover {código}?", "Ele sai da lista e da busca. Você pode restaurar depois em Imóveis removidos." With deals: "Os {N} negócios ligados continuam, com o texto que já têm." Then the list, toast "Imóvel removido."
 
-**States of the record:** skeleton of header and four blocks. 404: "Não encontramos este imóvel", "Ele pode ter sido removido.", "Ver imóveis". Error: "Não foi possível carregar este imóvel." Owners, deals and history fail alone. 409: the shared pattern, only in that section. Without `property:write` no "Editar" is rendered.
+**States of the record:** skeleton of header and four blocks. 404: "Não encontramos este imóvel", "Ele pode ter sido removido.", "Ver imóveis". 403: "Acesso não permitido", "Você não tem permissão para ver este imóvel.", "Ver imóveis". What was read leaves the memory of the page: of this property with 404, of every property with 403. Error: "Não foi possível carregar este imóvel." Owners, deals and history fail alone. 409: the shared pattern, only in that section. Without `property:write` no "Editar" is rendered.
 
 ## 4. "Imóveis removidos" (`/imoveis/removidos`)
 
