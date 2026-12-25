@@ -54,6 +54,6 @@ Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list 
 
 ## After a restore
 
-After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended, with `an account is suspended`: do not lift the suspension to get past it, go back to a version that has the column.
+After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended, with `an account is suspended`: follow "An account is suspended", in that guide.
 
 After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the restored version has no `auth.workspaces.suspended_at`, the script fails: keep the site closed until it is on a version that has it.

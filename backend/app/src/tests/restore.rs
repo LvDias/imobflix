@@ -687,14 +687,25 @@ async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) 
     let keep = KEEP.replace("imobflix_before", &current);
     let (name, restored) = restored_database(&pool).await;
     run(&restored, include_str!("restore/backup.sql")).await;
-    run(&restored, &keep).await;
-
     run(&pool, SUSPEND).await;
-    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep))
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
         .execute(&restored)
         .await
         .unwrap_err();
     assert!(refused.to_string().contains("is suspended"), "{refused}");
+
+    // The way out of the guide, in the database put aside.
+    let lift = "UPDATE auth.workspaces SET suspended_at = NULL WHERE suspended_at IS NOT NULL";
+    assert_eq!(
+        GUIDE
+            .matches(&format!(
+                "-d imobflix_before -v ON_ERROR_STOP=1 -c \"{lift}\""
+            ))
+            .count(),
+        1
+    );
+    run(&pool, lift).await;
+    run(&restored, &keep).await;
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

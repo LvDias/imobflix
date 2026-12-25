@@ -128,7 +128,7 @@ What the script copies from the current database:
 | Requests to change who brought a customer | as they are now, answered or open. A version from before `customers.ownership_requests` has no place for them, and they are lost |
 | Requests to erase data of a person | as they are now, with their terms and answers. A version from before `customers.erasure_requests` has no place for them, and they are lost. One that has the table without `departed_at` or `agreed_at` has no place for what they say: if any request has one of them, step 6 ends with `ERROR` and applies nothing |
 | Notices to who brought a customer, and the e-mails about them | as they are now, and no e-mail of a day already sent goes out again. A version from before `customers.owner_notices` has no place for them, and they are lost. One from before `customers.broker_requests` loses only the notices of what a person who left passed on, and one from before `property_id` in that table only the ones about a property. The notice of a property registered after the backup is lost with it |
-| Accounts that Imobflix suspended | as they are now. A version from before `auth.workspaces.suspended_at` has no place for them: if one is suspended, step 6 ends with `ERROR`, `an account is suspended`, and applies nothing. Put the current database back, as said above for a step 6 that fails, and go back to a version that has the column. **Do not lift the suspension to get past it** |
+| Accounts that Imobflix suspended | as they are now. A version from before `auth.workspaces.suspended_at` has no place for them: if one is suspended, step 6 ends with `ERROR`, `an account is suspended`, and applies nothing. See "An account is suspended", below |
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing. The same for one that has `customers.departure_contacts` without `original_erased_at` or `document_hash`, if any customer who left has one of them |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back, and who was erased is no longer among the ones who arrived, on the page of who left. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
 | What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 |
@@ -228,6 +228,29 @@ docker exec -i <postgres container> psql -U imobflix -d imobflix -At -v ON_ERROR
 There is one `UPDATE` for each broker who looked after a property of their own, with how many went back to them: `UPDATE 0` is a broker who was not lost, or who is not in the team again. The last line says how many still wait. With an `ERROR`, nothing was changed: ask for help. It can be run again when another person comes back.
 
 It only gives a property to the same e-mail, in the same account, and only when the old membership is not in the database at all. **A person who came back with another e-mail gets nothing:** do not change the command, ask for help. It never gives the property to the agency nor to anybody else, and the system does not record it: write down the day and the numbers. Customers of the property that somebody else brought stay hidden from the broker: the agency checks them.
+
+### An account is suspended
+
+When step 6 ends with `an account is suspended`, the restored database has no place for the suspension, and the account would open again. Nothing was applied, and `imobflix_before` still is the database of now.
+
+First see whether the version to go back to has the column: `backend/crates/auth/migrations/20261229130000_suspended_accounts.sql` exists in its commit. **If it does not, that account stays open for as long as that version is on the air. Only Luan decides that.** If the answer is no, put the current database back, as above for a step 6 that fails, and choose a version that has it.
+
+To go on, always with the site closed:
+
+1. Compare with the list of suspended accounts (`suspend-account.md`), kept outside the database, and write there the ones that are missing. From the next item on only the list knows them:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d imobflix_before -c "SELECT id, suspended_at FROM auth.workspaces WHERE suspended_at IS NOT NULL"
+   ```
+
+2. Lift them **only in `imobflix_before`**. It has to answer `UPDATE` with the number of lines of item 1:
+
+   ```
+   docker exec <postgres> psql -U imobflix -d imobflix_before -v ON_ERROR_STOP=1 -c "UPDATE auth.workspaces SET suspended_at = NULL WHERE suspended_at IS NOT NULL"
+   ```
+
+3. Run step 6 again. If you give up and put `imobflix_before` back as the current database, suspend them all again before the site opens.
+4. If the version has the column, it only exists after its **Deploy**, in step 7, which also opens the site. Have `suspend-account.sql` ready and, as soon as `imobflix-migrate` stops with exit code 0, run `docker stop <caddy>`. Suspend each one again, as in step 3 of `suspend-account.md`, and only then run `docker start <caddy>`. For some seconds the account may have been open.
 
 ## 7. Open again
 
