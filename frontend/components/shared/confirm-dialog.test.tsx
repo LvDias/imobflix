@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { ConfirmDialog } from "./confirm-dialog";
 
 function Section({ onConfirm }: { onConfirm: () => void }) {
@@ -49,4 +50,49 @@ it("confirms and moves focus to the section heading when the trigger is gone", a
   await userEvent.click(screen.getByRole("button", { name: "Remover membro" }));
   expect(onConfirm).toHaveBeenCalledOnce();
   await waitFor(() => expect(screen.getByRole("heading", { name: "Membros" })).toHaveFocus());
+});
+
+function Attempt({ onConfirm }: { onConfirm: () => void }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <ConfirmDialog
+      trigger={<button>Remover</button>}
+      title="Remover?"
+      description="Sai da lista."
+      confirmLabel="Remover mesmo"
+      onConfirm={onConfirm}
+      headingRef={headingRef}
+    />
+  );
+}
+
+it("confirms once while it leaves, and again when the person opens it after a failure", async () => {
+  const { gone } = holdLeavingSheets();
+  const onConfirm = vi.fn();
+  render(<Attempt onConfirm={onConfirm} />);
+  for (const times of [1, 2]) {
+    await userEvent.click(screen.getByRole("button", { name: "Remover" }));
+    const question = screen.getByRole("alertdialog");
+    const confirm = screen.getByRole("button", { name: "Remover mesmo" });
+    await userEvent.click(confirm);
+    expect(question).toHaveAttribute("data-state", "closed");
+    await userEvent.click(confirm);
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onConfirm).toHaveBeenCalledTimes(times);
+    await gone(question);
+    expect(question).not.toBeInTheDocument();
+  }
+});
+
+it("does not confirm while it leaves after Cancelar", async () => {
+  holdLeavingSheets();
+  const onConfirm = vi.fn();
+  render(<Attempt onConfirm={onConfirm} />);
+  await userEvent.click(screen.getByRole("button", { name: "Remover" }));
+  const confirm = screen.getByRole("button", { name: "Remover mesmo" });
+  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(confirm).toBeInTheDocument();
+  await userEvent.click(confirm);
+  expect(onConfirm).not.toHaveBeenCalled();
 });
