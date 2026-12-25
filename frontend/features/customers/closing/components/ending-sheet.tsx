@@ -28,6 +28,12 @@ const titles: Record<Ending, (customer: string) => string> = {
   reopen: (customer) => `Reabrir negócio de ${customer}`,
 };
 
+const noticeNames: Record<Ending, string> = {
+  close: "Fechar negócio",
+  lose: "Marcar negócio como perdido",
+  reopen: "Reabrir negócio",
+};
+
 function customerOf(deal: EndingDeal) {
   if ("customer" in deal) return deal.customer.name;
   return (deal.parties.find(({ is_main }) => is_main) ?? deal.parties[0])?.name ?? "";
@@ -86,6 +92,7 @@ export function EndingSheet({
   return (
     <FormSheet
       title={titles[ending](customerOf(deal))}
+      noticeName={noticeNames[ending]}
       open={open}
       startsAtTitle
       onOpenChange={onOpenChange}

@@ -246,7 +246,7 @@ function BuyerForm({
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         await refresh();
-        toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
+        toast.error("Este cadastro não está mais disponível.");
         return;
       }
       const place = placeOf();

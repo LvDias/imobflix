@@ -598,6 +598,21 @@ describe("closing", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
   });
 
+  it("does not leave the name of the customer in the notice when the access ends after a lost answer", async () => {
+    answers.end = () => refuse(500);
+    const { client } = open("close");
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+    await screen.findByRole("alert");
+    answers.read = () => refuse(404, "not_found");
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", card.id] }));
+    const said =
+      "Este negócio não está mais disponível. O envio de “Fechar negócio” pode ter sido salvo. Confira antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    for (const notice of document.querySelectorAll("[data-sonner-toast]")) expect(notice).not.toHaveTextContent(bia.name);
+  });
+
   it("says that the deal was not closed when someone changed it before a request left behind", async () => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));

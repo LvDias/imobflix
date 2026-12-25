@@ -37,6 +37,7 @@ export function ManageMemberSheet({ member, kind, isOwner, canRemoveFromAgency, 
         </Button>
       }
       title={member.name}
+      noticeName="Gerenciar pessoa"
       description="A mudança vale imediatamente."
       open={open}
       onOpenChange={setOpen}

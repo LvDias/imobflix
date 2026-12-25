@@ -349,7 +349,7 @@ describe("DealsPage", () => {
     open();
     await stageRegion("Visita");
     await userEvent.click(button("Mover negócio de Cliente a"));
-    const title = "Mover negócio de Cliente a";
+    const title = "Mover negócio";
     await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
   });
 
