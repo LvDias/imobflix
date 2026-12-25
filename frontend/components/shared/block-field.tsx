@@ -43,12 +43,12 @@ export function BlockField({
               {label}
             </p>
           )}
-          {/* As many as fit with the longest word whole: two on a phone, one with large text. */}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(7.5rem,100%),1fr))] gap-2">
+          {/* Three, or as many as fit with the longest word whole: two at 320px, one with large text. */}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(max(6.4rem,calc((100%-1.1rem)/3)),1fr))] gap-2">
             {options.map(({ value, label, icon: Icon }) => (
               <label
                 key={value}
-                className="relative flex min-h-21 min-w-0 flex-col justify-center gap-2 rounded-xl border bg-card p-2.5 text-sm leading-tight font-medium hover:border-input has-checked:border-foreground has-checked:bg-accent has-checked:text-accent-foreground has-checked:ring-1 has-checked:ring-foreground has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring forced-colors:has-checked:border-[Highlight]"
+                className="relative flex min-h-21 min-w-0 flex-col justify-center gap-2 rounded-xl border bg-card px-1.75 py-2.5 text-[0.8125rem] leading-tight font-semibold md:px-2.5 md:text-sm hover:border-input has-checked:border-foreground has-checked:bg-accent has-checked:text-accent-foreground has-checked:ring-1 has-checked:ring-foreground has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring forced-colors:has-checked:border-[Highlight]"
               >
                 <input
                   {...input}
