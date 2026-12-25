@@ -52,7 +52,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
-| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje." |
+| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
 | 2 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
 | 3 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
 
@@ -60,8 +60,8 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
-- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
-  - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
+- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele." †, "Cadastrar cliente e negócio" † → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
+  - for who can create books and sees none: "Para controlar o dinheiro da empresa ou o pessoal" † → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
   - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
   **After the first customer,** below the blocks of the day, a card "Próximos passos" † with only what is still missing, and no card when nothing is. It shows when all the blocks of the day are there, so that they do not move it. The notices at the top, which show only when they have something, can still push the page down when they arrive. Limit: it cannot be dismissed; it goes when each step is done. The profile is not here: it has its own reminder.
   - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Lançamento de uma construtora, com plantas e preços" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);

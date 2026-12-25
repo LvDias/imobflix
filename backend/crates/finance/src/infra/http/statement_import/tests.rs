@@ -120,6 +120,20 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["description"], "Pix recebido");
     assert_eq!(line["similar"]["amount"], 150_000);
+    assert_eq!(line["similar"]["is_awaited_commission"], false);
+
+    sqlx::query(
+        "UPDATE finance.entries SET entry_date = '2026-12-01', status = 'pending', \
+         origin = 'commission', origin_id = gen_random_uuid()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, csv) = scene.upload(columns, CSV).await;
+    let line = &csv["data"]["import"]["lines"][0];
+    assert_eq!(line["situation"], "similar");
+    assert_eq!(line["similar"]["date"], "2026-12-01");
+    assert_eq!(line["similar"]["is_awaited_commission"], true);
 }
 
 #[sqlx::test(migrations = false)]

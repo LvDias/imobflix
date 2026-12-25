@@ -166,6 +166,11 @@ impl Entry {
         }))
     }
 
+    pub fn is_awaited_commission(&self) -> bool {
+        self.0.data.status == EntryStatus::Pending
+            && matches!(self.0.data.origin, EntryOrigin::Commission(_))
+    }
+
     pub fn is_linked(&self) -> bool {
         self.0.data.transfer_id.is_some()
             || self.0.data.invoice_payment_id.is_some()

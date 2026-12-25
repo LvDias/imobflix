@@ -14,6 +14,9 @@ import { DealsPage, type EndingRequest } from "./deals-page";
 import { findSpot, moveCard } from "./moves";
 import { column, deal } from "./test-support";
 
+const push = vi.fn();
+vi.mock("next/navigation", async (original) => ({ ...(await original()), useRouter: () => ({ push }) }));
+
 const labelId = "0193e0a0-0000-7000-8000-0000000000e1";
 let columns: Column[];
 let placed: Record<string, unknown>[];
@@ -601,6 +604,8 @@ describe("DealsPage", () => {
     await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
+    expect(push).toHaveBeenCalledWith("/negocios/n");
     expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000 });
   });
 

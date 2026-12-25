@@ -18,7 +18,11 @@ function sized(size: number) {
 describe("DocumentUpload", () => {
   it("asks for the kind before the file", async () => {
     renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Escolher arquivo" }));
+    const button = screen.getByRole("button", { name: "Escolher arquivo" });
+    expect(button).toHaveAccessibleDescription(
+      "Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB.",
+    );
+    await userEvent.click(button);
     expect(screen.getByText("Escolha o tipo do documento.")).toBeInTheDocument();
     expect(screen.getByLabelText("Tipo do documento")).toHaveFocus();
   });

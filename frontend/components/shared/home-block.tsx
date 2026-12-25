@@ -21,7 +21,7 @@ export function HomeBlock({
   count: number | undefined;
   // Not when there may be more than the ones shown.
   showsCount?: boolean;
-  empty: string;
+  empty: React.ReactNode;
   query: { isLoadingError: boolean; refetch: () => unknown };
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   action?: React.ReactNode;
@@ -53,7 +53,7 @@ export function HomeBlock({
             </Button>
           </div>
         )}
-        {count === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+        {count === 0 && (typeof empty === "string" ? <p className="text-sm text-muted-foreground">{empty}</p> : empty)}
         {Boolean(count) && children}
         {action && <div className="mt-auto">{action}</div>}
       </Card>

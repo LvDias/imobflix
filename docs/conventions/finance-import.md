@@ -33,11 +33,13 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 
 - `already_imported`: account, bank identifier, date and amount equal to a row of `finance.imported_lines` whose entry was not removed. That table keeps what the bank sent, so editing the entry changes nothing.
 - `similar`: an entry of the book with the same amount and direction, of this account or of none, not cancelled, up to 3 days apart. One entry explains one line, the nearest first.
+- **An awaited commission is searched further,** up to 60 days before or after (`AWAITED_COMMISSION_DAYS`), and only for money that came in and that the 3 days did not explain: an entry of a commission, still Aguardando, with the same amount, of this account or of none. It is also `similar`, so the line is shown and starts unticked. It is safer than ticked: the awaited commission already counts in the total of the month, and importing the line too would count it twice. `similar.is_awaited_commission` tells the screen, also within the 3 days, to ask for the commission to be settled with the day of the line. The 60 days are a choice, with no measure behind it.
+- **What this does not recognize:** an amount that arrives lower, with a tax or a fee taken out; several installments in one deposit; and a commission already settled by hand with a day more than 3 days from the one of the bank. The line comes as `new`, already ticked. With equal installments, the entry shown may be the next one.
 - A CSV line has no bank identifier: sent again, it is `similar`.
 
 ## Confirmation
 
-`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR UPDATE` on the account and reads the history again. If it is not the one the use case saw, 409. So two previews of the same file never enter twice, and an entry of that account typed meanwhile is seen. An entry without an account does not wait for that lock: saved at the same instant, it is not seen, as if it had been typed right after.
+`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
 
 ## Files and data
 

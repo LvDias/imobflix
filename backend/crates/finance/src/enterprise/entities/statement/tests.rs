@@ -3,7 +3,7 @@ use time::macros::{date, datetime};
 use super::file::VALUE_MAX;
 use super::*;
 use crate::enterprise::entities::EntryData;
-use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
 use crate::test_support::{Catalog, cents};
 
 fn ofx(transactions: &str) -> String {
@@ -351,6 +351,22 @@ impl Ledger {
         entry.id()
     }
 
+    fn commission(&mut self, day: Date, amount: i64, status: EntryStatus) -> CheckedLine {
+        let data = EntryData {
+            date: day,
+            amount: cents(amount),
+            status,
+            origin: EntryOrigin::Commission(Uuid::now_v7()),
+            ..self.catalog.entry(EntryGroup::Income)
+        };
+        let entry = Entry::new(&self.catalog.book, data).unwrap();
+        self.history.entries.push(entry.clone());
+        CheckedLine {
+            situation: Similar,
+            similar: Some(entry.id()),
+        }
+    }
+
     fn import(&mut self, day: Date, amount: i64, bank_id: &str) {
         let entry_id = self.add(EntryGroup::Expense, day, amount);
         self.history.imported.push(ImportedLine {
@@ -439,4 +455,60 @@ fn an_entry_up_to_3_days_apart_explains_one_line_and_the_nearest_first() {
         assert_eq!(ledger.situations(&[(day, "-50.00", "A")]), [expected]);
     }
     assert_eq!(ledger.situations(&[("20261210", "50.00", "A")]), [New]);
+}
+
+#[test]
+fn an_awaited_commission_explains_what_came_in_up_to_60_days_apart() {
+    let mut ledger = Ledger::new();
+    let awaited = ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Pending);
+    for (day, amount, expected) in [
+        ("20261010", "5000.00", awaited),
+        ("20261014", "5000.00", awaited),
+        ("20261006", "5000.00", awaited),
+        ("20261209", "5000.00", awaited),
+        ("20260811", "5000.00", awaited),
+        ("20261210", "5000.00", New.into()),
+        ("20260810", "5000.00", New.into()),
+        ("20261014", "4999.99", New.into()),
+        ("20261014", "-5000.00", New.into()),
+    ] {
+        let line = [(day, amount, "A")];
+        assert_eq!(ledger.check(&line), [expected], "{day} {amount}");
+    }
+}
+
+#[test]
+fn only_a_commission_still_awaited_is_searched_beyond_3_days() {
+    let mut ledger = Ledger::new();
+    ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Settled);
+    ledger.add(EntryGroup::Income, date!(2026 - 10 - 10), 500_000);
+    let line = [("20261014", "5000.00", "A")];
+    assert_eq!(ledger.situations(&line), [New]);
+}
+
+#[test]
+fn each_awaited_installment_explains_one_line_and_the_nearest_first() {
+    let mut ledger = Ledger::new();
+    let first = ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Pending);
+    let second = ledger.commission(date!(2026 - 11 - 10), 500_000, EntryStatus::Pending);
+    let near = [("20261020", "5000.00", "A"), ("20261115", "5000.00", "B")];
+    assert_eq!(ledger.check(&near), [first, second]);
+    let three = [
+        ("20261020", "5000.00", "A"),
+        ("20261020", "5000.00", "B"),
+        ("20261115", "5000.00", "C"),
+    ];
+    assert_eq!(ledger.check(&three), [first, New.into(), second]);
+}
+
+#[test]
+fn an_entry_up_to_3_days_apart_comes_before_an_awaited_commission() {
+    let mut ledger = Ledger::new();
+    let awaited = ledger.commission(date!(2026 - 10 - 10), 500_000, EntryStatus::Pending);
+    let typed = CheckedLine {
+        situation: Similar,
+        similar: Some(ledger.add(EntryGroup::Income, date!(2026 - 10 - 20), 500_000)),
+    };
+    let lines = [("20261020", "5000.00", "A"), ("20261021", "5000.00", "B")];
+    assert_eq!(ledger.check(&lines), [typed, awaited]);
 }

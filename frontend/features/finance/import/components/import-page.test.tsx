@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000 };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, is_awaited_commission: false };
 const someLines = [
   line(1),
   line(2),
@@ -277,7 +277,91 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.getByText("3 linhas ficaram de fora: 1 já importada, 1 não selecionada, 1 com erro.")).toBeInTheDocument();
   const address = screen.getByRole("link", { name: "Ver lançamentos" }).getAttribute("href");
   expect(address).toBe("/financeiro/lancamentos?livro=empresa&ano=2026&mes=11");
+  expect(screen.queryByRole("link", { name: "Ver lançamentos aguardando" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
+});
+
+test("says what to leave out and how to choose the categories", async () => {
+  openPreview();
+  await row(1);
+  expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
+  const items = within(screen.getByRole("note")).getAllByRole("listitem");
+  expect(items[0]).toHaveTextContent(
+    "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
+  );
+  expect(items[1]).toHaveTextContent(
+    "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
+  );
+});
+
+test.each([
+  ["cards", false],
+  ["the table", true],
+])("in %s, a commission that is still awaited starts out and says what to do", async (_, matches) => {
+  const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
+  vi.spyOn(window, "matchMedia").mockReturnValue(media);
+  onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", is_awaited_commission: true };
+  scene.lines = [line(1, { situation: "similar", similar: commission })];
+  openPreview();
+  expect(await row(1)).not.toBeChecked();
+  expect(screen.queryAllByRole("table")).toHaveLength(Number(matches));
+  expect(await row(1)).toHaveAccessibleDescription(
+    "Pode ser a comissão que você espera: Comissão da Casa Inventada, prevista para 10/11/2026. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.",
+  );
+  expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
+});
+
+const twoLeftOut =
+  "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.";
+
+test.each([
+  [
+    "one commission",
+    ["2026-11-10"],
+    "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado.",
+    [["Ver lançamentos aguardando", "2026", "11"]],
+  ],
+  [
+    "commissions of two months",
+    ["2026-11-10", "2026-12-05"],
+    twoLeftOut,
+    [["Ver lançamentos aguardando", "2026", "todos"]],
+  ],
+  [
+    "commissions of two years",
+    ["2027-01-10", "2026-12-20"],
+    twoLeftOut,
+    [
+      ["Ver lançamentos aguardando de 2026", "2026", "12"],
+      ["Ver lançamentos aguardando de 2027", "2027", "1"],
+    ],
+  ],
+])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, links) => {
+  const awaits = (number: number, date: string) =>
+    line(number, { situation: "similar", similar: { ...similar, date, is_awaited_commission: true } });
+  // The last one was ticked: it went in, and there is nothing to remind of.
+  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, date)), awaits(9, "2025-01-05")];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await userEvent.click(await row(9));
+  await choose(/^Categoria de Linha 9,/, "Vendas");
+  await press("Importar 2 lançamentos");
+  await heading("Importação concluída");
+  expect(screen.getByText(text)).toBeInTheDocument();
+  const shown = screen.getAllByRole("link", { name: /^Ver lançamentos aguardando/ }).map((link) => {
+    const { searchParams } = new URL(link.getAttribute("href") ?? "", "http://localhost");
+    expect(Object.fromEntries(searchParams)).toMatchObject({ livro: "empresa", grupo: "receita", situacao: "aguardando" });
+    return [link.textContent, searchParams.get("ano"), searchParams.get("mes")];
+  });
+  expect(shown).toEqual(links);
+});
+
+test("a single line has no shortcut to explain", async () => {
+  scene.lines = [line(1), line(4, { situation: "already_imported" })];
+  openPreview();
+  await row(1);
+  expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
 });
 
 test("a category for many lines spares the ones that already have it", async () => {

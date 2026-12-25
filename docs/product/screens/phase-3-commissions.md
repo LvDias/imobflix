@@ -28,7 +28,7 @@ Turn a closed sale into money to receive, after the person checks amount, dates 
 
 - From 2 installments on, an editable list: "Parcela 1", date and amount of each, prefilled monthly with the extra cents in the first. Changing an amount does not change the others: "Soma das parcelas: R$ 7.900,00. Faltam R$ 100,00." (or "Passou R$ 100,00."). On confirming with a difference, a `ConfirmDialog` that is not destructive: "Confirmar com diferença?", "As parcelas somam R$ 7.900,00 e a comissão é de R$ 8.000,00. Só as parcelas entram no financeiro.", "Rever parcelas" / "Confirmar assim". "Dividir igualmente" starts over.
 - "Cria {N} receitas aguardando no livro {nome}. Quando receber, marque como efetivado."
-- Button "Confirmar comissão". Toast "Comissão confirmada." with "Ver lançamentos".
+- Button "Confirmar comissão". Toast "Comissão confirmada. Quando receber, marque como efetivado em Lançamentos." †, with "Ver lançamentos".
 
 **"Descartar":** `ConfirmDialog` "Descartar a comissão?", "Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas.", "Descartar comissão".
 

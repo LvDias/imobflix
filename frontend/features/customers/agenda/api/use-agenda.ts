@@ -110,6 +110,14 @@ export function useFollowUpsForHome() {
   });
 }
 
+export function useHasNoFollowUps(enabled: boolean) {
+  return useQuery({
+    queryKey: [...followUpsKey, "has-none"],
+    queryFn: async ({ signal }) => (await readFollowUps({ assignee: "me", per_page: 1 }, signal)).meta.total === 0,
+    enabled,
+  });
+}
+
 export function useUnassignedCount(enabled: boolean) {
   return useQuery({
     queryKey: [...followUpsKey, "unassigned-count"],

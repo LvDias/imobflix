@@ -10,6 +10,7 @@ import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Button } from "@/components/ui/button";
 import { booksKey, useBooks, type Book } from "../../shared/api/use-books";
 import { bookKinds } from "../../shared/components/book-picker";
+import { whatIsBook } from "../../shared/components/book-states";
 import { focusHeadingIfLost, RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { ManageBookForm } from "./manage-book-form";
 import { NewBookForm } from "./new-book-form";
@@ -49,6 +50,7 @@ export function BooksSection({
         <FormSheet
           trigger={<NewButton>Criar livro</NewButton>}
           title="Criar livro"
+          description={whatIsBook}
           open={creating === "1"}
           onOpenChange={(open) => void setCreating(open ? "1" : null)}
           onCloseAutoFocus={() => focusHeadingIfLost(headingRef)}
@@ -60,7 +62,7 @@ export function BooksSection({
         <EmptyState
           icon={Wallet}
           title="Comece criando um livro"
-          description="Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um."
+          description={whatIsBook}
         />
       )}
       {books.length > 0 && (

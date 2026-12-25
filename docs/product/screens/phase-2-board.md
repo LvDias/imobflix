@@ -68,7 +68,7 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 - Success: the card enters at the top, the form empties and keeps focus on "Nome" for the next one. Polite: "Negócio de {nome} criado em {etapa}.".
 - If the active filters hide the new card: toast "Negócio criado. Os filtros atuais escondem este cartão." with "Limpar filtros".
 
-**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). Quick creation assumes "Comprar"; it changes in the open card.
+**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). After saving, the page stays, and "Negócio criado." has "Abrir negócio" † for 10 seconds. Quick creation assumes "Comprar"; it changes in the open card.
 
 ## Moving
 

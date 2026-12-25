@@ -163,7 +163,9 @@ describe("books", () => {
         return HttpResponse.json({ data: { id: "novo", name: "Empresa", kind: "business", version: 1 } });
       }),
     );
-    await sheet("Criar livro");
+    expect(await sheet("Criar livro")).toHaveAccessibleDescription(
+      "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.",
+    );
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
     expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(2);

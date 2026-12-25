@@ -212,7 +212,13 @@ function NewFollowUpForm({
   return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
 }
 
-export function NewFollowUpButton(props: Omit<React.ComponentProps<typeof Button>, "children" | "onClick">) {
+export function NewFollowUpButton({
+  headingRef,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "children" | "onClick"> & {
+  // Takes the focus when the first follow-up takes this button away.
+  headingRef?: React.RefObject<HTMLElement | null>;
+}) {
   const { open } = useFollowUps();
   return (
     <Button
@@ -221,7 +227,7 @@ export function NewFollowUpButton(props: Omit<React.ComponentProps<typeof Button
       {...props}
       onClick={(event) => {
         const button = event.currentTarget;
-        open({ kind: "create" }, () => button.focus());
+        open({ kind: "create" }, () => (button.isConnected ? button : headingRef?.current)?.focus());
       }}
     >
       <Plus aria-hidden />

@@ -246,7 +246,7 @@ test("changed bank details have a text of their own and leave no value anywhere"
 for (const who of ["no account", "several accounts and none active"] as const) {
   test(`with ${who}, only Segurança opens in Configurações`, async ({ page, context }) => {
     await register(who, context);
-    const [url, title] = who === "no account" ? ["/criar-conta", "Criar sua conta"] : [undefined, "Escolha uma conta"];
+    const [url, title] = who === "no account" ? ["/criar-conta", "Falta só este passo"] : [undefined, "Escolha uma conta"];
     const asked = new Set<string>();
     page.on("request", (request) => {
       const { pathname } = new URL(request.url());

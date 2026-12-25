@@ -30,6 +30,8 @@ export type ImportResult = {
   withError: number;
   notSelected: number;
   betweenBooks: boolean;
+  // The planned days of the awaited commissions whose lines stayed out.
+  awaited: string[];
 };
 type State = {
   sent?: Sent;
@@ -191,6 +193,9 @@ export function useImportFlow(book: Book) {
             alreadyImported,
             withError,
             notSelected: Math.max(0, preview.lines.length - entries - alreadyImported - withError),
+            awaited: preview.lines
+              .filter(({ number }) => !rows.some(({ line }) => line.number === number))
+              .flatMap(({ similar }) => (similar?.is_awaited_commission ? [similar.date] : [])),
             betweenBooks: book.kind === "business" && groups.some((group) => group === "contribution" || group === "withdrawal"),
           },
         }),
