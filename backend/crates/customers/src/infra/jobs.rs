@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use shared_kernel::{Storage, clock};
+use shared_kernel::{Storage, UseCaseError, clock};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::time::sleep;
 
-use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
+use crate::application::ports::{OwnerNoticeMailer, StuckProperty, WaitingMailer};
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
 use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::arrive_properties::ArrivePropertiesUseCase;
@@ -242,6 +242,7 @@ struct Deliveries {
     property_copies: CopyPropertiesUseCase,
     arrivals: ArriveUseCase,
     property_arrivals: ArrivePropertiesUseCase,
+    mailer: Arc<dyn WaitingMailer>,
 }
 
 /// What delivers the customers to who left.
@@ -266,6 +267,7 @@ pub fn package_routines(
             property_copies: departure_property_copies(context),
             arrivals: departure_arrivals(context),
             property_arrivals: departure_property_arrivals(context),
+            mailer: mailer.clone(),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
         waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
@@ -299,15 +301,36 @@ impl Deliveries {
         if let Err(error) = self.copies.handle(now).await {
             tracing::error!(%error, "who left was not copied, will run again");
         }
-        if let Err(error) = self.property_copies.handle(now).await {
-            tracing::error!(%error, "the properties of who left were not copied, will run again");
+        let mut stuck = Vec::new();
+        match self.property_copies.handle(now).await {
+            Ok(not_copied) => stuck.extend(not_copied),
+            Err(error) => {
+                tracing::error!(%error, "the properties of who left were not copied, will run again");
+            }
         }
         if let Err(error) = self.arrivals.handle(now).await {
             tracing::error!(%error, "nobody arrived, will run again");
         }
-        if let Err(error) = self.property_arrivals.handle(now).await {
-            tracing::error!(%error, "no property arrived, will run again");
+        match self.property_arrivals.handle(now).await {
+            Ok(not_arrived) => stuck.extend(not_arrived),
+            Err(error) => tracing::error!(%error, "no property arrived, will run again"),
         }
+        if let Err(error) = self.tell_of(stuck, now).await {
+            tracing::error!(%error, "the operation was not told of the properties that wait, will run again");
+        }
+    }
+
+    async fn tell_of(
+        &self,
+        mut stuck: Vec<StuckProperty>,
+        now: OffsetDateTime,
+    ) -> Result<(), UseCaseError> {
+        if stuck.is_empty() {
+            return Ok(());
+        }
+        stuck.sort_unstable();
+        let today = clock::business_date(now);
+        self.mailer.alert_of_properties(today, &stuck).await
     }
 }
 

@@ -5,6 +5,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{PROPERTY_PACKAGE_FOLDER, copy_checked};
+use crate::application::ports::StuckProperty;
 use crate::application::repositories::traits::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
 };
@@ -17,7 +18,9 @@ pub struct CopyPropertiesUseCase {
 }
 
 impl CopyPropertiesUseCase {
-    pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
+    /// The ones that wait for a file.
+    pub async fn handle(&self, now: OffsetDateTime) -> Result<Vec<StuckProperty>, UseCaseError> {
+        let mut stuck = Vec::new();
         let waiting = self.properties.waiting().await?;
         let (rented, waiting): (Vec<_>, Vec<_>) = waiting
             .into_iter()
@@ -33,9 +36,15 @@ impl CopyPropertiesUseCase {
             if let Err(error) = self.copy(&property, now).await {
                 let departure_id = property.departure_id;
                 tracing::error!(%departure_id, property_id = %property.property_id, %error, "a property of who left was not copied, will run again");
+                if let UseCaseError::ExternalService(_) = error {
+                    stuck.push(StuckProperty {
+                        departure_id,
+                        property_id: property.property_id,
+                    });
+                }
             }
         }
-        Ok(())
+        Ok(stuck)
     }
 
     async fn copy(

@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use auth::{EmailGateway, EmailMessage};
-use customers::{LossEmail, LostBy, RequestEmail, WaitingEmail, WaitingMailer};
+use aws_lc_rs::digest::{SHA256, digest};
+use customers::{LossEmail, LostBy, RequestEmail, StuckProperty, WaitingEmail, WaitingMailer};
 use shared_kernel::{UseCaseError, clock};
 use sqlx::PgPool;
 use time::Date;
@@ -156,6 +157,38 @@ impl WaitingMailer for EmailWaitingMailer {
                    Nada foi apagado na imobiliária. Procure \"the copy of the agency was kept\" nos registros \
                    da API para ver qual é, e recupere o arquivo como diz o guia restore-after-changes.md, no fim.\n"
                 .into(),
+        };
+        self.email_gateway.send(&message).await
+    }
+
+    async fn alert_of_properties(
+        &self,
+        day: Date,
+        stuck: &[StuckProperty],
+    ) -> Result<(), UseCaseError> {
+        let to = self.alert_email.clone().ok_or_else(|| {
+            UseCaseError::ExternalService("there is no address for alerts".into())
+        })?;
+        let lines: Vec<String> = stuck
+            .iter()
+            .map(|one| format!("Saída: {}\nImóvel: {}", one.departure_id, one.property_id))
+            .collect();
+        let lines = lines.join("\n\n");
+        // The provider refuses an id that comes back with another text, so the ones that wait are part of it.
+        let hash = digest(&SHA256, format!("departed-prp {day} {lines}").as_bytes());
+        let mut id = [0; 16];
+        id.copy_from_slice(&hash.as_ref()[..16]);
+        let message = EmailMessage {
+            id: Uuid::from_bytes(id),
+            to,
+            subject: "Imobflix: falta arquivo de imóvel que saiu com o corretor".into(),
+            text: format!(
+                "Um imóvel que saiu da imobiliária com o corretor espera, porque algum arquivo dele falta, mudou \
+                 ou não pôde ser lido.\n\n{lines}\n\n\
+                 Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for \
+                 resolvido. Veja qual arquivo é e o que fazer no guia restore-after-changes.md, em \"A file of a \
+                 property\".\n"
+            ),
         };
         self.email_gateway.send(&message).await
     }

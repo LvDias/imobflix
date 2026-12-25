@@ -42,6 +42,13 @@ pub struct LossEmail {
     pub holds_from: OffsetDateTime,
 }
 
+/// It waits for a file that is missing, changed or could not be read. Only ids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StuckProperty {
+    pub departure_id: Uuid,
+    pub property_id: Uuid,
+}
+
 #[async_trait]
 pub trait WaitingMailer: Send + Sync {
     /// On the day of the departure. It never speaks of a term.
@@ -63,6 +70,13 @@ pub trait WaitingMailer: Send + Sync {
     /// Tells the operation that the agency keeps a customer who left, because the copy outside it is not
     /// whole. The same id all `day` too.
     async fn alert_of_originals(&self, day: Date) -> Result<(), UseCaseError>;
+    /// Tells the operation which properties of who left wait for a file. The same id all `day` for the same ones, so
+    /// that another one is told at once.
+    async fn alert_of_properties(
+        &self,
+        day: Date,
+        stuck: &[StuckProperty],
+    ) -> Result<(), UseCaseError>;
     /// Tells the operation of a decision that it can still undo.
     async fn alert_of_loss(&self, email: &LossEmail) -> Result<(), UseCaseError>;
 }
