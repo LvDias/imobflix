@@ -1064,3 +1064,84 @@ fn the_day_of_the_transfer_follows_what_went_back_and_a_penalty_paid_later() {
     one.records.transferred_cents = 231_000;
     assert_eq!(day(&one), None);
 }
+
+#[test]
+fn the_sums_of_the_account_never_mix_the_money_of_two_landlords() {
+    let (rental, _, paid) = january(&[(TODAY, 250_000, 0)], 0);
+    let with = |change: &dyn Fn(&mut MonthSheet)| {
+        let mut sheet = paid.clone();
+        change(&mut sheet);
+        sheet
+    };
+    // Due on 2027-02-10, as every one but the next.
+    let advanced = with(&|sheet| sheet.account.records.transferred_cents = 235_000);
+    let over = with(&|sheet| sheet.account.records.receipts[0].amount_cents = 260_000);
+    let late = with(&|sheet| sheet.account.records.receipts[0].amount_cents = 100_000);
+    let coming = with(&|sheet| {
+        sheet.account.records = MonthRecords::default();
+        sheet.due_on = date!(2027 - 04 - 10);
+    });
+    let direct = with(&|sheet| {
+        sheet.account.rent_receiver = RentReceiver::Landlord;
+        sheet.account.records.receipts[0].amount_cents = 260_000;
+        sheet.account.records.administration_fee_cents = 10_000;
+    });
+    let direct_late = with(&|sheet| {
+        sheet.account.rent_receiver = RentReceiver::Landlord;
+        sheet.account.records = MonthRecords::default();
+    });
+    let dismissed = with(&|sheet| {
+        sheet.account.records = MonthRecords::default();
+        sheet.account.is_dismissed = true;
+    });
+    let february = RentalMonth::of(DUE);
+    let sheets = [
+        paid,
+        advanced,
+        over,
+        late,
+        coming,
+        direct,
+        direct_late,
+        dismissed,
+    ];
+    let sums = MonthSums::of(&sheets, february, TODAY);
+    assert_eq!(
+        sums,
+        MonthSums {
+            last_due_month: month("2027-04"),
+            // What is missing in the late one, and the two fees.
+            to_receive_cents: 150_000 + 15_000 + 25_000,
+            late_cents: 150_000 + 25_000,
+            to_transfer_cents: Some(225_000 + 225_000 + 90_000),
+            advanced_cents: 10_000,
+            excess_cents: 10_000,
+            due_count: 7,
+            late_count: 2,
+            to_transfer_count: 3,
+        }
+    );
+    let only_direct = MonthSums::of(&sheets[5..7], february, TODAY);
+    assert_eq!(only_direct.to_transfer_cents, None);
+    assert_eq!(only_direct.excess_cents, 0);
+    let nothing = MonthSums::of(&[], february, TODAY);
+    assert_eq!(nothing.last_due_month, RentalMonth::of(TODAY));
+
+    let unmanaged = self::rental(NEW_YEAR, |record| record.terms.management = None);
+    let early = date!(2027 - 02 - 14);
+    let mut received = sheets[3].clone();
+    received.account.records.receipts[0].received_on = DUE;
+    for (pick, one, today, expected) in [
+        (MonthPick::Late, &unmanaged, TODAY, Some(DUE)),
+        (MonthPick::ToTransfer, &unmanaged, TODAY, Some(DUE)),
+        (MonthPick::LateNotice, &unmanaged, TODAY, None),
+        (MonthPick::LateNotice, &rental, TODAY, Some(DUE)),
+        (MonthPick::TransferNotice, &unmanaged, TODAY, None),
+        (MonthPick::TransferNotice, &rental, early, None),
+        (MonthPick::TransferNotice, &rental, TRANSFER, Some(TRANSFER)),
+        (MonthPick::DueIn(february), &rental, TODAY, Some(DUE)),
+        (MonthPick::DueIn(month("2027-03")), &rental, TODAY, None),
+    ] {
+        assert_eq!(pick.day_of(one, &received, today), expected, "{pick:?}");
+    }
+}

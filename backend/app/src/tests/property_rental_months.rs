@@ -88,6 +88,13 @@ async fn each_role_reaches_the_months_as_the_files_of_customers(pool: PgPool) {
         takes_the_role(&pool, &bia, &owner, role).await;
         for (method, uri, body) in requests() {
             let (status, answer) = call(&router, &session, method, &uri, body).await;
+            // The ones of the account are empty, and not missing.
+            let is_of_account = uri.starts_with("/api/properties/rental-month");
+            let expected = if is_of_account && expected == 404 {
+                200
+            } else {
+                expected
+            };
             assert_eq!(status, expected, "{role} {method} {uri} {answer}");
         }
     }

@@ -1,9 +1,8 @@
-// shortcut: some routes are only the contract, and their rules take this out
-#[allow(dead_code)]
 mod dto;
 #[cfg(test)]
 mod tests;
 
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -40,7 +39,11 @@ use crate::application::usecases::rental_month::list::{ListMonthsRequest, ListMo
 use crate::application::usecases::rental_month::list_changes::{
     ListMonthChangesRequest, ListMonthChangesUseCase,
 };
+use crate::application::usecases::rental_month::list_of_account::{
+    ListAccountMonthsRequest, ListAccountMonthsUseCase,
+};
 use crate::application::usecases::rental_month::set_control::SetMonthControlUseCase;
+use crate::application::usecases::rental_month::sum_account::SumAccountMonthsUseCase;
 use crate::context::PropertiesContext;
 use crate::enterprise::entities::{MonthChange, RentalMonth};
 use crate::infra::database::PostgresRentalMonthRepository;
@@ -72,6 +75,8 @@ struct MonthRoutes {
     get: Arc<GetMonthUseCase>,
     change: Arc<ChangeMonthUseCase>,
     list_changes: Arc<ListMonthChangesUseCase>,
+    list_of_account: Arc<ListAccountMonthsUseCase>,
+    sum_account: Arc<SumAccountMonthsUseCase>,
 }
 
 impl MonthRoutes {
@@ -106,7 +111,9 @@ pub fn router(context: &PropertiesContext) -> Router {
         list: Arc::new(ListMonthsUseCase::new(desk.clone())),
         get: Arc::new(GetMonthUseCase::new(desk.clone())),
         change: Arc::new(ChangeMonthUseCase::new(desk.clone())),
-        list_changes: Arc::new(ListMonthChangesUseCase::new(desk)),
+        list_changes: Arc::new(ListMonthChangesUseCase::new(desk.clone())),
+        list_of_account: Arc::new(ListAccountMonthsUseCase::new(desk.clone())),
+        sum_account: Arc::new(SumAccountMonthsUseCase::new(desk)),
     };
     Router::new()
         .route(
@@ -170,9 +177,13 @@ fn month(ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>) -> Result<Month
     Ok((property_id, rental_id, known_month(&value)?))
 }
 
+/// Far from both ends of the calendar, where a month has no neighbour.
+const DUE_YEARS: RangeInclusive<i32> = 2000..=2100;
+
 fn due_month(value: Option<String>) -> Result<Option<RentalMonth>, UseCaseError> {
     let parsed = |value: String| {
         RentalMonth::parse(&value)
+            .filter(|month| DUE_YEARS.contains(&month.first_day().year()))
             .ok_or_else(|| UseCaseError::validation("due_month", "Informe um mês válido."))
     };
     value.map(parsed).transpose()
@@ -521,13 +532,17 @@ async fn undo_property_rental_month_dismissal(
 )]
 async fn list_account_rental_months(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     query: Result<Query<ListAccountRentalMonthsQuery>, QueryRejection>,
 ) -> Result<Json<AccountRentalMonthListResponse>, UseCaseError> {
     require_documents(&actor)?;
     let Query(query) = query?;
-    due_month(query.due_month)?;
-    PageRequest::new(query.page, query.per_page)?;
-    Err(no_month())
+    let request = ListAccountMonthsRequest {
+        filter: query.filter.with(due_month(query.due_month)?),
+        page: PageRequest::new(query.page, query.per_page)?,
+    };
+    let listed = state.list_of_account.handle(&actor, request).await?;
+    Ok(Json(listed.into()))
 }
 
 #[utoipa::path(
@@ -546,12 +561,14 @@ async fn list_account_rental_months(
 )]
 async fn get_account_rental_month_summary(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     query: Result<Query<AccountRentalMonthSummaryQuery>, QueryRejection>,
 ) -> Result<Json<AccountRentalMonthSummaryResponse>, UseCaseError> {
     require_documents(&actor)?;
     let Query(query) = query?;
-    due_month(query.due_month)?;
-    Err(no_month())
+    let due_month = due_month(query.due_month)?;
+    let summed = state.sum_account.handle(&actor, due_month).await?;
+    Ok(Json(summed.into()))
 }
 
 #[utoipa::path(
@@ -570,10 +587,15 @@ async fn get_account_rental_month_summary(
 )]
 async fn list_property_rental_month_notices(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     query: Result<Query<ListPropertyRentalMonthNoticesQuery>, QueryRejection>,
 ) -> Result<Json<AccountRentalMonthListResponse>, UseCaseError> {
     require_documents(&actor)?;
     let Query(query) = query?;
-    PageRequest::new(query.page, query.per_page)?;
-    Err(no_month())
+    let request = ListAccountMonthsRequest {
+        filter: query.kind.into(),
+        page: PageRequest::new(query.page, query.per_page)?,
+    };
+    let listed = state.list_of_account.handle(&actor, request).await?;
+    Ok(Json(listed.into()))
 }

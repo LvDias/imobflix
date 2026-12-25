@@ -1,5 +1,6 @@
 //! One month of a rental: what it is worth by the contract, and what was paid, earned and passed on.
 
+mod account;
 mod changes;
 
 use std::{fmt, iter};
@@ -9,6 +10,7 @@ use time::macros::format_description;
 use time::{Date, Duration, Weekday};
 use uuid::Uuid;
 
+pub use account::{MonthPick, MonthSums};
 pub use changes::{MonthAction, MonthChange};
 
 use super::rental::{Rental, RentalFee, RentalTerms};

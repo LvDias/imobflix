@@ -704,3 +704,185 @@ async fn with_the_rent_paid_to_the_landlord_only_the_fee_is_received(pool: PgPoo
     assert_eq!(lines[1]["content"]["fee_kind"], "brokerage");
     assert_eq!(lines[1]["content"]["reason"], Value::Null);
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_page_the_sums_and_the_notices_show_the_whole_account(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let scene = &months.scene;
+    let landlord: Uuid = months.landlord.parse().unwrap();
+    let flat = scene.property("rent", &[landlord]).await;
+    let direct = json!({ "starts_on": month_in(-2).first_day().to_string(), "due_day": 1,
+        "management": { "rent_receiver": "landlord", "fee_cents": 25_000, "fee_percentage": null,
+            "fee_base": null, "transfer_day": null } });
+    let (_, other) = scene.register(&flat, direct).await;
+    let other = format!("{flat}/rentals/{}", other["data"]["id"].as_str().unwrap());
+    let control = json!({ "rental_version": 1, "charged_month": "current",
+        "first_month": month_in(-2).to_string() });
+    let uri = format!("{other}/month-control");
+    assert_eq!(scene.call("PUT", &uri, control).await.0, 200);
+    // The current one is late or not by the day of the test.
+    for uri in [&months.uri, &other] {
+        let uri = format!("{uri}/months/{}/dismissal", month_in(0));
+        let versions = json!({ "rental_version": 2, "month_version": 0 });
+        assert_eq!(scene.call("POST", &uri, versions).await.0, 200);
+    }
+    // Two receipts: the transfer is of the day of the first.
+    let paid = month_in(-1);
+    let on = paid.first_day().to_string();
+    let path = format!("{paid}/records");
+    let first = json!({ "record": { "kind": "receipt", "amount_cents": 100_000, "on": on } });
+    assert_eq!(months.send(("POST", &path), 0, first).await.0, 200);
+    let rest = json!({ "kind": "receipt", "amount_cents": 150_000 });
+    assert_eq!(months.add(paid, 1, rest).await.0, 200);
+
+    let read = async |path: &str| {
+        let uri = format!("/properties/{path}");
+        scene.read(&scene.owner, &uri).await
+    };
+    let of = |list: &Value| -> Vec<(String, String)> {
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let lines = list["data"].as_array().unwrap().iter();
+        lines
+            .map(|one| (text(&one["rental_id"]), text(&one["month"]["month"])))
+            .collect()
+    };
+    let (ours, theirs) = (months.id.to_string(), other.rsplit_once('/').unwrap().1);
+    let (old, last) = (month_in(-2).to_string(), paid.to_string());
+    let late = read("rental-months?filter=late").await;
+    let mut lines = of(&late);
+    assert_eq!(lines[2], (theirs.to_owned(), last.clone()));
+    lines.sort_unstable();
+    let mut expected = vec![
+        (ours.clone(), old.clone()),
+        (theirs.to_owned(), old.clone()),
+        (theirs.to_owned(), last.clone()),
+    ];
+    expected.sort_unstable();
+    assert_eq!(lines, expected);
+    assert_eq!(late["meta"]["total"], 3);
+    let page = read("rental-months?filter=late&page=2&per_page=2").await;
+    assert_eq!(page["data"], json!([late["data"][2]]));
+    assert_eq!(of(&read("rental-month-notices?kind=late").await), of(&late));
+    let to_transfer = read("rental-months?filter=to_transfer").await;
+    assert_eq!(of(&to_transfer), [(ours.clone(), last.clone())]);
+    let line = &to_transfer["data"][0];
+    assert_eq!(line["month"], months.get("months?per_page=50").await[2]);
+    let day = paid.first_day() + time::Duration::days(4);
+    assert_eq!(line["month"]["transfer_on"], day.to_string());
+    let mut names: Vec<_> = line.as_object().unwrap().keys().collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        ["code", "month", "property_id", "rental_id", "title"]
+    );
+    let to_do = "rental-month-notices?kind=transfer";
+    assert_eq!(read(to_do).await["data"], to_transfer["data"]);
+
+    let sums = read(&format!("rental-months/summary?due_month={old}")).await;
+    assert_eq!(
+        sums["data"],
+        json!({ "due_month": old, "last_due_month": month_in(1).to_string(),
+            "to_receive_cents": 275_000, "late_cents": 300_000, "to_transfer_cents": 225_000,
+            "advanced_cents": 0, "excess_cents": 0,
+            "counts": { "all": 2, "late": 3, "to_transfer": 1 } })
+    );
+    let current = read("rental-months/summary").await;
+    assert_eq!(current["data"]["due_month"], month_in(0).to_string());
+    assert_eq!(current["data"]["counts"]["all"], 2);
+    assert_eq!(read("rental-months").await["meta"]["total"], 2);
+    for due_month in ["1999-12", "2101-01", "2027-13"] {
+        for uri in ["rental-months", "rental-months/summary"] {
+            let uri = format!("/properties/{uri}?due_month={due_month}");
+            let refused = scene.call("GET", &uri, Value::Null).await;
+            assert_eq!(why(&refused), (422, Some("due_month"), None), "{uri}");
+        }
+    }
+
+    let stranger = scene.api.person(Uuid::now_v7(), &WHOLE);
+    let uri = "/properties/rental-months?filter=late";
+    assert_eq!(scene.read(&stranger, uri).await["data"], json!([]));
+
+    // Not managed any more: only what was recorded, and out of the notices.
+    months
+        .run(
+            "UPDATE properties.rentals SET rent_receiver = NULL, fee_percentage = NULL, \
+             fee_base = NULL, transfer_day = NULL WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    assert_eq!(read(to_do).await["data"], json!([]));
+    let kept = read("rental-months?filter=to_transfer").await;
+    assert_eq!(kept["data"], to_transfer["data"]);
+    assert_eq!(read("rental-months?filter=late").await["meta"]["total"], 2);
+    // With somebody erased nothing more is recorded, and it leaves everything.
+    months
+        .run(
+            "UPDATE properties.rentals SET anonymized_parties = 1 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let sums = read("rental-months/summary").await;
+    assert_eq!(sums["data"]["to_transfer_cents"], Value::Null);
+    assert_eq!(
+        sums["data"]["counts"],
+        json!({ "all": 1, "late": 2, "to_transfer": 0 })
+    );
+}
+
+/// 500 rentals, a fifth of them with the most months that a control may have, and 4 records in each of the
+/// 60 before the current one. Only an alarm: the goal of 150 ms is measured with the production build.
+#[sqlx::test(migrations = false)]
+async fn the_page_of_a_large_account_never_becomes_drastically_slow(pool: PgPool) {
+    let start = json!({ "starts_on": month_in(-119).first_day().to_string() });
+    let months = Months::new(&pool, start).await;
+    assert_eq!(months.set(1, -119, "current").await.0, 200);
+    for sql in [
+        "DO $$ DECLARE names TEXT; BEGIN \
+         SELECT string_agg(quote_ident(column_name), ', ') INTO names FROM information_schema.columns \
+         WHERE table_schema = 'properties' AND table_name = 'properties' \
+         AND is_generated = 'NEVER' AND column_name NOT IN ('id', 'action_id', 'code_number'); \
+         EXECUTE format('INSERT INTO properties.properties (id, action_id, code_number, %1$s) \
+         SELECT gen_random_uuid(), gen_random_uuid(), code_number + n, %1$s \
+         FROM properties.properties, generate_series(1, 499) n', names); END $$",
+        "INSERT INTO properties.rentals SELECT (jsonb_populate_record(r, jsonb_build_object(\
+         'id', gen_random_uuid(), 'action_id', gen_random_uuid(), 'property_id', p.id))).* \
+         FROM properties.rentals r, properties.properties p WHERE p.id <> r.property_id",
+        "INSERT INTO properties.rental_parties SELECT (jsonb_populate_record(party, \
+         jsonb_build_object('rental_id', r.id))).* \
+         FROM properties.rental_parties party, properties.rentals r WHERE r.id <> party.rental_id",
+        "INSERT INTO properties.rental_controls SELECT (jsonb_populate_record(control, \
+         jsonb_build_object('rental_id', r.id, 'first_month', CASE WHEN p.code_number % 5 = 0 \
+         THEN control.first_month ELSE (control.first_month + interval '59 months')::date END))).* \
+         FROM properties.rental_controls control, properties.rentals r \
+         JOIN properties.properties p ON p.id = r.property_id WHERE r.id <> control.rental_id",
+        "INSERT INTO properties.rental_months (workspace_id, rental_id, month, rent_cents, \
+         fee_cents, contract_rent_cents, contract_fee_cents, rent_receiver, due_on, transfer_day, \
+         created_at) SELECT control.workspace_id, control.rental_id, day, 250000, 25000, 250000, \
+         25000, 'broker', day, 5, now() FROM properties.rental_controls control, \
+         LATERAL (SELECT (min(first_month) + make_interval(months => 59 + n))::date AS day \
+         FROM properties.rental_controls, generate_series(0, 59) n GROUP BY n) months",
+        "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, \
+         action_id, kind, reason, happened_on, amount_cents, recorded_by_member_id, created_at) \
+         SELECT gen_random_uuid(), workspace_id, rental_id, month, gen_random_uuid(), kind, reason, \
+         month, cents, gen_random_uuid(), now() FROM properties.rental_months, \
+         (VALUES ('receipt', NULL, 125000), ('receipt', NULL, 125000), \
+         ('deduction', 'repair', 10000), ('transfer', NULL, 200000)) one (kind, reason, cents)",
+        "ANALYZE properties.properties, properties.rentals, properties.rental_controls, \
+         properties.rental_months, properties.rental_month_records",
+    ] {
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    }
+    let scene = &months.scene;
+    for (uri, field, expected) in [
+        ("rental-months?filter=to_transfer", "/meta/total", 30_000),
+        ("rental-months/summary", "/data/counts/to_transfer", 30_000),
+        ("rental-month-notices?kind=transfer", "/meta/total", 30_000),
+    ] {
+        let uri = format!("/properties/{uri}");
+        let start = std::time::Instant::now();
+        let answer = scene.read(&scene.owner, &uri).await;
+        let took = start.elapsed();
+        println!("{uri} {took:?}");
+        assert_eq!(answer.pointer(field), Some(&json!(expected)), "{uri}");
+        assert!(took < std::time::Duration::from_secs(15), "{uri} {took:?}");
+    }
+}
