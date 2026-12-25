@@ -580,6 +580,11 @@ for (const [path, name, route, doubt] of [
     expect(sent[1]).toEqual(sent[0]);
     await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
     await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toHaveCount(0);
+
+    await sheet.getByLabel("Nome", { exact: true }).fill(`${longName} Filho`);
+    await expect(save).toHaveAccessibleDescription(/^O negócio de antes pode já ter sido criado\./);
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
   });
 }
 
