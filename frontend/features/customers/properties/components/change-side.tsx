@@ -10,6 +10,7 @@ import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
+import { useRowNote } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -101,6 +102,8 @@ export function ChangeSide({
     setAsked(undefined);
     setFailure(asked ? requestOver : alreadyAsked);
   }
+  useRowNote(takesPart && request && "Pedido aberto para mudar de quem é", true);
+  useRowNote(failure, true);
   if (!listing || !takesPart) return null;
   if (query.isLoadingError) {
     // An API without these requests, or whose reader stopped seeing the property.

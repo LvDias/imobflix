@@ -1,5 +1,6 @@
 "use client";
 
+import { nothingYet } from "@/components/shared/record-rows";
 import { usePropertyWrites } from "../../shared/api/use-properties";
 import { EditableSection, type SectionProps } from "./editable-section";
 import { LongText, LongTextForm } from "./long-text";
@@ -7,7 +8,7 @@ import type { PropertyFormProps } from "./property-form";
 
 export function DescriptionSection(props: SectionProps) {
   return (
-    <EditableSection {...props} Form={DescriptionForm}>
+    <EditableSection {...props} Form={DescriptionForm} summary={props.property.description ? "Preenchida" : nothingYet}>
       <LongText>{props.property.description}</LongText>
     </EditableSection>
   );
@@ -32,7 +33,7 @@ function DescriptionForm({ property, ...props }: PropertyFormProps) {
 
 export function NotesSection(props: SectionProps) {
   return (
-    <EditableSection {...props} Form={NotesForm}>
+    <EditableSection {...props} Form={NotesForm} summary={props.property.private_notes ? "Preenchidas" : nothingYet}>
       <p className="text-sm text-muted-foreground">Só quem pode editar os imóveis desta conta lê.</p>
       <LongText>{props.property.private_notes}</LongText>
     </EditableSection>

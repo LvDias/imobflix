@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { LoadMore } from "@/components/shared/load-more";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
@@ -73,12 +74,18 @@ export function CreateButton({
   );
 }
 
+function dealsSummary({ open, total }: { open: number; total: number }) {
+  if (total === 0) return nothingYet;
+  return open > 0 ? `${open} em andamento` : `${total} ${total === 1 ? "terminado" : "terminados"}`;
+}
+
 export function PropertyDeals({ property, ...section }: { id: string; title: string; property: DealProperty }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { seesOnlySome } = usePropertyAccess();
+  const { data: deals } = useRecordDeals({ property_id: property.id });
   const canCreate = useCanCreateDeals() && !property.anonymized_at && property.purpose !== "rent";
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={deals && dealsSummary(deals)}>
       <DealsBlock
         record={{ property_id: property.id }}
         headingRef={headingRef}

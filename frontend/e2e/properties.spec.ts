@@ -1,8 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectColumnsFit, expectInReach, expectNothingLost, largeText, settled } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -317,6 +318,7 @@ for (const width of [320, 360, 1280]) {
           return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
         });
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await openAll(page);
         await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
         await expect(page.getByRole("region", { name: "Captação" })).toContainText(captor.name);
         await expect(main(page)).not.toContainText("Rua Inventada");
@@ -336,6 +338,10 @@ for (const width of [320, 360, 1280]) {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
         await page.getByRole("button", { name: "Falta 1 dado" }).click();
+        await expect(page.getByRole("button", { name: /^Fotos 1 foto com problema · 4 fotos/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Editar Preços" })).toBeHidden();
+        await expectAccessible(page, width);
+        await openAll(page);
         await expect(page.getByText("Localização alterada")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Ver histórico de preços" }).click();
@@ -354,6 +360,7 @@ for (const width of [320, 360, 1280]) {
         test(`the form of ${section} has no axe violations`, async ({ page }) => {
           await serve(page);
           await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+          await openAll(page);
           await page.getByRole("button", { name: `Editar ${section}` }).click();
           const form = sheet(page, `Editar ${section}`);
           await expect(form.getByLabel(field, { exact: true })).toBeVisible();
@@ -371,6 +378,7 @@ for (const width of [320, 360, 1280]) {
       test("the photos, their caption and their removal have no axe violations", async ({ page }) => {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await openAll(page);
         await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
         await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
         await expectAccessible(page, width);
@@ -503,15 +511,6 @@ for (const width of [320, 1280]) {
   });
 }
 
-for (const width of [1280, 1440]) {
-  test(`the wider side column leaves the values and the history whole at ${width}px`, async ({ page }) => {
-    await serve(page);
-    await open(page, `/imoveis/${id(1)}`, width);
-    await expect(page.getByText("Localização alterada")).toBeVisible();
-    await expectColumnsFit(page);
-  });
-}
-
 test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
   const { sent } = await serve(page);
   await open(page, "/imoveis", 1280);
@@ -578,6 +577,30 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
 });
 
+for (const width of [320, 1280]) {
+  test(`a row opens and closes by keyboard and by its whole width, and the address opens its block, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, `/imoveis/${id(1)}`, width);
+    const prices = page.getByRole("button", { name: /^Preços/ });
+    const edit = page.getByRole("button", { name: "Editar Preços" });
+    await prices.press("Enter");
+    await expect(edit).toBeVisible();
+    await expect(prices).toBeFocused();
+    await prices.press("Enter");
+    await expect(edit).toBeHidden();
+    // Over the title, which must not open it a second time.
+    const title = (await page.getByRole("heading", { level: 2, name: "Preços" }).boundingBox())!;
+    await page.mouse.click(title.x + 5, title.y + title.height / 2);
+    await expect(edit).toBeVisible();
+
+    await page.goto(`/imoveis/${id(1)}#localizacao`);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Editar Localização" })).toBeVisible();
+  });
+}
+
 test("a property without photos leads to where they are added, at 320px", async ({ page }) => {
   await serve(page);
   await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
@@ -620,6 +643,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  await openAll(page);
   // Until the photos load, there is no telling how many fit, and the button is off.
   await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
@@ -658,6 +682,7 @@ for (const width of [360, 1280]) {
       });
       await page.setViewportSize({ width, height: 640 });
       await page.goto(`/imoveis/${id(1)}`);
+      await openAll(page);
       const button = page.getByRole("button", { name: "Adicionar fotos" });
       await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
       await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
@@ -683,6 +708,7 @@ test("40 photos fit in 320 px", async ({ page }) => {
     route.fulfill({ json: { data: many, meta: { version: 3 } } }),
   );
   await open(page, `/imoveis/${id(1)}`, 320);
+  await openAll(page);
   await expect(page.getByRole("listitem", { name: "Foto 40 de 40" })).toBeAttached();
   await expect(page.getByText(/^Já são 40 fotos neste imóvel/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
@@ -701,6 +727,7 @@ for (const place of ["in sight", "left behind"]) {
     const push = (url: string) =>
       page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), url);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const shown = page.getByRole("heading", { level: 1, name: "Acesso não permitido" });
     await page.getByRole("button", { name: "Editar Descrição" }).click();
     await page.getByRole("dialog").getByLabel("Descrição").fill("Texto digitado");
@@ -744,6 +771,7 @@ for (const width of [320, 1280]) {
         return path === "" ? route.fulfill({ json: { data: { ...record, listing } } }) : route.fallback();
       });
       await open(page, `/imoveis/${id(1)}`, width);
+      await openAll(page);
       const secrets = [record.street!, record.private_notes!, "Bia Exemplo"];
       for (const secret of secrets) await expect(main(page)).toContainText(secret);
       if (typed) {
@@ -761,6 +789,7 @@ for (const width of [320, 1280]) {
       await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeFocused();
       await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${other}.`);
+      await openAll(page);
       for (const secret of secrets) await expect(main(page)).not.toContainText(secret);
       await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
       // Whoever sees the property may still sell it.
@@ -803,6 +832,7 @@ for (const width of [320, 360, 1280]) {
       await expect(main(page).getByRole("heading", { level: 2 }).last()).toHaveText("Seus imóveis em negociação");
       await expectAccessible(page, width);
       await block.getByRole("link").first().click();
+      await openAll(page);
       const section = page.getByRole("region", { name: "Negócios de outras pessoas" });
       await expect(section.getByRole("listitem")).toHaveCount(3);
       await expect(section.getByRole("listitem").nth(1)).toContainText("em 20/12/2026");
@@ -838,10 +868,10 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await main(page).getByRole("link", { name: "Imóveis", exact: true }).click();
   await main(page).getByRole("link", { name: /^Casa/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Casa, Setor Bueno" })).toBeFocused();
-  await page.getByLabel("Ir para").filter({ visible: true }).selectOption("Localização");
-  await page.getByRole("button", { name: "Ir para a seção" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+  await page.getByRole("button", { name: "Pôr fotos" }).click();
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toBeFocused();
 
+  await openAll(page);
   await page.getByRole("button", { name: "Editar Descrição" }).click();
   await sheet(page, "Editar Descrição").getByLabel("Descrição").fill("Sol da manhã.");
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
@@ -892,6 +922,7 @@ for (const width of [320, 360, 1280]) {
         route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message: refusal } } }),
       );
       await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+      await openAll(page);
       const listed = page.getByRole("region", { name: "Captação" });
       const dialog = page.getByRole("alertdialog");
       const rule = `Só dá para passar o imóvel a ${captor.name} se ${captor.name} trouxe os proprietários`;
@@ -960,6 +991,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
 
   test("nothing is lost when a photo is refused", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const add = page.getByRole("button", { name: "Adicionar fotos" });
     await expect(add).toHaveAttribute("aria-disabled", "false");
     const chooser = page.waitForEvent("filechooser");
@@ -972,6 +1004,9 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
 
   test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("button", { name: /^Fotos 1 foto com problema/ })).toBeVisible();
+    await expectNothingLost(page);
+    await openAll(page);
     await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
     await expect(page.getByText("Imóvel cadastrado")).toBeVisible();
     await expectNothingLost(page);
@@ -1038,6 +1073,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of what a colleague and the captor read in an agency is lost", async ({ page }) => {
     await inAgency(page, "broker", nobodys);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
     await expectNothingLost(page);
 
@@ -1054,6 +1090,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       }),
     );
     await page.reload();
+    await openAll(page);
     await expect(page.getByRole("region", { name: "Negócios de outras pessoas" }).getByRole("listitem")).toHaveCount(2);
     await expectNothingLost(page);
   });
@@ -1073,6 +1110,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       route.fulfill({ json: { data: requests, meta: { page: 1, per_page: 1, total: requests.length } } }),
     );
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const section = page.getByRole("region", { name: "Captação" });
     const question = page.getByRole("alertdialog");
     await section.getByRole("button", { name: "Trocar captador" }).click();
@@ -1098,6 +1136,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       },
     ];
     await page.reload();
+    await openAll(page);
     await expect(section.getByRole("button", { name: "Aceitar" })).toBeVisible();
     await expectNothingLost(page);
     await section.getByRole("button", { name: "Aceitar" }).click();
@@ -1126,6 +1165,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
     await expectNothingLost(page);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     await expect(page.getByRole("button", { name: "Já conferi" })).toBeVisible();
     await expect(page.getByText(/^Faltam 3 fotos deste imóvel\./)).toBeVisible();
     await expectNothingLost(page);
@@ -1142,6 +1182,7 @@ for (const size of middleSizes) {
     await page.goto("/imoveis?novo=1");
     await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Continuar" }));
     await page.goto(`/imoveis/${id(1)}`);
+    await openAll(page);
     const photo = main(page).getByRole("listitem", { name: /^Foto 1 de/ });
     await expect(photo).toBeVisible();
     await expectInPlace(page);

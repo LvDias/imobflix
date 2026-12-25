@@ -1,7 +1,6 @@
 "use client";
 
-import { cn } from "cn";
-import { Info } from "lucide-react";
+import { Bath, BedDouble, Car, Info, Ruler, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { BackLink } from "@/components/shared/back-link";
@@ -12,8 +11,8 @@ import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
-import { SectionJump } from "@/components/shared/record-section";
-import { shownElement, shownTitle } from "@/components/shared/shown-element";
+import { RecordRows, RowGroup } from "@/components/shared/record-rows";
+import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -31,7 +30,7 @@ import {
 import { PriceText } from "../../shared/components/price-text";
 import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
-import { formatPlace } from "../../shared/format";
+import { counted, formatPlace, mainArea } from "../../shared/format";
 import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
 import { RepeatedNotice } from "./repeated-notice";
 import { propertyAlbum } from "../api/photo-album";
@@ -45,6 +44,7 @@ import { ListingSection, type CaptorSlot } from "./listing-section";
 import { LocationSection } from "./location-section";
 import { MissingSection, type MissingItem } from "./missing-section";
 import { OverviewSections } from "./overview-sections";
+import { goToAddPhotos, PhotoStrip } from "./photo-strip";
 import { PhotosSection } from "./photos-section";
 import { PricesSection } from "./prices-section";
 import { PurposeSection } from "./purpose-section";
@@ -71,16 +71,16 @@ const sections = {
 };
 type SectionName = keyof typeof sections;
 
-// What an anonymized owner leaves in the property.
-const staysErased: SectionName[] = ["prices", "history", "removal"];
+const groups = { people: "Pessoas e negócios", property: "O imóvel", papers: "Documentos e registro" };
+type Group = keyof typeof groups;
 
 // A section of another feature, which the route in app/ gives to this page.
 export type ExtraSection = {
   id: string;
   title: string;
-  // Beside the others in a wide window and before them in a narrow one, or right after one of them.
-  place: "side" | { after: SectionName };
-  // Without it the section is neither shown nor listed in "Ir para".
+  // In the order given: in "people" before what is of the captor's deals, in "papers" before the notes.
+  group: Group;
+  // Without it the section is not shown.
   permission?: string;
   // Neither shown nor listed in a property only for sale.
   onlyForRent?: boolean;
@@ -100,7 +100,7 @@ type MissingField = Property["missing"][number];
 const addPhotos: MissingItem = {
   name: "photos",
   label: "Fotos",
-  solve: () => shownElement("[data-add-photos]")?.focus(),
+  solve: goToAddPhotos,
 };
 const missingLabels: Record<MissingField, string> = {
   price: "Preço",
@@ -194,18 +194,16 @@ export function PropertyPage({
           details={
             shown && (
               <PropertyDetails property={shown}>
-                {Send && property?.status === "available" && !property.anonymized_at && <Send property={property} />}
+                {property && !property.anonymized_at ? (
+                  <>
+                    {Send && property.status === "available" && <Send property={property} />}
+                    {deals && <deals.Create property={property} />}
+                    {canEdit && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
+                  </>
+                ) : (
+                  overview && hasOnlyOverview && deals && hasSale(overview.purpose) && <deals.CreateOfTeam property={overview} />
+                )}
               </PropertyDetails>
-            )
-          }
-          actions={
-            property && !property.anonymized_at ? (
-              <>
-                {deals && <deals.Create property={property} />}
-                {canEdit && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
-              </>
-            ) : (
-              overview && hasOnlyOverview && deals && hasSale(overview.purpose) && <deals.CreateOfTeam property={overview} />
             )
           }
         />
@@ -247,6 +245,11 @@ export function PropertyPage({
         )}
         {property && !property.anonymized_at && Notice && <Notice property={property} />}
         {property && canEdit && deals && <SoldNotice property={property} Deals={deals.Counts} />}
+        {property && !property.anonymized_at && (
+          <div className="max-w-3xl">
+            <PhotoStrip propertyId={id} canEdit={canEdit} />
+          </div>
+        )}
         {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} Captor={Captor} />}
       </div>
     </SheetPage>
@@ -268,32 +271,52 @@ function PropertyDetails({ property, children }: { property: Property | Property
       <div className="text-xl">
         <PriceText property={property} charges={property} />
       </div>
-      {children}
+      <Facts property={property} />
+      <div className="flex flex-wrap items-start gap-2 pt-1 empty:hidden">{children}</div>
     </div>
   );
 }
 
-const grid = "grid gap-6";
-const withSide = "lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:items-start";
-const sideClass = "min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1";
-const mainClass = "min-w-0 space-y-6 lg:col-start-1";
+// Only what is filled.
+function Facts({ property }: { property: Property | PropertyOverview }) {
+  const { bathrooms, bedrooms, parking_spaces, suites } = property;
+  const area = mainArea(property);
+  const all: [LucideIcon, string | number | false | null | undefined][] = [
+    [BedDouble, bedrooms && `${counted(bedrooms, "quarto", "quartos")}${suites ? `, ${counted(suites, "suíte", "suítes")}` : ""}`],
+    [Bath, bathrooms && counted(bathrooms, "banheiro", "banheiros")],
+    [Car, parking_spaces && counted(parking_spaces, "vaga", "vagas")],
+    [Ruler, area],
+  ];
+  const facts = all.filter(([, text]) => text);
+  if (facts.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      {facts.map(([Icon, text]) => (
+        <li key={String(text)} className="flex items-center gap-1.5">
+          <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const column = "max-w-3xl space-y-6";
 
 function Overview({ overview, Deals }: { overview: PropertyOverview; Deals: DealSlots["OfTeam"] | undefined }) {
   const seesDeals = useCurrentUser().data?.workspace?.permissions.includes("customer:read") && Deals;
-  const { listing, prices, features, location, description } = sections;
   return (
-    <>
-      <SectionJump sections={[listing, ...(seesDeals ? [sections.deals] : []), prices, features, location, description]} />
-      <div className={cn(grid, withSide)}>
-        <div className={sideClass}>
-          <ListingSection {...listing} listing={overview.listing} />
+    <div className={column}>
+      <RecordRows>
+        <RowGroup title={groups.people}>
+          <ListingSection {...sections.listing} listing={overview.listing} />
           {seesDeals && Deals && <Deals {...sections.deals} property={overview} />}
-        </div>
-        <div className={mainClass}>
+        </RowGroup>
+        <RowGroup title={groups.property}>
           <OverviewSections overview={overview} headings={sections} />
-        </div>
-      </div>
-    </>
+        </RowGroup>
+      </RecordRows>
+    </div>
   );
 }
 
@@ -342,30 +365,11 @@ function Sections({
     ({ onlyForRent, staysErased }) => (!anonymized_at || staysErased) && (!onlyForRent || hasRent(property.purpose)),
   );
   const allowed = kept.filter(isAllowed);
-  const side = allowed.filter(({ place }) => place === "side");
   function fill(missingField: MissingField, opener: HTMLElement) {
     const { section, field } = placeOf(missingField, property);
     editorOf(sections[section].id).show(opener, field);
   }
   const editable = (name: SectionName) => ({ ...sections[name], property, editor: editorOf(sections[name].id) });
-  const main: [SectionName, React.ReactNode][] = [
-    ["photos", <PhotosSection key="photos" {...sections.photos} property={property} />],
-    ["purpose", <PurposeSection key="purpose" {...editable("purpose")} />],
-    ["prices", <PricesSection key="prices" {...editable("prices")} />],
-    ["features", <FeaturesSection key="features" {...editable("features")} />],
-    ["location", <LocationSection key="location" {...editable("location")} />],
-    ["description", <DescriptionSection key="description" {...editable("description")} />],
-    ["notes", (canEdit || listing?.sees_everything) && <NotesSection key="notes" {...editable("notes")} />],
-    ["history", <HistorySection key="history" {...sections.history} propertyId={id} />],
-    ["removal", can_manage && canEdit && <RemovalSection key="removal" {...sections.removal} property={property} Deals={Deals} />],
-  ];
-  const rows = main
-    .filter(([name, content]) => content && (!anonymized_at || staysErased.includes(name)))
-    .map(([name, content]) => ({
-      name,
-      content,
-      following: kept.filter((section) => section.hidesItself || isAllowed(section)).filter(({ place }) => place !== "side" && place.after === name),
-    }));
   const photos = usePhotos(propertyAlbum(id)).data;
   // The ones that come from an agency arrive by themselves.
   const hasNoPhoto = photos?.data.length === 0 && !photos.meta.photos_waiting;
@@ -380,30 +384,18 @@ function Sections({
   ]);
   const missing = hasNoPhoto ? [addPhotos, ...ofFields] : ofFields;
   const hasMissing = canEdit && missing.length > 0;
-  const jumps = [
-    ...(hasMissing ? [sections.missing] : []),
-    ...(listing ? [sections.listing] : []),
-    ...side,
-    ...(followsDeals ? [sections.followed] : []),
-    ...rows.flatMap(({ name, following }) => [sections[name], ...following.filter(isAllowed)]),
-  ];
-  const draw = ({ Content, id, title }: ExtraSection) => (
-    <Content key={id} id={id} title={title} property={property} onMissing={onMissing} />
-  );
-
-  const hasSide = side.length > 0 || Boolean(listing);
+  const extrasOf = (wanted: Group) =>
+    kept
+      .filter((section) => section.group === wanted && (section.hidesItself || isAllowed(section)))
+      .map(({ Content, id, title }) => <Content key={id} id={id} title={title} property={property} onMissing={onMissing} />);
+  const hasPeople = Boolean(listing) || followsDeals || allowed.some(({ group }) => group === "people");
 
   return (
-    <>
-      <SectionJump sections={jumps} />
-      <div className={cn(grid, hasSide && withSide)}>
-        {hasMissing && (
-          <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <MissingSection {...sections.missing} missing={missing} />
-          </div>
-        )}
-        {hasSide && (
-          <div className={sideClass}>
+    <div className={column}>
+      {hasMissing && <MissingSection {...sections.missing} missing={missing} />}
+      <RecordRows>
+        {hasPeople && (
+          <RowGroup title={groups.people}>
             {listing && (
               <ListingSection
                 {...sections.listing}
@@ -412,14 +404,30 @@ function Sections({
                 Captor={anonymized_at ? undefined : Captor}
               />
             )}
-            {side.map(draw)}
+            {extrasOf("people")}
             {followsDeals && <FollowedDealsSection {...sections.followed} propertyId={id} />}
-          </div>
+          </RowGroup>
         )}
-        <div className={mainClass}>
-          {rows.flatMap(({ content, following }) => [content, ...following.map(draw)])}
-        </div>
-      </div>
-    </>
+        <RowGroup title={groups.property}>
+          {!anonymized_at && <PhotosSection {...sections.photos} property={property} />}
+          <PricesSection {...editable("prices")} />
+          {!anonymized_at && (
+            <>
+              <FeaturesSection {...editable("features")} />
+              <LocationSection {...editable("location")} />
+              <DescriptionSection {...editable("description")} />
+              <PurposeSection {...editable("purpose")} />
+            </>
+          )}
+          {extrasOf("property")}
+        </RowGroup>
+        <RowGroup title={groups.papers}>
+          {extrasOf("papers")}
+          {!anonymized_at && (canEdit || listing?.sees_everything) && <NotesSection {...editable("notes")} />}
+          <HistorySection {...sections.history} propertyId={id} />
+        </RowGroup>
+      </RecordRows>
+      {can_manage && canEdit && <RemovalSection {...sections.removal} property={property} Deals={Deals} />}
+    </div>
   );
 }

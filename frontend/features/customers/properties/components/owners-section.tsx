@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { changeNotSaved } from "@/components/shared/messages";
+import { nothingYet } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
@@ -49,15 +51,24 @@ function Owners({ property, onMissing, ...section }: Section) {
   const addRef = useRef<HTMLButtonElement>(null);
   const isMissing = canEdit && !query.isError && query.data?.owners.length === 0;
   const { id } = section;
+  const [first, ...others] = query.data?.owners ?? [];
 
   useEffect(() => {
     if (!isMissing || !onMissing) return;
-    onMissing(id, () => addRef.current?.focus());
+    onMissing(id, () => {
+      // The closed row has to be open before a button of it can take the focus.
+      flushSync(() => headingRef.current?.focus());
+      addRef.current?.focus();
+    });
     return () => onMissing(id, null);
   }, [id, isMissing, onMissing]);
 
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={query.data && (first ? `${first.name}${others.length > 0 ? ` e mais ${others.length}` : ""}` : nothingYet)}
+    >
       <RecordBlock query={query} headingRef={headingRef} what="os proprietários">
         {(data) => (
           <OwnerList

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { businessDate, formatDay } from "../components/shared/business-date";
 import { storeAgencyProperty, webUrl } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { button, call, expect, get, heading, joinAccount, newPhone, region, send, shownAccount, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -87,6 +88,7 @@ test("the owner of the agency, the captor and a colleague read the same property
     for (const page of [ofAna, ofTheCaptor]) {
       await page.goto(`/imoveis/${agencys}`);
       await expect(heading(page, ofAgency)).toBeVisible();
+      await openAll(page);
       await expect(region(page, "Localização")).toContainText(street);
       await expect(region(page, "Anotações internas")).toContainText(notes);
       await expect(region(page, "Proprietários")).toContainText(owner.name);
@@ -133,6 +135,7 @@ test("the owner of the agency, the captor and a colleague read the same property
     await expect(region(ofTheCaptor, "Localização")).toContainText(`fale com ${caioName}.`);
     const main = ofTheCaptor.getByRole("main");
     for (const secret of [owner.name, street, notes]) await expect(main).not.toContainText(secret);
+    await openAll(ofTheCaptor);
     await expect(ofTheCaptor.getByRole("button", { name: /^(Editar|Mudar situação|Remover imóvel)/ })).toHaveCount(0);
     expect((await read(bruno, `/properties/${agencys}`)).status).toBe(404);
 
@@ -168,6 +171,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
 
   const page = await bruno.newPage();
   await page.goto(`/imoveis/${id}`);
+  await openAll(page);
   const dialog = (on: Page, name: string) => on.getByRole("dialog", { name });
   const save = async (on: Page, name: string, submit: string, message: string) => {
     await dialog(on, name).getByRole("button", { name: submit, exact: true }).click();
@@ -245,6 +249,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
     await expect(heading(ofCaio, ofAgency)).toBeVisible();
     await expect(region(ofCaio, "Localização")).toContainText(`fale com ${brunoName}.`);
     await expect(region(ofCaio, "Proprietários")).toHaveCount(0);
+    await openAll(ofCaio);
     await expect(ofCaio.getByRole("button", { name: /^(Adicionar proprietário|Registrar|Corrigir|Encerrar|Reajustar)/ })).toHaveCount(0);
 
     // What the captor could send now, so that only who asks is wrong.
@@ -280,6 +285,7 @@ test("the captor writes the owner, the authorization and the rental, the owner o
   await test.step("the owner of the agency ends the rental", async () => {
     const ofAna = await context.newPage();
     await ofAna.goto(`/imoveis/${id}`);
+    await openAll(ofAna);
     const section = region(ofAna, "Locação");
     await expect(section).toContainText(tenant.name);
     await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
