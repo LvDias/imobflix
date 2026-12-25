@@ -27,6 +27,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 List grouped by person, then by deal: "Ana Souza: CPF, RG, endereço", "Negócio: valor de venda, título do imóvel". Each item is a link or button to the field that solves it. Honorários appear only with `deal:close`.
 
 - Before Documentação: collapsed, "Faltam 5 itens para fechar" (`aria-expanded`). From Documentação on, or always if that stage was removed: open, with a `warning` left border and the icon `ListTodo`.
+- Before Documentação, above the button and always in sight, while data of who buys is missing: "Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra. Peça quando a proposta for aceita." †. Only what is missing is named; "CPF ou CNPJ" † when somebody without a document may be a company. Not for a participant whose data the reader may not know.
 - Complete: `CircleCheck` "Tudo pronto para fechar.". Closed or lost deal: not rendered.
 - To someone without `customer:document`, CPF and RG are listed with "Peça a quem tem acesso aos documentos.", with no link.
 

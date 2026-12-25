@@ -16,9 +16,11 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
 import { DealPage } from "./deal-page";
+import { askBefore } from "./missing";
 import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
 
 type Schemas = components["schemas"];
+type Contacts = Schemas["MissingToCloseDto"]["contacts"];
 
 const { replace, push } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 const replaceDocument = vi.hoisted(() => vi.fn());
@@ -680,11 +682,34 @@ describe("what is missing", () => {
     expect(await screen.findByLabelText("Honorários em reais")).toHaveFocus();
   });
 
+  it("says before Documentação what to ask of who buys, without a click", async () => {
+    open();
+    expect(await screen.findByText(
+      "Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra. Peça quando a proposta for aceita.",
+    )).toBeVisible();
+  });
+
+  it.each<[string, Contacts, string | undefined]>([
+    ["only what is missing", [{ ...bia, fields: ["address"] }], "do endereço de quem"],
+    ["who may be a company", [{ ...bia, fields: ["document", "address"] }], "do CPF ou CNPJ e do endereço de quem"],
+    [
+      "a person and who may be a company",
+      [{ ...bia, fields: ["document", "rg"] }, { ...caio, fields: ["document"] }],
+      "do CPF ou CNPJ e do RG de quem",
+    ],
+    ["nothing to who may not know what", [{ ...bia, fields: ["restricted"] }], undefined],
+    ["nothing when the people are complete", [], undefined],
+  ])("asks before for %s", (_, contacts, text) => {
+    if (text) expect(askBefore(contacts)).toContain(`precisar ${text} compra`);
+    else expect(askBefore(contacts)).toBeUndefined();
+  });
+
   it("is open from Documentação on, or when that stage was removed", async () => {
     deal = { ...openDeal, stage_id: "documentacao" };
     const { unmount } = open();
     const link = { name: `CPF de ${bia.name}` };
     expect(await screen.findByRole("link", link)).toBeVisible();
+    expect(screen.queryByText(/você vai precisar/)).not.toBeInTheDocument();
     unmount();
     deal = { ...openDeal, stage_id: "novo" };
     server.use(

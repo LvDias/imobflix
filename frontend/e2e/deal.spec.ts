@@ -294,6 +294,20 @@ test("the link returns to the page of the deals as it was", async ({ page }) => 
   await expect(page).toHaveURL("/negocios?busca=bia");
 });
 
+for (const width of [320, 1280]) {
+  test(`before Documentação the card says what to ask of who buys at ${width} px`, async ({ page }) => {
+    await serve(page, {
+      stage_id: stages[0]?.id,
+      missing: { deal: [], contacts: [{ contact_id: "bia", name: longName, fields: ["document", "rg", "address"] }] },
+    });
+    await open(page, width);
+    const missing = region(page, "Falta para fechar");
+    await expect(missing.getByText("Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra.")).toBeVisible();
+    await expect(missing.getByRole("button", { name: "Faltam 3 itens para fechar" })).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+  });
+}
+
 test("without the permissions there is no fee and no file", async ({ page }) => {
   await serve(page, { fee: undefined, contract_url: undefined });
   const permissions = ["customer:read", "customer:write"];

@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import type { Deal } from "../api/use-deal";
-import { countMissing, dealFieldLabels, personFieldLabel } from "./missing";
+import { askBefore, countMissing, dealFieldLabels, personFieldLabel } from "./missing";
 
 type Missing = NonNullable<Deal["missing"]>;
 type DealField = Missing["deal"][number];
@@ -37,6 +37,7 @@ export function MissingSection({
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
   const count = countMissing(missing);
+  const ask = near ? undefined : askBefore(missing.contacts);
   const countText = count === 1 ? "Falta 1 item para fechar" : `Faltam ${count} itens para fechar`;
   return (
     <section aria-labelledby={id}>
@@ -51,6 +52,7 @@ export function MissingSection({
             Tudo pronto para fechar.
           </p>
         )}
+        {ask && <p className="text-sm">{ask}</p>}
         {count > 0 && !near && (
           <Button
             variant="outline"
