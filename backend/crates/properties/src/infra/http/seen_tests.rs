@@ -607,6 +607,9 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_removed_property_is_listed_and_restored_only_by_who_may_remove_it(pool: PgPool) {
     let hidden = Hidden::new(&pool).await;
+    // One with a rental in force is neither removed nor restored.
+    let ended = "UPDATE properties.rentals SET ended_on = starts_on";
+    sqlx::query(ended).execute(&pool).await.unwrap();
     let captor = Uuid::now_v7();
     let people = [
         ("owner", hidden.person(&WHOLE, Uuid::now_v7())),

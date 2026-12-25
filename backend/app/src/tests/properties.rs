@@ -1,3 +1,5 @@
+use shared_kernel::Storage;
+
 use super::uploads::{JPG, upload};
 use super::*;
 
