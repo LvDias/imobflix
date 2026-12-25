@@ -184,8 +184,8 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     await sheet.getByRole("radio", { name: "Apagar dados" }).check();
     await expect(sheet.getByRole("listitem").filter({ hasText: titles[0] })).toBeVisible();
     await sheet.getByLabel("Senha atual", { exact: true }).fill(password);
-    await sheet.getByRole("button", { name: "Registrar pedido" }).click();
-    await expect(search.getByText("Pedido registrado. O corretor responde na página da saída dele.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Registrar e apagar" }).click();
+    await expect(search.getByText("Pedido registrado. A cópia da imobiliária não depende da resposta do corretor: ele responde só sobre a cópia dele.")).toBeVisible();
     expect(await waiting()).toEqual([]);
   });
 
