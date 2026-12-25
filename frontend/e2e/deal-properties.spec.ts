@@ -83,8 +83,8 @@ const captorOf: Schemas["PropertyListingDto"] = {
   can_change_captor: false,
 };
 
-async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false } = {}) {
-  let property = inAgency ? { ...flat, listing: captorOf } : flat;
+async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf } = {}) {
+  let property = inAgency ? { ...flat, listing } : flat;
   let deal: Schemas["DealDto"] = start;
   const link = (lacks: boolean) => ({ id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: lacks });
   if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
@@ -142,6 +142,8 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true, o
     if (path === "deals") return list(url.searchParams.get("property_id") ? cards : []);
     if (path === "deals/negocio/checklist") return reply([]);
     if (path === "properties") return list(url.searchParams.get("status") === "all" ? [property, rented] : [property]);
+    const isHidden = inAgency && !listing.sees_everything && /^properties\/imovel(?!\/overview)/.test(path);
+    if (isHidden) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
     if (path === "properties/imovel" || (inAgency && path === "properties/imovel/overview")) return reply(property);
     if (path === "properties/imovel/status") {
       property = { ...property, status: request.postDataJSON().status, version: property.version + 1 };
@@ -276,6 +278,30 @@ test("a captor who opens the record of one of the owners includes that one", asy
   await expect(sheet.getByText("não está neste negócio.")).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
 });
+
+for (const width of [320, 1280]) {
+  test(`a colleague of the captor sells the property without its owner, at ${width}px`, async ({ page }) => {
+    const listing = { ...captorOf, captor: { name: longName }, is_captor: false, sees_everything: false, can_edit: false };
+    await serve(page, { inAgency: true, listing });
+    const asked: string[] = [];
+    page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+    await open(page, "/imoveis/imovel", width);
+    await expect(region(page, "Negócios").getByRole("link").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Criar negócio" })).toBeVisible();
+    await expectAccessible(page, width);
+
+    await page.goto("/negocios/negocio");
+    await button(page, "Ligar a um imóvel").press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
+    await sheet.getByRole("searchbox").fill("ap");
+    await sheet.getByRole("button", { name: new RegExp(`^${longTitle}`) }).press("Enter");
+    await expect(sheet).toContainText("Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.");
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Ligar imóvel" }).press("Enter");
+    await expect(page.getByText("Imóvel ligado ao negócio.")).toBeVisible();
+    expect(asked).not.toContain("/api/properties/imovel/owners");
+  });
+}
 
 test("a deal is created from the property and opens", async ({ page }) => {
   await serve(page);

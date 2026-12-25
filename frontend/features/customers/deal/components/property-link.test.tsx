@@ -35,7 +35,7 @@ const slots: PropertySlots = {
       Buscar imóvel
       <input ref={ref} />
       <span>{error}</span>
-      <button type="button" onClick={() => onPick(flat)}>
+      <button type="button" onClick={() => onPick(found)}>
         {flat.title}
       </button>
     </label>
@@ -44,6 +44,7 @@ const slots: PropertySlots = {
 };
 
 let deal: Schemas["DealDto"];
+let found: FoundProperty;
 let changes: Record<string, unknown>[];
 let owners: { contact_id: string | null; name: string }[];
 
@@ -71,6 +72,7 @@ beforeEach(() => {
   deal = { ...openDeal, parties: openDeal.parties.slice(0, 1) };
   changes = [];
   owners = [rui];
+  found = flat;
   serveDeal(() => deal);
   server.use(
     http.get("*/api/properties/:id/owners", () =>
@@ -192,6 +194,26 @@ describe("linking", () => {
     await choose();
     expect(await screen.findByText(`${bia.name} já participa`)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("sends to the captor who does not see the owners, of the property chosen nor of the one before", async () => {
+    const asked = vi.fn();
+    server.use(
+      http.get("*/api/properties/:id/owners", () => {
+        asked();
+        return refuse(404, "not_found", null, "Não encontrado");
+      }),
+    );
+    found = { ...flat, listing: { sees_everything: false } };
+    deal = { ...deal, linked_property: { ...linked, id: "antes", code: "IM-0007", lacks_owner_in_deal: null } };
+    open();
+    await press("Trocar o imóvel ligado");
+    await press(flat.title);
+    const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
+    expect(dialog).toHaveTextContent("Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.");
+    await press("Ligar imóvel");
+    await waitFor(() => expect(changes).toEqual([{ version: 4, property_id: flat.id }]));
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("asks for a property, and goes back to the search with the refusal", async () => {

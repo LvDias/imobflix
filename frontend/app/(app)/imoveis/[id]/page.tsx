@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DealCounts, PropertyDeals } from "@/features/customers/board/components/property-deals";
+import { CreateDeal, DealCounts, PropertyDeals } from "@/features/customers/board/components/property-deals";
 import { AuthorizationSection } from "@/features/customers/properties/components/authorization-section";
 import { FilesSection } from "@/features/customers/properties/components/files-section";
 import { OwnersSection } from "@/features/customers/properties/components/owners-section";
@@ -12,7 +12,7 @@ import { HeaderAction } from "./header-action";
 
 export const metadata: Metadata = { title: "Imóvel" };
 
-const deals = { Create: HeaderAction, Counts: DealCounts };
+const deals = { Create: HeaderAction, CreateOfTeam: CreateDeal, OfTeam: PropertyDeals, Counts: DealCounts };
 
 const extra: ExtraSection[] = [
   {

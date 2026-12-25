@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
-import { askCaptorOfOwner, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import { askCaptorOfOwner, seesOwners, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
@@ -170,20 +170,24 @@ function LinkForm({
             </Button>
           </div>
           <PropertyChanges key={property.id} deal={deal} property={property} />
-          <Controller
-            control={control}
-            name="owners"
-            render={({ field: { onChange, value }, fieldState }) => (
-              <OwnerChoice
-                parties={deal.parties}
-                propertyId={property.id}
-                legend="Incluir como vendedor no negócio"
-                value={value}
-                onChange={onChange}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
+          {seesOwners(property) ? (
+            <Controller
+              control={control}
+              name="owners"
+              render={({ field: { onChange, value }, fieldState }) => (
+                <OwnerChoice
+                  parties={deal.parties}
+                  propertyId={property.id}
+                  legend="Incluir como vendedor no negócio"
+                  value={value}
+                  onChange={onChange}
+                  error={fieldState.error?.message}
+                />
+              )}
+            />
+          ) : (
+            <p className="text-sm">{askCaptorOfOwner}</p>
+          )}
         </>
       )}
     </DealForm>
@@ -193,11 +197,12 @@ function LinkForm({
 function PropertyChanges({ deal, property }: { deal: Deal; property: FoundProperty }) {
   const [from] = useState(deal);
   const { linked_property: replaced } = from;
-  const wasReplaced = replaced && !replaced.is_removed && replaced.id !== property.id;
+  const wasReplaced =
+    replaced && !replaced.is_removed && replaced.lacks_owner_in_deal !== null && replaced.id !== property.id;
   const { data: oldOwners = [] } = useLinkedOwners(wasReplaced ? replaced.id : undefined);
-  const { data: newOwners = [], isPending } = useLinkedOwners(property.id);
+  const { data: newOwners = [], isPending } = useLinkedOwners(seesOwners(property) ? property.id : undefined);
   const owns = (owners: typeof oldOwners, contactId: string) => owners.some(({ contact_id }) => contact_id === contactId);
-  // Who owns both still sells: nothing is said until the owners of the new one are read.
+  // Who owns both still sells: nothing is said until the owners of the new one are read, if this person reads them.
   const oldSellers = from.parties.filter(
     ({ contact_id, role }) =>
       !isPending && role === "seller" && owns(oldOwners, contact_id) && !owns(newOwners, contact_id),

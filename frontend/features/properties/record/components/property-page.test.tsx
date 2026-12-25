@@ -194,6 +194,23 @@ describe("in an agency", () => {
     expect(asked).toEqual(["overview"]);
   });
 
+  it.each([
+    ["for sale", "sale" as const, 1],
+    ["only for rent", "rent" as const, 0],
+  ])("gives a colleague the deals of a property %s", async (_, purpose, buttons) => {
+    const deals: DealSlots = {
+      Create: () => null,
+      CreateOfTeam: ({ property }) => <button type="button">Criar negócio de {property.code}</button>,
+      OfTeam: ({ id, title }) => <h2 id={id}>{title}</h2>,
+      Counts: ({ children }) => children({ open: 0, closed: 0, total: 0 }),
+    };
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: { ...flatOverview, purpose } })));
+    renderSignedIn(<PropertyPage id={flat.id} deals={deals} />, [...broker, "customer:read"], true, false, "agency");
+    expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
+    expect(titles().slice(0, 3)).toEqual(["Captação", "Negócios", "Preços"]);
+    expect(screen.queryAllByRole("button", { name: `Criar negócio de ${flat.code}` })).toHaveLength(buttons);
+  });
+
   it("sends a colleague to the titular when nobody is the captor", async () => {
     openIn({ ...teamListing, captor: null });
     expect(await section("Localização")).toHaveTextContent("fale com o titular ou um administrador.");
@@ -1054,6 +1071,8 @@ describe("with deals", () => {
   const show = (counts: { open: number; closed: number }, property: Partial<Property> = {}, permissions = broker) => {
     const deals: DealSlots = {
       Create: () => <button type="button">Criar negócio</button>,
+      CreateOfTeam: () => null,
+      OfTeam: () => null,
       Counts: ({ children }) => children({ ...counts, total: counts.open + counts.closed }),
     };
     const extra: ExtraSection[] = [
