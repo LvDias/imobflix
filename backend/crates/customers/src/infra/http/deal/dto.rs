@@ -8,7 +8,8 @@ use crate::application::ports::{
     Member, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
 };
 use crate::application::queries::{
-    CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
+    CardLabel, DealSort, DealTotals, MissingParty, MissingToClose, NextAction, PartyDetail,
+    SourceFilter,
 };
 use crate::application::usecases::deal::board::BoardColumn;
 use crate::application::usecases::deal::get::DealView;
@@ -182,6 +183,22 @@ fn ended(ending: Option<DealEnding>) -> (Option<Date>, Option<LossReasonDto>) {
 pub struct DealListResponse {
     pub data: Vec<DealCardDto>,
     pub meta: PageMeta,
+    pub counts: DealCountsDto,
+}
+
+/// Of what `meta.total` counts, in all the pages. The lost ones are the rest.
+#[derive(Serialize, ToSchema)]
+pub struct DealCountsDto {
+    #[schema(minimum = 0)]
+    open: u64,
+    #[schema(minimum = 0)]
+    closed: u64,
+}
+
+impl From<DealTotals> for DealCountsDto {
+    fn from(DealTotals { open, closed, .. }: DealTotals) -> Self {
+        Self { open, closed }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -703,6 +720,7 @@ pub enum DealSortDto {
     DueDate,
     Board,
     LongestStopped,
+    OpenFirst,
 }
 
 impl From<DealSortDto> for DealSort {
@@ -714,6 +732,7 @@ impl From<DealSortDto> for DealSort {
             DealSortDto::DueDate => Self::DueDate,
             DealSortDto::Board => Self::Board,
             DealSortDto::LongestStopped => Self::LongestStopped,
+            DealSortDto::OpenFirst => Self::OpenFirst,
         }
     }
 }

@@ -53,7 +53,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
 }
 
 async fn list(pool: &PgPool, workspace_id: Uuid, filter: DealFilter, sort: DealSort) -> Vec<Uuid> {
-    let (cards, total) = PostgresDealQuery::new(
+    let (cards, totals) = PostgresDealQuery::new(
         pool.clone(),
         no_properties(),
         Arc::new(InMemoryPropertyDirectory::default()),
@@ -66,7 +66,7 @@ async fn list(pool: &PgPool, workspace_id: Uuid, filter: DealFilter, sort: DealS
     )
     .await
     .unwrap();
-    assert_eq!(total, cards.len() as u64);
+    assert_eq!(totals.total, cards.len() as u64);
     cards.iter().map(|card| card.id).collect()
 }
 
@@ -295,6 +295,43 @@ async fn the_list_sorts_with_empty_values_last(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn the_open_ones_come_first_and_every_page_counts_them_all(pool: PgPool) {
+    let scene = scene(&pool).await;
+    let [first, second, third] = [0, 1, 2].map(|index: usize| scene.deals[index].id());
+    for (sql, id) in [
+        (
+            "UPDATE customers.deals SET loss_reason = 'price' WHERE id = $1",
+            second,
+        ),
+        (
+            "UPDATE customers.deals SET closing_id = gen_random_uuid(), closed_on = current_date WHERE id = $1",
+            first,
+        ),
+    ] {
+        let ended = sqlx::query(sql).bind(id).execute(&pool).await.unwrap();
+        assert_eq!(ended.rows_affected(), 1);
+    }
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
+    for (page, expected) in [(1, third), (2, second), (3, first)] {
+        let (cards, totals) = query
+            .list(
+                Scope::everything_in(scene.workspace_id),
+                &DealFilter::default(),
+                DealSort::OpenFirst,
+                PageRequest::new(Some(page), Some(1)).unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cards[0].id, expected, "page {page}");
+        assert_eq!((totals.total, totals.open, totals.closed), (3, 1, 1));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn only_activities_stage_changes_and_done_follow_ups_keep_a_deal_moving(pool: PgPool) {
     let scene = scene(&pool).await;
     let deal = &scene.deals[0];
@@ -472,7 +509,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
         stage_id: Some(board[0].stage_id),
         ..DealFilter::default()
     };
-    let (rest, total) = query
+    let (rest, totals) = query
         .list(
             Scope::everything_in(workspace_id),
             &in_novo,
@@ -482,7 +519,7 @@ async fn each_column_brings_thirty_cards_and_its_whole_count(pool: PgPool) {
         .await
         .unwrap();
     let rest: Vec<Uuid> = rest.iter().map(|card| card.id).collect();
-    assert_eq!((rest.as_slice(), total), (&deals[30..], 32));
+    assert_eq!((rest.as_slice(), totals.total), (&deals[30..], 32));
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -557,7 +594,7 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
                 .unwrap();
             fastest[0] = fastest[0].min(started.elapsed());
             let started = std::time::Instant::now();
-            let (_, total) = query
+            let (_, listed) = query
                 .list(
                     scope,
                     &DealFilter::default(),
@@ -578,7 +615,10 @@ async fn the_first_page_of_board_and_list_answers_fast_with_two_thousand_deals(p
                 .await
                 .unwrap();
             fastest[2] = fastest[2].min(started.elapsed());
-            totals = [board.iter().map(|page| page.total).sum::<u64>(), total];
+            totals = [
+                board.iter().map(|page| page.total).sum::<u64>(),
+                listed.total,
+            ];
         }
 
         let [board, list, search] = fastest;

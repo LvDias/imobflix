@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::property_link::{linked_floor_plans, require_developments};
 use super::{CardView, DealSearch};
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
-use crate::application::queries::{DealFilter, DealQuery, DealSort};
+use crate::application::queries::{DealFilter, DealQuery, DealSort, DealTotals};
 
 pub struct ListDealsRequest {
     pub search: DealSearch,
@@ -23,6 +23,7 @@ pub struct ListDealsRequest {
 pub struct ListDealsResponse {
     pub data: Vec<CardView>,
     pub meta: PageMeta,
+    pub totals: DealTotals,
 }
 
 pub struct ListDealsUseCase {
@@ -68,7 +69,7 @@ impl ListDealsUseCase {
             stopped_since: request.stopped.then(|| now - self.stopped_after),
             ..request.search.into_filter(actor, &members)?
         };
-        let (cards, total) = self
+        let (cards, totals) = self
             .deal_query
             .list(actor.into(), &filter, request.sort, request.page)
             .await?;
@@ -80,7 +81,8 @@ impl ListDealsUseCase {
                 .into_iter()
                 .map(|card| CardView::new(card, &members, now, self.stopped_after, &floor_plans))
                 .collect(),
-            meta: request.page.meta(total),
+            meta: request.page.meta(totals.total),
+            totals,
         })
     }
 }
