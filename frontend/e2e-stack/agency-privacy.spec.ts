@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { databaseDump, endContestTerm, newCpf, storeAgencyProperty, webUrl, withErasuresApplied } from "./stack";
+import { databaseDump, endContestTerm, newCpf, routinesUntil, storeAgencyProperty, webUrl } from "./stack";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 300_000 });
@@ -60,10 +60,6 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
     });
   return { bruno, caio, broker, owner, cpf, password, register, comesToOwn };
 }
-
-/** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
-const routinesUntil = (holds: () => Promise<boolean>) =>
-  expect(() => withErasuresApplied(() => expect.poll(holds, { timeout: 30_000 }).toBe(true))).toPass({ timeout: 120_000 });
 
 const isEmptied = async (by: BrowserContext, id: string) => Boolean((await get<Property>(by, `/properties/${id}`)).anonymized_at);
 

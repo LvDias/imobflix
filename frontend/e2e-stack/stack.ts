@@ -94,6 +94,22 @@ export async function withErasuresApplied(work: () => Promise<void>) {
   }
 }
 
+/** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
+export const routinesUntil = (holds: () => Promise<boolean>) =>
+  expect(() => withErasuresApplied(() => expect.poll(holds, { timeout: 30_000 }).toBe(true))).toPass({ timeout: 120_000 });
+
+/** What became of the copy of each property of a departure. Without a line, it was not copied. No route tells it. */
+export const propertyCopies = (departureId: string): Record<string, "waiting" | "arrived" | "erased"> =>
+  JSON.parse(docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-tAc",
+    `SELECT coalesce(json_object_agg(property_id, CASE WHEN arrived_at IS NOT NULL THEN 'arrived'
+     WHEN erased_at IS NOT NULL THEN 'erased' ELSE 'waiting' END), '{}')
+     FROM properties.departure_packages WHERE departure_id = '${departureId}'`));
+
+/** A rental of a property that already left, which no page can end. */
+export const endRental = (rentalId: string) =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    `UPDATE properties.rentals SET ended_on = (now() AT TIME ZONE 'America/Sao_Paulo')::date WHERE id = '${rentalId}'`);
+
 /** The last day of a hold was yesterday: the routine of the next API to start ends it. */
 export const endHoldTerm = (departureId: string, dealId: string) =>
   docker(
