@@ -6,7 +6,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { ApiError } from "@/lib/api/client";
 import { dropLeftBehind } from "./drop-left-behind";
-import { onTextLossSaid } from "./text-loss";
+import { onSheetRefused, onTextLossSaid } from "./text-loss";
 
 // The API does not give this record to this person any more, so the page may not keep showing what it read before.
 // New terms are only a question: after the answer the same page goes on. Without the code of the API, somebody else on the
@@ -82,6 +82,9 @@ export function useErasedRecord(
       }),
     [queryClient],
   );
+
+  // The answer that takes the record away may have come first, with the page still to draw it.
+  useEffect(() => onSheetRefused(() => lookForText()), []);
 
   const sayWhatHappened = useEffectEvent(() => {
     if (!toSay.current || isAskingWhy) return;
