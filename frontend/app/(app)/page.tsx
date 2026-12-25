@@ -3,6 +3,7 @@ import {
   ArrivalsBlock,
   BirthdaysBlock,
   FirstCustomer,
+  NextSteps,
   NoticesBlock,
   ErasuresBlock,
   RequestsBlock,
@@ -14,6 +15,7 @@ import { ChargesBlock } from "@/features/finance/charges/components/home-block";
 import { HomePage, type HomeEntry } from "@/features/home/components/home-page";
 import { FirstStepsBook } from "@/features/finance/shared/components/first-steps-book";
 import { AuthorizationNoticesBlock } from "@/features/properties/home/components/authorization-notices";
+import { FirstStepsProperties } from "@/features/properties/home/components/first-steps-properties";
 import { PriceListNoticesBlock } from "@/features/properties/home/components/price-list-notices";
 import { RentalNoticesBlock } from "@/features/properties/home/components/rental-notices";
 import { FirstStepsProfile } from "@/features/profile/components/first-steps-profile";
@@ -44,6 +46,10 @@ export default function Page() {
         <FirstStepsBook />
         <FirstStepsProfile />
       </FirstCustomer>
+      <NextSteps>
+        <FirstStepsProperties />
+        <FirstStepsBook />
+      </NextSteps>
     </>
   );
   return (
