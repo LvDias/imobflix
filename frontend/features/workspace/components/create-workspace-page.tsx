@@ -115,7 +115,7 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
             : "É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
         }
       />
-      {user && another !== "agency" && waiting}
+      {user && !leaving && another !== "agency" && waiting}
       {error && !signedOut && !user ? (
         <ErrorState
           description={retryAdvice(error)}
@@ -128,7 +128,7 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
           defaultName={user?.name ?? ""}
           fixedKind={another}
           // Only what waits for who left an agency leads here without an account.
-          startsIndividual={!another && kind === "individual"}
+          startsIndividual={!another && kind === "individual" && Boolean(user?.departures_enabled)}
           offersAgency={!another && (user?.agency_creation_enabled ?? false)}
           disabled={!user || signedOut || leaving}
           onCreated={(account) => {

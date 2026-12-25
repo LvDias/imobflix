@@ -33,7 +33,7 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **Imobiliária:** the name starts empty, with the help "O nome da sua imobiliária."; no "Titular da conta", only "CNPJ": "Usamos o CNPJ para identificar a imobiliária e evitar contas repetidas. Ele é privado e não aparece nos anúncios." A name already typed stays when the kind changes; a CPF is cleared. Back to "Corretor individual" with no document typed, it starts on CPF again.
 - Turned off with the form open (403 `agency_unavailable`): alert "Ainda não é possível criar conta de imobiliária.", and the kind stays on the screen, to be changed.
 
-- **From what waits after leaving an agency** (`?tipo=individual`) †: "Corretor individual" comes chosen, with "Os clientes e imóveis que esperam por você chegam só na conta individual." in place of its description. The person may still choose the other one.
+- **From what waits after leaving an agency** (`?tipo=individual`, only with `departures_enabled`) †: "Corretor individual" comes chosen, with "Os clientes e imóveis que esperam por você chegam só na conta individual." in place of its description. The person may still choose the other one.
 - **Something waits** (`GET /departures`, only with `departures_enabled`) †, below the title, also for who has another account open, and never when creating an agency from the list of accounts: "**{3 clientes e 2 imóveis} esperam por você.** Crie a conta individual para receber.", the sum of every departure, and "Ver sua saída", or "Ver suas saídas" when more than one has something.
 
 ## Another account

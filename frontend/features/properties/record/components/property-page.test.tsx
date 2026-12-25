@@ -665,7 +665,7 @@ describe("purpose, category and title", () => {
     let dialog = await edit("Finalidade e título");
     const title = within(dialog).getByLabelText("Título");
     expect(title).toHaveAccessibleDescription(
-      "Você escreveu este título. Ele não muda com os dados. Não escreva nome, telefone nem o número do imóvel.",
+      "Você escreveu este título. Ele não muda com os dados. Não escreva nome de pessoa: o título também aparece nos negócios e no Financeiro. Não escreva telefone nem o número do imóvel.",
     );
     await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Loft");
     expect(title).toHaveValue("Vista para o parque");

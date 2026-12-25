@@ -315,7 +315,7 @@ Only while `/me` says `departures_enabled`. Without it there is no way in and bo
 
 Rules in `../../conventions/customers-ownership.md`, "The record of a departure". Nothing here moves money.
 
-- **The person:** `/configuracoes/seguranca/saidas` and `/{id}`, also without an active account. Segurança has the card "Suas saídas" only for who left an agency, or when that read fails (never on 404).
+- **The person:** `/configuracoes/seguranca/saidas` and `/{id}`, also without an active account. Segurança has the card "Suas saídas" only for who left an agency, or when that read fails (never on 404, nor with `departures_enabled` off). Turned off again, who already left still sees it: a term may be running.
   - Order: "Esperando você" (commissions to answer, each takes the focus to its deal), "Negócios retidos", the deals the agency ended in the 30 days before, the commission of the others.
   - "Aceitar" and "Não concordo" ask first. A contest needs a reason (up to 500) and is sent once per deal; of an ended deal it also asks for a commission, in reais or as a share of the fee.
   - **"Pedidos de clientes"** comes first, only when there is one, or when that read fails. Texts with † wait for Nanquim.

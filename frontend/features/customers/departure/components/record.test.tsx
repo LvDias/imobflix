@@ -7,6 +7,7 @@ import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
@@ -182,6 +183,14 @@ describe("the departures of the person", () => {
     server.use(http.get("*/api/departures", () => HttpResponse.json({}, { status: 500 })));
     renderSignedIn(<MyDeparturesCard />, []);
     expect(await screen.findByText("Suas saídas")).toBeInTheDocument();
+  });
+
+  it("are not in Segurança after a failed read while departures are turned off", async () => {
+    server.use(http.get("*/api/departures", () => HttpResponse.json({}, { status: 500 })));
+    const { client } = renderSignedIn(<MyDeparturesCard />, []);
+    act(() => void client.setQueryData(currentUserKey, (user: object | undefined) => ({ ...user, departures_enabled: false })));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText("Suas saídas")).not.toBeInTheDocument();
   });
 
   it("are not in Segurança when the server does not know them", async () => {

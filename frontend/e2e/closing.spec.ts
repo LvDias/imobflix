@@ -138,7 +138,7 @@ for (const width of [360, 1280]) {
       await open(page, `/negocios/${id}`, width, colorScheme);
       await button(page, "Fechar negócio").click();
       const sheet = page.getByRole("dialog");
-      await expect(sheet.getByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeVisible();
+      await expect(sheet.getByText("Há um pedido para apagar os dados de quem participa deste negócio.")).toBeVisible();
       await expectAccessible(page, width);
       await expectNothingCut(page);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fechar-${width}-${colorScheme}.png` });
@@ -1310,7 +1310,7 @@ test.describe("the page left behind", () => {
       const { sent, state } = await openSheet(page, "close", [{ erasure_request_ids: [uuid("e1")] }]);
       await leaveAndComeBack(page, state);
       await expect(page.locator(":focus")).toContainText("Este negócio mudou");
-      await expect(sheet(page).getByText("Há um pedido para apagar os dados de quem participa deste negócio ou é proprietário do imóvel.")).toBeVisible();
+      await expect(sheet(page).getByText("Há um pedido para apagar os dados de quem participa deste negócio.")).toBeVisible();
       expect(sent).toHaveLength(0);
     });
 

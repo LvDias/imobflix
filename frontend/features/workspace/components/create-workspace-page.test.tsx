@@ -157,8 +157,9 @@ describe("CreateWorkspacePage", () => {
 
   it("leaves right away with a workspace, or without a session", async () => {
     server.use(signedIn({ id: "conta", role: "owner", permissions: [] }));
-    const { unmount } = renderPage(<CreateWorkspacePage />);
+    const { unmount } = renderPage(<CreateWorkspacePage waiting={<p>3 clientes esperam por você.</p>} />);
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    expect(screen.queryByText("3 clientes esperam por você.")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Nome da conta")).toBeDisabled();
     unmount();
     server.use(signedOut());
@@ -184,11 +185,15 @@ describe("with agencies on", () => {
     await waitFor(() => expect(kind("Imobiliária")).toBeEnabled());
   }
 
+  let departures_enabled: boolean;
   beforeEach(() => {
+    departures_enabled = true;
     sent = [];
     server.use(
       http.get("*/api/me", () =>
-        HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: null, agency_creation_enabled: true } }),
+        HttpResponse.json({
+          data: { id: "ana", name: "Ana Exemplo", workspace: null, agency_creation_enabled: true, departures_enabled },
+        }),
       ),
       create((body) => {
         sent.push(body);
@@ -226,6 +231,14 @@ describe("with agencies on", () => {
     await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
     await userEvent.click(button());
     await waitFor(() => expect(sent).toEqual([expect.objectContaining({ kind: "individual" })]));
+  });
+
+  it("chooses nothing and names nothing that waits while departures are turned off", async () => {
+    departures_enabled = false;
+    renderPage(<CreateWorkspacePage kind="individual" />);
+    await waitFor(() => expect(kind("Corretor individual")).toBeEnabled());
+    expect(kind("Corretor individual")).not.toBeChecked();
+    expect(screen.queryByText(/esperam por você/)).not.toBeInTheDocument();
   });
 
   it("creates an individual account with a CPF", async () => {

@@ -154,7 +154,7 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 
 | Section | Fields and texts |
 |---|---|
-| **"Finalidade e título"** | purpose, category, title. "Título": help "Escrito pelo sistema a partir dos dados. Você pode mudar." Also "Não escreva nome, telefone nem o número do imóvel." Changed by hand: "Você escreveu este título. Ele não muda com os dados." and "Voltar ao título automático" |
+| **"Finalidade e título"** | purpose, category, title. "Título": help "Escrito pelo sistema a partir dos dados. Você pode mudar." Also "Não escreva nome de pessoa: o título também aparece nos negócios e no Financeiro. Não escreva telefone nem o número do imóvel." †, since the deals keep a copy of the title after the owner is erased. The sheet that registers has no title. Changed by hand: "Você escreveu este título. Ele não muda com os dados." and "Voltar ao título automático" |
 | **"Preços"** | "Preço de venda"; "Aluguel por mês"; for both purposes, "Condomínio por mês" and "IPTU" with radios "Por mês" / "Por ano"; for rent, "Garantias aceitas" (checkboxes: "Caução", "Fiador", "Seguro-fiança", "Cessão de quotas de fundo de investimento", "Título de capitalização" **[confirmar]**), "Disponível a partir de"; for sale, "Aceita financiamento" and "Aceita permuta". Below, "Ver histórico de preços" when it changed at least once |
 | **"Características"** | the table of section 2, without the name of the condominium, "Aceita financiamento" and "Aceita permuta" |
 | **"Localização"** | CEP, rua, número, complemento, "Bloco", "Unidade", bairro, cidade, UF, condomínio, "Pontos de referência" (three inputs, "Exemplo: a 200 m do parque"). Under the title: "O endereço exato só aparece para quem tem acesso aos imóveis desta conta." |
