@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::erasure::lock_deals;
 use super::membership;
+use super::owned_properties::OwnedProperties;
 use super::postgres_erasure_request_repository::{lock_to_answer, member_of, refuse, retain};
 use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
@@ -39,11 +40,20 @@ pub trait AccountManagers: Send + Sync {
 pub struct PostgresClosingAnswerRepository {
     pool: PgPool,
     managers: Arc<dyn AccountManagers>,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresClosingAnswerRepository {
-    pub fn new(pool: PgPool, managers: Arc<dyn AccountManagers>) -> Self {
-        Self { pool, managers }
+    pub fn new(
+        pool: PgPool,
+        managers: Arc<dyn AccountManagers>,
+        properties: Arc<dyn OwnedProperties>,
+    ) -> Self {
+        Self {
+            pool,
+            managers,
+            properties,
+        }
     }
 }
 
@@ -64,7 +74,14 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
         // Before the people of the account, as every other write does.
         let due_deals = match row.terms().step(now) {
-            ErasureStep::Apply => Some(lock_deals(&mut tx, workspace_id, row.contact_id).await?),
+            ErasureStep::Apply => {
+                let deal_ids = lock_deals(&mut tx, workspace_id, row.contact_id).await?;
+                let properties = &self.properties;
+                properties
+                    .lock(&mut tx, workspace_id, row.contact_id)
+                    .await?;
+                Some(deal_ids)
+            }
             ErasureStep::Wait | ErasureStep::Fall => None,
         };
         let managers = self.managers.hold(&mut tx, workspace_id).await?;
@@ -117,7 +134,9 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         .await?;
         // The routine would only say it within the hour.
         if let Some(deal_ids) = due_deals {
-            retain(&mut tx, workspace_id, id, &row, &deal_ids, people, now).await?;
+            let properties = self.properties.as_ref();
+            let request = (workspace_id, id);
+            retain(&mut tx, properties, request, &row, &deal_ids, people, now).await?;
         }
         let change = ErasureChange {
             request_id: id,

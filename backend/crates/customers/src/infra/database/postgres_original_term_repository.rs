@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::departure_package::arrival::GIVEN_UP;
 use super::departure_package::request;
 use super::departure_requests::document_hash;
-use super::erasure::{Cause, Closings, deals_of, erase, last_closing, lock_deals_of_person};
+use super::erasure::{Cause, deals_of, erase, lock_deals_of_person};
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::people_of;
 use crate::application::audit::original_erased;
@@ -18,7 +18,7 @@ use crate::application::repositories::traits::{
     StoredFile,
 };
 use crate::enterprise::entities::found_since;
-use crate::enterprise::value_objects::{original_term, retention};
+use crate::enterprise::value_objects::original_term;
 
 pub struct PostgresOriginalTermRepository {
     pool: PgPool,
@@ -206,9 +206,8 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         }
         let deal_ids = lock_deals_of_person(&mut tx, workspace_id, contact_id).await?;
         let own_ids = deals_of(&mut tx, workspace_id, contact_id).await?;
-        let closed_on =
-            last_closing(&mut tx, workspace_id, contact_id, &own_ids, Closings::Every).await?;
-        if closed_on.is_some_and(|day| today < retention::may_erase_from(day)) {
+        let properties = self.properties.as_ref();
+        if request::is_kept(&mut tx, properties, departed, &own_ids, now).await? {
             return Ok(None);
         }
         let document: Option<String> = sqlx::query_scalar(
@@ -222,7 +221,7 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let cause = Cause::Term;
         let erased = erase(
             &mut tx,
-            self.properties.as_ref(),
+            properties,
             workspace_id,
             contact_id,
             &deal_ids,

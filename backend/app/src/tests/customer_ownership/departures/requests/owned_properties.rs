@@ -26,7 +26,7 @@ impl Asked {
     }
 
     /// Who went with Bia, in the agency.
-    async fn who_left(&self) -> Uuid {
+    pub(super) async fn who_left(&self) -> Uuid {
         let left = "SELECT contact_id::text FROM customers.departure_contacts";
         text(&self.pool, left).await.parse().unwrap()
     }

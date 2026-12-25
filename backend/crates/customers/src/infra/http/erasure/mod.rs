@@ -73,6 +73,7 @@ pub fn router(context: &CustomersContext) -> Router {
             answers: Arc::new(PostgresClosingAnswerRepository::new(
                 context.pool.clone(),
                 context.managers.clone(),
+                context.properties.clone(),
             )),
             passwords: context.passwords.clone(),
             members: context.members.clone(),

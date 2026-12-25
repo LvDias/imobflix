@@ -5,7 +5,7 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::ListedClosing;
+use crate::application::repositories::traits::{KeptBy, ListedClosing};
 use crate::application::usecases::erasure::list::ErasureView;
 use crate::application::usecases::erasure::request::ErasureAttempt;
 use crate::enterprise::entities::{DataBlock, ErasureTarget};
@@ -108,7 +108,9 @@ pub struct RequestErasureResponseDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "id when it was asked; the two dates when a closed deal keeps the data")]
+#[schema(
+    description = "id when it was asked; the two dates when a closed deal or a rental that ended keeps the data"
+)]
 struct ErasureAttemptDto {
     id: Option<Uuid>,
     #[serde(serialize_with = "iso_date::option::serialize")]
@@ -117,21 +119,31 @@ struct ErasureAttemptDto {
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
     allowed_on: Option<Date>,
+    /// What keeps the data is a rental that ended, and closed_on is its end.
+    of_rental: bool,
 }
 
 impl RequestErasureResponseDto {
     pub fn new(attempt: ErasureAttempt) -> (StatusCode, Self) {
-        let (status, id, closed_on, allowed_on) = match attempt {
-            ErasureAttempt::Opened(id) => (StatusCode::CREATED, Some(id), None, None),
-            ErasureAttempt::Retained {
-                closed_on,
-                allowed_on,
-            } => (StatusCode::OK, None, Some(closed_on), Some(allowed_on)),
-        };
-        let data = ErasureAttemptDto {
-            id,
-            closed_on,
-            allowed_on,
+        let (status, data) = match attempt {
+            ErasureAttempt::Opened(id) => (
+                StatusCode::CREATED,
+                ErasureAttemptDto {
+                    id: Some(id),
+                    closed_on: None,
+                    allowed_on: None,
+                    of_rental: false,
+                },
+            ),
+            ErasureAttempt::Retained { from, allowed_on } => (
+                StatusCode::OK,
+                ErasureAttemptDto {
+                    id: None,
+                    closed_on: Some(from.closed_on),
+                    allowed_on: Some(allowed_on),
+                    of_rental: from.of_rental,
+                },
+            ),
         };
         (status, Self { data })
     }
@@ -156,8 +168,26 @@ pub struct ErasureListResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum KeptByDto {
+    Deal,
+    RentalInForce,
+    EndedRental,
+}
+
+impl From<KeptBy> for KeptByDto {
+    fn from(kept: KeptBy) -> Self {
+        match kept {
+            KeptBy::Deal => Self::Deal,
+            KeptBy::RentalInForce => Self::RentalInForce,
+            KeptBy::EndedRental => Self::EndedRental,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
-    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer"
+    description = "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer"
 )]
 struct ErasureDto {
     id: Uuid,
@@ -190,6 +220,8 @@ struct ErasureDto {
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
     retained_until: Option<Date>,
+    /// Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until.
+    kept_by: Option<KeptByDto>,
     #[serde(with = "time::serde::rfc3339::option")]
     closed_at: Option<OffsetDateTime>,
     closed_by_id: Option<Uuid>,
@@ -287,6 +319,7 @@ impl ErasureListResponse {
                     attached_at: listed.attached_at,
                     attached_by_id: listed.attached_by,
                     retained_until: listed.retained_until,
+                    kept_by: listed.kept_by.map(Into::into),
                     closed_at: listed.closed_at,
                     closed_by_id: listed.closed_by,
                     document_kind: listed.document_kind.map(Into::into),

@@ -129,11 +129,14 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     assert_eq!(answer(&router, &of_ana, request, yes).await.0, 204);
     let seen = read(&router, &of_ana).await;
     assert_eq!(seen["retained_until"], Value::Null, "the days still run");
+    assert_eq!(seen["kept_by"], Value::Null);
     assert_eq!(told(&pool, "erasure_retained").await, 0);
     days_later(&app, 40).await;
     assert!(!is_erased(&pool, contact).await);
     assert_eq!(told(&pool, "erasure_retained").await, 1);
-    assert!(read(&router, &of_ana).await["retained_until"].is_string());
+    let seen = read(&router, &of_ana).await;
+    assert!(seen["retained_until"].is_string());
+    assert_eq!(seen["kept_by"], "deal");
 
     reopen(&router, &of_bia, sale).await;
     let seen = read(&router, &of_ana).await;

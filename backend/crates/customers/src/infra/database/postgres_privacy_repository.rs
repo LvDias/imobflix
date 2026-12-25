@@ -10,7 +10,7 @@ use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::erasure::{
     Cause, Closings, ONLY_PERSON, Reach, deals_of, erase, last_closing, lock_deals,
-    refuse_open_erasure,
+    refuse_open_erasure, rented,
 };
 use super::membership;
 use super::owned_properties::OwnedProperties;
@@ -754,14 +754,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         // What follows may change while a property of theirs is not held.
         self.properties.lock(&mut tx, workspace_id, id).await?;
         let today = clock::business_date(now);
-        let rentals = self.properties.list_rentals(&mut tx, workspace_id, id);
-        let rentals = rentals.await?;
-        if let Some(refusal) = rentals.iter().find_map(|one| one.refusal(today)) {
+        let rented = rented(&mut tx, self.properties.as_ref(), workspace_id, id, now).await?;
+        if let Some(refusal) = rented.refusal {
             return Err(UseCaseError::Refused(refusal));
         }
         let of_deals = last_closing(&mut tx, workspace_id, id, &deal_ids, Closings::Every).await?;
-        let of_rentals = rentals.iter().filter_map(|one| one.ended_on).max();
-        if let Some(closed_on) = of_deals.max(of_rentals)
+        if let Some(closed_on) = of_deals.max(rented.ended_on)
             && today < retention::may_erase_from(closed_on)
         {
             let of_rental = of_deals != Some(closed_on);

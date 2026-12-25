@@ -8,7 +8,7 @@ use super::{MAX_REASON, authorize_manager, store};
 use crate::application::audit::erasure_request_event;
 use crate::application::ports::{MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
-    ErasureRequestRepository, NewErasureRequest, OpenErasure,
+    ErasureRequestRepository, KeptFrom, NewErasureRequest, OpenErasure,
 };
 use crate::enterprise::entities::{ErasureStatus, ErasureTarget};
 use crate::enterprise::value_objects::{retention, text};
@@ -25,7 +25,7 @@ pub struct RequestErasureRequest {
 #[derive(Debug, PartialEq, Eq)]
 pub enum ErasureAttempt {
     Opened(Uuid),
-    Retained { closed_on: Date, allowed_on: Date },
+    Retained { from: KeptFrom, allowed_on: Date },
 }
 
 pub struct RequestErasureResponse {
@@ -39,11 +39,11 @@ pub struct RequestErasureUseCase {
     pub members: Arc<dyn MemberDirectory>,
 }
 
-fn retained(closed_on: Date) -> RequestErasureResponse {
+fn retained(from: KeptFrom) -> RequestErasureResponse {
     RequestErasureResponse {
         data: ErasureAttempt::Retained {
-            closed_on,
-            allowed_on: retention::may_erase_from(closed_on),
+            from,
+            allowed_on: retention::may_erase_from(from.closed_on),
         },
     }
 }
@@ -74,8 +74,8 @@ impl RequestErasureUseCase {
                 let checked =
                     self.requests
                         .check_opening(actor.into(), contact_id, target, clock::now());
-                if let Some(closed_on) = checked.await? {
-                    return Ok(retained(closed_on));
+                if let Some(from) = checked.await? {
+                    return Ok(retained(from));
                 }
                 Some(store(self.storage.as_ref(), actor.workspace_id(), bytes).await?)
             }
@@ -99,7 +99,7 @@ impl RequestErasureUseCase {
             OpenErasure::Opened(id) => RequestErasureResponse {
                 data: ErasureAttempt::Opened(id),
             },
-            OpenErasure::Retained { closed_on } => retained(closed_on),
+            OpenErasure::Retained(from) => retained(from),
         })
     }
 }
