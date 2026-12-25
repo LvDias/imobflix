@@ -776,7 +776,7 @@ async fn only_a_late_month_paid_to_the_broker_says_how_to_write_to_the_tenant(po
         format!("{}/{late}/changes", months.uri),
         "/properties/rental-months?filter=late".into(),
         "/properties/rental-months/summary".into(),
-        "/properties/rental-month-notices".into(),
+        "/properties/rental-month-notices?kind=late".into(),
         format!("{}/rentals", months.scene.flat),
     ] {
         let answer = read(&uri).await.to_string();
