@@ -966,6 +966,15 @@ async fn go_back(pool: &PgPool, current: &str, has_t5_tables: bool) {
     let wrong = run(&restored, include_str!("restore/expected.sql")).await;
     let wrong: Vec<String> = wrong.iter().map(|row| row.get("what")).collect();
     if has_t5_tables {
+        let confirmed: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM customers.confirmed_erasures")
+                .fetch_one(&restored)
+                .await
+                .unwrap();
+        assert_eq!(
+            confirmed, 0,
+            "what leaves of the properties is confirmed again"
+        );
         let facts: Vec<(String, bool, bool)> = sqlx::query_as(
             "SELECT reason, activity_id IS NULL, ended_at IS NULL FROM customers.hold_facts ORDER BY reason",
         )

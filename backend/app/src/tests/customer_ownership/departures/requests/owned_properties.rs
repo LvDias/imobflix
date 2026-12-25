@@ -644,8 +644,6 @@ async fn what_was_passed_on_says_before_the_yes_that_it_would_wait(pool: PgPool)
 async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     let asked = with_the_only_copy(pool, is_waiting).await;
     let before = text(&asked.pool, STORED).await;
-    let waits = async || says_it_waits(&asked, "/api/erasure-requests?status=open").await;
-    assert_eq!(waits().await, true, "also before the term is over");
     asked.settle(0).await;
     asked.settle(11).await;
     asked.settle(12).await;
@@ -658,7 +656,6 @@ async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
-    assert_eq!(waits().await, false);
     asked.settle(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);
@@ -734,6 +731,8 @@ async fn a_request_from_before_leaving_waits_for_a_copy_of_the_property(pool: Pg
     leaves_with_bia(asked, false).await;
     asked.copy().await;
     let before = text(&asked.pool, STORED).await;
+    let waits = async || says_it_waits(asked, "/api/erasure-requests?status=open").await;
+    assert_eq!(waits().await, true, "also before the term is over");
     for days in [1, 11, 12] {
         left.agency_settles(days).await;
         assert_eq!(asked.copies().await, "agency true, waits 1", "{days}");
@@ -744,6 +743,7 @@ async fn a_request_from_before_leaving_waits_for_a_copy_of_the_property(pool: Pg
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
+    assert_eq!(waits().await, false);
     assert_eq!(asked.confirms(json!({})).await, SENT);
     left.agency_settles(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 1");
