@@ -79,7 +79,7 @@ describe("CreateWorkspacePage", () => {
     it("is not warned with an account already, and sign-up is not asked about", async () => {
       const asked = vi.fn(() => HttpResponse.json({ data: { open: true } }));
       const account = { id: "conta", role: "owner", permissions: [] };
-      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency" }]), http.get("*/api/sign-ups", asked));
+      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency", is_suspended: false }]), http.get("*/api/sign-ups", asked));
       renderPage(<CreateWorkspacePage kind="individual" />);
       await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
       expect(screen.queryByText(warning)).not.toBeInTheDocument();
