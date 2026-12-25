@@ -7,6 +7,7 @@ mod owned_properties;
 mod plain_restore;
 mod property_arrivals;
 mod property_copies;
+mod rental_holds;
 mod rentals;
 mod routines;
 
