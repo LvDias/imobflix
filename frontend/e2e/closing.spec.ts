@@ -504,9 +504,9 @@ test.describe("the page left behind", () => {
     expect(sent[0]?.body).toMatchObject({ reason: "Banco pediu outro contrato" });
   });
 
-  for (const [what, askFor, address] of [
-    ["losing", "Perdido", "lose"],
-    ["moving", "Novo", "place"],
+  for (const [what, askFor, address, words] of [
+    ["losing", "Perdido", "lose", "Não foi possível concluir"],
+    ["moving", "Novo", "place", "Não deu para confirmar se o negócio foi movido"],
   ] as const) {
     test(`${what}: the focus goes to the failure that arrived while away`, async ({ page }) => {
       await serve(page);
@@ -526,7 +526,7 @@ test.describe("the page left behind", () => {
       answer.resolve();
       await leaving;
       const failure = sheet(page).getByRole("alert");
-      await expect(failure).toContainText("Não deu para confirmar se o negócio foi movido");
+      await expect(failure).toContainText(words);
       expect(await failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
     });
   }
