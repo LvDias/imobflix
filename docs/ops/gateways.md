@@ -91,7 +91,7 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again in a minute`, with its name in `routine`. Send both to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
 
-**Known limit:** no e-mail tells of it. If the same file, customer or event ends the routine every time, the two lines repeat every minute and what comes after it waits. Only the queue of events has an alert, "a fila de eventos está parada", after an hour.
+**Known limit:** no e-mail tells of it. If the same file or customer ends the routine every time, the two lines repeat every minute and what comes after it waits. An event does not: the defect counts as a failure of that event alone, `outbox delivery failed` with `the consumer panicked`, and the queue goes on.
 
 ## What to watch in the logs
 
