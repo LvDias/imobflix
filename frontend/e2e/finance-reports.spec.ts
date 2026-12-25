@@ -128,6 +128,27 @@ for (const width of [360, 1280]) {
   });
 }
 
+// Only the built site loads ahead: with `pnpm dev` the page itself would not open here.
+test("without the file of the chart the page opens with its numbers, and the chart opens on another try", async ({ page }) => {
+  await open(page, "/", 360);
+  const nav = page.getByRole("navigation", { name: "Principal" });
+  await expect(nav.getByRole("link", { name: "Financeiro" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  // Loaded ahead, the page does not need the connection: if the chart came with it, there would be no failure below.
+  await page.route("**/_next/static/chunks/**", (route) => route.abort());
+  await nav.getByRole("link", { name: "Financeiro" }).click();
+  await expect(page.getByRole("table", { name: "Dezembro de 2026" })).toBeVisible();
+  const failure = page.getByRole("alert").filter({ hasText: "Não foi possível abrir o gráfico." });
+  await expect(failure).toBeVisible();
+  await expectAccessible(page, 360);
+
+  await page.unroute("**/_next/static/chunks/**");
+  await failure.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(page.getByRole("img", { name: /^Receitas e gastos por mês em 2026/ })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Receitas e gastos por mês" })).toBeFocused();
+});
+
 test("both columns of the statements and the balances of the cash flow are in sight at 1024px", async ({ page }) => {
   await open(page, "/financeiro", 1024);
   const cutOff = (name: string) =>

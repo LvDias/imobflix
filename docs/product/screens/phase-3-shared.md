@@ -128,6 +128,7 @@ shadcn `chart` (Recharts). Few and quiet; the numbers in text are the content.
 - Two series: legend above, text in `muted-foreground`. One series: no legend, the title names it.
 - Tooltip on hover, focus and tap: month, series, Total and Efetivado.
 - Every chart has the button "Ver em tabela" / "Ver em gráfico" (`aria-pressed` not used; the name changes). The chart is `role="img"` with a one-sentence `aria-label` with the main fact.
+- The library of charts (112 KB) is not part of the page, which the menu loads ahead: it comes when a chart is on the screen, with a skeleton of the same height meanwhile. If it does not come, only the chart says it: "Não foi possível abrir o gráfico. Os números estão em “Ver em tabela”." † and "Tentar novamente". Limit: after a deploy the old file may be gone for good, and then only opening the site again brings the chart.
 - No drawing animation. A chart with only zeros shows the text "Sem lançamentos em {ano}." instead of an empty grid.
 
 ## States used everywhere
