@@ -29,22 +29,30 @@ import { RegisterRental, useCanChangeRentals } from "./register-rental";
 import { AddressNotice, useIsMissing } from "./address-notice";
 import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { RentalFiles } from "./rental-files";
-import { RentalMonths } from "./rental-months";
+import { RentalMonths, useMonthSheetControls } from "./rental-months";
 import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
 type Section = { id: string; title: string; property: RentalProperty };
 type Heading = React.RefObject<HTMLHeadingElement | null>;
+type MonthControlsOf = ReturnType<typeof useMonthSheetControls>;
 
 export function RentalSection({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const seesAll = useCanSeeDocuments();
   const controls = useRentalSheetControls(headingRef);
   const registering = useDocumentSheet(headingRef);
+  const monthControlsOf = useMonthSheetControls(headingRef);
   return (
     <RecordSection {...section} headingRef={headingRef}>
       {seesAll ? (
-        <Rentals property={property} headingRef={headingRef} controls={controls} registering={registering} />
+        <Rentals
+          property={property}
+          headingRef={headingRef}
+          controls={controls}
+          monthControlsOf={monthControlsOf}
+          registering={registering}
+        />
       ) : (
         <Situation property={property} headingRef={headingRef} />
       )}
@@ -65,11 +73,13 @@ function Rentals({
   property,
   headingRef,
   controls,
+  monthControlsOf,
   registering,
 }: {
   property: RentalProperty;
   headingRef: Heading;
   controls: ReturnType<typeof useRentalSheetControls>;
+  monthControlsOf: MonthControlsOf;
   registering: DocumentSheet;
 }) {
   const query = useRentals(property.id);
@@ -107,6 +117,7 @@ function Rentals({
               wantedMonth={rental.id === wantedRental ? (address?.get("mes") ?? undefined) : undefined}
               canChange={canChange}
               canCorrect={Boolean(owners.data)}
+              monthControlsOf={monthControlsOf}
               headingRef={headingRef}
               onOpen={(sheet, opener) => open(sheet, rental, opener)}
             />
@@ -201,6 +212,7 @@ function RentalItem({
   wantedMonth,
   canChange,
   canCorrect,
+  monthControlsOf,
   headingRef,
   onOpen,
 }: {
@@ -211,6 +223,7 @@ function RentalItem({
   canChange: boolean;
   // The sheet needs the owners.
   canCorrect: boolean;
+  monthControlsOf: MonthControlsOf;
   headingRef: Heading;
   onOpen: (sheet: RentalSheet, opener: HTMLElement) => void;
 }) {
@@ -361,7 +374,15 @@ function RentalItem({
         </Button>
         <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
-      {hasMonths && <RentalMonths property={property} rental={rental} canChange={canChange} wanted={wantedMonth} />}
+      {hasMonths && (
+        <RentalMonths
+          property={property}
+          rental={rental}
+          canChange={canChange}
+          controlsOf={monthControlsOf}
+          wanted={wantedMonth}
+        />
+      )}
       {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />

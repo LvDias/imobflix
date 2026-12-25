@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { useActionId } from "@/components/shared/use-action-id";
 import { answer } from "@/features/customers/shared/api/answer";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
@@ -25,6 +26,7 @@ export function useMonthControl(id: string, rental_id: string) {
       answer(
         api.GET("/api/properties/{id}/rentals/{rental_id}/month-control", { params: { path: { id, rental_id } }, signal }),
       ),
+    ...keptForReturn,
   });
 }
 
@@ -47,6 +49,7 @@ export function useRentalMonths(id: string, rental_id: string) {
           data: data.map((month) => ({ ...toSummary(rental_id, month), id: month.month })),
         })),
       }),
+    ...keptForReturn,
   });
 }
 
@@ -65,6 +68,7 @@ export function useRentalMonth(id: string, rental_id: string, month = "") {
         ),
       ),
     enabled: month !== "",
+    ...keptForReturn,
   });
 }
 

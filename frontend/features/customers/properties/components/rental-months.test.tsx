@@ -2,10 +2,12 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useSearchParams } from "next/navigation";
+import { Activity } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { MonthControl } from "../api/month-answers";
 import type { Rental, RentalProperty } from "../api/use-rentals";
@@ -425,4 +427,68 @@ it.each([
   open();
   expect((await screen.findByText(text)).closest("[role=note]")).toHaveFocus();
   expect(screen.queryAllByRole("button", { name: "Carregar mais" })).toHaveLength(total > 1 ? 1 : 0);
+});
+
+async function typeReceipt() {
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  await userEvent.click(await screen.findByRole("button", { name: /^Registrar recebimento/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Registrar recebimento" }));
+  await userEvent.click(sheet.getByLabelText("Valor"));
+  await userEvent.keyboard("400");
+}
+
+it("closes the sheet of a month, and says that the text is gone, without the documents any more", async () => {
+  const { client } = open();
+  await typeReceipt();
+  const permissions = everything.filter((permission) => permission !== "customer:document");
+  await act(async () => {
+    client.setQueryData(currentUserKey, (user: { workspace: object } | undefined) =>
+      user && { ...user, workspace: { ...user.workspace, permissions } },
+    );
+  });
+  const lost = "Você não tem mais acesso aos documentos. O que você digitou não foi salvo.";
+  expect(await screen.findByText(lost)).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("keeps for an hour what the sheets of the months need, with what was typed", async () => {
+  const page = (mode: "visible" | "hidden") => (
+    <Activity mode={mode}>
+      <RentalSection id="locacao" title="Locação" property={property} />
+    </Activity>
+  );
+  const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true, true);
+  await typeReceipt();
+  const kept = client.getQueryCache().findAll({ queryKey: ["customers", "property-rentals", "imovel", "months"] });
+  const hourly = kept.filter(({ queryKey }) => queryKey[5] !== "changes");
+  expect(hourly.map(({ queryKey }) => queryKey[5]).sort()).toEqual(["control", "list", "month"]);
+  for (const { gcTime } of hourly) expect(gcTime).toBe(60 * 60 * 1000);
+  rerender(page("hidden"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  rerender(page("visible"));
+  const sheet = within(await screen.findByRole("dialog", { name: "Registrar recebimento" }));
+  expect(sheet.getByLabelText("Valor")).toHaveValue("400,00");
+});
+
+it("takes the focus to the notice of an old link only once, and not again on the way back", async () => {
+  list = names.slice(0, 2);
+  const address = new URLSearchParams({ locacao: "locacao", mes: "2020-01" });
+  vi.mocked(useSearchParams).mockReturnValue(address as ReturnType<typeof useSearchParams>);
+  const page = (mode: "visible" | "hidden") => (
+    <>
+      <button>Outro lugar</button>
+      <Activity mode={mode}>
+        <RentalSection id="locacao" title="Locação" property={property} />
+      </Activity>
+    </>
+  );
+  const { rerender } = renderSignedIn(page("visible"), everything, "individual", true, true);
+  const text = "O mês deste link não aparece mais nesta locação.";
+  await waitFor(() => expect(screen.getByText(text).closest("[role=note]")).toHaveFocus());
+  rerender(page("hidden"));
+  const other = screen.getByRole("button", { name: "Outro lugar" });
+  other.focus();
+  rerender(page("visible"));
+  expect(await screen.findByText(text)).toBeVisible();
+  expect(other).toHaveFocus();
 });

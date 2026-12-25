@@ -6,7 +6,7 @@ import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { amountFields, controlFields, recordFields, toControlStart, type MonthControl } from "../api/month-answers";
 import { useMonthChanges, useMonthControl, useMonthWrites, useRentalMonth, useRentalMonths } from "../api/use-rental-months";
 import type { Rental, RentalProperty } from "../api/use-rentals";
@@ -18,25 +18,47 @@ import { monthText } from "./month-texts";
 import { PropertySheet } from "./property-form";
 
 type OpenSheet = (action: SheetAction, month: MonthDetail, opener: HTMLElement) => void;
+type Heading = React.RefObject<HTMLElement | null>;
 const shownAtFirst = 3;
+
+// For the component that stays without the documents: one pair for all the rentals, and only the one that opened a sheet
+// has it open.
+export function useMonthSheetControls(headingRef: Heading) {
+  const [opened, setOpened] = useState<string>();
+  const setting = useDocumentSheet(headingRef);
+  const writing = useDocumentSheet(headingRef);
+  return (rentalId: string) => {
+    const own = (control: DocumentSheet): DocumentSheet => ({
+      ...control,
+      show(opener) {
+        setOpened(rentalId);
+        control.show(opener);
+      },
+      sheet: { ...control.sheet, open: control.sheet.open && opened === rentalId },
+    });
+    return { setting: own(setting), writing: own(writing) };
+  };
+}
 
 // The months of one rental, only with the control turned on for the account. `wanted` is the month of the address.
 export function RentalMonths({
   property,
   rental,
   canChange,
+  controlsOf,
   wanted,
 }: {
   property: RentalProperty;
   rental: Rental;
   canChange: boolean;
+  controlsOf: ReturnType<typeof useMonthSheetControls>;
   wanted: string | undefined;
 }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useMonthControl(property.id, rental.id);
-  const setting = useSheet(headingRef);
-  const { openSheet, sheets } = useMonthSheets(property, rental, headingRef);
+  const { setting, writing } = controlsOf(rental.id);
+  const { openSheet, sheets } = useMonthSheets(property, rental, writing, headingRef);
   const { setControl } = useMonthWrites(property.id, rental.id);
   // What the sheet was opened for: the control may be turned on elsewhere behind it.
   const [isAdjusting, setIsAdjusting] = useState(false);
@@ -49,6 +71,7 @@ export function RentalMonths({
   function showSetting(opener: HTMLElement, isOn: boolean) {
     setIsAdjusting(isOn);
     setting.show(opener);
+    setting.landOn(() => (opener.isConnected ? opener : headingRef.current));
   }
 
   async function reload() {
@@ -128,15 +151,15 @@ export function RentalMonths({
   );
 }
 
-function useMonthSheets(property: RentalProperty, rental: Rental, headingRef: React.RefObject<HTMLElement | null>) {
+function useMonthSheets(property: RentalProperty, rental: Rental, control: DocumentSheet, headingRef: Heading) {
   const [chosen, setChosen] = useState<{ action: SheetAction; month: MonthDetail; opener: HTMLElement }>();
-  const control = useSheet(headingRef);
   const month = useRentalMonth(property.id, rental.id, chosen?.month.month);
   const { changeAmounts, record } = useMonthWrites(property.id, rental.id);
 
   const openSheet: OpenSheet = (action, about, opener) => {
     setChosen({ action, month: about, opener });
     control.show(opener);
+    control.landOn(() => (opener.isConnected ? opener : headingRef.current));
   };
 
   async function readAgain() {

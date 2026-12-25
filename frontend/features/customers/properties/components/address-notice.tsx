@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -9,10 +9,18 @@ export function useIsMissing(wanted: string | null | undefined, isThere: boolean
   return Boolean(wanted) && !isThere && found !== wanted;
 }
 
-// It takes the focus, as the month would: the section is far below the top of the page.
+// It takes the focus, as the month would: the section is far below the top of the page. Only once: Next runs the effect
+// again when the person comes back to the page.
 export function AddressNotice({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hasTakenFocus = useRef(false);
+  useEffect(() => {
+    if (hasTakenFocus.current) return;
+    hasTakenFocus.current = true;
+    focusOnMount(ref.current);
+  }, []);
   return (
-    <Alert role="note" ref={focusOnMount} tabIndex={-1}>
+    <Alert role="note" ref={ref} tabIndex={-1}>
       <AlertDescription className="text-foreground">{children}</AlertDescription>
     </Alert>
   );
