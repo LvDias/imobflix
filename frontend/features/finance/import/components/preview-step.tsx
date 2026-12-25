@@ -147,8 +147,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             <AlertDescription>
               {flow.isReopened && (
                 <p className="mb-1 leading-5!">
-                  Se você já tinha escolhido linhas aqui, as escolhas não ficaram guardadas. Confira as linhas marcadas antes
-                  de importar.
+                  Se você já tinha começado a conferir, as escolhas não ficaram guardadas. Confira de novo antes de importar.
                 </p>
               )}
               {days && held > 0 && <p className="mb-1 leading-5!">{heldText(held, days)}</p>}
@@ -160,14 +159,13 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {hasCommissions && (
                 <p className="mt-1 leading-5!">
                   Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com
-                  outro valor”. Se duas caíram juntas, deixe a linha de fora e veja abaixo.
+                  outro valor”.
                 </p>
               )}
               {hasRentalMonths && (
                 <p className="mt-1 leading-5!">
                   Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
-                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi
-                  descontada do aluguel, ela não tem linha própria: lance à mão.
+                  seu.
                 </p>
               )}
               {awaited > 0 && (
@@ -191,9 +189,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {similar > 0 && (
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
-                  {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. Com valores iguais em datas próximas, a
-                  marca pode errar: confira também as Novas antes de importar. Se o lançamento parecido ainda está em
-                  Aguardando, em Lançamentos, toque em Marcar como efetivado.
+                  {similar === 1 ? " começa desmarcada" : " começam desmarcadas"}. A marca pode errar. Se o
+                  lançamento do livro ainda está Aguardando, veja abaixo.
                 </p>
               )}
             </AlertDescription>
@@ -209,7 +206,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                   {/* Marcar como efetivado asks only for the date. */}
                   <p className="leading-5!">
                     {hasCommissions ? "Se não é comissão e o valor caiu diferente" : "Se o valor caiu diferente (imposto, divisão)"}, abra
-                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma.
+                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, deixe a
+                    linha de fora e marque cada uma.
                   </p>
                 </li>
                 <li>
@@ -217,6 +215,12 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                   a linha como Gasto.
                 </li>
                 <li>Movimentos entre contas do mesmo livro.</li>
+                {hasRentalMonths && (
+                  <li>
+                    Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do
+                    aluguel, ela não tem linha própria no extrato: lance à mão.
+                  </li>
+                )}
               </ul>
               <p className="mt-1 leading-5!">
                 Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido

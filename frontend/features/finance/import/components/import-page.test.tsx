@@ -321,7 +321,7 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
-const lost = /^Se você já tinha escolhido linhas aqui, as escolhas não ficaram guardadas\. Confira as linhas marcadas antes de importar\.$/;
+const lost = /^Se você já tinha começado a conferir, as escolhas não ficaram guardadas\. Confira de novo antes de importar\.$/;
 
 describe("a file that went in before, in part", () => {
   const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
@@ -336,7 +336,7 @@ describe("a file that went in before, in part", () => {
     const note = screen.getByRole("note");
     expect(
       within(note).getByText(
-        "Este arquivo já foi importado em parte. As 2 Novas de 05/12/2026 a 15/12/2026 começam desmarcadas: marque só o que falta.",
+        "Parte deste arquivo já está no livro. As 2 Novas de 05/12/2026 a 15/12/2026 começam desmarcadas: marque só o que falta.",
       ),
     ).toBeVisible();
     expect(within(note).getByText(/^As outras Novas começam marcadas\. Entre elas pode haver/)).toBeVisible();
@@ -351,7 +351,7 @@ describe("a file that went in before, in part", () => {
     expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
     const note = screen.getByRole("note");
     expect(note).toHaveTextContent(
-      "Este arquivo já foi importado em parte. A Nova do dia 10/12/2026 começa desmarcada: marque só se ela falta no livro.Entre as Novas pode haver",
+      "Parte deste arquivo já está no livro. A Nova do dia 10/12/2026 começa desmarcada: marque só se ela falta no livro.Entre as Novas pode haver",
     );
   });
 
@@ -390,7 +390,7 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
   expect(
     within(note).getByText(
-      "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”. Se duas caíram juntas, deixe a linha de fora e veja abaixo.",
+      "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”.",
     ),
   ).toBeVisible();
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
@@ -400,14 +400,14 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items).toHaveLength(3);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
   expect(items[0]).toHaveTextContent(
-    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, marque cada uma\.$/,
+    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, deixe a linha de fora e marque cada uma\.$/,
   );
   expect(items[1]).toHaveTextContent(
     "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
   );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
   expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
-  expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\..* Se o lançamento parecido ainda está em Aguardando, em Lançamentos, toque em Marcar como efetivado\.$/)).toBeVisible();
+  expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\. A marca pode errar\. Se o lançamento do livro ainda está Aguardando, veja abaixo\.$/)).toBeVisible();
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
@@ -439,9 +439,15 @@ test("says that the rents of others are not of the person, only with the control
   openPreview();
   expect(
     await screen.findByText(
-      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria: lance à mão.",
+      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu.",
     ),
-  ).toBeInTheDocument();
+  ).toBeVisible();
+  const folded = screen.getByText(
+    "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão.",
+  );
+  expect(folded).not.toBeVisible();
+  await userEvent.click(screen.getByText("Ver o que deixar de fora"));
+  expect(folded).toBeVisible();
 });
 
 test.each([
