@@ -130,8 +130,12 @@ export function EntryForm({
   const { isDirty } = useFormState({ control: form.control });
   const [type, split] = useWatch({ control: form.control, name: ["type", "split"] });
   const removal = useEntryRemoval(book.id, entry);
+  // Only when the form opens: Next runs the effect again when the person comes back to the page, where the sheet, or its
+  // failure, takes the focus.
+  const hasOpened = useRef(false);
   const focusAmount = useEffectEvent(() => {
-    if (!entry) form.setFocus("amount");
+    if (!entry && !hasOpened.current) form.setFocus("amount");
+    hasOpened.current = true;
   });
   useEffect(() => focusAmount(), []);
 
