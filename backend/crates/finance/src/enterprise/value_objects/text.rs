@@ -27,7 +27,7 @@ pub fn optional(
     if value.chars().any(|c| c.is_control() && c != '\n') {
         return Err(UseCaseError::validation(
             field,
-            "Este texto tem caracteres que não são aceitos.",
+            "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
         ));
     }
     Ok(Some(value.to_string()))

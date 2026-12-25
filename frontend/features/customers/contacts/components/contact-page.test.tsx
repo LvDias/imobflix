@@ -676,7 +676,7 @@ describe("deals, timeline and removal", () => {
   });
 
   it.each([
-    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, use Unir com outro cadastro.",
     "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
   ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
     server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));

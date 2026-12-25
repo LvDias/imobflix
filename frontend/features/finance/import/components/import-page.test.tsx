@@ -220,11 +220,11 @@ test("the first step points out what is missing and what the API refuses", async
   expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
   expect(screen.getByText("Escolha um arquivo.")).toBeInTheDocument();
   expect(scene.uploads).toEqual([]);
-  scene.upload = () => problem(422, "validation", "Este arquivo não é um extrato OFX ou CSV.", "file");
+  scene.upload = () => problem(422, "validation", "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.", "file");
   await choose("Conta bancária", "Banco Exemplo");
   await attach(container);
   await press("Continuar");
-  expect(await screen.findByText("Este arquivo não é um extrato OFX ou CSV.")).toBeInTheDocument();
+  expect(await screen.findByText("Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Trocar arquivo" })).toHaveFocus();
 });
 

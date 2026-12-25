@@ -65,7 +65,7 @@ fn text(field: &str, value: Option<String>, max: usize, allowed_control: fn(char
     if value.chars().any(|c| c.is_control() && !allowed_control(c)) {
         return Err(UseCaseError::validation(
             field,
-            "Este texto tem caracteres inválidos.",
+            "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
         ));
     }
     if value.chars().count() > max {
