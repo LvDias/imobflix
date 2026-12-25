@@ -84,6 +84,7 @@ export function RentalForm({
             Use para consertar um erro. Para mudar o valor combinado, use Reajustar.
           </p>
         )}
+        {rental && <PeopleWhoLeave rental={rental} />}
         <Group title="Contrato">
           <Choice name="kind" legend="Tipo de locação" options={optionsOf(kindTexts)} />
           <Day name="starts_on" label="Início" help="Mesmo que comece depois, o imóvel fica Alugado desde já." />
@@ -299,8 +300,9 @@ function Group({
     // Another refused field that was already on the screen keeps the focus.
     if (document.activeElement?.closest(invalid)) return;
     const field = boxRef.current?.querySelector<HTMLElement>(invalid);
-    // The box of a radio group says nothing by itself: its first option does.
-    (field?.matches('[role="radiogroup"]') ? field.querySelector<HTMLElement>('[role="radio"]') : field)?.focus();
+    // The box of a radio group says nothing by itself: the chosen option does, or the first one.
+    const option = (which: string) => field?.querySelector<HTMLElement>(`[role="radio"]${which}`);
+    (field?.matches('[role="radiogroup"]') ? (option('[aria-checked="true"]') ?? option("")) : field)?.focus();
   }, [isRefused]);
 
   return (
@@ -395,6 +397,22 @@ function Day({
       name={name}
       render={({ field, fieldState }) => <DateField {...field} {...texts} error={fieldState.error?.message} />}
     />
+  );
+}
+
+// Always there, so that it is read when it fills.
+function PeopleWhoLeave({ rental }: { rental: Rental }) {
+  const { control } = useFormContext<RentalValues>();
+  const [landlord_ids, tenants, guarantors] = useWatch({ control, name: ["landlord_ids", "tenant_ids", "guarantor_ids"] });
+  const stays = new Set([...landlord_ids, ...[...tenants, ...guarantors].map(({ id }) => id)]);
+  const leaving = [...rental.landlords, ...rental.tenants, ...rental.guarantors].filter(
+    ({ contact_id }) => !stays.has(contact_id),
+  );
+  const names = [...new Set(leaving.map(({ name }) => name))].join(", ");
+  return (
+    <p aria-live="polite" className="text-sm wrap-anywhere empty:hidden">
+      {names && `Sai desta locação: ${names}. O contrato assinado e a vistoria não mudam sozinhos: troque os arquivos.`}
+    </p>
   );
 }
 

@@ -146,6 +146,17 @@ export function useRentalWrites(id: string) {
       done(
         answer(api.POST("/api/properties/{id}/rentals/{rental_id}/ending", { params: { path: { id, rental_id } }, body })),
       ),
+    // Of one registered by mistake: nothing brings it back.
+    remove: ({ id: rental_id, version }: Rental) =>
+      done(
+        api
+          .DELETE("/api/properties/{id}/rentals/{rental_id}", {
+            params: { path: { id, rental_id }, query: { version } },
+          })
+          .then(({ error, response }) => {
+            if (!response.ok) throw new ApiError(response, error);
+          }),
+      ),
     undoEnding: ({ id: rental_id, version }: Rental) =>
       done(
         answer(

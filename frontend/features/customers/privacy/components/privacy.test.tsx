@@ -62,6 +62,7 @@ let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
 let arrivedFrom: { departure_id: string; contact_id: string }[];
 let rentals: components["schemas"]["AnonymizationPreviewDto"]["rentals"];
+let rentalFiles: components["schemas"]["AnonymizationPreviewDto"]["erased_rental_files"];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
   "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
@@ -108,6 +109,7 @@ beforeEach(() => {
   owned = [];
   arrivedFrom = [];
   rentals = [];
+  rentalFiles = [];
   keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
@@ -124,7 +126,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { rentals, erased_rental_files: [], deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -642,7 +644,7 @@ describe("anonymizing", () => {
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/clientes", "Dados apagados."));
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
   });
 
   it("says what is erased of the properties that nobody else owns, and what stays", async () => {
@@ -664,6 +666,34 @@ describe("anonymizing", () => {
     expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
     const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
+  });
+
+  it("lists the files of old rentals that are erased, and sends only the ones that it showed", async () => {
+    const file = { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract" as const, sent_at: "2020-05-10T15:00:00Z" };
+    rentalFiles = [file, { ...file, id: "f2", property_id: "b", code: "IM-0002", is_property_removed: true, kind: "inspection" }];
+    open();
+    await press("Anonimizar");
+    const list = await screen.findByRole("list", { name: /Guarde uma cópia antes, se precisar/ });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/^IM-0001 \(abre em nova aba\): Contrato, enviado em 10\/05\/2020/);
+    expect(rows[1]).toHaveTextContent(/^IM-0002 \(removido\): Vistoria, enviado em 10\/05\/2020/);
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Estes arquivos são apagados/);
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
+        sent.push(await request.json());
+        rentalFiles = [{ ...file, id: "f3" }];
+        return refuse(409, { code: "conflict" });
+      }),
+    );
+    await type();
+    await submit();
+    await waitFor(() => expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue(""));
+    expect(sent).toEqual([expect.objectContaining({ erased_rental_file_ids: ["f1", "f2"] })]);
+    await type();
+    await submit();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ erased_rental_file_ids: ["f3"] });
   });
 
   it("lists the files that stay, also of a property about to close or that is no longer theirs", async () => {
@@ -800,7 +830,7 @@ describe("anonymizing", () => {
 
   describe("a customer who came from an agency", () => {
     const label = "O cliente pediu para apagar também na imobiliária";
-    const erased = { name: "bia inventada", erased_property_ids: [], erased_authorization_ids: [] };
+    const erased = { name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: [] };
     let answer: () => Response;
     beforeEach(() => {
       arrivedFrom = [{ departure_id: "saida", contact_id: "la" }];
@@ -1070,12 +1100,12 @@ describe("anonymizing", () => {
     expect(document.activeElement).toContainElement(alert);
     expect(screen.getByRole("list", { name: /só esta pessoa deu é apagada/ })).toHaveTextContent(/^IM-0004/);
     expect(screen.getByLabelText(/^Digite Bia/)).toHaveValue("");
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: ["a", "b", "c"] }]);
     after = () => new HttpResponse(null, { status: 204 });
     await type();
     await submit();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalled());
-    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_authorization_ids: ["d"] });
+    expect(sent.at(-1)).toEqual({ name: "bia inventada", erased_property_ids: [], erased_rental_file_ids: [], erased_authorization_ids: ["d"] });
   });
 
   it("sends the properties that lose their data, and shows the one that now does too", async () => {
@@ -1097,7 +1127,7 @@ describe("anonymizing", () => {
     owned = [property("0001"), property("0002", { is_removed: true }), property("0003")];
     await submit();
     expect(await screen.findByText(/^O que será apagado mudou/)).toBeInTheDocument();
-    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_authorization_ids: [] }]);
+    expect(sent).toEqual([{ name: "bia inventada", erased_property_ids: ["0001", "0002"], erased_rental_file_ids: [], erased_authorization_ids: [] }]);
     expect(within(screen.getByRole("list", { name: /Quase tudo é apagado/ })).getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByText(/têm outro proprietário/)).not.toBeInTheDocument();
     after = () => new HttpResponse(null, { status: 204 });

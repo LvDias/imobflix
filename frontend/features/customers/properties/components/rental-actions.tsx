@@ -2,6 +2,7 @@
 
 import { formatMoney } from "@/components/shared/money";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { useCurrentUser } from "@/lib/session";
 import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
 import { ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
 import { endedRentalId, rentalSection } from "./rental-places";
@@ -22,6 +23,27 @@ export function GoOnWithoutEnd({ propertyId, rental, about, headingRef }: Props)
       destructive={false}
       write={() => changeEnd(rental, null)}
       notice="A locação segue sem prazo."
+      landing={rentalSection}
+      headingRef={headingRef}
+    />
+  );
+}
+
+export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
+  const { remove } = useRentalWrites(propertyId);
+  const permissions = useCurrentUser().data?.workspace?.permissions;
+  const canRemove = permissions?.includes("property:manage") && permissions.includes("customer:document");
+  if (!canRemove || !rental.can_remove) return null;
+  return (
+    <ConfirmedWrite
+      label="Excluir registro"
+      about={about}
+      pendingLabel="Excluindo…"
+      title="Excluir o registro desta locação?"
+      description={`Use só se ela foi registrada por engano. Se a locação acabou, use Encerrar. O contrato, o histórico e os arquivos dela são apagados de vez.${rental.state === "ended" ? "" : " O imóvel vai para Fora do mercado, a não ser que já esteja Vendido."} Não dá para desfazer.`}
+      confirmLabel="Excluir registro"
+      write={() => remove(rental)}
+      notice="Registro da locação excluído."
       landing={rentalSection}
       headingRef={headingRef}
     />

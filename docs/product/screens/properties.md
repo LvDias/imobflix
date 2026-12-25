@@ -239,6 +239,10 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 - After it, in "Locação", with the focus: "**Locação encerrada em 30/11/2026.** O imóvel está Fora do mercado." + "Marcar como Disponível", which saves at once, and "Desfazer encerramento". It comes from what the API answers, not from the page: it is the same after a reload, and stays while the ending can be undone. A property that was sold has neither the second sentence nor the first button.
 - **"Desfazer encerramento",** in that notice, while no other contract was recorded: `ConfirmDialog` "Desfazer o encerramento?", "A locação volta a valer, e o imóvel volta para Alugado.", "Desfazer".
 
+**"Excluir registro"** †, last button of each contract, only with `property:manage` and `customer:document`, for one registered by mistake: `ConfirmDialog` "Excluir o registro desta locação?", "Use só se ela foi registrada por engano. Se a locação acabou, use Encerrar. O contrato, o histórico e os arquivos dela são apagados de vez. O imóvel vai para Fora do mercado, a não ser que já esteja Vendido. Não dá para desfazer." (an ended one has no sentence of the property), "Excluir registro". Toast "Registro da locação excluído." Focus on the `h2`.
+
+**A person who leaves in "Corrigir"** †: "Sai desta locação: {nomes}. O contrato assinado e a vistoria não mudam sozinhos: troque os arquivos."
+
 **While a contract is in force:** "Mudar situação" has only Alugado and, when it is also for sale, Vendido: "Há uma locação em vigor. Para voltar ao mercado, encerre a locação." The purpose cannot leave rent, and removing is refused: the message of the API. No "Ver locação": the API does not say, apart from the text, that the reason is the contract.
 
 **Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, code and one line. Never a name or an amount:
@@ -341,6 +345,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 - **End date passed, without an answer:** "O prazo da locação do imóvel IM-0042 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou." + "Ver imóvel".
 - **Ended less than 5 years ago [confirmar]:** "Esta pessoa estava na locação do imóvel IM-0042, encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031." When only the refusal says it: "Esta pessoa estava em uma locação encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031."
 - After them, for a customer who is not removed: "E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha." A removed property has no "Ver imóvel".
+- **Files of old contracts** †, in the form of "Anonimizar", read with the field of the name: "Arquivos de locações", "Estes arquivos são apagados, também para as outras pessoas da locação. Guarde uma cópia antes, se precisar:" and one line for each, "IM-0042: Contrato, enviado em 10/05/2020 12:00". Never the name of the file. The ones on the screen are sent; another one refuses with 409 and the list is read again.
 
 **"Exportar dados":** the list of what goes gains "imóveis de que é proprietário, inclusive os removidos, com endereço, matrícula, preços, descrição e anotações" and, from P2b, "e as autorizações para anunciar que esta pessoa deu. As fotos e os arquivos dos imóveis entram só como lista, sem o conteúdo: abra cada um no imóvel e cubra os dados de outras pessoas antes de entregar. Os de um imóvel removido só abrem depois de restaurar o imóvel." †
 

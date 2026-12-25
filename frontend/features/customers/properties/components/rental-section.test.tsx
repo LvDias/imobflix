@@ -359,6 +359,26 @@ describe("the rental of a property", () => {
     await waitFor(() => expect(sheet.getByRole("radio", { name: "Passa pela minha conta" })).toHaveFocus());
   });
 
+  it("prefers the chosen option of a refused choice", async () => {
+    answerToRegister = () =>
+      HttpResponse.json(
+        { error: { code: "validation_error", field: "rent_receiver", message: "Recusado pela API." } },
+        { status: 422 },
+      );
+    open();
+    const sheet = await openSheet();
+    await fillRequired(sheet);
+    const group = sheet.getByRole("button", { name: /^Administração e comissão/ });
+    await userEvent.click(group);
+    await choose(sheet, "Sim");
+    await choose(sheet, "O inquilino paga direto ao proprietário");
+    await userEvent.click(group);
+    await save(sheet);
+    await waitFor(() =>
+      expect(sheet.getByRole("radio", { name: "O inquilino paga direto ao proprietário" })).toHaveFocus(),
+    );
+  });
+
   it("goes to the landlord before a refused group", async () => {
     owners = [caio, { ...caio, contact_id: "davi", name: "Davi Modelo" }];
     open();
@@ -705,6 +725,18 @@ describe("the correction of a rental", () => {
     ]);
   });
 
+  it("reminds of the files when a person leaves", async () => {
+    rentals = [rental];
+    const sheet = await openCorrection();
+    expect(sheet.queryByText(/^Sai desta locação/)).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("button", { name: /^Tirar/ }));
+    expect(
+      await sheet.findByText(
+        "Sai desta locação: Bia Inventada. O contrato assinado e a vistoria não mudam sozinhos: troque os arquivos.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("takes the refused tick away when the end goes back to the saved day", async () => {
     rentals = [
       { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },
@@ -758,6 +790,32 @@ describe("the correction of a rental", () => {
     open(["customer:read", "customer:document", "property:read"]);
     expect(await screen.findByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Reajustar|Corrigir)/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("a rental registered by mistake", () => {
+  it("is removed for good after a confirmation, with the focus on the section", async () => {
+    rentals = [rental];
+    answerToWrite = () => {
+      rentals = [];
+      return new HttpResponse(null, { status: 204 });
+    };
+    open([...everything, "property:manage"]);
+    await press(/^Excluir registro/);
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Excluir o registro desta locação?" }));
+    expect(dialog.getByText(/O imóvel vai para Fora do mercado.*Não dá para desfazer\.$/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Excluir registro" }));
+    expect(await screen.findByText("Registro da locação excluído.")).toBeInTheDocument();
+    expect(written).toEqual([{ method: "DELETE", path: "locacao?version=3", body: null }]);
+    expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+  });
+
+  it("is not offered without the permission to manage", async () => {
+    rentals = [rental];
+    open();
+    expect(await screen.findByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Excluir registro/ })).not.toBeInTheDocument();
   });
 });
 

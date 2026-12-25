@@ -23,7 +23,7 @@ import {
   type RentalProperty,
 } from "../api/use-rentals";
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
-import { EndedRental, GoOnWithoutEnd, UndoAdjustment } from "./rental-actions";
+import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./rental-actions";
 import { useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
@@ -307,6 +307,7 @@ function RentalItem({
         >
           Alterações<span className="sr-only"> {about}</span>
         </Button>
+        <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
       </div>
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />
