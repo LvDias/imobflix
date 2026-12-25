@@ -8169,7 +8169,7 @@ export interface components {
         PropertyRentalMonthControlResponse: {
             data: components["schemas"]["PropertyRentalMonthControlDto"];
         };
-        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord. brokerage is null when nothing of it is missing */
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing */
         PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
             actions: components["schemas"]["PropertyRentalMonthActionDto"][];
             amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -8236,10 +8236,11 @@ export interface components {
         };
         /** @enum {string} */
         PropertyRentalMonthFeeKindDto: "administration" | "brokerage";
-        /** @description A landlord of the rental of today, and what this month passed on to them */
+        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them */
         PropertyRentalMonthLandlordDto: {
             /** Format: uuid */
             contact_id: string;
+            is_landlord: boolean;
             name: string;
             /** Format: int64 */
             transferred_cents: number;
@@ -27912,7 +27913,7 @@ export interface operations {
                     "application/json": components["schemas"]["PropertyRentalMonthErrorBody"];
                 };
             };
-            /** @description field is first_month: before the start, after the ending, more than 120 months before the current one, or after the oldest month already stored. condominium_fee or property_tax: missing with that amount in the contract, or sent without it */
+            /** @description field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28229,7 +28230,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description month_changed, also when the contract gives other amounts by now, or person_erased */
+            /** @description month_changed, also when the contract gives other amounts by now, or person_erased. Without a reason and with the message to show: the month is dismissed, or the months of this rental were not turned on */
             409: {
                 headers: {
                     [name: string]: unknown;
