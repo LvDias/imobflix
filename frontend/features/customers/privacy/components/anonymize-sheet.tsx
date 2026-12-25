@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -69,7 +70,10 @@ const unread =
   "O que será apagado mudou, e nada foi apagado ainda. Não foi possível carregar a lista nova: digite o nome e tente de novo.";
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-function retentionText({ closed_on, allowed_on, as_owner }: Retention) {
+function retentionText({ closed_on, allowed_on, as_owner, of_rental }: Retention) {
+  if (of_rental) {
+    return `Esta pessoa estava em uma locação encerrada em ${formatDay(closed_on)}. Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.`;
+  }
   const reason = as_owner
     ? "Esta pessoa era proprietária do imóvel de um negócio fechado em"
     : "Este cliente participou de um negócio fechado em";
@@ -100,7 +104,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
       <h3 ref={focusOnMount} tabIndex={-1} className="text-base font-semibold">
         {title}
       </h3>
-      <p>{children}</p>
+      <div className="space-y-4">{children}</div>
       <SheetClose asChild>
         <Button className="h-11 md:h-9">Entendi</Button>
       </SheetClose>
@@ -128,6 +132,13 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       />
     );
   }
+  if (query.data.rentals.length > 0) {
+    return (
+      <Notice title="Ainda não é possível anonimizar">
+        <HoldingRentals rentals={query.data.rentals} isRemoved={list !== customers} />
+      </Notice>
+    );
+  }
   return (
     <AnonymizeForm
       contact={contact}
@@ -142,6 +153,44 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef }: 
       }}
       busyRef={busyRef}
     />
+  );
+}
+
+type HoldingRental = AnonymizationPreview["rentals"][number];
+
+function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: HoldingRental) {
+  if (ended_on) {
+    const kept = allowed_on ? ` Os dados que provam o contrato ficam guardados até ${formatDay(allowed_on)}.` : "";
+    return `Esta pessoa estava na locação do imóvel ${code}, encerrada em ${formatDay(ended_on)}.${kept}`;
+  }
+  if (has_end_passed && ends_on) {
+    return `O prazo da locação do imóvel ${code} terminou em ${formatDay(ends_on)}. Diga antes se ela foi renovada, segue sem prazo ou acabou.`;
+  }
+  return `Esta pessoa está na locação em vigor do imóvel ${code}. Encerre a locação antes.`;
+}
+
+// Never the other parties of the rental.
+function HoldingRentals({ rentals, isRemoved }: { rentals: HoldingRental[]; isRemoved: boolean }) {
+  const { canRead } = usePropertyAccess();
+  return (
+    <>
+      <ul className="space-y-4">
+        {rentals.map((rental) => (
+          <li key={`${rental.property_id} ${rental.ended_on}`} className="space-y-1">
+            <p>{holdingText(rental)}</p>
+            {canRead && !rental.ended_on && !rental.is_property_removed && (
+              <Link
+                href={`/imoveis/${rental.property_id}`}
+                className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+              >
+                Ver imóvel<span className="sr-only"> {rental.code}</span>
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!isRemoved && <p>E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.</p>}
+    </>
   );
 }
 

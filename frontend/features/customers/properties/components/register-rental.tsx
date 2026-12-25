@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
@@ -10,9 +9,7 @@ import { usePropertyOwners } from "../api/use-property";
 import { useRentals, type RentalProperty } from "../api/use-rentals";
 import { PropertySheet } from "./property-form";
 import { RentalForm } from "./rental-form";
-
-export const rentalSectionId = "locacao";
-const section = () => shownElement(`#${rentalSectionId}`);
+import { rentalSection } from "./rental-places";
 
 export function useCanChangeRentals() {
   const canSeeDocuments = useCanSeeDocuments();
@@ -70,7 +67,7 @@ function Register({
           reload={async () => (await owners.refetch({ throwOnError: true })).data}
           control={registering}
         >
-          {({ onSaved, ...props }) => <RentalForm {...props} property={property} onSaved={() => onSaved(section)} />}
+          {({ onSaved, ...props }) => <RentalForm {...props} property={property} onSaved={() => onSaved(rentalSection)} />}
         </PropertySheet>
       )}
     </>

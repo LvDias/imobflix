@@ -9,7 +9,7 @@ type Schemas = components["schemas"];
 
 export type RentalProperty = Pick<
   Schemas["PropertyDto"],
-  "id" | "version" | "purpose" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
+  "id" | "version" | "purpose" | "status" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
 >;
 export type Rental = Schemas["PropertyRentalDto"];
 export type RentalTerms = Schemas["PropertyRentalTerms"];
@@ -17,6 +17,7 @@ export type RentalManagement = Schemas["PropertyRentalManagementDto"];
 export type RentalSituation = Schemas["PropertyRentalSituationDto"];
 export type RentAdjustment = Schemas["AdjustPropertyRentalBody"];
 export type RentalCorrection = Schemas["CorrectPropertyRentalBody"];
+export type RentalEnding = Schemas["EndPropertyRentalBody"];
 export type RentalChange = Schemas["PropertyRentalChangeDto"];
 
 export const rentalsKey = ["customers", "property-rentals"];
@@ -71,6 +72,27 @@ export function useRentalChanges(id: string, rental_id: string) {
   });
 }
 
+// A calculation of the API that saves nothing.
+export function usePenalty(
+  id: string,
+  { id: rental_id, version }: Rental,
+  asked: Schemas["PreviewPropertyRentalPenaltyBody"] | undefined,
+) {
+  return useQuery({
+    queryKey: [...rentalsKey, id, "penalty", rental_id, version, asked],
+    queryFn: ({ signal }) =>
+      answer(
+        api.POST("/api/properties/{id}/rentals/{rental_id}/penalty-previews", {
+          params: { path: { id, rental_id } },
+          body: asked!,
+          signal,
+        }),
+      ),
+    enabled: Boolean(asked),
+    gcTime: 0,
+  });
+}
+
 export function useRentalWrites(id: string) {
   const queryClient = useQueryClient();
 
@@ -109,6 +131,32 @@ export function useRentalWrites(id: string) {
             params: { path: { id, rental_id, adjustment_id }, query: { version } },
           }),
         ),
+      ),
+    // Null goes on without an end.
+    changeEnd: ({ id: rental_id, version }: Rental, ends_on: string | null) =>
+      done(
+        answer(
+          api.PUT("/api/properties/{id}/rentals/{rental_id}/end", {
+            params: { path: { id, rental_id } },
+            body: { version, ends_on, has_no_end: ends_on === null },
+          }),
+        ),
+      ),
+    end: (rental_id: string, body: RentalEnding) =>
+      done(
+        answer(api.POST("/api/properties/{id}/rentals/{rental_id}/ending", { params: { path: { id, rental_id } }, body })),
+      ),
+    undoEnding: ({ id: rental_id, version }: Rental) =>
+      done(
+        answer(
+          api.DELETE("/api/properties/{id}/rentals/{rental_id}/ending", {
+            params: { path: { id, rental_id }, query: { version } },
+          }),
+        ),
+      ),
+    putOnMarket: (version: number) =>
+      done(
+        answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { version, status: "available" } })),
       ),
   };
 }

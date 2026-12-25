@@ -83,7 +83,18 @@ const missingLabels: Record<MissingField, string> = {
 };
 const missingOrder: MissingField[] = ["price", "area", "bedrooms", "address", "description"];
 
-export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: ExtraSection[]; deals?: DealSlots }) {
+export function PropertyPage({
+  id,
+  extra = [],
+  deals,
+  Notice,
+}: {
+  id: string;
+  extra?: ExtraSection[];
+  deals?: DealSlots;
+  // Of another feature, above every section.
+  Notice?: React.ComponentType<{ property: Property }>;
+}) {
   const query = useProperty(id);
   const { canWrite } = usePropertyPermissions();
   const editorOf = useEditors();
@@ -138,6 +149,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
           </AlertDescription>
         </Alert>
       )}
+      {property && !property.anonymized_at && Notice && <Notice property={property} />}
       {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
       {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
     </div>

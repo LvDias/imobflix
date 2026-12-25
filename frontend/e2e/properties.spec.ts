@@ -181,6 +181,26 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
       });
 
+      test("the rentals to follow, on Início, have no axe violations", async ({ page }) => {
+        await serve(page);
+        await page.route("**/api/properties/rental-notices?*", (route) => {
+          const row = { property_id: id(1), code: "IM-0001", title: record.title, rental_id: id(3), rental_version: 1 };
+          return route.fulfill({
+            json: {
+              data: [
+                { ...row, notice: { kind: "end", date: "2026-12-15", until: null, is_past: true } },
+                { ...row, notice: { kind: "renewal", date: "2026-12-20", until: "2027-06-20", is_past: false } },
+              ],
+              meta: { page: 1, per_page: 5, total: 2 },
+            },
+          });
+        });
+        await open(page, "/", width, colorScheme);
+        const block = page.getByRole("region", { name: "Locações para acompanhar (2)" });
+        await expect(block.getByRole("listitem")).toHaveCount(2);
+        await expectAccessible(page, width);
+      });
+
       test("the authorizations about to end, on Início, have no axe violations", async ({ page }) => {
         await serve(page);
         await page.route("**/api/properties/authorization-notices?*", (route) => {

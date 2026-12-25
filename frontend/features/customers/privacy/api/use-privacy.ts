@@ -11,7 +11,7 @@ export type Compared = { contact: Contact; deals: number };
 export type DifferentField = Schemas["RevealableFieldDto"];
 export type DealLink = Schemas["DealLinkDto"];
 export type AnonymizationPreview = Schemas["AnonymizationPreviewDto"];
-export type Retention = { closed_on: string; allowed_on: string; as_owner: boolean };
+export type Retention = { closed_on: string; allowed_on: string; as_owner: boolean; of_rental: boolean };
 
 async function readCompared(id: string, signal: AbortSignal): Promise<Compared> {
   const [contact, deals] = await Promise.all([
@@ -109,8 +109,8 @@ export async function anonymizeContact(
   if (response.ok) return {};
   const detail = error?.error;
   if (detail && "closed_on" in detail && detail.closed_on && detail.allowed_on) {
-    const { closed_on, allowed_on, as_owner } = detail;
-    return { retention: { closed_on, allowed_on, as_owner: as_owner === true } };
+    const { closed_on, allowed_on, as_owner, of_rental } = detail;
+    return { retention: { closed_on, allowed_on, as_owner: as_owner === true, of_rental: of_rental === true } };
   }
   throw new ApiError(response, error);
 }

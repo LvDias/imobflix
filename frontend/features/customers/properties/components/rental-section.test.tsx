@@ -9,6 +9,7 @@ import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
 import { OwnersSection } from "./owners-section";
 import { RegisterRental } from "./register-rental";
+import { RentalEndAlert } from "./rental-end-alert";
 import { RentalSection } from "./rental-section";
 
 const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write"];
@@ -18,6 +19,7 @@ const property: RentalProperty = {
   id: "imovel",
   version: 1,
   purpose: "rent",
+  status: "rented",
   rent_cents: 250_000,
   condominium_fee_cents: 48_000,
   property_tax_cents: 120_000,
@@ -689,6 +691,167 @@ describe("the correction of a rental", () => {
     open(["customer:read", "customer:document", "property:read"]);
     expect(await screen.findByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Reajustar|Corrigir)/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("the end of a rental", () => {
+  const passed: Rental = {
+    ...rental,
+    state: "end_passed",
+    ends_on: "2026-11-30",
+    can_renew: true,
+    can_go_on_without_end: true,
+  };
+  const ended: Rental = {
+    ...rental,
+    state: "ended",
+    can_adjust: false,
+    can_end: false,
+    can_undo_ending: true,
+    ending: { ended_on: "2026-12-20", reason: null, agreed_penalty_cents: null, penalty_cents: null },
+  };
+  const openPage = (status: RentalProperty["status"] = "rented", permissions = everything) =>
+    renderSignedIn(
+      <>
+        <RentalEndAlert property={{ ...property, status }} />
+        <RentalSection id="locacao" title="Locação" property={{ ...property, status }} />
+        <Toaster />
+      </>,
+      permissions,
+      "individual",
+      true,
+    );
+  const alert = async () => within(await screen.findByRole("note"));
+
+  it("asks at the top what happened, and leaves with the focus on the rental once it is renewed", async () => {
+    rentals = [passed];
+    answerToWrite = () => {
+      rentals = [{ ...rental, ends_on: "2028-11-30" }];
+      return HttpResponse.json({ data: rentals[0] });
+    };
+    openPage();
+    const top = await alert();
+    expect(top.getByText("O prazo da locação terminou em 30/11/2026.")).toBeInTheDocument();
+    await userEvent.click(top.getByRole("button", { name: "Renovar" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Renovar locação" }));
+    day("Novo fim", "2026-11-30");
+    await userEvent.click(sheet.getByRole("button", { name: "Renovar" }));
+    expect(await sheet.findByText("O novo fim precisa ser depois de 30/11/2026.")).toBeInTheDocument();
+    day("Novo fim", "2028-11-30");
+    await userEvent.click(sheet.getByRole("button", { name: "Renovar" }));
+    expect(await screen.findByText("Locação renovada até 30/11/2028.")).toBeInTheDocument();
+    expect(written).toEqual([
+      { method: "PUT", path: "locacao/end", body: { version: 3, ends_on: "2028-11-30", has_no_end: false } },
+    ]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("goes on without an end after a confirmation", async () => {
+    rentals = [passed];
+    answerToWrite = () => {
+      rentals = [rental];
+      return HttpResponse.json({ data: rental });
+    };
+    openPage();
+    await userEvent.click((await alert()).getByRole("button", { name: "Segue sem prazo" }));
+    const dialog = within(await screen.findByRole("alertdialog", { name: "A locação segue sem prazo?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Segue sem prazo" }));
+    expect(await screen.findByText("A locação segue sem prazo.")).toBeInTheDocument();
+    expect(written).toEqual([{ method: "PUT", path: "locacao/end", body: { version: 3, ends_on: null, has_no_end: true } }]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+  });
+
+  it("has no alert for who cannot answer it", async () => {
+    rentals = [passed];
+    openPage("rented", ["customer:read", "customer:document", "property:read"]);
+    expect(await screen.findByText("Prazo terminou")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Renovar|Encerrar|Segue)/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the penalty that the API calculates, only before the end, and ends with it", async () => {
+    rentals = [{ ...rental, ends_on: "2027-11-30", term_started_on: "2026-06-01" }];
+    const asked: unknown[] = [];
+    server.use(
+      http.post(`${path}/locacao/penalty-previews`, async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json({
+          data: { has_penalty: true, penalty_cents: 450_000, months_left: "18.5", total_months: "30" },
+        });
+      }),
+    );
+    answerToWrite = () => {
+      rentals = [ended];
+      return HttpResponse.json({ data: ended });
+    };
+    openPage("off_market");
+    await press(/^Encerrar/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Encerrar locação" }));
+    expect(sheet.queryByText("Multa proporcional")).not.toBeInTheDocument();
+    day("Data do encerramento", "2026-12-20");
+    await userEvent.type(sheet.getByLabelText("Multa combinada (opcional)"), "7500,00");
+    expect(await sheet.findByText("Multa pelo tempo que falta: R$ 4.500,00")).toBeInTheDocument();
+    expect(sheet.getByText("R$ 7.500,00 × 18,5 meses que faltam ÷ 30 meses de contrato.")).toBeInTheDocument();
+    expect(sheet.getByText("Conta feita sobre o prazo da renovação.")).toBeInTheDocument();
+    expect(asked).toEqual([{ ended_on: "2026-12-20", agreed_penalty_cents: 750_000 }]);
+    await userEvent.type(sheet.getByLabelText("Motivo (opcional)"), "Mudou de cidade");
+    await userEvent.click(sheet.getByRole("button", { name: "Encerrar locação" }));
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toEqual({
+      method: "POST",
+      path: "locacao/ending",
+      body: { version: 3, ended_on: "2026-12-20", reason: "Mudou de cidade", agreed_penalty_cents: 750_000 },
+    });
+    const box = (await screen.findByText("Locação encerrada em 20/12/2026.")).closest("div");
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(box).toHaveTextContent("O imóvel está Fora do mercado.");
+  });
+
+  it("does not take a day to come, nor one before the start", async () => {
+    rentals = [rental];
+    openPage();
+    await press(/^Encerrar/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Encerrar locação" }));
+    const send = () => userEvent.click(sheet.getByRole("button", { name: "Encerrar locação" }));
+    day("Data do encerramento", "2099-01-01");
+    await send();
+    expect(await sheet.findByText("A data do encerramento não pode ser depois de hoje.")).toBeInTheDocument();
+    day("Data do encerramento", "2025-12-31");
+    expect(await sheet.findByText("O encerramento não pode ser antes do início.")).toBeInTheDocument();
+    expect(written).toEqual([]);
+  });
+
+  it("puts the property back on the market, or undoes the ending", async () => {
+    rentals = [ended];
+    const statuses: unknown[] = [];
+    server.use(
+      http.put("*/api/properties/imovel/status", async ({ request }) => {
+        statuses.push(await request.json());
+        return HttpResponse.json({ data: { ...property, status: "available" } });
+      }),
+    );
+    answerToWrite = () => {
+      rentals = [rental];
+      return HttpResponse.json({ data: rental });
+    };
+    openPage("off_market");
+    await press("Marcar como Disponível");
+    expect(await screen.findByText("Situação alterada para Disponível.")).toBeInTheDocument();
+    expect(statuses).toEqual([{ version: 1, status: "available" }]);
+    await press("Desfazer encerramento");
+    await press("Desfazer");
+    expect(await screen.findByText("Encerramento desfeito. A locação está em vigor.")).toBeInTheDocument();
+    expect(written).toEqual([{ method: "DELETE", path: "locacao/ending?version=3", body: null }]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+  });
+
+  it("does not say that a sold property is off the market", async () => {
+    rentals = [ended];
+    openPage("sold");
+    expect(await screen.findByText("Locação encerrada em 20/12/2026.")).toBeInTheDocument();
+    expect(screen.queryByText(/Fora do mercado/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Marcar como Disponível" })).not.toBeInTheDocument();
   });
 });
 

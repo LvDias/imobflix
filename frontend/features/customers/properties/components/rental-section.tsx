@@ -2,12 +2,8 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { businessDate } from "@/components/shared/business-date";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/date-time";
-import { failureText } from "@/components/shared/failure-text";
-import { changeNotSaved } from "@/components/shared/messages";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
 import { shownElement } from "@/components/shared/shown-element";
@@ -18,26 +14,21 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
-import { ApiError } from "@/lib/api/client";
 import { usePropertyOwners } from "../api/use-property";
 import {
   useRentalChanges,
   useRentals,
   useRentalSituation,
-  useRentalWrites,
   type Rental,
   type RentalProperty,
 } from "../api/use-rentals";
-import { Gone, PropertySheet } from "./property-form";
 import { RegisterRental, useCanChangeRentals } from "./register-rental";
-import { RentAdjustmentForm } from "./rent-adjustment-form";
-import { RentalForm } from "./rental-form";
+import { EndedRental, GoOnWithoutEnd, UndoAdjustment } from "./rental-actions";
+import { useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
 
 type Section = { id: string; title: string; property: RentalProperty };
 type Heading = React.RefObject<HTMLHeadingElement | null>;
-type Sheet = "adjusting" | "correcting";
 
 export function RentalSection({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -66,19 +57,9 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
   const canChange = useCanChangeRentals();
-  const adjusting = useSheet(headingRef);
-  const correcting = useSheet(headingRef);
+  const { open, sheets } = useRentalSheets(property, headingRef);
   const listRef = useRef<HTMLUListElement>(null);
-  // The sheets are out of the list: what is typed stays when a new reading takes the button away.
-  const [chosen, setChosen] = useState<Rental>();
   const [showsEarlier, setShowsEarlier] = useState(false);
-
-  async function reload() {
-    const { data } = await query.refetch({ throwOnError: true });
-    const rental = data?.rows.find(({ id }) => id === chosen?.id);
-    if (data && !rental) throw new Gone("Esta locação não existe mais. O que você digitou não foi salvo.");
-    return rental;
-  }
 
   return (
     <>
@@ -86,6 +67,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
         {({ rows, total }) => {
           const current = rows.filter(({ state }) => state !== "ended");
           const earlier = rows.filter(({ state }) => state === "ended");
+          const undoable = canChange && earlier.find(({ can_undo_ending }) => can_undo_ending);
           const draw = (rental: Rental) => (
             <RentalItem
               key={rental.id}
@@ -94,10 +76,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
               canChange={canChange}
               canCorrect={Boolean(owners.data)}
               headingRef={headingRef}
-              onOpen={(sheet, opener) => {
-                setChosen(rental);
-                ({ adjusting, correcting })[sheet].show(opener);
-              }}
+              onOpen={(sheet, opener) => open(sheet, rental, opener)}
             />
           );
           return (
@@ -109,6 +88,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
                   {total === 0 ? "Nenhuma locação registrada." : "Nenhuma locação em vigor."}
                 </p>
               )}
+              {undoable && <EndedRental property={property} rental={undoable} headingRef={headingRef} />}
               {/* Always here: its sheet stays open while the list is read again. */}
               <RegisterRental
                 property={property}
@@ -141,25 +121,7 @@ function Rentals({ property, headingRef }: { property: RentalProperty; headingRe
           );
         }}
       </RecordBlock>
-      {chosen && (
-        <PropertySheet key={`adjusting ${chosen.id}`} title="Reajustar aluguel" data={chosen} reload={reload} control={adjusting}>
-          {(props) => <RentAdjustmentForm {...props} propertyId={property.id} />}
-        </PropertySheet>
-      )}
-      {chosen && owners.data && (
-        <PropertySheet
-          key={`correcting ${chosen.id}`}
-          title="Corrigir locação"
-          data={{ ...owners.data, rental: chosen }}
-          reload={async () => {
-            const [rental, people] = await Promise.all([reload(), owners.refetch({ throwOnError: true })]);
-            return rental && people.data && { ...people.data, rental };
-          }}
-          control={correcting}
-        >
-          {(props) => <RentalForm {...props} property={property} />}
-        </PropertySheet>
-      )}
+      {sheets}
     </>
   );
 }
@@ -214,7 +176,7 @@ function RentalItem({
   // The sheet needs the owners.
   canCorrect: boolean;
   headingRef: Heading;
-  onOpen: (sheet: Sheet, opener: HTMLElement) => void;
+  onOpen: (sheet: RentalSheet, opener: HTMLElement) => void;
 }) {
   const { ending, ends_on, guarantee, last_adjustment, management, removed_parties, starts_on, state } = rental;
   const [showsChanges, setShowsChanges] = useState(false);
@@ -315,6 +277,19 @@ function RentalItem({
             Reajustar<span className="sr-only"> {about}</span>
           </Button>
         )}
+        {canChange && rental.can_renew && (
+          <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onOpen("renewing", event.currentTarget)}>
+            Renovar<span className="sr-only"> {about}</span>
+          </Button>
+        )}
+        {canChange && rental.can_go_on_without_end && (
+          <GoOnWithoutEnd propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />
+        )}
+        {canChange && rental.can_end && (
+          <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onOpen("ending", event.currentTarget)}>
+            Encerrar<span className="sr-only"> {about}</span>
+          </Button>
+        )}
         {canChange && rental.can_correct && canCorrect && (
           <Button
             variant="outline"
@@ -378,63 +353,5 @@ function Changes({
         </>
       )}
     </RecordBlock>
-  );
-}
-
-function UndoAdjustment({
-  propertyId,
-  rental,
-  adjustment,
-  headingRef,
-}: {
-  propertyId: string;
-  rental: Rental;
-  adjustment: NonNullable<Rental["last_adjustment"]>;
-  headingRef: Heading;
-}) {
-  const { undoAdjustment } = useRentalWrites(propertyId);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [isUndoing, setIsUndoing] = useState(false);
-  const previous = `R$ ${formatMoney(adjustment.old_rent_cents)}`;
-
-  async function undo() {
-    const button = triggerRef.current;
-    const row = button?.closest("li");
-    setIsUndoing(true);
-    try {
-      await undoAdjustment(rental, adjustment.id);
-      // The button leaves with the adjustment, and the row stays.
-      if (document.activeElement === document.body || document.activeElement === button) row?.focus();
-      toast.success(`Reajuste desfeito. O aluguel voltou para ${previous}.`);
-    } catch (error) {
-      if (!(error instanceof Error)) return;
-      const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
-      toast.error(isStale ? changeNotSaved : failureText(error));
-    } finally {
-      setIsUndoing(false);
-    }
-  }
-
-  return (
-    <ConfirmDialog
-      trigger={
-        <Button
-          ref={triggerRef}
-          variant="outline"
-          className="h-11 aria-disabled:opacity-50 md:h-9"
-          aria-disabled={isUndoing}
-          onClick={(event) => {
-            if (isUndoing) event.preventDefault();
-          }}
-        >
-          {isUndoing ? "Desfazendo…" : "Desfazer reajuste"}
-        </Button>
-      }
-      title="Desfazer este reajuste?"
-      description={`O aluguel volta para ${previous}. O histórico guarda os dois.`}
-      confirmLabel="Desfazer"
-      onConfirm={() => void undo()}
-      headingRef={headingRef}
-    />
   );
 }

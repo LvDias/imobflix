@@ -1,0 +1,107 @@
+"use client";
+
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { formatDay } from "@/components/shared/dates";
+import { failureText } from "@/components/shared/failure-text";
+import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { HomeBlock } from "@/components/shared/home-block";
+import { LoadMore } from "@/components/shared/load-more";
+import { changeNotSaved } from "@/components/shared/messages";
+import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
+import { useRenewalDismissal, useRentalNotices, type RentalNotice } from "../api/use-rental-notices";
+
+function noticeText({ date, is_past, kind, until }: RentalNotice["notice"], canChange: boolean) {
+  const day = formatDay(date);
+  switch (kind) {
+    case "adjustment":
+      return is_past ? `Reajuste era em ${day}` : `Reajuste em ${day}`;
+    case "guarantee_end":
+      return is_past ? `Garantia terminou em ${day}` : `Garantia termina em ${day}`;
+    case "end":
+      if (!is_past) return `Prazo termina em ${day}`;
+      return `Prazo terminou em ${day}.${canChange ? " Diga o que aconteceu." : ""}`;
+    case "renewal":
+      return `O inquilino pode pedir a renovação na Justiça até ${formatDay(until ?? date)}, se o contrato cumprir as condições da lei.`;
+  }
+}
+
+// Only when there is something to say, as the authorizations.
+export function RentalNoticesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const permissions = useCurrentUser().data?.workspace?.permissions;
+  const canChange = Boolean(permissions?.includes("property:write") && permissions.includes("customer:document"));
+  const query = useRentalNotices();
+  if (!query.data?.total) return null;
+  return (
+    <HomeBlock title="Locações para acompanhar" count={query.data.total} empty="" query={query} headingRef={headingRef}>
+      <ul ref={listRef} className="divide-y">
+        {query.data.rows.map((row) => (
+          <NoticeRow key={row.id} row={row} canChange={canChange} headingRef={headingRef} />
+        ))}
+      </ul>
+      <LoadMore query={query} listRef={listRef}>
+        Carregar mais
+      </LoadMore>
+    </HomeBlock>
+  );
+}
+
+function NoticeRow({
+  row,
+  canChange,
+  headingRef,
+}: {
+  row: RentalNotice;
+  canChange: boolean;
+  headingRef: React.RefObject<HTMLHeadingElement | null>;
+}) {
+  const { code, notice, property_id, title } = row;
+  const rowRef = useRef<HTMLLIElement>(null);
+  const dismiss = useRenewalDismissal();
+  const [isPending, setIsPending] = useState(false);
+
+  async function understood() {
+    const element = rowRef.current;
+    const next = element && rowAfter(element);
+    setIsPending(true);
+    try {
+      await dismiss(row);
+      if (element) focusNext(element, next?.isConnected ? next : headingRef.current);
+    } catch (error) {
+      if (!(error instanceof Error)) return;
+      toast.error(error instanceof ApiError && error.status === 409 ? changeNotSaved : failureText(error));
+    } finally {
+      setIsPending(false);
+    }
+  }
+
+  return (
+    <li ref={rowRef} tabIndex={-1} className="space-y-1 py-3 text-sm wrap-anywhere">
+      <Link
+        href={`/imoveis/${property_id}`}
+        className="inline-flex min-h-11 items-center font-semibold text-primary underline md:min-h-0"
+      >
+        {title}
+      </Link>
+      <p className="text-muted-foreground">{code}</p>
+      <p>{noticeText(notice, canChange)}</p>
+      {notice.kind === "renewal" && canChange && (
+        <Button
+          variant="outline"
+          className="h-11 aria-disabled:opacity-50 md:h-9"
+          aria-disabled={isPending}
+          onClick={() => {
+            if (!isPending) void understood();
+          }}
+        >
+          Entendi<span className="sr-only">: renovação do imóvel {code}</span>
+        </Button>
+      )}
+    </li>
+  );
+}

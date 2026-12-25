@@ -90,7 +90,7 @@ const rental: Schemas["PropertyRentalDto"] = {
   created_at: "2026-01-01T12:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, rentalNow = {} as Partial<typeof rental> } = {}) {
   let isOnlyOwner = false;
   let version = 1;
   const first = { contact_id: bia.id, name: longName, whatsapp: bia.whatsapp, is_removed: false };
@@ -150,7 +150,7 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       return reply([authorization, { ...authorization, id: "antiga", standing: "replaced", is_changeable: false }]);
     }
     if (path === "properties/imovel/rentals") {
-      return route.fulfill({ json: { data: hasRental ? [rental] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
+      return route.fulfill({ json: { data: hasRental ? [{ ...rental, ...rentalNow }] : [], meta: { page: 1, per_page: 20, total: hasRental ? 1 : 0 }, can_register: !hasRental } });
     }
     if (path === "properties/imovel/rentals/locacao/changes") {
       return list([{ kind: "registered", fields: [], changed_at: property.created_at, changed_by: null }]);
@@ -490,6 +490,23 @@ for (const width of [320, 1280]) {
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
     await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expectAccessible(page, width);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`the end of a rental at ${width} px fits and is accessible`, async ({ page }) => {
+    await serve(page, {
+      rentalNow: { state: "end_passed", ends_on: "2026-11-30", can_renew: true, can_go_on_without_end: true },
+    });
+    await open(page, "/imoveis/imovel", width);
+    const alert = page.getByRole("note").filter({ hasText: "O prazo da locação terminou em 30/11/2026." });
+    await expect(alert.getByRole("button")).toHaveCount(3);
+    await expectAccessible(page, width);
+    await alert.getByRole("button", { name: "Encerrar" }).click();
+    const sheet = page.getByRole("dialog", { name: "Encerrar locação" });
+    await sheet.getByLabel("Data do encerramento").fill("2026-06-30");
+    await expect(sheet.getByRole("heading", { name: "Multa proporcional" })).toBeVisible();
     await expectAccessible(page, width);
   });
 }

@@ -61,6 +61,7 @@ let different: DifferentField[];
 let preview: components["schemas"]["SharedDealDto"][];
 let owned: components["schemas"]["OwnedPropertyDto"][];
 let arrivedFrom: { departure_id: string; contact_id: string }[];
+let rentals: components["schemas"]["AnonymizationPreviewDto"]["rentals"];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
   "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations"
@@ -106,6 +107,7 @@ beforeEach(() => {
   preview = [];
   owned = [];
   arrivedFrom = [];
+  rentals = [];
   keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "pessoa-ana", workspace: { id: "conta" } } })),
@@ -122,7 +124,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { rentals: [], erased_rental_files: [], deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals, erased_rental_files: [], deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -1152,6 +1154,49 @@ describe("anonymizing", () => {
         "Esta pessoa era proprietária do imóvel de um negócio fechado em 22/12/2026. Precisamos guardar estes dados até 22/12/2031.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("says that a rental that ended keeps the data", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/anonymize", () =>
+        refuse(409, { code: "retention_period", closed_on: "2026-11-30", allowed_on: "2031-11-30", of_rental: true }),
+      ),
+    );
+    open();
+    await press("Anonimizar");
+    await type();
+    await submit();
+    expect(
+      await screen.findByText(
+        "Esta pessoa estava em uma locação encerrada em 30/11/2026. Os dados que provam o contrato ficam guardados até 30/11/2031.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says which rentals hold the person before asking for the name, with no link to a removed property", async () => {
+    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
+    rentals = [
+      held,
+      { ...held, property_id: "b", code: "IM-0002", is_property_removed: true, has_end_passed: true, ends_on: "2026-11-30" },
+      { ...held, property_id: "c", code: "IM-0003", ended_on: "2026-10-31", allowed_on: "2031-10-31" },
+    ];
+    open(undefined, undefined, true);
+    await press("Anonimizar");
+    expect(await screen.findByRole("heading", { name: "Ainda não é possível anonimizar" })).toHaveFocus();
+    expect(screen.getByText("Esta pessoa está na locação em vigor do imóvel IM-0001. Encerre a locação antes.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "O prazo da locação do imóvel IM-0002 terminou em 30/11/2026. Diga antes se ela foi renovada, segue sem prazo ou acabou.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Esta pessoa estava na locação do imóvel IM-0003, encerrada em 31/10/2026. Os dados que provam o contrato ficam guardados até 31/10/2031.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /^Ver imóvel/ }).map((link) => link.getAttribute("href"))).toEqual(["/imoveis/a"]);
+    expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
   });
 
   it("goes to the export and back to its button", async () => {
