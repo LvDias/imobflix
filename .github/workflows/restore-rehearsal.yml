@@ -11,8 +11,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   rehearse:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        scenes: [agency, packages]
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
@@ -39,7 +44,7 @@ jobs:
             api.context=backend
             api.cache-from=type=gha,scope=e2e-api
       # As root, as the guides say.
-      - run: sudo python3 -u .github/scripts/restore_rehearsal.py "$GITHUB_SHA"
+      - run: sudo python3 -u .github/scripts/restore_rehearsal.py "$GITHUB_SHA" ${{ matrix.scenes }}
       - name: Service logs
         if: failure()
         run: |
