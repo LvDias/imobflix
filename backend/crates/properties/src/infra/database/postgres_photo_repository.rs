@@ -211,6 +211,10 @@ async fn places(
 }
 
 /// One upload at a time in the whole server, until the end of the transaction.
+/// The copies of who left are on the same disk, and of no account.
+const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
+     WHERE k.kind IN ('photo', 'photo_version') AND k.arrived_at IS NULL";
+
 async fn hold_space(
     conn: &mut PgConnection,
     photo: &Photo,
@@ -219,10 +223,10 @@ async fn hold_space(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('properties.photos', 0))")
         .execute(&mut *conn)
         .await?;
-    let (account, total): (i64, i64) = sqlx::query_as(
+    let (account, total): (i64, i64) = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT coalesce(sum(size_bytes + versions_bytes) FILTER (WHERE workspace_id = $1), 0)::bigint, \
-         coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
-    )
+         coalesce(sum(size_bytes + versions_bytes), 0)::bigint + ({PACKAGED}) FROM properties.photos"
+    )))
     .bind(photo.record().workspace_id)
     .fetch_one(conn)
     .await?;
@@ -653,9 +657,9 @@ impl PhotoRepository for PostgresPhotoRepository {
     }
 
     async fn used_bytes(&self) -> Result<i64, UseCaseError> {
-        let used = sqlx::query_scalar(
-            "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos",
-        );
+        let used = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint + ({PACKAGED}) FROM properties.photos"
+        )));
         Ok(used.fetch_one(&self.pool).await?)
     }
 

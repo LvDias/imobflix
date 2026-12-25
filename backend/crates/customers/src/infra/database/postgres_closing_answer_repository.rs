@@ -73,16 +73,17 @@ impl ClosingAnswerRepository for PostgresClosingAnswerRepository {
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
         let row = lock_to_answer(&mut tx, workspace_id, id, who, false).await?;
         // Before the people of the account, as every other write does.
-        let due_deals = match row.terms().step(now) {
-            ErasureStep::Apply => {
-                let deal_ids = lock_deals(&mut tx, workspace_id, row.contact_id).await?;
-                let properties = &self.properties;
-                properties
-                    .lock(&mut tx, workspace_id, row.contact_id)
-                    .await?;
-                Some(deal_ids)
-            }
-            ErasureStep::Wait | ErasureStep::Fall => None,
+        // Who left with the customer contests nothing any more.
+        let is_due = row.has_departed || row.terms().step(now) == ErasureStep::Apply;
+        let due_deals = if is_due {
+            let deal_ids = lock_deals(&mut tx, workspace_id, row.contact_id).await?;
+            let properties = &self.properties;
+            properties
+                .lock(&mut tx, workspace_id, row.contact_id)
+                .await?;
+            Some(deal_ids)
+        } else {
+            None
         };
         let managers = self.managers.hold(&mut tx, workspace_id).await?;
         if !managers.contains(&who.id) {

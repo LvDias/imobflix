@@ -7,9 +7,20 @@ use uuid::Uuid;
 use crate::application::repositories::traits::{
     DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
     ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
-    PropertiesPreview,
+    PropertiesPreview, PropertyFile, PropertyFileCopy, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
+
+/// What a copy decided of a property, once its people are held.
+pub struct PropertyPackage<'a> {
+    pub property: &'a PropertyToCopy,
+    /// Everyone in the property.
+    pub held: &'a [Uuid],
+    /// Of them, who goes with the broker.
+    pub going: &'a [Uuid],
+    pub files: &'a [PropertyFileCopy],
+    pub now: OffsetDateTime,
+}
 
 /// What a departure decided of the properties of the broker, once their people are held or go.
 pub struct PropertiesLeaving<'a> {
@@ -102,6 +113,43 @@ pub trait OwnedProperties: Send + Sync {
         workspace_id: Uuid,
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError>;
+
+    /// What left with a broker, was not emptied and has no copy outside yet, by when it left.
+    async fn list_to_copy(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError>;
+
+    /// Everyone in the property, and whether they own it.
+    async fn people_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError>;
+
+    async fn files_to_copy(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+        going: &[Uuid],
+    ) -> Result<Vec<PropertyFile>, UseCaseError>;
+
+    /// The database is on the same disk.
+    fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError>;
+
+    /// False when the property no longer waits, or a person or a file of it changed since they were read.
+    async fn store_package(
+        &self,
+        conn: &mut PgConnection,
+        package: PropertyPackage<'_>,
+    ) -> Result<bool, UseCaseError>;
+
+    async fn package_keys_in_use(
+        &self,
+        conn: &mut PgConnection,
+        departure_id: Uuid,
+        keys: &[String],
+    ) -> Result<Vec<String>, UseCaseError>;
 
     /// Also of removed properties, and of the ones the person does not own.
     async fn list_rentals(

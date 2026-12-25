@@ -1,6 +1,7 @@
 mod deal_copies;
 #[cfg(test)]
 mod departed_reads;
+mod departure_columns;
 mod owner_lock;
 pub mod ownership;
 mod photo_row;

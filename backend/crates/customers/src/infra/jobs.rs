@@ -12,6 +12,7 @@ use crate::application::usecases::departure::arrive::ArriveUseCase;
 use crate::application::usecases::departure::broker_request::BrokerRequestUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
+use crate::application::usecases::departure::copy_properties::CopyPropertiesUseCase;
 use crate::application::usecases::departure::erase_originals::EraseOriginalsUseCase;
 use crate::application::usecases::departure::expire::ExpireHoldsUseCase;
 use crate::application::usecases::departure::lost_files::LostFilesUseCase;
@@ -29,7 +30,7 @@ use crate::infra::database::{
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
     PostgresLostFileRepository, PostgresOriginalTermRepository, PostgresOwnerNoticeRepository,
-    PostgresPrivacyRepository, PostgresWaitingTermRepository,
+    PostgresPrivacyRepository, PostgresPropertyCopyRepository, PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -89,6 +90,13 @@ pub fn erasures(context: &CustomersContext) -> SettleErasuresUseCase {
 pub fn departure_copies(context: &CustomersContext) -> CopyDeparturesUseCase {
     CopyDeparturesUseCase {
         packages: packages(context),
+        storage: context.storage.clone(),
+    }
+}
+
+pub fn departure_property_copies(context: &CustomersContext) -> CopyPropertiesUseCase {
+    CopyPropertiesUseCase {
+        properties: property_copies(context),
         storage: context.storage.clone(),
     }
 }
@@ -214,9 +222,16 @@ impl DepartureSwitches {
     }
 }
 
+struct Deliveries {
+    holds: ExpireHoldsUseCase,
+    copies: CopyDeparturesUseCase,
+    property_copies: CopyPropertiesUseCase,
+    arrivals: ArriveUseCase,
+}
+
 /// What delivers the customers to who left.
 pub struct PackageRoutines {
-    deliveries: Option<(ExpireHoldsUseCase, CopyDeparturesUseCase, ArriveUseCase)>,
+    deliveries: Option<Deliveries>,
     originals: Option<EraseOriginalsUseCase>,
     waits: Option<WaitForAccountsUseCase>,
 }
@@ -230,12 +245,11 @@ pub fn package_routines(
     let switches = context.departures;
     let erases = switches.agency_copy_days().is_some();
     PackageRoutines {
-        deliveries: switches.packages.then(|| {
-            (
-                departure_holds(context),
-                departure_copies(context),
-                departure_arrivals(context),
-            )
+        deliveries: switches.packages.then(|| Deliveries {
+            holds: departure_holds(context),
+            copies: departure_copies(context),
+            property_copies: departure_property_copies(context),
+            arrivals: departure_arrivals(context),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
         waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
@@ -245,8 +259,8 @@ pub fn package_routines(
 impl PackageRoutines {
     /// One that fails does not stop the others.
     pub async fn handle(&self, now: OffsetDateTime) {
-        if let Some((holds, copies, arrivals)) = &self.deliveries {
-            deliver(holds, copies, arrivals, now).await;
+        if let Some(deliveries) = &self.deliveries {
+            deliveries.handle(now).await;
         }
         if let Some(originals) = &self.originals
             && let Err(error) = originals.handle(now).await
@@ -261,20 +275,20 @@ impl PackageRoutines {
     }
 }
 
-async fn deliver(
-    holds: &ExpireHoldsUseCase,
-    copies: &CopyDeparturesUseCase,
-    arrivals: &ArriveUseCase,
-    now: OffsetDateTime,
-) {
-    if let Err(error) = holds.handle(now).await {
-        tracing::error!(%error, "holds were not ended, will run again");
-    }
-    if let Err(error) = copies.handle(now).await {
-        tracing::error!(%error, "who left was not copied, will run again");
-    }
-    if let Err(error) = arrivals.handle(now).await {
-        tracing::error!(%error, "nobody arrived, will run again");
+impl Deliveries {
+    async fn handle(&self, now: OffsetDateTime) {
+        if let Err(error) = self.holds.handle(now).await {
+            tracing::error!(%error, "holds were not ended, will run again");
+        }
+        if let Err(error) = self.copies.handle(now).await {
+            tracing::error!(%error, "who left was not copied, will run again");
+        }
+        if let Err(error) = self.property_copies.handle(now).await {
+            tracing::error!(%error, "the properties of who left were not copied, will run again");
+        }
+        if let Err(error) = self.arrivals.handle(now).await {
+            tracing::error!(%error, "nobody arrived, will run again");
+        }
     }
 }
 
@@ -332,8 +346,16 @@ pub async fn follow_departures(context: CustomersContext, mailer: Arc<dyn Waitin
 pub fn departure_leftovers(context: &CustomersContext) -> CleanUpPackagesUseCase {
     CleanUpPackagesUseCase {
         packages: packages(context),
+        properties: property_copies(context),
         storage: context.storage.clone(),
     }
+}
+
+fn property_copies(context: &CustomersContext) -> Arc<PostgresPropertyCopyRepository> {
+    Arc::new(PostgresPropertyCopyRepository::new(
+        context.pool.clone(),
+        context.properties.clone(),
+    ))
 }
 
 fn packages(context: &CustomersContext) -> Arc<PostgresDeparturePackageRepository> {
