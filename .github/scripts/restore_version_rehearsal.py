@@ -8,12 +8,13 @@ properties, developments, months of the rentals and agencies on, which is more t
 
 Limits: the ones of `agency` in restore_rehearsal.py, but for the version, which changes here. EasyPanel is not used.
 """
+import json
 import sys
 import time
 
 import restore_rehearsal as rehearsal
 from publish_rehearsal import ROUTINES, SITE_FOLDER, columns, expect_same_rows, rows_at_rest, use_version, versions
-from restore_rehearsal import ROOT, Account, Agency, Terminal, container, expect, shell
+from restore_rehearsal import ROOT, Account, Agency, Terminal, container, expect, expect_that, psql, shell
 
 BEFORE, NEW = "imobflix-api:published", "imobflix-api:e2e"
 MIGRATIONS = 3
@@ -30,6 +31,35 @@ def expect_on_the_air(image, had, what):
     expect(running, shell("docker", "image", "inspect", "-f", "{{.Id}}", image).strip(), f"{what}, the API is {image}")
     code = shell("docker", "inspect", "-f", "{{.State.ExitCode}}", container("imobflix-migrate")).strip()
     expect((code, versions()), ("0", had), f"{what}, its migration accepted the database, which has {had} migrations")
+
+
+def marks_of_the_emails():
+    """Each row of the two tables that the e-mail of a request to erase marks, by table and id."""
+    rows = {}
+    for table in ("erasure_request_emails", "owner_notices"):
+        for line in filter(None, psql(f"SELECT to_jsonb(t) FROM customers.{table} t").split("\n")):
+            row = json.loads(line)
+            rows[table, row["id"]] = row
+    return rows
+
+
+def finish_the_emails():
+    """The API sends them when it starts and every 5 minutes. The one on the air sends its own before the rows are
+    read, or the next one would, on starting, and the publication would seem to change them."""
+    unsent = "SELECT count(*) FROM customers.erasure_request_emails WHERE sent_at IS NULL"
+    before = marks_of_the_emails()
+    expect_that(psql(unsent) != "0", "the e-mail of the request to erase still waits for the next round")
+    shell("docker", "restart", container("imobflix-api"))
+    for _ in range(60):
+        if psql(unsent) == "0":
+            break
+        time.sleep(1)
+    expect(psql(unsent), "0", "the version on the air sent it on starting, with no publication")
+    after = marks_of_the_emails()
+    expect(set(after), set(before), "and no row came or went")
+    changed = {f"{key[0]}.{column}" for key, row in before.items() for column in row if row[column] != after[key][column]}
+    expect(changed, {"erasure_request_emails.attempts", "erasure_request_emails.next_attempt_at", "erasure_request_emails.sent_at",
+                     "owner_notices.emailed_on"}, "and only the marks of the sending changed")
 
 
 def publish_the_new_one(had, what):
@@ -61,6 +91,7 @@ def main():
     copy, copied_at = rehearsal.newest_copy()
     rehearsal.use_this_copy(copy)
 
+    finish_the_emails()
     tables = columns()
     rows = rows_at_rest(tables)
     publish_the_new_one(had, "The publication")
