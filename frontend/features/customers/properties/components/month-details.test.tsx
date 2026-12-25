@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { ana, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
 import type { MonthChange, MonthDetail } from "../schemas/month";
 import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
@@ -49,6 +49,38 @@ it("says the situation in the name of the row", () => {
   expect(screen.getByRole("button", { expanded: true })).toHaveAccessibleName(
     "Janeiro de 2027 Em atraso R$ 2.500,00 · venceu em 10/02/2027 Há 12 dias. Faltam R$ 1.000,00",
   );
+});
+
+describe("writing to the tenant of a late month", () => {
+  const late = { situation: "late", daysLate: 12 } as const;
+
+  it("asks each one, without saying that the rent is late nor how much it is", async () => {
+    open(
+      january({
+        ...late,
+        lateTenants: [
+          { id: "davi", name: "Davi Modelo", phone: "+5562999990002" },
+          { id: "loja", name: "Loja Inventada", phone: "+5562999990003" },
+        ],
+      }),
+    );
+    const link = await screen.findByRole("link", { name: "Escrever no WhatsApp: Davi Modelo (abre em nova aba)" });
+    const address = new URL(link.getAttribute("href")!);
+    expect(address.origin + address.pathname).toBe("https://wa.me/5562999990002");
+    expect(address.searchParams.get("text")).toBe(
+      `Olá! Aqui é ${ana.name}. Pode me confirmar o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor.`,
+    );
+    expect(link.closest("li")).toHaveTextContent("Davi Modelo (62) 99999-0002");
+    expect(within(region()).getAllByRole("link")).toHaveLength(2);
+    expect(within(region()).getByText("Evite mandar à noite, aos domingos e em feriados.")).toBeInTheDocument();
+  });
+
+  it("is not there without somebody to write to", async () => {
+    const { client } = open(january(late));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(within(region()).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(region()).queryByText(/Evite mandar/)).not.toBeInTheDocument();
+  });
 });
 
 describe("the buttons of a month", () => {

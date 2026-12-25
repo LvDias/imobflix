@@ -67,6 +67,8 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 **Buttons,** with both. One is `default`, the next thing to do: the receipt while something is missing, then the transfer (or the fee), and none when all is done. The others are `outline`; from the fourth on, in "Mais ações".
 
+**A late month, first way** (`late_tenants`): after the buttons, for each tenant that the person may open, the name, the number and "Escrever no WhatsApp" (new tab, the name in the accessible name), with this text: "Olá! Aqui é {nome}. Pode me confirmar o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor." † {nome} is whoever is signed in. It never says that the rent is late, an amount, days, a penalty, the address or the landlord: somebody else may read it. Without the first name of the tenant until the API says who is a company. Under them: "Evite mandar à noite, aos domingos e em feriados." † Nothing is recorded and nothing says that it was sent. With real customers, only after the answer of the lawyer (B12).
+
 | Button | When |
 |---|---|
 | "Registrar recebimento" / second way "Registrar pagamento" | something missing. In a paid month it stays, always in "Mais ações", for a penalty or interest paid after the rent (R 12) |

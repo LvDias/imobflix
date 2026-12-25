@@ -123,6 +123,7 @@ const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
   transferred_cents: 0,
   by_contract: null,
   landlords: [{ contact_id: "bia", name: longName, is_landlord: true, transferred_cents: 0 }],
+  late_tenants: null,
   brokerage: null,
   actions: ["receipt", "transfer", "deduction", "change_amounts", "dismiss"],
   ...changes,
@@ -577,6 +578,17 @@ test("dismissing a month lands on its row, after the question left with its anim
   await expect(page.getByRole("alertdialog")).toBeHidden();
   await expect(row(page)).toContainText("Dispensado");
   await expect(row(page)).toBeFocused();
+});
+
+test("asks the tenants of a late month for the payment at 320px", async ({ page }) => {
+  const tenant = { contact_id: "davi", name: longName, whatsapp: "+5562999990002" };
+  await serve(page, { month: { late_tenants: [tenant, { ...tenant, contact_id: "lia", name: "Lia Modelo" }] } });
+  await open(page, address, 320);
+  const links = month(page).getByRole("link", { name: /^Escrever no WhatsApp: / });
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute("href", /^https:\/\/wa\.me\/5562999990002\?text=Ol/);
+  await expect(month(page).getByText("Evite mandar à noite, aos domingos e em feriados.")).toBeVisible();
+  await expectAccessible(page, 320);
 });
 
 test("a link to a month that is not there any more says so", async ({ page }) => {
