@@ -458,3 +458,25 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+for (const width of [320, 1280]) {
+  test(`adjusting and correcting a rental at ${width} px fits and is accessible`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: /^Reajustar/ }).click();
+    const adjusting = page.getByRole("dialog", { name: "Reajustar aluguel" });
+    await adjusting.getByRole("radio", { name: "Porcentagem" }).click();
+    await adjusting.getByLabel("Reajuste (%)").fill("-1,5");
+    await adjusting.getByLabel("Vale a partir de").fill("2026-06-01");
+    await adjusting.getByRole("button", { name: "Salvar reajuste" }).click();
+    await expect(adjusting.getByText("Confirme a redução.")).toBeVisible();
+    await expect(adjusting.getByText("Confirme o reajuste antes de um ano.")).toBeVisible();
+    await expectAccessible(page, width);
+
+    await open(page, "/imoveis/imovel", width);
+    await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
+    const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expectAccessible(page, width);
+  });
+}

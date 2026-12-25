@@ -70,6 +70,8 @@ let changes: RentalChange[];
 let reads: string[];
 let sent: { action_id: string | null; body: unknown }[];
 let answerToRegister: () => Response;
+let written: { method: string; path: string; body: unknown }[];
+let answerToWrite: () => Response;
 
 beforeEach(() => {
   owners = [caio];
@@ -78,6 +80,8 @@ beforeEach(() => {
   changes = [];
   reads = [];
   sent = [];
+  written = [];
+  answerToWrite = () => HttpResponse.json({ data: rental });
   answerToRegister = () => {
     rentals = [rental];
     return HttpResponse.json({ data: rental }, { status: 201 });
@@ -96,6 +100,14 @@ beforeEach(() => {
       sent.push({ action_id: new URL(request.url).searchParams.get("action_id"), body: await request.json() });
       return answerToRegister();
     }),
+    ...[http.put, http.post, http.delete].map((method) =>
+      method(`${path}/locacao*`, async ({ request }) => {
+        const { pathname, search } = new URL(request.url);
+        const body = request.method === "DELETE" ? null : await request.json();
+        written.push({ method: request.method, path: pathname.split("rentals/")[1] + search, body });
+        return answerToWrite();
+      }),
+    ),
     http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 7, owners } })),
     http.get("*/api/contacts", () => HttpResponse.json(page([bia]))),
   );
@@ -362,6 +374,216 @@ describe("the rental of a property", () => {
     await press("Locações anteriores (1)");
     expect(screen.getByText("30/11/2026")).toBeInTheDocument();
     expect(screen.getByText("Mudou de cidade")).toBeInTheDocument();
+  });
+});
+
+describe("the adjustment of a rental", () => {
+  async function openAdjustment() {
+    rentals = [rental];
+    open();
+    await press(/^Reajustar/);
+    return within(await screen.findByRole("dialog", { name: "Reajustar aluguel" }));
+  }
+  const saveIt = (sheet: Sheet) => userEvent.click(sheet.getByRole("button", { name: "Salvar reajuste" }));
+
+  it("shows before and after, proposes the next date, and sends the rent it started from", async () => {
+    const sheet = await openAdjustment();
+    await saveIt(sheet);
+    expect(await sheet.findByText("Escolha como foi combinado.")).toBeInTheDocument();
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "4,82");
+    expect(sheet.getByText("De R$ 2.500,00 para R$ 2.620,50 por mês.")).toBeInTheDocument();
+    day("Vale a partir de", "2027-01-01");
+    expect(sheet.getByLabelText("Próximo reajuste (opcional)")).toHaveValue("2028-01-01");
+    expect(sheet.queryByRole("checkbox")).not.toBeInTheDocument();
+    await saveIt(sheet);
+    expect(await screen.findByText("Aluguel reajustado para R$ 2.620,50.")).toBeInTheDocument();
+    expect(written).toEqual([
+      {
+        method: "POST",
+        path: "locacao/adjustments",
+        body: {
+          version: 3,
+          percentage: "4.82",
+          agreed_rent_cents: null,
+          starts_on: "2027-01-01",
+          next_adjustment_on: "2028-01-01",
+          from_rent_cents: 250_000,
+          confirms_lower_rent: false,
+          confirms_early_adjustment: false,
+        },
+      },
+    ]);
+  });
+
+  it("keeps the next date that the person chose", async () => {
+    const sheet = await openAdjustment();
+    day("Vale a partir de", "2027-01-01");
+    day("Próximo reajuste (opcional)", "2027-07-01");
+    day("Vale a partir de", "2027-02-01");
+    expect(sheet.getByLabelText("Próximo reajuste (opcional)")).toHaveValue("2027-07-01");
+  });
+
+  it("asks for both ticks, and again when the number changes", async () => {
+    const sheet = await openAdjustment();
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), "-1");
+    day("Vale a partir de", "2026-12-31");
+    await saveIt(sheet);
+    expect(await sheet.findByText("Confirme a redução.")).toBeInTheDocument();
+    expect(sheet.getByText("Confirme o reajuste antes de um ano.")).toBeInTheDocument();
+    for (const tick of sheet.getAllByRole("checkbox")) await userEvent.click(tick);
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), ",5");
+    for (const tick of sheet.getAllByRole("checkbox")) expect(tick).not.toBeChecked();
+    await saveIt(sheet);
+    expect(written).toEqual([]);
+    for (const tick of sheet.getAllByRole("checkbox")) await userEvent.click(tick);
+    await saveIt(sheet);
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.body).toMatchObject({
+      percentage: "-1.5",
+      confirms_lower_rent: true,
+      confirms_early_adjustment: true,
+    });
+  });
+
+  it.each([
+    ["0", "Com 0%, o aluguel não muda."],
+    ["-100", "A redução precisa ser menor que 100%."],
+    ["100,01", "O reajuste vai até 100%."],
+    ["4,82001", "Use até 4 casas decimais, como 4,82."],
+  ])("refuses %s%% as the API does", async (typed, message) => {
+    const sheet = await openAdjustment();
+    await choose(sheet, "Porcentagem");
+    await userEvent.type(sheet.getByLabelText("Reajuste (%)"), typed);
+    await saveIt(sheet);
+    expect(await sheet.findByText(message)).toBeInTheDocument();
+    expect(written).toEqual([]);
+  });
+
+  it("starts again from the new rent when it changed elsewhere", async () => {
+    answerToWrite = () =>
+      HttpResponse.json({ error: { code: "conflict", field: null, message: "Mudou." } }, { status: 409 });
+    const sheet = await openAdjustment();
+    await choose(sheet, "Novo valor");
+    await userEvent.type(sheet.getByLabelText("Novo aluguel por mês"), "2.700,00");
+    day("Vale a partir de", "2027-01-01");
+    rentals = [{ ...rental, version: 4, rent_cents: 260_000 }];
+    await saveIt(sheet);
+    await userEvent.click(await sheet.findByRole("button", { name: "Recarregar" }));
+    expect(await sheet.findByText("Aluguel antes do reajuste: R$ 2.600,00 por mês.")).toBeInTheDocument();
+  });
+
+  it("undoes only the last one, and leaves the focus on its row", async () => {
+    const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2027-01-01" };
+    const row = { kind: "adjusted" as const, fields: [], changed_by: null };
+    rentals = [{ ...rental, last_adjustment: last, can_undo_adjustment: true }];
+    changes = [
+      { ...row, adjustment: last, changed_at: "2026-12-20T15:00:00Z" },
+      { ...row, adjustment: { ...last, id: "anterior" }, changed_at: "2025-12-20T15:00:00Z" },
+    ];
+    answerToWrite = () => {
+      rentals = [rental];
+      return HttpResponse.json({ data: rental });
+    };
+    open();
+    await press(/^Alterações/);
+    await press("Desfazer reajuste");
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Desfazer este reajuste?" }));
+    expect(dialog.getByText("O aluguel volta para R$ 2.500,00. O histórico guarda os dois.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Reajuste desfeito. O aluguel voltou para R$ 2.500,00.")).toBeInTheDocument();
+    expect(written).toEqual([{ method: "DELETE", path: "locacao/adjustments/ultimo?version=3", body: null }]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
+    expect(screen.getAllByText(/^Aluguel reajustado: /)[0]?.closest("li")).toHaveFocus();
+  });
+});
+
+describe("the correction of a rental", () => {
+  async function openCorrection() {
+    open();
+    if (rentals[0]?.state === "ended") await press("Locações anteriores (1)");
+    await press(/^Corrigir/);
+    return within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+  }
+  const saveIt = (sheet: Sheet) => userEvent.click(sheet.getByRole("button", { name: "Salvar correção" }));
+
+  it("comes filled, keeps a landlord who is no longer an owner, and says that the day of transfer leaves", async () => {
+    rentals = [{ ...rental, landlords: [{ contact_id: "davi", name: "Davi Modelo", is_removed: false }] }];
+    const sheet = await openCorrection();
+    expect(sheet.getByRole("checkbox", { name: "Davi Modelo" })).toBeChecked();
+    expect(sheet.getByRole("checkbox", { name: "Caio Exemplo" })).not.toBeChecked();
+    expect(sheet.getByLabelText("Dia do repasse (opcional)")).toHaveValue("10");
+    await choose(sheet, "O inquilino paga direto ao proprietário");
+    expect(sheet.getByText("Ao salvar, o dia do repasse sai.")).toBeInTheDocument();
+    await userEvent.clear(sheet.getByLabelText("Dia do vencimento"));
+    await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "7");
+    await saveIt(sheet);
+    expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+    expect(written).toEqual([
+      {
+        method: "PUT",
+        path: "locacao",
+        body: {
+          version: 3,
+          ended_on: null,
+          confirms_new_ended_on: false,
+          terms: {
+            kind: "residential",
+            landlord_ids: ["davi"],
+            tenant_ids: ["bia"],
+            guarantor_ids: [],
+            starts_on: "2026-01-01",
+            ends_on: null,
+            has_no_end: true,
+            rent_cents: 250_000,
+            condominium_fee_cents: null,
+            property_tax_cents: null,
+            due_day: 7,
+            guarantee: null,
+            guarantee_ends_on: null,
+            adjustment_index: null,
+            next_adjustment_on: null,
+            management: { rent_receiver: "landlord", fee_cents: null, fee_percentage: "10", fee_base: "rent", transfer_day: null },
+            brokerage_cents: null,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("does not change the rent after an adjustment", async () => {
+    rentals = [
+      {
+        ...rental,
+        last_adjustment: { id: "a", old_rent_cents: 240_000, new_rent_cents: 250_000, percentage: null, starts_on: "2026-06-01" },
+      },
+    ];
+    const sheet = await openCorrection();
+    expect(sheet.queryByLabelText("Aluguel por mês")).not.toBeInTheDocument();
+    expect(sheet.getByText(/Ele já foi reajustado/)).toBeInTheDocument();
+  });
+
+  it("asks for a tick to move the end of one that ended", async () => {
+    rentals = [
+      { ...rental, state: "ended", can_adjust: false, ending: { ended_on: "2026-11-30", reason: null, agreed_penalty_cents: null, penalty_cents: null } },
+    ];
+    const sheet = await openCorrection();
+    expect(sheet.queryByRole("checkbox", { name: "Confirmo a nova data" })).not.toBeInTheDocument();
+    day("Data do encerramento", "2026-10-31");
+    await saveIt(sheet);
+    expect(await sheet.findByText("Confirme a nova data.")).toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Confirmo a nova data" }));
+    await saveIt(sheet);
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.body).toMatchObject({ ended_on: "2026-10-31", confirms_new_ended_on: true });
+  });
+
+  it("is not offered to who cannot change", async () => {
+    rentals = [rental];
+    open(["customer:read", "customer:document", "property:read"]);
+    expect(await screen.findByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Reajustar|Corrigir)/ })).not.toBeInTheDocument();
   });
 });
 

@@ -15,6 +15,8 @@ export type Rental = Schemas["PropertyRentalDto"];
 export type RentalTerms = Schemas["PropertyRentalTerms"];
 export type RentalManagement = Schemas["PropertyRentalManagementDto"];
 export type RentalSituation = Schemas["PropertyRentalSituationDto"];
+export type RentAdjustment = Schemas["AdjustPropertyRentalBody"];
+export type RentalCorrection = Schemas["CorrectPropertyRentalBody"];
 export type RentalChange = Schemas["PropertyRentalChangeDto"];
 
 const rentalsKey = ["customers", "property-rentals"];
@@ -89,6 +91,22 @@ export function useRentalWrites(id: string) {
           api.POST("/api/properties/{id}/rentals", {
             params: { path: { id }, query: { action_id } },
             body: { property_version, terms },
+          }),
+        ),
+      ),
+    correct: (rental_id: string, body: RentalCorrection) =>
+      done(answer(api.PUT("/api/properties/{id}/rentals/{rental_id}", { params: { path: { id, rental_id } }, body }))),
+    adjust: (rental_id: string, body: RentAdjustment) =>
+      done(
+        answer(
+          api.POST("/api/properties/{id}/rentals/{rental_id}/adjustments", { params: { path: { id, rental_id } }, body }),
+        ),
+      ),
+    undoAdjustment: ({ id: rental_id, version }: Rental, adjustment_id: string) =>
+      done(
+        answer(
+          api.DELETE("/api/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}", {
+            params: { path: { id, rental_id, adjustment_id }, query: { version } },
           }),
         ),
       ),

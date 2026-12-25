@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useFormContext, useFormState, useWatch, FormProvider } from "react-hook-form";
 import { CheckboxList } from "@/components/shared/checkbox-list";
+import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { DateField } from "@/components/shared/date-field";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
@@ -14,25 +15,35 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useRentalWrites, type RentalProperty } from "../api/use-rentals";
+import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
 import type { PropertyOwners } from "../api/use-property";
-import { hasGuarantee, hasTerm, newRental, rentalSchema, toRentalTerms, type RentalValues } from "../schemas/rental";
+import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
-import { guaranteeTexts, kindTexts, receiverTexts } from "./rental-texts";
+import { guaranteeTexts, kindTexts, monthly, receiverTexts } from "./rental-texts";
 
 const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map(([value, label]) => ({ value, label }));
 
+// With `rental`, corrects it; without, registers another one.
+export type RentalStart = PropertyOwners & { rental?: Rental };
+
 export function RentalForm({
-  start: { owners, property_version },
+  start: { owners, property_version, rental },
   property,
   ...props
-}: PropertyFormProps<PropertyOwners> & { property: RentalProperty }) {
-  const { register: registerRental } = useRentalWrites(property.id);
+}: PropertyFormProps<RentalStart> & { property: RentalProperty }) {
+  const { correct, register: registerRental } = useRentalWrites(property.id);
   const actionIdOf = useActionId();
-  const present = owners.filter(({ is_removed }) => !is_removed);
-  const [start] = useState(() => newRental(property, present.map(({ contact_id }) => contact_id)));
-  const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema), defaultValues: start });
+  const saved = rental?.landlords ?? [];
+  // Who is already in the rental may stay after leaving the property.
+  const landlords = [
+    ...saved,
+    ...owners.filter((owner) => !owner.is_removed && !saved.some(({ contact_id }) => contact_id === owner.contact_id)),
+  ];
+  const [start] = useState(() =>
+    rental ? savedRental(rental) : newRental(property, landlords.map(({ contact_id }) => contact_id)),
+  );
+  const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema(rental)), defaultValues: start });
   const { control, formState, register } = form;
   const { errors } = formState;
   const [kind, term, landlord_ids, guarantee, manages, rent_receiver, fee_kind] = useWatch({
@@ -46,17 +57,33 @@ export function RentalForm({
         {...props}
         form={form}
         fieldNames={{ has_no_end: "term" }}
-        notice="Locação registrada."
-        submitLabel="Registrar locação"
+        notice={rental ? "Locação corrigida." : "Locação registrada."}
+        submitLabel={rental ? "Salvar correção" : "Registrar locação"}
         unconfirmed={() =>
-          "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
+          rental
+            ? "Não deu para confirmar se a correção foi salva. Confira na locação antes de tentar de novo."
+            : "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
         }
         before={async () => true}
         save={(values) => {
           const terms = toRentalTerms(values);
+          if (rental) {
+            const { confirms_new_ended_on, ended_on } = values;
+            return correct(rental.id, {
+              version: rental.version,
+              terms,
+              ended_on: rental.ending ? ended_on : null,
+              confirms_new_ended_on,
+            });
+          }
           return registerRental(actionIdOf(terms), property_version, terms);
         }}
       >
+        {rental && (
+          <p className="text-sm text-muted-foreground">
+            Use para consertar um erro. Para mudar o valor combinado, use Reajustar.
+          </p>
+        )}
         <Group title="Contrato">
           <Choice name="kind" legend="Tipo de locação" options={optionsOf(kindTexts)} />
           <Day name="starts_on" label="Início" help="Mesmo que comece depois, o imóvel fica Alugado desde já." />
@@ -86,7 +113,10 @@ export function RentalForm({
               <fieldset ref={field.ref} tabIndex={-1} className="space-y-2">
                 <legend className="text-sm font-medium">Locador</legend>
                 <CheckboxList
-                  options={present.map(({ contact_id, name }) => ({ id: contact_id, label: name }))}
+                  options={landlords.map(({ contact_id, is_removed, name }) => ({
+                    id: contact_id,
+                    label: is_removed ? `${name} (cliente removido)` : name,
+                  }))}
                   value={field.value}
                   onChange={field.onChange}
                 />
@@ -107,7 +137,14 @@ export function RentalForm({
           />
         </Group>
         <Group title="Valores">
-          <Money name="rent_cents" label="Aluguel por mês" />
+          {rental?.last_adjustment ? (
+            <p className="text-sm">
+              Aluguel: {monthly(rental.rent_cents)}. Ele já foi reajustado. Para consertar o valor, desfaça o último
+              reajuste em Alterações.
+            </p>
+          ) : (
+            <Money name="rent_cents" label="Aluguel por mês" />
+          )}
           <DayOfMonth name="due_day" label="Dia do vencimento" />
         </Group>
         <Group
@@ -119,7 +156,11 @@ export function RentalForm({
           <Money name="condominium_fee_cents" label="Condomínio por mês" />
           <Money name="property_tax_cents" label="IPTU por mês" />
         </Group>
-        <Group title="Garantia" names={["guarantee", "guarantee_ends_on", "guarantor_ids"]}>
+        <Group
+          title="Garantia"
+          names={["guarantee", "guarantee_ends_on", "guarantor_ids"]}
+          startsOpen={start.guarantee !== ""}
+        >
           <FormField label="Tipo de garantia" help="A lei só aceita uma garantia por contrato." error={errors.guarantee?.message}>
             {(field) => (
               <NativeSelect {...field} {...register("guarantee")}>
@@ -147,7 +188,11 @@ export function RentalForm({
           {hasGuarantee(guarantee) && <Day name="guarantee_ends_on" label="Garantia até (opcional)" />}
         </Group>
         {kind !== "vacation" && (
-          <Group title="Reajuste" names={["adjustment_index", "next_adjustment_on"]}>
+          <Group
+            title="Reajuste"
+            names={["adjustment_index", "next_adjustment_on"]}
+            startsOpen={Boolean(start.adjustment_index || start.next_adjustment_on)}
+          >
             <FormField
               label="Índice"
               help="Exemplo: IPCA. O sistema avisa a data. Ele não busca o índice nem muda o aluguel sozinho."
@@ -161,6 +206,7 @@ export function RentalForm({
         <Group
           title="Administração e comissão"
           names={["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day", "brokerage_cents"]}
+          startsOpen={Boolean(start.manages === "yes" || start.brokerage_cents)}
         >
           <Choice
             name="manages"
@@ -178,6 +224,9 @@ export function RentalForm({
                 help="O sistema só guarda o combinado. Ele não recebe nem repassa dinheiro."
                 options={optionsOf(receiverTexts)}
               />
+              {rent_receiver === "landlord" && start.transfer_day && (
+                <p className="text-sm">Ao salvar, o dia do repasse sai.</p>
+              )}
               <Choice
                 name="fee_kind"
                 legend="Taxa de administração"
@@ -210,6 +259,7 @@ export function RentalForm({
           )}
           <Money name="brokerage_cents" label="Comissão da locação (opcional)" />
         </Group>
+        {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
         <p className="text-sm text-muted-foreground">
           Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel.
         </p>
@@ -263,6 +313,47 @@ function Group({
       </h3>
       {(!names || isOpen) && children}
     </section>
+  );
+}
+
+function EndedOn({ saved }: { saved: string }) {
+  const { control, formState, setValue } = useFormContext<RentalValues>();
+  const { errors } = formState;
+  const [ended_on, isConfirmed] = useWatch({ control, name: ["ended_on", "confirms_new_ended_on"] });
+  return (
+    <Group title="Encerramento">
+      <Controller
+        control={control}
+        name="ended_on"
+        render={({ field: { onChange, ...field } }) => (
+          <DateField
+            {...field}
+            label="Data do encerramento"
+            error={errors.ended_on?.message}
+            onChange={(day: string) => {
+              setValue("confirms_new_ended_on", false);
+              onChange(day);
+            }}
+          />
+        )}
+      />
+      {(ended_on !== saved || isConfirmed || errors.confirms_new_ended_on) && (
+        <Controller
+          control={control}
+          name="confirms_new_ended_on"
+          render={({ field: { onChange, value, ...field } }) => (
+            <CheckboxRow
+              {...field}
+              checked={value}
+              onCheckedChange={(checked) => onChange(checked === true)}
+              label="Confirmo a nova data"
+              hint="Os 5 anos de guarda dos dados passam a contar da nova data."
+              error={errors.confirms_new_ended_on?.message}
+            />
+          )}
+        />
+      )}
+    </Group>
   );
 }
 
