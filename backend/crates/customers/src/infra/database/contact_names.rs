@@ -12,6 +12,7 @@ pub struct NamedContact {
     pub name: String,
     pub whatsapp: String,
     pub is_removed: bool,
+    pub is_seen: bool,
 }
 
 /// By name. A removed one comes too, but never an anonymized or a merged one.
@@ -20,16 +21,38 @@ pub async fn contact_names(
     actor: &Actor,
     ids: &[Uuid],
 ) -> Result<Vec<NamedContact>, UseCaseError> {
+    names(pool, actor, ids, false).await
+}
+
+/// As `contact_names`, for the people of a record that the actor reads whole: in an agency, also the
+/// customers of another broker, whose id the caller never answers. Who left with a broker is not here.
+pub async fn contact_names_in_record(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+) -> Result<Vec<NamedContact>, UseCaseError> {
+    names(pool, actor, ids, actor.agency_member_id().is_some()).await
+}
+
+async fn names(
+    pool: &PgPool,
+    actor: &Actor,
+    ids: &[Uuid],
+    has_unseen: bool,
+) -> Result<Vec<NamedContact>, UseCaseError> {
     actor.require("customer:read")?;
     let scope = Scope::from(actor);
     let sees = sees_contact("contacts", 3);
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT id, name, whatsapp, deleted_at IS NOT NULL AS is_removed FROM customers.contacts \
-         WHERE workspace_id = $1 AND id = ANY ($2) AND {STILL_STORED} AND {sees} ORDER BY name_key, id"
+        "SELECT id, name, whatsapp, deleted_at IS NOT NULL AS is_removed, \
+         coalesce({sees}, FALSE) AS is_seen FROM customers.contacts \
+         WHERE workspace_id = $1 AND id = ANY ($2) AND {STILL_STORED} \
+         AND ({sees} OR ($4 AND transferred_at IS NULL)) ORDER BY name_key, id"
     )))
     .bind(scope.workspace_id())
     .bind(ids)
     .bind(scope.only_member())
+    .bind(has_unseen)
     .fetch_all(pool)
     .await?)
 }

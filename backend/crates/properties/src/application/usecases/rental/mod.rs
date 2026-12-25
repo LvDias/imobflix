@@ -25,6 +25,7 @@ use super::property::{MANAGE, PropertyDesk, WRITE};
 use crate::application::audit::property_event;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
 use crate::application::repositories::traits::{PropertyMove, RentalRepository};
+use crate::application::scope::Scope;
 use crate::enterprise::entities::{Property, Rental, RentalSteps, RentalTerms};
 use crate::enterprise::value_objects::RentalRole;
 
@@ -53,9 +54,16 @@ impl RentalDesk {
     ) -> Result<Vec<RentalView>, UseCaseError> {
         let parties = rentals.iter().flat_map(|one| one.record().terms.parties());
         let ids = distinct(parties.map(|(_, id)| id).collect());
-        let contacts = self.owner_directory.list(actor, &ids).await?;
+        let property_id = property.record().id;
+        let contacts = self
+            .owner_directory
+            .list_of_property(actor, property_id, &ids)
+            .await?;
         let today = clock::business_date(clock::now());
-        let may_change = actor.require(WRITE).is_ok() && property.record().anonymized_at.is_none();
+        let has_open_writes = Scope::from(actor).has_open_writes();
+        let may_change = has_open_writes
+            && actor.require(WRITE).is_ok()
+            && property.record().anonymized_at.is_none();
         let steps = |rental: &Rental| {
             let steps = rental.steps(today);
             RentalSteps {
@@ -78,7 +86,7 @@ impl RentalDesk {
                 .collect(),
             rental,
             today,
-            can_remove: actor.require(MANAGE).is_ok(),
+            can_remove: has_open_writes && actor.require(MANAGE).is_ok(),
         };
         Ok(rentals.into_iter().map(view).collect())
     }

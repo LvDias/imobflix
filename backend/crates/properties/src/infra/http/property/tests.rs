@@ -471,6 +471,7 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
             belongs_to: BelongsTo::Agency,
             captor: Some("Captadora Inventada".into()),
             is_captor: false,
+            sees_everything: false,
             can_edit: false,
             can_change_captor: false,
         },
@@ -494,6 +495,6 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
     assert_eq!(
         answer["data"]["listing"],
         json!({ "belongs_to": "agency", "captor": { "name": "Captadora Inventada" },
-            "is_captor": false, "can_edit": false, "can_change_captor": false })
+            "is_captor": false, "sees_everything": false, "can_edit": false, "can_change_captor": false })
     );
 }

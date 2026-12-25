@@ -18,7 +18,9 @@ use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
 };
-use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+use crate::enterprise::value_objects::{
+    BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+};
 
 pub(super) const MATCH_LIMIT: i64 = 5;
 const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_price_cents END";
@@ -254,7 +256,9 @@ fn filtered() -> String {
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
          AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
          AND ($13::text IS NULL OR {AUTHORIZED}) \
-         AND NOT ($16 AND p.anonymized_at IS NOT NULL) AND {}",
+         AND NOT ($16 AND p.anonymized_at IS NOT NULL) \
+         AND ($19::text IS NULL OR p.belongs_to = $19) \
+         AND p.captor_member_id = ALL ($20::uuid[]) AND {}",
         seen_by("p", 17)
     )
 }
@@ -298,6 +302,8 @@ macro_rules! bind_filter {
             .bind($filter.without_anonymized)
             .bind($seen.reach.as_str())
             .bind($seen.member_id)
+            .bind($filter.belongs_to.map(BelongsTo::as_str))
+            .bind(&$filter.captor_member_ids)
     }};
 }
 
@@ -471,7 +477,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $19 OFFSET $20",
+            "SELECT {} {filtered} {} LIMIT $21 OFFSET $22",
             columns(),
             order(filter.sort)
         );
@@ -523,6 +529,17 @@ impl PropertyRepository for PostgresPropertyRepository {
             },
         );
         Ok((removed.collect(), total.unsigned_abs()))
+    }
+
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {
+        let captors = format!(
+            "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+             WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
+             AND p.captor_member_id IS NOT NULL AND {}",
+            seen_by("p", 2)
+        );
+        let captors = sqlx::query_scalar(AssertSqlSafe(captors)).bind(seen.workspace_id);
+        Ok(bind_seen!(captors, seen).fetch_all(&self.pool).await?)
     }
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {

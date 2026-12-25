@@ -65,7 +65,10 @@ impl AuthorizationDesk {
         let mut ids: Vec<Uuid> = ids.copied().collect();
         ids.sort_unstable();
         ids.dedup();
-        let contacts = self.owner_directory.list(actor, &ids).await?;
+        let contacts = self
+            .owner_directory
+            .list_of_property(actor, property_id, &ids)
+            .await?;
         let today = clock::business_date(clock::now());
         let view = |one: &Authorization| AuthorizationView {
             standing: standing(&all, one, today),

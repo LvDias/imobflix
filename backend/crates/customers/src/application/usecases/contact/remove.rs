@@ -4,7 +4,7 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::audit::contact_event;
-use crate::application::repositories::traits::{ContactRecord, ContactRepository};
+use crate::application::repositories::traits::{ContactRecord, ContactRepository, RefusalDetail};
 
 pub struct RemoveContactRequest {
     pub id: Uuid,
@@ -37,12 +37,23 @@ impl RemoveContactUseCase {
             .ok_or(UseCaseError::NotFound("contact"))?;
         let contact = &data.contact;
         let audit = contact_event(actor, AuditAction::Deleted, Some(contact), contact)?;
-        let reads_documents = actor.require("customer:document").is_ok();
         self.contact_repository
-            .remove(actor.into(), request.id, reads_documents, audit)
+            .remove(actor.into(), request.id, detail(actor), audit)
             .await?;
 
         Ok(RemoveContactResponse { data })
+    }
+}
+
+/// In an agency the property may be of a captor that the person does not see.
+fn detail(actor: &Actor) -> RefusalDetail {
+    let may = |permission| actor.require(permission).is_ok();
+    if actor.agency_member_id().is_some() && !may("property:manage") {
+        RefusalDetail::Neutral
+    } else if may("customer:document") {
+        RefusalDetail::Whole
+    } else {
+        RefusalDetail::WithoutRentals
     }
 }
 
@@ -54,6 +65,23 @@ mod tests {
     use crate::application::repositories::fakes::InMemoryContactRepository;
     use crate::enterprise::entities::Contact;
     use crate::test_support::{actor, full_contact_data};
+
+    #[test]
+    fn only_who_sees_every_property_is_told_which_one_keeps_the_customer() {
+        use RefusalDetail::{Neutral, Whole, WithoutRentals};
+        let (document, manage) = ("customer:document", "property:manage");
+        for (permissions, alone, in_agency) in [
+            (&[document, manage][..], Whole, Whole),
+            (&[document][..], Whole, Neutral),
+            (&[manage][..], WithoutRentals, WithoutRentals),
+            (&[][..], WithoutRentals, Neutral),
+        ] {
+            let person = actor(Uuid::now_v7(), permissions);
+            assert_eq!(detail(&person), alone, "{permissions:?}");
+            let person = person.in_agency(Uuid::now_v7());
+            assert_eq!(detail(&person), in_agency, "{permissions:?}");
+        }
+    }
 
     #[tokio::test]
     async fn a_contact_leaves_once_and_never_while_in_a_deal() {

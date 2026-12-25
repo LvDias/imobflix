@@ -35,6 +35,7 @@ use crate::infra::database::PostgresPhotoRepository;
 const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties"),
     ("GET", "/properties/authorization-notices"),
+    ("GET", "/properties/captors"),
     ("GET", "/properties/of-owner/{contact_id}"),
     ("GET", "/properties/places"),
     ("GET", "/properties/removed"),

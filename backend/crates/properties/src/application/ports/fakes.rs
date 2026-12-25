@@ -43,10 +43,22 @@ impl InMemoryOwnerDirectory {
             name: name.into(),
             whatsapp: "+5562900000001".into(),
             is_removed: false,
+            reference: None,
         };
         let id = contact.id;
         self.contacts.lock().unwrap().push((workspace_id, contact));
         id
+    }
+
+    /// As a customer of another broker.
+    pub fn hide(&self, id: Uuid) -> Uuid {
+        let reference = Uuid::now_v7();
+        for (_, contact) in self.contacts.lock().unwrap().iter_mut() {
+            if contact.id == id {
+                contact.reference = Some(reference);
+            }
+        }
+        reference
     }
 
     pub fn remove(&self, id: Uuid) {
@@ -59,6 +71,17 @@ impl InMemoryOwnerDirectory {
 #[async_trait]
 impl OwnerDirectory for InMemoryOwnerDirectory {
     async fn list(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<OwnerContact>, UseCaseError> {
+        let mut found = self.list_of_property(actor, Uuid::nil(), ids).await?;
+        found.retain(|contact| contact.reference.is_none());
+        Ok(found)
+    }
+
+    async fn list_of_property(
+        &self,
+        actor: &Actor,
+        _: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<OwnerContact>, UseCaseError> {
         let contacts = self.contacts.lock().unwrap();
         let mut found: Vec<_> = contacts
             .iter()

@@ -123,6 +123,8 @@ fn everything() -> PropertyFilter {
         bedrooms_from: None,
         without_anonymized: false,
         authorization: None,
+        belongs_to: None,
+        captor_member_ids: vec![],
         sort: PropertySort::Updated,
     }
 }
@@ -250,18 +252,29 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         })
     }));
     let mut stored = Vec::new();
-    for (listing, by) in listings
+    for (listing, by, is_emptied) in listings
         .into_iter()
         .flat_map(|listing| [(listing.clone(), me), (listing, colleague)])
+        .flat_map(|(listing, by)| [(listing.clone(), by, false), (listing, by, true)])
     {
+        let data = PropertyData {
+            district: format!("Bairro {:02}", stored.len()),
+            ..full()
+        };
         let property = Property::restore(PropertyRecord {
             listing,
             registered_by_member_id: by,
-            ..scene.new_property(full()).record().clone()
+            ..scene.new_property(data).record().clone()
         });
         let event = scene.event(&property);
         let id = scene.repository.register(&property, Uuid::now_v7(), event);
-        stored.push(scene.find(id.await.unwrap()).await.unwrap().property);
+        let id = id.await.unwrap();
+        if is_emptied {
+            let emptied = "UPDATE properties.properties SET anonymized_at = now(), \
+                 status = 'off_market', title_is_manual = false WHERE id = $1";
+            sqlx::query(emptied).bind(id).execute(&pool).await.unwrap();
+        }
+        stored.push(scene.find(id).await.unwrap().property);
     }
 
     let page = PageRequest::default();
@@ -301,7 +314,48 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
             let who = format!("{permissions:?} {in_agency} {level:?}");
             assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
             let places = scene.repository.list_places(scope.seen(level)).await;
-            assert_eq!(places.unwrap().is_empty(), expected.is_empty(), "{who}");
+            let places = places.unwrap().into_iter();
+            let districts: Vec<_> = places.flat_map(|place| place.districts).collect();
+            let shown = stored
+                .iter()
+                .filter(|it| expected.contains(&it.record().id));
+            let shown: Vec<_> = shown.map(|it| it.data().district.clone()).collect();
+            assert_eq!(districts, shown, "{who}");
+
+            let captors = scene.repository.list_captors(scope.seen(level)).await;
+            let mut captors = captors.unwrap();
+            captors.sort_unstable();
+            let captor_of = |it: &Property| {
+                let listing = it.record().listing.as_ref()?;
+                listing.captor_member_id
+            };
+            let seen = || {
+                stored
+                    .iter()
+                    .filter(|it| expected.contains(&it.record().id))
+            };
+            let mut of_them: Vec<_> = seen().filter_map(captor_of).collect();
+            of_them.sort_unstable();
+            of_them.dedup();
+            assert_eq!(captors, of_them, "{who}");
+
+            for side in BelongsTo::ALL {
+                for captor in [vec![], vec![colleague], vec![me, colleague]] {
+                    let filter = PropertyFilter {
+                        belongs_to: Some(*side),
+                        captor_member_ids: captor.clone(),
+                        ..everything()
+                    };
+                    let listed = scene.repository.list(scope.seen(level), &filter, page);
+                    let is_kept = |it: &&Property| {
+                        let listing = it.record().listing.as_ref();
+                        listing.is_some_and(|listing| listing.belongs_to == *side)
+                            && captor.iter().all(|id| captor_of(it) == Some(*id))
+                    };
+                    let kept = seen().filter(is_kept).count() as u64;
+                    assert_eq!(listed.await.unwrap().1, kept, "{who} {side:?} {captor:?}");
+                }
+            }
         }
     }
 
@@ -314,7 +368,8 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         let (rows, total) = listed.await.unwrap();
         let mut ids: Vec<_> = rows.iter().map(|row| row.id).collect();
         ids.sort_unstable();
-        let expected = allowed(&|it| scope.can_remove(me, it));
+        // An emptied one is not restored by anybody.
+        let expected = allowed(&|it| scope.can_remove(me, it) && it.anonymized_at.is_none());
         let who = format!("{permissions:?} {in_agency}");
         assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
     }

@@ -14,20 +14,19 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    ListPropertiesQuery, PropertyHistoryListResponse, PropertyListResponse,
-    PropertyMatchListResponse, PropertyMatchesBody, PropertyOverviewResponse, PropertyPageQuery,
-    PropertyPlacesResponse, PropertyPriceChangeListResponse, PropertyResponse,
+    ListPropertiesQuery, PropertyCaptorListResponse, PropertyHistoryListResponse,
+    PropertyListResponse, PropertyMatchListResponse, PropertyMatchesBody, PropertyOverviewResponse,
+    PropertyPageQuery, PropertyPlacesResponse, PropertyPriceChangeListResponse, PropertyResponse,
     RegisterPropertyBody, RemovePropertyQuery, RemovedPropertyListResponse, SetPropertyStatusBody,
     UpdatePropertyBody, WithCover,
 };
-use crate::application::repositories::traits::StoredProperty;
 use crate::application::usecases::photo::list_covers::{ListCoversRequest, ListCoversUseCase};
-use crate::application::usecases::property::PropertyDesk;
 use crate::application::usecases::property::get::{GetPropertyRequest, GetPropertyUseCase};
 use crate::application::usecases::property::get_overview::{
     GetPropertyOverviewRequest, GetPropertyOverviewUseCase,
 };
 use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
+use crate::application::usecases::property::list_captors::ListCaptorsUseCase;
 use crate::application::usecases::property::list_history::{
     ListPropertyHistoryRequest, ListPropertyHistoryUseCase,
 };
@@ -52,6 +51,7 @@ use crate::application::usecases::property::set_status::{
 use crate::application::usecases::property::update::{
     UpdatePropertyRequest, UpdatePropertyUseCase,
 };
+use crate::application::usecases::property::{ListedProperty, PropertyDesk};
 use crate::context::PropertiesContext;
 use crate::enterprise::value_objects::PhotoKind;
 use crate::infra::database::PostgresPropertyRepository;
@@ -61,6 +61,7 @@ use crate::infra::database::PostgresPropertyRepository;
     list_properties,
     register_property,
     list_property_places,
+    list_property_captors,
     list_property_matches,
     list_removed_properties,
     get_property,
@@ -80,6 +81,7 @@ struct PropertyState {
     list: Arc<ListPropertiesUseCase>,
     register: Arc<RegisterPropertyUseCase>,
     list_places: Arc<ListPlacesUseCase>,
+    list_captors: Arc<ListCaptorsUseCase>,
     list_matches: Arc<ListPropertyMatchesUseCase>,
     list_removed: Arc<ListRemovedPropertiesUseCase>,
     get: Arc<GetPropertyUseCase>,
@@ -106,6 +108,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
         list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
+        list_captors: Arc::new(ListCaptorsUseCase::new(desk.clone())),
         list_matches: Arc::new(ListPropertyMatchesUseCase::new(desk.clone())),
         list_removed: Arc::new(ListRemovedPropertiesUseCase::new(desk.clone())),
         get: Arc::new(GetPropertyUseCase::new(desk.clone())),
@@ -120,6 +123,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
     Router::new()
         .route("/properties", get(list_properties).post(register_property))
         .route("/properties/places", get(list_property_places))
+        .route("/properties/captors", get(list_property_captors))
         .route("/properties/matches", post(list_property_matches))
         .route("/properties/removed", get(list_removed_properties))
         .route(
@@ -173,6 +177,7 @@ async fn list_properties(
     let Query(query) = query?;
     let request = ListPropertiesRequest {
         page: PageRequest::new(query.page, query.per_page)?,
+        side: query.side(),
         filter: query.filter(),
     };
     let response = state.list.handle(&actor, request).await?;
@@ -183,16 +188,16 @@ async fn list_properties(
 pub async fn with_covers(
     list_covers: &ListCoversUseCase,
     actor: &Actor,
-    properties: Vec<StoredProperty>,
+    properties: Vec<ListedProperty>,
 ) -> Result<Vec<WithCover>, UseCaseError> {
-    let ids = properties.iter().map(|row| row.property.record().id);
+    let ids = properties.iter().map(|row| row.stored.property.record().id);
     let request = ListCoversRequest {
         kind: PhotoKind::Property,
         ids: ids.collect(),
     };
     let mut covers = list_covers.handle(actor, request).await?.data;
     let rows = properties.into_iter().map(|row| {
-        let cover = covers.remove(&row.property.record().id);
+        let cover = covers.remove(&row.stored.property.record().id);
         (row, cover)
     });
     Ok(rows.collect())
@@ -240,6 +245,26 @@ async fn list_property_places(
     actor: Actor,
 ) -> Result<Json<PropertyPlacesResponse>, UseCaseError> {
     let response = state.list_places.handle(&actor).await?;
+    Ok(Json(response.data.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/properties/captors",
+    tag = "property",
+    operation_id = "listPropertyCaptors",
+    responses(
+        (status = 200, description = "Who captures at least one of the properties that the person sees, by name. Empty in an individual account", body = PropertyCaptorListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+    )
+)]
+async fn list_property_captors(
+    State(state): State<PropertyState>,
+    actor: Actor,
+) -> Result<Json<PropertyCaptorListResponse>, UseCaseError> {
+    let response = state.list_captors.handle(&actor).await?;
     Ok(Json(response.data.into()))
 }
 

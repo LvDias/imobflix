@@ -18,7 +18,10 @@ pub fn properties_context(
     customers: &CustomersContext,
     photo_space: PhotoSpace,
 ) -> PropertiesContext {
-    let owners = Arc::new(CustomersAsOwners { pool: pool.clone() });
+    let owners = Arc::new(CustomersAsOwners {
+        pool: pool.clone(),
+        encryption: customers.encryption.clone(),
+    });
     PropertiesContext {
         pool,
         members: Arc::new(AuthPropertyMembers(auth.clone())),
