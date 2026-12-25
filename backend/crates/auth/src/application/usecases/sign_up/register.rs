@@ -177,6 +177,7 @@ mod tests {
         let scenario = Scenario::new();
         let response = scenario.register(request()).await.unwrap();
 
+        assert!(!scenario.email.sent()[0].takes_replies);
         let (to, phone_code) = scenario.whatsapp.sent().remove(0);
         assert_eq!(to, "+5562900000000");
         assert_eq!(scenario.email.sent()[0].to, "Ana@Example.com");

@@ -126,6 +126,28 @@ services:
     volumes:
       - evolution-instances-2:/evolution/instances
 
+  # Nothing may depend on it: without the instance only the messages by WhatsApp stop.
+  imobflix-evolution-instance:
+    <<: *hardened
+    image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
+    restart: "no"
+    user: node
+    mem_limit: 128m
+    memswap_limit: 128m
+    entrypoint: ["node", "/etc/evolution/instance.mjs"]
+    networks: [whatsapp]
+    depends_on: [imobflix-evolution]
+    environment:
+      EVOLUTION_GLOBAL_API_KEY: ${EVOLUTION_GLOBAL_API_KEY:?}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:?}
+      EVOLUTION_WEBHOOK_KEY: ${EVOLUTION_WEBHOOK_KEY:?}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:?}
+      WHATSAPP_GATEWAY: ${WHATSAPP_GATEWAY:?}
+      EVOLUTION_META_PHONE_NUMBER_ID: ${EVOLUTION_META_PHONE_NUMBER_ID:-}
+      EVOLUTION_META_BUSINESS_ID: ${EVOLUTION_META_BUSINESS_ID:-}
+    volumes:
+      - ./evolution/instance.mjs:/etc/evolution/instance.mjs:ro
+
   imobflix-migrate:
     <<: *hardened
     build:

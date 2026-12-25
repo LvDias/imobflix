@@ -281,6 +281,7 @@ impl CodeDelivery {
         self.email_gateway
             .send(&EmailMessage {
                 id: Uuid::now_v7(),
+                takes_replies: false,
                 to: email.address().to_string(),
                 subject: subject.to_string(),
                 text: text + &questions_to(self.support_email.as_ref()),
@@ -330,6 +331,7 @@ impl CodeDelivery {
         let cents = self.budget.daily_ceiling_cents;
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: to.address().to_string(),
             subject: "Códigos por WhatsApp parados até 0h".to_string(),
             text: format!(

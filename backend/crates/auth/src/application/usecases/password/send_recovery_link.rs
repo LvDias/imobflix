@@ -43,6 +43,7 @@ impl SendRecoveryLinkUseCase {
         self.email_gateway
             .send(&EmailMessage {
                 id: Uuid::now_v7(),
+                takes_replies: false,
                 to: user.email().address().to_string(),
                 subject: "Crie uma nova senha no Imobflix".into(),
                 text: format!(
@@ -93,6 +94,7 @@ mod tests {
         }
 
         let sent = email_gateway.sent();
+        assert!(sent.iter().all(|one| !one.takes_replies));
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to, "Ana.Silva@gmail.com");
         let (_, rest) = sent[0]

@@ -23,6 +23,7 @@ pub fn gateways(
         Some("resend") => Arc::new(ResendEmailGateway::new(
             &required("RESEND_API_KEY")?,
             &required("EMAIL_FROM")?,
+            var("NEXT_PUBLIC_SUPPORT_EMAIL").map(|address| address.trim().to_string()),
         )?),
         Some("mailpit") if development => Arc::new(MailpitGateway::new(&required("MAILPIT_URL")?)?),
         None if development => Arc::new(InMemoryEmailGateway::default()),

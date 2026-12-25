@@ -68,6 +68,7 @@ async fn send_invitation(
     email_gateway
         .send(&EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: invitation.email().address().to_string(),
             subject: subject.into(),
             text: text + &questions_to(support_email),

@@ -20,6 +20,7 @@ pub struct ResendEmailGateway {
     endpoint: String,
     authorization: HeaderValue,
     from: String,
+    support: Option<String>,
     retry_delay: Duration,
 }
 
@@ -30,14 +31,28 @@ enum Outcome {
 }
 
 impl ResendEmailGateway {
-    pub fn new(api_key: &str, from: &str) -> Result<Self, String> {
+    pub fn new(api_key: &str, from: &str, support: Option<String>) -> Result<Self, String> {
         Ok(Self {
             client: http_client(TIMEOUT)?,
             endpoint: ENDPOINT.to_string(),
             authorization: secret_header(&format!("Bearer {api_key}"))?,
             from: from.to_string(),
+            support,
             retry_delay: RETRY_DELAY,
         })
+    }
+
+    fn body(&self, message: &EmailMessage) -> Value {
+        let mut body = json!({
+            "from": self.from,
+            "to": [message.to],
+            "subject": message.subject,
+            "text": message.text,
+        });
+        if let Some(support) = self.support.as_ref().filter(|_| message.takes_replies) {
+            body["reply_to"] = json!(support);
+        }
+        body
     }
 
     async fn attempt(&self, message: &EmailMessage) -> Outcome {
@@ -46,12 +61,7 @@ impl ResendEmailGateway {
             .post(&self.endpoint)
             .header(AUTHORIZATION, self.authorization.clone())
             .header("Idempotency-Key", format!("email/{}", message.id))
-            .json(&json!({
-                "from": self.from,
-                "to": [message.to],
-                "subject": message.subject,
-                "text": message.text,
-            }))
+            .json(&self.body(message))
             .send()
             .await;
         match response {
@@ -120,14 +130,19 @@ mod tests {
             client: http_client(Duration::from_millis(300)).unwrap(),
             endpoint: format!("{}/emails", stub.url),
             retry_delay: Duration::ZERO,
-            ..ResendEmailGateway::new("re_invented", "Imobflix <no-reply@mail.example.com>")
-                .unwrap()
+            ..ResendEmailGateway::new(
+                "re_invented",
+                "Imobflix <no-reply@mail.example.com>",
+                Some("suporte@example.com".into()),
+            )
+            .unwrap()
         }
     }
 
     fn message() -> EmailMessage {
         EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: "ana@example.com".into(),
             subject: "Seu código de verificação".into(),
             text: "Seu código é 12345678.".into(),
@@ -174,11 +189,33 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn an_answer_reaches_the_support_only_when_the_email_takes_it() {
+        let stub = Stub::start([accepted(), accepted(), accepted()]).await;
+        let with_support = gateway(&stub);
+        let without = ResendEmailGateway {
+            support: None,
+            ..gateway(&stub)
+        };
+        let notice = EmailMessage {
+            takes_replies: true,
+            ..message()
+        };
+
+        with_support.send(&notice).await.unwrap();
+        with_support.send(&message()).await.unwrap();
+        without.send(&notice).await.unwrap();
+
+        let sent = stub.requests();
+        let reply_to: Vec<_> = sent.iter().map(|one| one.body.get("reply_to")).collect();
+        assert_eq!(reply_to, [Some(&json!("suporte@example.com")), None, None]);
+    }
+
     #[test]
     fn the_real_endpoint_is_resend() {
-        let gateway = ResendEmailGateway::new("re_invented", "no-reply@example.com").unwrap();
+        let gateway = ResendEmailGateway::new("re_invented", "no-reply@example.com", None).unwrap();
         assert_eq!(gateway.endpoint, "https://api.resend.com/emails");
-        assert!(ResendEmailGateway::new("re_\n", "no-reply@example.com").is_err());
+        assert!(ResendEmailGateway::new("re_\n", "no-reply@example.com", None).is_err());
     }
 
     #[tokio::test]
@@ -226,7 +263,7 @@ mod tests {
         let gateway = ResendEmailGateway {
             endpoint: "http://127.0.0.1:1/emails".into(),
             retry_delay: Duration::ZERO,
-            ..ResendEmailGateway::new("re_invented", "no-reply@example.com").unwrap()
+            ..ResendEmailGateway::new("re_invented", "no-reply@example.com", None).unwrap()
         };
 
         let (result, logs) = captured_logs(gateway.send(&message())).await;

@@ -81,6 +81,7 @@ impl WaitingMailer for EmailWaitingMailer {
         );
         let message = EmailMessage {
             id: id_of(&format!("{id} {to} {text}")),
+            takes_replies: true,
             to,
             subject: "Sua saída da imobiliária: falta um passo".into(),
             text,
@@ -116,6 +117,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.id,
+            takes_replies: true,
             to: self.address_of(email.user_id).await?,
             subject,
             text: format!(
@@ -142,6 +144,7 @@ impl WaitingMailer for EmailWaitingMailer {
         );
         let message = EmailMessage {
             id: id_of(&format!("{} {to} {text}", email.id)),
+            takes_replies: true,
             to,
             subject: format!("Sua saída: receba tudo até {day}"),
             text,
@@ -155,6 +158,7 @@ impl WaitingMailer for EmailWaitingMailer {
         })?;
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to,
             subject: "Não enviado: aviso de clientes à espera".into(),
             text: format!(
@@ -176,6 +180,7 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
             subject: "Não enviado: aviso de pedido de cliente".into(),
             text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
@@ -195,6 +200,7 @@ impl WaitingMailer for EmailWaitingMailer {
         id[12..].copy_from_slice(&day.to_julian_day().to_be_bytes());
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
+            takes_replies: false,
             to,
             subject: "Não apagado: dados de quem saiu".into(),
             text: "O prazo acabou, mas dados de um cliente ou de um imóvel que saiu com o corretor não foram \
@@ -258,6 +264,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: id_of(&format!("departed-prp {day} {subject} {text}")),
+            takes_replies: false,
             to,
             subject: subject.into(),
             text,
@@ -279,6 +286,7 @@ impl WaitingMailer for EmailWaitingMailer {
         };
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
+            takes_replies: false,
             to,
             subject: "Decisão: seguir sem arquivo de quem saiu".into(),
             text: format!(

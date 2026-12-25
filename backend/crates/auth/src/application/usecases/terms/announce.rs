@@ -43,6 +43,7 @@ impl AnnounceTermsUseCase {
         );
         EmailMessage {
             id: claimed.id,
+            takes_replies: true,
             to: claimed.to,
             subject: format!("Novos Termos a partir de {day}"),
             text: format!(
@@ -99,6 +100,7 @@ mod tests {
         assert!(!announced.handle().await.unwrap());
         let sent = emails.sent();
         assert_eq!(sent.len(), 1);
+        assert!(sent[0].takes_replies);
         assert_eq!(
             (sent[0].id, sent[0].to.as_str()),
             (claimed.id, "ana@example.com")

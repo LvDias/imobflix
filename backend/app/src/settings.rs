@@ -1,10 +1,70 @@
 use auth::AuthConfig;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
+use sqlx::PgPool;
+
+/// What the guide of the deploy asks about the server, as the API itself sees it.
+#[derive(Default)]
+pub struct Server {
+    pub database: Option<Database>,
+    pub open_files: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct Database {
+    pub role: String,
+    /// Or one that skips the row security, creates roles or creates databases.
+    pub is_superuser: bool,
+    pub rewrites_audit: bool,
+    pub log_verbosity: String,
+    /// Of the last hour, so that the ones from before a change in the proxy do not hide that it broke.
+    /// The hash of an address changes with the limit, so only the ones of one limit are counted together.
+    pub visitor_addresses: i64,
+}
+
+impl Server {
+    /// Never a reason not to start: what could not be read stays out of the line.
+    pub async fn read(pool: &PgPool) -> Self {
+        let database = sqlx::query_as(
+            "SELECT rolname::text AS role, \
+             rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb AS is_superuser, \
+             has_table_privilege(current_user, 'audit.records', 'UPDATE, DELETE') AS rewrites_audit, \
+             current_setting('log_error_verbosity') AS log_verbosity, \
+             (SELECT coalesce(max(addresses), 0) FROM (SELECT count(*) AS addresses FROM auth.rate_limits \
+             WHERE scope LIKE '%\\_per\\_ip' \
+             AND EXISTS (SELECT FROM unnest(hits) AS hit WHERE hit > now() - interval '1 hour') GROUP BY scope) AS of_each_limit) AS visitor_addresses \
+             FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(pool)
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "the settings of the database were not read"))
+        .ok();
+        let limits = std::fs::read_to_string("/proc/self/limits").unwrap_or_default();
+        Self {
+            database,
+            open_files: open_files(&limits),
+        }
+    }
+}
+
+/// The first of its two numbers, the one in force.
+fn open_files(limits: &str) -> Option<String> {
+    let line = limits
+        .lines()
+        .find_map(|line| line.strip_prefix("Max open files"))?;
+    line.split_whitespace().next().map(Into::into)
+}
 
 /// What counts after the defaults and what each switch depends on: a misspelled name never reaches the API, and only
 /// shows here. Field by field: never a key, a password, an address or an e-mail.
-pub fn log(auth: &AuthConfig, departures: DepartureSwitches, photos: &PhotoSpace, has_chat: bool) {
+pub fn log(
+    auth: &AuthConfig,
+    departures: DepartureSwitches,
+    photos: &PhotoSpace,
+    has_chat: bool,
+    server: &Server,
+) {
+    let database = server.database.as_ref();
     let on = |is_on: bool| if is_on { "on" } else { "off" };
     let gigabytes = |bytes: i64| bytes / 1_000_000_000;
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
@@ -26,6 +86,26 @@ pub fn log(auth: &AuthConfig, departures: DepartureSwitches, photos: &PhotoSpace
             .map_or("all".into(), |term| term.whole_days().to_string()),
         photos_gb_per_account = gigabytes(photos.account_bytes),
         photos_gb_total = gigabytes(photos.total_bytes),
+        database_role = database.map(|database| database.role.as_str()),
+        database_role_is_superuser = database.map(|database| database.is_superuser),
+        database_role_rewrites_audit = database.map(|database| database.rewrites_audit),
+        database_log = database.map(|database| database.log_verbosity.as_str()),
+        visitor_addresses = database.map(|database| database.visitor_addresses),
+        open_files = server.open_files.as_deref(),
         "settings in force"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_limit_in_force_is_the_first_number() {
+        let limits = "Limit                     Soft Limit           Hard Limit           Units     \n\
+                      Max processes             unlimited            unlimited            processes \n\
+                      Max open files            1024                 524288               files     \n";
+        assert_eq!(open_files(limits).as_deref(), Some("1024"));
+        assert_eq!(open_files(""), None);
+    }
 }
