@@ -54,9 +54,11 @@ export function FormulaForm({
     [engine, id, isNew],
   );
   // Not at each letter: the examples read every formula of the panel again.
-  const { others, names, examples } = useMemo(() => {
-    const others = all.filter((card) => card.id !== id);
-    return { others, names: namesOf(others), examples: examplesFor(id, all) };
+  const { names, examples } = useMemo(() => {
+    // With this formula, as in what is saved: its own title may be what gives a number to the name of another card.
+    const names = namesOf(all);
+    names.delete(id);
+    return { names, examples: examplesFor(id, all) };
   }, [all, id]);
   const [first] = useState(() => (isNew ? "=" : toTyped(start.text ?? "", all)));
   const [typed, setTyped] = useState(first);
@@ -158,7 +160,7 @@ export function FormulaForm({
             })}
             onType={(text, field) => {
               write(text);
-              setSuggested(suggestionsFor(text.slice(0, field.selectionStart ?? text.length), others));
+              setSuggested(suggestionsFor(text.slice(0, field.selectionStart ?? text.length), all, id));
             }}
             onPick={({ text }) => insert(text, suggested?.typed)}
           />

@@ -829,6 +829,29 @@ describe("the editing", () => {
       await waitFor(() => expect(field()).toHaveAccessibleDescription(/depende dela mesma/));
     });
 
+    it("cites the card that was chosen among others with its own title", async () => {
+      const formula = (id: string, text: string): Card => ({ id, kind: "formula", title: "Minha conta", width: 3, height: 4, text, format: "number" });
+      panels = [panelOf([formula("f1", "=1"), formula("f2", "=20"), formula("f3", "=300")])];
+      await edit();
+      await userEvent.click(screen.getAllByRole("button", { name: "Ajustar Minha conta" })[0]);
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=min");
+      expect(within(screen.getByRole("listbox", { name: "Sugestões" })).getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+        expect.stringMatching(/^Minha conta \(2\)/),
+        expect.stringMatching(/^Minha conta \(3\)/),
+        expect.stringMatching(/^MÍNIMO/),
+      ]);
+      await userEvent.keyboard("{Escape}");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=");
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Minha conta \(3\)/, hidden: true }));
+      await waitFor(() => expect(shown()).toHaveTextContent("300"));
+      await press("Aplicar");
+      await press("Pronto");
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0].body.cards[0].text).toBe("={f3}");
+    });
+
     it("waits for the saving when it uses a card that was not read", async () => {
       await edit();
       await press("Pôr cartão");
