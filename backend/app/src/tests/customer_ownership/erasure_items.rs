@@ -1,6 +1,8 @@
 //! Who asks to erase a customer confirms what leaves of the properties with them.
 
-use super::erasure_requests::{ask_to_erase, days_later, rental_ended, rental_of, send_form};
+use super::erasure_requests::{
+    ask_to_erase, days_later, days_later_with, rental_ended, rental_of, send_form,
+};
 use super::*;
 use crate::tests::agency_property_people::{Team, refused};
 use crate::tests::property_authorizations::try_to_give;
@@ -222,4 +224,120 @@ async fn nothing_confirmed_is_left_after_the_erasure(pool: PgPool) {
         .unwrap();
     assert!(emptied);
     assert!(confirmed(&team, rui).await.is_empty());
+}
+
+/// Every row of the customer and of the properties, but for what the wait itself writes.
+async fn everything(pool: &PgPool) -> Value {
+    let mut rows = Vec::new();
+    for table in [
+        "customers.contacts",
+        "customers.deals",
+        "customers.contact_documents",
+        "customers.confirmed_erasures",
+        "customers.activities",
+        "properties.properties",
+        "properties.owners",
+        "properties.documents",
+        "properties.history",
+        "kernel.outbox",
+    ] {
+        let of_table =
+            format!("SELECT coalesce(jsonb_agg(t ORDER BY t::text), '[]') FROM {table} t");
+        let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(of_table));
+        rows.push(of_table.fetch_one(pool).await.unwrap());
+    }
+    Value::Array(rows)
+}
+
+/// Who was told to confirm again.
+async fn told(pool: &PgPool) -> Vec<Uuid> {
+    let told = "SELECT member_id FROM customers.owner_notices WHERE kind = 'erasure_items'";
+    sqlx::query_scalar(told).fetch_all(pool).await.unwrap()
+}
+
+async fn is_erased(pool: &PgPool, table: &str, id: Uuid) -> bool {
+    let erased = format!("SELECT anonymized_at IS NOT NULL FROM {table} WHERE id = $1");
+    let erased = sqlx::query_scalar(sqlx::AssertSqlSafe(erased)).bind(id);
+    erased.fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_came_after_is_never_erased_before_somebody_confirms_it(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let app = app_role_pool(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let first = team.property("agency", team.caio_id, &[rui]).await;
+    let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+
+    let second = team.property("agency", team.caio_id, &[rui]).await;
+    let key = format!("property-documents/{second}.pdf");
+    sqlx::query(
+        "INSERT INTO properties.documents SELECT $1, workspace_id, id, 'floor_plan', 'a.pdf', $2, \
+         'application/pdf', 1, $1, now() FROM properties.properties WHERE id = $1",
+    )
+    .bind(second)
+    .bind(&key)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::default());
+    let put = storage.put(team.agency, &key, PDF.to_vec(), "application/pdf");
+    put.await.unwrap();
+
+    let before = everything(&pool).await;
+    // Told on the first day, and again only some days later.
+    for (day, times) in [(6, 1), (6, 1), (10, 1), (11, 2)] {
+        days_later_with(&app, storage.clone(), day).await;
+        assert_eq!(everything(&pool).await, before);
+        assert!(storage.read(team.agency, &key).await.unwrap().is_some());
+        let told = told(&pool).await;
+        assert_eq!(told.len(), times, "day {day}");
+        assert!(!told.contains(&team.bia_id) && !told.contains(&team.caio_id));
+    }
+
+    let listed = async |session: &str| {
+        let uri = format!("/api/erasure-requests?contact_id={rui}");
+        get_as(&team.router, session, &uri).await.1["data"][0].clone()
+    };
+    assert_eq!(listed(&team.of_ana).await["status"], "open");
+    assert!(listed(&team.of_ana).await["items_waiting_since"].is_string());
+    let of_broker = listed(&team.of_bia).await;
+    assert_eq!(of_broker["items_waiting_since"], Value::Null);
+    assert_eq!(of_broker["waits_for_answer"], json!(false));
+    assert_eq!(of_broker["nobody_can_answer"], json!(false));
+
+    let answered = confirm(&team, &team.of_ana, rui, &[first, second]).await;
+    assert_eq!(answered.0, 204, "{}", answered.1);
+    assert_eq!(
+        listed(&team.of_ana).await["items_waiting_since"],
+        Value::Null
+    );
+    days_later_with(&app, storage.clone(), 11).await;
+    assert!(is_erased(&pool, "customers.contacts", rui).await);
+    for property in [first, second] {
+        assert!(is_erased(&pool, "properties.properties", property).await);
+    }
+    assert!(storage.read(team.agency, &key).await.unwrap().is_none());
+    assert_eq!(told(&pool).await.len(), 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn less_than_what_was_confirmed_is_erased_without_asking(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(&team.of_bia, "Lia da Bia").await;
+    let alone = team.property("agency", team.caio_id, &[rui]).await;
+    let shared = team.property("agency", team.caio_id, &[rui]).await;
+    let asked = ask_to_erase(&team.router, &team.of_ana, rui, &ASKED).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+    let owners = [rui.to_string(), lia.to_string()];
+    let owners = [owners[0].as_str(), owners[1].as_str()];
+    let changed = team.set_owners(&team.of_ana, shared, &owners).await;
+    assert!(changed.0 < 300, "{}", changed.1);
+    days_later(&app_role_pool(&pool).await, 6).await;
+    assert!(is_erased(&pool, "customers.contacts", rui).await);
+    assert!(is_erased(&pool, "properties.properties", alone).await);
+    assert!(!is_erased(&pool, "properties.properties", shared).await);
+    assert!(told(&pool).await.is_empty());
 }

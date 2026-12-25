@@ -133,6 +133,8 @@ pub struct ListedErasure {
     /// None when the reader does not see the customer now.
     pub kept_by: Option<KeptBy>,
     pub question_since: Option<OffsetDateTime>,
+    /// What leaves of the properties changed, and waits to be confirmed again.
+    pub items_since: Option<OffsetDateTime>,
     /// While it waits for an answer: what another closed deal does even if the answer is no.
     pub kept_anyway_until: Option<Date>,
     pub refused_at: Option<OffsetDateTime>,

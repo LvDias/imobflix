@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use shared_kernel::{Encryption, PageRequest, UseCaseError, clock, outbox};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{Acquire, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -92,6 +92,7 @@ pub(super) struct RequestRow {
     is_told: bool,
     created_at: OffsetDateTime,
     question_told_on: Option<Date>,
+    items_told_on: Option<Date>,
     pub(super) is_refused: bool,
     /// The customer left with the broker: only the copy of the agency is erased, and nothing is waited for.
     has_departed: bool,
@@ -174,7 +175,7 @@ async fn lock_request(
         "SELECT contact_id, target, block, document_id, broker_member_id, requested_by_member_id, \
          status, contest_until, attach_until, attachment_key IS NOT NULL AS is_attached, \
          requested_by_user_id, term_told_at IS NOT NULL AS is_told, \
-         created_at, question_told_on, closing_refused_at IS NOT NULL AS is_refused, \
+         created_at, question_told_on, items_told_on, closing_refused_at IS NOT NULL AS is_refused, \
          departed_at IS NOT NULL AS has_departed, agreed_at IS NOT NULL AS is_agreed \
          FROM customers.erasure_requests WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
@@ -217,6 +218,7 @@ struct ShownRow {
     attached_by_member_id: Option<Uuid>,
     retained_until: Option<Date>,
     question_since: Option<OffsetDateTime>,
+    items_since: Option<OffsetDateTime>,
     closing_refused_at: Option<OffsetDateTime>,
     closing_refused_by_member_id: Option<Uuid>,
     closed_at: Option<OffsetDateTime>,
@@ -305,6 +307,7 @@ impl TryFrom<ListedRow> for ListedErasure {
             retained_until: shown.retained_until,
             kept_by: None,
             question_since: shown.question_since,
+            items_since: shown.items_since,
             kept_anyway_until: None,
             refused_at: shown.closing_refused_at,
             refused_by: shown.closing_refused_by_member_id,
@@ -558,8 +561,9 @@ pub(super) async fn retain(
         Kept::Until(from) => Some(from),
     };
     let changed = sqlx::query(
-        "UPDATE customers.erasure_requests SET retained_until = $3 \
-         WHERE workspace_id = $1 AND id = $2 AND retained_until IS DISTINCT FROM $3",
+        "UPDATE customers.erasure_requests SET retained_until = $3, items_since = NULL, \
+         items_told_on = NULL WHERE workspace_id = $1 AND id = $2 \
+         AND (retained_until IS DISTINCT FROM $3 OR items_since IS NOT NULL)",
     )
     .bind(workspace_id)
     .bind(id)
@@ -574,6 +578,32 @@ pub(super) async fn retain(
         tell_member(conn, workspace_id, contact_id, member_id, about, now).await?;
     }
     Ok(true)
+}
+
+/// Told again from time to time, and never to who brought the customer.
+async fn ask_to_confirm_again(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    id: Uuid,
+    row: &RequestRow,
+    people: &AccountPeople,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE customers.erasure_requests SET items_since = coalesce(items_since, $3), \
+         items_told_on = $4 WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(now)
+    .bind(clock::business_date(now))
+    .execute(&mut *conn)
+    .await?;
+    let about = (OwnerNoticeKind::ErasureItems, None);
+    for member_id in people.who_answers(row.broker_member_id, row.requested_by_member_id) {
+        tell_member(conn, workspace_id, row.contact_id, member_id, about, now).await?;
+    }
+    Ok(())
 }
 
 /// Holds the contact, so two requests for the same thing wait for each other here.
@@ -952,6 +982,14 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         let today = clock::business_date(now);
         let items = seen_items(&mut tx, properties, workspace_id, contact_id, shown, today).await?;
         confirmed_erasures::replace(&mut tx, workspace_id, contact_id, &items).await?;
+        sqlx::query(
+            "UPDATE customers.erasure_requests SET items_since = NULL, items_told_on = NULL \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         let change = ErasureChange {
             request_id: id,
             contact_id,
@@ -1089,7 +1127,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
              AND ($3::text IS NULL OR r.status = $3) AND ($4::uuid IS NULL OR r.contact_id = $4) \
              AND (NOT $5 OR (r.status = 'open' AND CASE \
                  WHEN r.broker_member_id = $6 THEN r.contested_at IS NULL AND r.contest_until >= $7 \
-                 ELSE $2 IS NULL AND (r.question_since IS NOT NULL OR (r.contested_at IS NOT NULL AND r.departed_at IS NULL \
+                 ELSE $2 IS NULL AND (r.question_since IS NOT NULL OR r.items_since IS NOT NULL OR (r.contested_at IS NOT NULL AND r.departed_at IS NULL \
                      AND r.attached_at IS NULL AND r.attach_until >= $7)) END))";
         let who = member_of(scope)?;
         let today = clock::business_date(now);
@@ -1406,6 +1444,8 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 return Ok(None);
             }
         }
+        let confirmed = confirmed_erasures::of(&mut tx, workspace_id, contact_id).await?;
+        let mut erasing = tx.begin().await?;
         // Before erasing, which cancels the other requests of the customer.
         sqlx::query(
             "UPDATE customers.erasure_requests SET status = $3, closed_at = $4 \
@@ -1415,7 +1455,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
         .bind(id)
         .bind(status.as_str())
         .bind(now)
-        .execute(&mut *tx)
+        .execute(&mut *erasing)
         .await?;
         let reach = if row.has_departed {
             Reach::OnlyTheAgency
@@ -1424,7 +1464,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 ErasureStatus::Applied => CustomerRequestAnswer::Expired,
                 _ => CustomerRequestAnswer::Cancelled,
             };
-            end_with_the_request(&mut tx, id, answer, now).await?;
+            end_with_the_request(&mut erasing, id, answer, now).await?;
             Reach::Everything
         };
         // Who left has no notices, and what they took is not erased here.
@@ -1437,7 +1477,7 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                     knows_already: &both_sides,
                 };
                 erase(
-                    &mut tx,
+                    &mut erasing,
                     self.properties.as_ref(),
                     workspace_id,
                     contact_id,
@@ -1448,13 +1488,24 @@ impl ErasureRequestRepository for PostgresErasureRequestRepository {
                 .await?
             }
             ErasureTarget::Block(block) => {
-                erase_block(&mut tx, workspace_id, contact_id, block, reach, now).await?;
+                erase_block(&mut erasing, workspace_id, contact_id, block, reach, now).await?;
                 Erased::default()
             }
             ErasureTarget::File(document_id) => {
-                erase_file(&mut tx, workspace_id, document_id, reach, now).await?
+                erase_file(&mut erasing, workspace_id, document_id, reach, now).await?
             }
         };
+        // What was asked or agreed in "Quem saiu" has nothing confirmed yet.
+        let is_confirmed = row.has_departed || row.is_agreed || target != ErasureTarget::Contact;
+        if !is_confirmed && erased.require_shown(&confirmed).is_err() {
+            erasing.rollback().await?;
+            if row.items_told_on.is_none_or(|told| told <= until) {
+                ask_to_confirm_again(&mut tx, workspace_id, id, &row, people, now).await?;
+                tx.commit().await?;
+            }
+            return Ok(None);
+        }
+        erasing.commit().await?;
         let kind = match status {
             ErasureStatus::Applied => OwnerNoticeKind::ErasureApplied,
             _ => OwnerNoticeKind::ErasureFallen,

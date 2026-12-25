@@ -409,7 +409,8 @@ DO $$ BEGIN
           FROM was_customers.owner_notices w JOIN customers.contacts c ON c.id = w.contact_id
           LEFT JOIN customers.deals d ON d.id = w.deal_id
          -- A version from before what who left passes on refuses its notice.
-         WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
+         WHERE (w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL)
+           AND (w.kind <> 'erasure_items' OR to_regclass('customers.confirmed_erasures') IS NOT NULL);
         -- A version from before the notices about a property has no place for them.
         IF EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
