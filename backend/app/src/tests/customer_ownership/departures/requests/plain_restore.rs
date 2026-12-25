@@ -84,7 +84,7 @@ impl Asked {
     }
 
     /// Runs what step 4 of the plain restore does about departures, and returns what it shows.
-    async fn checks_who_left(&self, current: &Asked) -> Vec<String> {
+    pub(super) async fn checks_who_left(&self, current: &Asked) -> Vec<String> {
         let commands = command_between("SELECT format('SELECT ''left after the copy''", "\n   SQL");
         let written = run(&current.pool, commands).await;
         let written: Vec<String> = written.iter().map(|row| row.get(0)).collect();
