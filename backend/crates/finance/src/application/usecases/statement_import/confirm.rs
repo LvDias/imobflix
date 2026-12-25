@@ -736,6 +736,7 @@ mod tests {
         let typed = EntryData {
             date: date!(2026 - 12 - 22),
             amount: cents(20_000),
+            status: EntryStatus::Settled,
             ..scene.company.entry(EntryGroup::Expense)
         };
         let typed = scene.store(&scene.company, typed).await.id();

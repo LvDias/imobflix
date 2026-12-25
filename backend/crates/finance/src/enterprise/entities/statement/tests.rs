@@ -459,8 +459,9 @@ fn already_imported_needs_the_identifier_the_date_and_the_amount() {
 
 #[test]
 fn a_line_whose_entry_waits_again_shows_that_entry_and_any_other_stays_imported() {
+    type Change = fn(&mut EntryData);
     let day = date!(2026 - 12 - 22);
-    let changes: [(fn(&mut EntryData), bool); 6] = [
+    let changes: [(Change, bool); 6] = [
         (|_| {}, true),
         (|data| data.date = date!(2027 - 03 - 10), true),
         (|data| data.amount = cents(9_000), false),

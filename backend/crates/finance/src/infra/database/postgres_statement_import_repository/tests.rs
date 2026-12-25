@@ -791,7 +791,11 @@ async fn two_confirmations_at_once_create_the_entries_once(pool: PgPool) {
 async fn a_confirmation_overtaken_by_its_repetition_gives_the_same_answer(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let id = scene.upload(&ofx(1)).await.statement.id;
-    let entry = scene.store(scene.catalog.entry(EntryGroup::Expense)).await;
+    let created = EntryData {
+        origin: EntryOrigin::Statement,
+        ..scene.catalog.entry(EntryGroup::Expense)
+    };
+    let entry = scene.store(created).await;
     let mut overtaking = scene.pool.begin().await.unwrap();
     sqlx::raw_sql("LOCK TABLE finance.statement_imports IN ACCESS EXCLUSIVE MODE")
         .execute(&mut *overtaking)
