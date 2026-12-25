@@ -1,0 +1,33 @@
+# A push to this branch starts it. Nothing else does.
+name: Backup offsite rehearsal
+on:
+  push:
+    branches: ["local/backup-offsite-rehearsal"]
+permissions:
+  contents: read
+concurrency:
+  group: backup-offsite-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    # `away` alone waits some 15 minutes: that is how long restic insists.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [keys, away]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/backup_offsite_rehearsal.py --check
+      # As root, as the guide says.
+      - run: sudo python3 -u .github/scripts/backup_offsite_rehearsal.py "$GITHUB_SHA" ${{ matrix.scene }}
+      - name: Service logs
+        if: failure()
+        run: |
+          for id in $(docker ps -aq); do
+            docker inspect -f '{{.Name}}' "$id"
+            docker logs --tail 80 "$id" 2>&1
+          done
