@@ -1,6 +1,6 @@
 # Close an account at the request of its owner
 
-For somebody who asks to leave Imobflix, with an individual account or only taking part in accounts of others. Who is or was in an agency is refused. There is no screen for it. Closing takes effect at once and can be undone; the data is erased later, from the 30th day of the request, by a step that does not exist yet.
+For somebody who asks to leave Imobflix, with an individual account or only taking part in accounts of others. Who is or was in an agency is refused. There is no screen for it. Closing takes effect at once and can be undone; from the 30th day of the request the data is erased, by hand and for good: "Erase", below.
 
 ## 1. Confirm who is asking
 
@@ -34,17 +34,44 @@ grep -qx 'COMMIT;' erase-account.sql && { cat erase-account.sql; printf '%s\n' '
 
 ## 5. Write it down outside the database
 
-At once, in the list of closed accounts, kept where the key of the copies is: `account`, `person`, `asked_at` with the time zone, `erase_from` and the last step done (`close` or `reopen`), as the last lines show them, and who of us confirmed the identity and when. `account` may be empty. No name, e-mail or document. **A copy from before the request does not know that the account was closed: after a restore only this list says so.**
+At once, in the list of closed accounts, kept where the key of the copies is: `account`, `person`, `asked_at` with the time zone, `erase_from` and the last step done (`close`, `reopen` or `erase`), as the last lines show them, and who of us confirmed the identity and when. `account` may be empty. No name, e-mail or document. **A copy from before the request does not know that the account was closed: after a restore only this list says so.**
 
 ## If the person changes their mind
 
 Before the data is erased, confirm who is asking again, see the preview of step 3 and run step 4, both with `step=reopen` in place of `step=close`. Then update the list. The account comes back with the same people and the forms that were on. The old sessions and the invitations do not. It refuses when the e-mail or the phone is already confirmed in another sign-up.
+
+## Erase
+
+**There is no way back but a copy.** From the day in `erase_from` of the list:
+
+1. Count the files of the account, with the `account` of the list. If it is empty there is no folder, and this step and the last one do not apply:
+
+   ```
+   docker exec <rustfs container> find /data/imobflix-private/<account> -type f | wc -l
+   ```
+
+2. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses.
+3. Run step 4 with the same two values. **It worked only if it ends with `APPLIED`** and with a day in `erased_at`.
+4. Write `erase` in the list as the last step. The line stays there for as long as a copy from before this day exists.
+5. Two days later, run the command of item 1 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only with `0` tell the person that it is finished.** `No such file or directory` with `0` is right only if item 1 found the folder. With files left, ask for help and delete nothing by hand.
+
+An `ERROR` with `nothing changed` says everything that holds the data:
+
+| It says | What to do |
+|---|---|
+| `the wait ends on …` | wait until that day |
+| `an event of the account was not delivered yet` | wait a few minutes and run it again; if it stays, follow the alert of the stuck queue |
+| `a customer has an open request to be erased` | it is answered first: ask for help |
+| `a deal closed less than 5 years ago`, `a rental is in force or ended less than 5 years ago` | nothing is erased. The account stays closed, and somebody tells the person until when |
+
+What stays: ids, dates and the cost of the chat, with no name; the account and the person, emptied, because the records of others point to them. In the accounts of others the person leaves the team, what they recorded stays with the owner of the account under "Pessoa removida", and the invitations to their address are emptied. The audit of those accounts keeps the address of an invitation as it always did, partly hidden, and gets no record of this departure. An invitation sent to the address after the account closed stays, because it may be for who signs up with it now. The e-mail, the phone and the document are free for a new sign-up. The copies keep the data until they expire.
 
 ## After a restore
 
 Before the site opens, for each person of the list, repeat the last step written there:
 
 - `close`: step 4, with `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`, so that the wait does not start again;
-- `reopen`: step 4 with `step=reopen`.
+- `reopen`: step 4 with `step=reopen`;
+- `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table above, the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase".
 
-`nobody has this id, or the account is already closed`, on a `close`, and `no account waiting to be erased`, on a `reopen`, mean that there is nothing to repeat. Any other `ERROR`: keep the site closed and ask for help.
+`nobody has this id, or the account is already closed`, on a `close`, and `no account waiting to be erased`, on a `reopen`, mean that this step has nothing to repeat; an `erase` still follows its `close`. Any other `ERROR`, except on `erase`: keep the site closed and ask for help.
