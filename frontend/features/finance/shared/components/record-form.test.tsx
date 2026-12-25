@@ -1,0 +1,77 @@
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { afterEach, expect, it, vi } from "vitest";
+import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { createQueryClient } from "@/components/shared/providers";
+import { Toaster } from "@/components/ui/sonner";
+import { RecordForm } from "./record-form";
+import { useLostText } from "./use-lost-text";
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/financeiro/avisos" }));
+
+const book = ["finance", "empresa"];
+const lost = "O que você digitou não foi salvo.";
+
+function Form({ onSave }: { onSave: () => Promise<unknown> }) {
+  const form = useForm({ defaultValues: { name: "" } });
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <RecordForm form={form} onSave={onSave} done="Salvo." headingRef={headingRef} onClose={() => {}}>
+      <input aria-label="Nome" {...form.register("name")} />
+    </RecordForm>
+  );
+}
+
+function Page({ onSave }: { onSave: () => Promise<unknown> }) {
+  const { data } = useQuery({ queryKey: book, queryFn: () => "seen", staleTime: Infinity });
+  useLostText("empresa", true);
+  if (data !== "seen") return <h1>Financeiro</h1>;
+  return (
+    <SheetPage value="empresa">
+      <FormSheet title="Cobrança" open onOpenChange={() => {}}>
+        <Form onSave={onSave} />
+      </FormSheet>
+    </SheetPage>
+  );
+}
+
+afterEach(() => void toast.dismiss());
+
+// What is in the same step reaches the page before React draws any of it.
+it.each([
+  ["the failure, and then the reading", [["failure"], ["reading"]]],
+  ["the failure and the reading at once", [["failure", "reading"]]],
+  ["the reading and the failure at once", [["reading", "failure"]]],
+])("says that what was typed is gone when the book leaves: %s", async (_, steps) => {
+  let fail = () => {};
+  const onSave = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={onSave} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Salvando…" })).toBeInTheDocument());
+  for (const step of steps) {
+    await act(async () => {
+      for (const answer of step) {
+        if (answer === "reading") client.setQueryData(book, "lost");
+        else fail();
+        // The form hears its failure, still in the same turn.
+        for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      }
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+  }
+  expect(await screen.findByText(lost)).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getAllByText(lost)).toHaveLength(1);
+});

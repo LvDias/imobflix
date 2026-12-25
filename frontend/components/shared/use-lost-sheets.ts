@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { hasTypedInSheet, sayTextIsLost } from "./text-loss";
+import { hasTypedInSheet, onSheetRefused, sayTextIsLost } from "./text-loss";
 
 // Longer than the page takes to draw an answer, or itself on the way back.
 const drawn = 100;
@@ -52,6 +52,9 @@ export function useLostSheets(page: string | undefined, isShown: boolean, hears:
     document.addEventListener("submit", forget, true);
     return () => document.removeEventListener("submit", forget, true);
   }, []);
+
+  // The reading that takes the sheet away may have come first, with the page still to draw it.
+  useEffect(() => onSheetRefused(() => look()), []);
 
   // A page left behind may come back without its sheets: what they held is asked before it is hidden.
   useLayoutEffect(() => () => look(), []);

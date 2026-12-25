@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
 import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
-import { useSheetPlace } from "@/components/shared/form-sheet";
+import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 import type { components } from "@/lib/api/schema";
@@ -49,6 +49,7 @@ export function useEnding({
   // The sheet stays as if it were still sending until it goes away.
   const [isFinished, setFinished] = useState(false);
   const placeOf = useSheetPlace();
+  const refused = useSheetRefused();
 
   function end() {
     finished.current = true;
@@ -94,6 +95,7 @@ export function useEnding({
           return;
         }
         const place = placeOf();
+        if (place === "shown") refused();
         if (place === "closed") await leave();
         if (place !== "shown" && error instanceof Error) {
           toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));

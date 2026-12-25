@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheetFooter, useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateDescription, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -81,11 +81,13 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 
   const placeOf = useSheetPlace();
   const describe = useLateDescription();
+  const refused = useSheetRefused();
 
   const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
     const place = placeOf();
+    if (place === "shown") refused();
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
