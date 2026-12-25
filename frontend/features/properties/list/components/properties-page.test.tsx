@@ -247,6 +247,24 @@ describe("in an agency", () => {
     await waitFor(() => expect(lastAsked()).toMatchObject({ captor: caio, may_be_repeated: "true" }));
   });
 
+  it("finds the ones without a captor, for who manages them", async () => {
+    openIn("?captador=ninguem&situacao=todas", manager);
+    await waitFor(() => expect(lastAsked()).toMatchObject({ without_captor: "true", status: "all" }));
+    expect(lastAsked()).not.toHaveProperty("captor");
+    const captor = within(await openFilters()).getByLabelText("Captador");
+    expect(captor).toHaveDisplayValue("Sem captador");
+    await userEvent.selectOptions(captor, "Todos");
+    await waitFor(() => expect(lastAsked()).not.toHaveProperty("without_captor"));
+  });
+
+  it("does not offer it to a broker, nor asks for it from the address", async () => {
+    openIn("?captador=ninguem");
+    await screen.findByRole("table");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    const captor = within(await openFilters()).getByLabelText("Captador");
+    expect(within(captor).queryByRole("option", { name: "Sem captador" })).not.toBeInTheDocument();
+  });
+
   it("offers a broker only what may find something, and ignores the rest in the address", async () => {
     openIn(`?de_quem=dos-corretores&repetido=sim&captador=0193e0a0-0000-7000-8000-0000000000ff`);
     await screen.findByRole("table");

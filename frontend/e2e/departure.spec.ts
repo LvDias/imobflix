@@ -10,6 +10,16 @@ const property = "Apartamento Exemplo ".repeat(10).trim();
 const member = { id: "membro-caio", name: "Caio Teste" };
 const preview: Schemas["DeparturePreviewDto"] = {
   version: "marca",
+  properties: {
+    goes: {
+      data: [{ id: "casa", code: "IM-0007", title: property, city: "Goiânia", has_rental_in_force: true }],
+      total: 130,
+    },
+    held: { data: [{ id: "sala", code: "IM-0003", title: "Sala Exemplo", city: "Goiânia", has_rental_in_force: true }], total: 1 },
+    stays: { data: [{ id: "loja", code: "IM-0004", title: "Loja Exemplo", city: "Goiânia", has_rental_in_force: false }], total: 1 },
+    removed: 2,
+    leaves_private_notes: true,
+  },
   goes: { customers: 21, deals: 8 },
   held: { customers: 1, deals: 2 },
   stays: { customers: 5, deals: 0 },
@@ -137,6 +147,7 @@ for (const width of [320, 360, 1280]) {
         await page.goto("/configuracoes/membros/sair");
         await expect(page.getByText("21 clientes e 8 negócios que você vê")).toBeVisible();
         await expect(page.getByText("Negócio que você não acompanha mais")).toBeVisible();
+        await expect(page.getByRole("region", { name: "Imóveis que vão com você" })).toContainText("Mostrando 1 de 130.");
         await expectAccessible(page, width);
         await shot(page, `sair-${width}-${colorScheme}`);
         const opener = page.getByRole("button", { name: /^Ver o que vai e o que fica de/ });

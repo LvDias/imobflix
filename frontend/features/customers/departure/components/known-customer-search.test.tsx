@@ -26,7 +26,7 @@ beforeEach(() => {
     held_deals: 0, commissions_to_answer: 0, without_commission: 0,
   };
   server.use(
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [] })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties: [] })),
     http.get("*/api/departures/:id/requests", () => {
       reads++;
       return HttpResponse.json({ data: [] });

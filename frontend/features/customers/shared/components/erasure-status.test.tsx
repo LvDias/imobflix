@@ -49,7 +49,7 @@ describe("status of a request to erase", () => {
   it("has no term once the customer left with the broker, only the copy of the agency", async () => {
     const copy = { is_only_agency_copy: true };
     const text = "O cliente saiu com Caio Teste. Este pedido apaga só a cópia que ficou na imobiliária";
-    const container = await shows({ ...copy, ...contested, contest_until: "2027-01-01" }, false, `${text}, em breve.`);
+    const container = await shows({ ...copy, ...contested, contest_until: "2027-01-01" }, false, `${text}.`);
     expect(container).not.toHaveTextContent(/anexar|contest/i);
     await shows({ ...copy, waits_for_answer: true }, false, `${text}.`);
     await shows(copy, true, `${text}.`);

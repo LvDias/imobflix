@@ -8,7 +8,7 @@ import { MoneyField } from "@/components/shared/money-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { useCaptors, usePlaces } from "../../shared/api/use-properties";
 import { keysOf } from "../../shared/options";
-import { cityValue, type City } from "./address-parts";
+import { cityValue, nobody, type City } from "./address-parts";
 
 export const optionsOf = <Option extends string>(labels: Record<Option, string>) =>
   keysOf(labels).map((option) => [option, labels[option]] as const);
@@ -73,10 +73,12 @@ export function PlaceChoices({
 
 export function CaptorChoice({
   captors: { data, isError, isFetching, isLoadingError, refetch },
+  canBeNobody,
   value,
   onChange,
 }: {
   captors: ReturnType<typeof useCaptors>;
+  canBeNobody: boolean;
   value: string | null;
   onChange: (captor: string | null) => void;
 }) {
@@ -89,7 +91,10 @@ export function CaptorChoice({
         all="Todos"
         value={value}
         failed={isError}
-        options={data?.map(({ member_id, name }) => [member_id, name]) ?? []}
+        options={[
+          ...(canBeNobody ? [[nobody, "Sem captador"] as const] : []),
+          ...(data?.map(({ member_id, name }) => [member_id, name] as const) ?? []),
+        ]}
         onChange={onChange}
       />
       {isLoadingError && (

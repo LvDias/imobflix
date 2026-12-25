@@ -30,7 +30,10 @@ vi.mock("@/lib/api/send", async (original) => ({ ...(await original<object>()), 
 
 const broker = ["customer:read", "customer:write", "customer:document"];
 const admin = [...broker, "customer:manage", "member:write"];
+const none = { data: [], total: 0 };
+const noProperties: DeparturePreview["properties"] = { goes: none, held: none, stays: none, removed: 0, leaves_private_notes: false };
 const base: DeparturePreview = {
+  properties: noProperties,
   version: "v1",
   goes: { customers: 12, deals: 8 },
   held: { customers: 2, deals: 2 },
@@ -127,9 +130,21 @@ it.each([
   [{ goes: { customers: 0, deals: 3 }, held: { customers: 0, deals: 0 } }, "Vão com você 3 negócios que você vê, e nenhum cliente.", "Saem 3 negócios."],
   [{ goes: { customers: 0, deals: 1 }, held: { customers: 0, deals: 0 } }, "Vai com você 1 negócio que você vê, e nenhum cliente.", "Sai 1 negócio."],
   [{ goes: { customers: 0, deals: 0 }, held: { customers: 0, deals: 0 } }, "Nenhum cliente vai com você.", "Nenhum cliente sai da imobiliária."],
-])("says what %o does", (amounts, leave, remove) => {
+])("says what %o does", (counts, leave, remove) => {
+  const amounts = { ...counts, properties: noProperties };
   expect(leaveEffect(amounts)).toBe(`Você perde o acesso na hora. ${leave}`);
   expect(removeEffect(amounts, "Caio")).toBe(`Caio perde o acesso na hora. ${remove}`);
+});
+
+it.each([
+  [3, 0, "Vão com você 3 imóveis.", "Saem da imobiliária 3 imóveis."],
+  [1, 2, "Vai com você 1 imóvel. Esperam a retenção acabar 2 imóveis.", "Sai da imobiliária 1 imóvel. Esperam a retenção acabar 2 imóveis."],
+])("says in the confirmation that %i properties go and %i wait", (goes, held, leave, remove) => {
+  const nobody = { customers: 0, deals: 0 };
+  const properties = { ...noProperties, goes: { data: [], total: goes }, held: { data: [], total: held } };
+  const amounts = { goes: nobody, held: nobody, properties };
+  expect(leaveEffect(amounts)).toBe(`Você perde o acesso na hora. Nenhum cliente vai com você. ${leave}`);
+  expect(removeEffect(amounts, "Caio")).toBe(`Caio perde o acesso na hora. Nenhum cliente sai da imobiliária. ${remove}`);
 });
 
 describe("leaving", () => {

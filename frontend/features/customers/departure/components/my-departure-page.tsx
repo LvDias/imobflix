@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
 import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
+import { DepartedProperties } from "./departed-properties";
 import { dealName, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { KnownCustomerSearch } from "./known-customer-search";
@@ -55,6 +56,12 @@ export function MyDeparturePage({ id }: { id: string }) {
       )}
       {departure && <CustomerRequests departureId={id} />}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
+      {departure && data && data.properties.length > 0 && (
+        <Section title="Seus imóveis">
+          <p className="text-sm">Depois da saída, aqui aparece só o código de cada um.</p>
+          <DepartedProperties properties={data.properties} left="saiu com você" />
+        </Section>
+      )}
       {departure && <KnownCustomerSearch departureId={id} />}
     </div>
   );

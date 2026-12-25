@@ -7,7 +7,7 @@ import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
-import type { FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
+import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
 import { MemberDeparturesPage } from "./member-departures-page";
 import { MemberDeparturesLink, WhoLeftHint } from "./member-departures-link";
@@ -70,6 +70,7 @@ const lost: SettledDeal = {
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta.", asked: null, answer: null, answered_on: null };
 
 let deals: SettledDeal[];
+let properties: DepartedProperty[];
 let sent: { path: string; body: unknown }[];
 let refuse: (() => Response) | undefined;
 let found: FoundCustomer[];
@@ -79,16 +80,17 @@ const refused = (message: string) =>
 
 beforeEach(() => {
   deals = [held];
+  properties = [];
   sent = [];
   refuse = undefined;
   found = [{ departure_id: "saida", contact_id: "bia", broker_name: "Caio Teste", left_on: "2026-12-20" }];
   server.use(
     http.get("*/api/departures", () => list([mine])),
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals, properties })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/broker-requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
-    http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals })),
+    http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals, properties })),
     http.post("*/api/member-departures/search", async ({ request }) => {
       sent.push({ path: "search", body: await request.json() });
       return refuse?.() ?? HttpResponse.json({ data: found });
@@ -120,6 +122,36 @@ const confirm = async (name: string) =>
 const openMine = () => renderSignedIn(<><MyDeparturePage id="saida" /><Toaster /></>, []);
 const openTheirs = (permissions = admin) =>
   renderSignedIn(<><MemberDeparturePage id="saida" /><Toaster /></>, permissions, "agency");
+
+describe("the properties of a departure", () => {
+  const both = [{ code: "IM-0002", has_left: true }, { code: "IM-0003", has_left: false }];
+  const lines = async (name: string) =>
+    within(await region(name)).getAllByRole("listitem").map(({ textContent }) => textContent);
+
+  it("are only codes for who left, and nothing for who had none", async () => {
+    const none = openMine();
+    await region("Negócios retidos");
+    expect(screen.queryByRole("region", { name: "Seus imóveis" })).not.toBeInTheDocument();
+    none.unmount();
+    properties = both;
+    openMine();
+    expect(await lines("Seus imóveis")).toEqual(["IM-0002: saiu com você", "IM-0003: espera o fim de uma retenção"]);
+  });
+
+  it.each([
+    ["who manages them", [...admin, "property:read", "property:manage"], true, 1],
+    ["who does not", [...admin, "property:read"], true, 0],
+    ["nobody with Imóveis off", [...admin, "property:read", "property:manage"], false, 0],
+  ])("lead %s to the ones without a captor", async (_, permissions, isOn, links) => {
+    properties = both;
+    renderSignedIn(<MemberDeparturePage id="saida" />, permissions, "agency", isOn);
+    expect(await lines("Imóveis")).toEqual(["IM-0002: saiu da imobiliária", "IM-0003: espera o fim de uma retenção"]);
+    const found = screen.queryAllByRole("link", { name: "Ver imóveis sem captador" });
+    expect(found.map((link) => link.getAttribute("href"))).toEqual(
+      Array(links).fill("/imoveis?captador=ninguem&situacao=todas"),
+    );
+  });
+});
 
 describe("the departures of the person", () => {
   it("are in Segurança only for who left an agency, or when that could not be read", async () => {
@@ -460,7 +492,7 @@ describe("who left, for the agency", () => {
     let release = () => {};
     const waiting = new Promise<void>((resolve) => (release = resolve));
     deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
-    server.use(http.get("*/api/member-departures/:id", () => waiting.then(() => HttpResponse.json({ data: theirs, deals }))));
+    server.use(http.get("*/api/member-departures/:id", () => waiting.then(() => HttpResponse.json({ data: theirs, deals, properties }))));
     await userEvent.click(again);
     await userEvent.click(value);
     release();

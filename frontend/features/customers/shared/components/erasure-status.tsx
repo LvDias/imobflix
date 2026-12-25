@@ -73,10 +73,10 @@ function Term({ request, isBroker }: Props) {
   }
   // The customer left with the broker: nobody contests or attaches any more. A closing still waits for its answer.
   if (request.is_only_agency_copy) {
+    // Never "em breve": it may wait for the copy of a property that went with the broker, and the API does not say so.
     return (
       <p>
-        O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária
-        {waits_for_answer || rented || !isToldWhy ? "." : ", em breve."}
+        O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária.
       </p>
     );
   }
