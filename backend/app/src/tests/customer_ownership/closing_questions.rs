@@ -571,6 +571,41 @@ async fn a_question_says_that_it_is_a_rental_that_keeps_the_data_anyway(pool: Pg
     app.close().await;
 }
 
+/// The no to the closed deal does not erase who is in a rental, and there is no date to tell.
+#[sqlx::test(migrations = false)]
+async fn a_no_about_the_deal_still_waits_for_the_rental(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = complete(&router, &of_bia, "52998224725").await;
+    let sale = sale_of(&router, &of_bia, contact).await;
+    let request = ask(&router, &of_ana, contact).await;
+    rental_of(&pool, workspace_id, contact).await;
+    close(&router, &of_bia, sale).await;
+    sqlx::query("UPDATE customers.erasure_requests SET contest_until = contest_until - 10")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ids = unanswered(&read(&router, &of_ana).await);
+    let no = json!({ "keeps_data": false, "closing_ids": ids, "current_password": PASSWORD });
+    assert_eq!(answer(&router, &of_ana, request, no).await.0, 204);
+    for (years_ago, kept_by, notices) in
+        [(None, "rental_in_force", 0), (Some(4), "ended_rental", 1)]
+    {
+        rental_ended(&pool, years_ago).await;
+        days_later(&app, 0).await;
+        assert!(!is_erased(&pool, contact).await, "{kept_by}");
+        let seen = read(&router, &of_ana).await;
+        assert_eq!(seen["kept_by"], kept_by);
+        assert_eq!(seen["retained_until"].is_string(), years_ago.is_some());
+        assert_eq!(told(&pool, "erasure_retained").await, notices);
+    }
+    rental_ended(&pool, Some(5)).await;
+    days_later(&app, 0).await;
+    assert!(is_erased(&pool, contact).await);
+}
+
 #[sqlx::test(migrations = false)]
 async fn an_answer_after_the_days_to_contest_says_at_once_until_when_the_data_is_kept(
     pool: PgPool,

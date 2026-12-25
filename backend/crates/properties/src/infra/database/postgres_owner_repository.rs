@@ -22,6 +22,15 @@ pub trait OwnerLock: Send + Sync {
         actor: &Actor,
         ids: &[Uuid],
     ) -> Result<(), UseCaseError>;
+
+    /// The same, for who enters a rental: refused while somebody asked to erase their data, unless the
+    /// actor may decide it.
+    async fn hold_for_rental(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<(), UseCaseError>;
 }
 
 pub struct PostgresOwnerRepository {

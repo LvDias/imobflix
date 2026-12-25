@@ -21,6 +21,15 @@ pub(super) struct Before {
     pub(super) is_closed: bool,
     /// Bia removed the customer after the request.
     pub(super) is_removed: bool,
+    /// The person entered a rental after the request.
+    pub(super) rental: Option<Rental>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Rental {
+    InForceBeforeTheTerm,
+    InForceAfterTheTerm,
+    EndedAfterTheTerm,
 }
 
 pub(super) fn fields(block: Option<&'static str>) -> Vec<(&'static str, &'static [u8])> {
@@ -90,6 +99,18 @@ impl Left {
                 "UPDATE customers.contacts SET deleted_at = now()",
             ] {
                 sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+        }
+        if let Some(rental) = before.rental {
+            erasure_requests::rental_of(&pool, workspace_id, contact).await;
+            if rental == Rental::EndedAfterTheTerm {
+                erasure_requests::rental_ended(&pool, Some(4)).await;
+            }
+            if rental != Rental::InForceBeforeTheTerm {
+                let late =
+                    "UPDATE customers.erasure_requests SET contest_until = contest_until - 10";
+                sqlx::query(late).execute(&pool).await.unwrap();
+                erasure_requests::days_later(&app, 0).await;
             }
         }
         let sales: &[Uuid] = if before.is_held { &[sale] } else { &[] };
@@ -299,6 +320,49 @@ async fn a_contest_about_a_held_customer_counts_in_the_agency(pool: PgPool) {
     left.agency_settles(11).await;
     assert_eq!(left.status().await, "fallen");
     assert_eq!(asked.read(left.bia()).await["answer"], "contested");
+}
+
+/// How many days the broker who left has from today in the request of the agency.
+async fn days_to_answer(pool: PgPool, rental: Rental, is_held: bool) -> i32 {
+    let before = Before {
+        is_held,
+        rental: Some(rental),
+        ..Before::default()
+    };
+    let left = Left::begin(pool, before).await;
+    let days = "SELECT contest_until - (now() AT TIME ZONE 'America/Sao_Paulo')::date \
+                FROM customers.erasure_requests WHERE status = 'open'";
+    let (pool, asked) = (&left.asked.pool, &left.asked);
+    if is_held {
+        assert_eq!(
+            left.shown_to_the_agency().await["contest_until"],
+            asked.read(left.bia()).await["answer_until"]
+        );
+    }
+    sqlx::query_scalar(days).fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_held(pool: PgPool) {
+    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, true).await < 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_a_rental_in_force_keeps_gets_no_new_term_when_gone(pool: PgPool) {
+    assert!(days_to_answer(pool, Rental::InForceAfterTheTerm, false).await < 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_that_an_ended_rental_keeps_gets_no_new_term(pool: PgPool) {
+    assert!(days_to_answer(pool, Rental::EndedAfterTheTerm, true).await < 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_still_in_its_term_gets_the_new_one_also_with_a_rental(pool: PgPool) {
+    assert_eq!(
+        days_to_answer(pool, Rental::InForceBeforeTheTerm, true).await,
+        10
+    );
 }
 
 #[sqlx::test(migrations = false)]

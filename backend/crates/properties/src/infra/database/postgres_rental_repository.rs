@@ -43,11 +43,15 @@ impl PostgresRentalRepository {
         update: &RentalUpdate<'_>,
     ) -> Result<(), UseCaseError> {
         let record = update.rental.record();
-        let held = self
-            .owner_lock
-            .hold(conn, update.actor, update.added_parties);
-        held.await.map_err(|error| match error {
-            UseCaseError::NotFound(_) if is_undoing_ending(update) => UseCaseError::Refused(
+        let (actor, ids) = (update.actor, update.added_parties);
+        // Who comes back with the ending was already in the rental.
+        let is_undoing_ending = is_undoing_ending(update);
+        let held = match is_undoing_ending {
+            true => self.owner_lock.hold(conn, actor, ids).await,
+            false => self.owner_lock.hold_for_rental(conn, actor, ids).await,
+        };
+        held.map_err(|error| match error {
+            UseCaseError::NotFound(_) if is_undoing_ending => UseCaseError::Refused(
                 "Uma pessoa desta locação não está mais cadastrada. O encerramento não pode ser desfeito."
                     .into(),
             ),
