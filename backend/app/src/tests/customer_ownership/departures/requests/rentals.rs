@@ -49,7 +49,8 @@ async fn the_term_waits_for_the_rental_and_5_years_more(pool: PgPool) {
 async fn the_yes_waits_for(pool: PgPool, held: &'static str) {
     let (asked, contact) = rented(pool).await;
     rental_ended(&asked.pool, Some(5)).await;
-    let sent = asked.passes_on(&asked.people[1], &contact.to_string(), erasure());
+    let id = contact.to_string();
+    let sent = asked.passes_on(&asked.people[1], &id, erasure());
     assert_eq!(sent.await, SENT);
     let mut rental = asked.pool.begin().await.unwrap();
     sqlx::query(held).execute(&mut *rental).await.unwrap();
@@ -79,7 +80,8 @@ async fn a_yes_waits_for_a_rental_that_changes_and_keeps_the_data(pool: PgPool) 
 async fn a_rental_that_comes_after_the_yes_finds_the_person_erased(pool: PgPool) {
     let (asked, contact) = rented(pool).await;
     rental_ended(&asked.pool, Some(5)).await;
-    let sent = asked.passes_on(&asked.people[1], &contact.to_string(), erasure());
+    let id = contact.to_string();
+    let sent = asked.passes_on(&asked.people[1], &id, erasure());
     assert_eq!(sent.await, SENT);
     let mut held = asked.pool.begin().await.unwrap();
     sqlx::query("SELECT 1 FROM properties.properties FOR UPDATE")
