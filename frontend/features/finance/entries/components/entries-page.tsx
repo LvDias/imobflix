@@ -77,6 +77,20 @@ function Entries({
   const query = useEntries(book.id, toEntryQuery(filters, period, page));
   const filtered = countOf(filters, filterNames) > 0;
   const total = query.isPlaceholderData || query.isError ? undefined : query.data?.meta.total;
+  const searched = filters.busca !== "" && !filters.comissao;
+  const widerSearches = widerPeriods(period).map(({ year }) => (
+    <Button
+      key={year}
+      variant="outline"
+      className="h-11 md:h-9"
+      onClick={() => {
+        void setAddress({ ano: String(year), mes: wholeYear, pagina: null }, { history: "push" });
+        headingRef.current?.focus();
+      }}
+    >
+      Buscar em todo o ano de {year}
+    </Button>
+  ));
   const openPage = (next: number) => {
     goTo(next);
     headingRef.current?.focus();
@@ -113,7 +127,6 @@ function Entries({
           {({ data, meta, totals }) => {
             const pages = Math.max(1, Math.ceil(meta.total / entriesPerPage));
             if (meta.total === 0) {
-              const searched = filters.busca !== "" && !filters.comissao;
               const others = countOf({ ...filters, busca: "" }, filterNames) > 0;
               return filtered ? (
                 <EmptyState
@@ -128,20 +141,7 @@ function Entries({
                   }
                   action={
                     <div className="flex flex-wrap justify-center gap-2">
-                      {searched &&
-                        widerPeriods(period).map(({ year }) => (
-                          <Button
-                            key={year}
-                            variant="outline"
-                            className="h-11 md:h-9"
-                            onClick={() => {
-                              void setAddress({ ano: String(year), mes: wholeYear, pagina: null }, { history: "push" });
-                              headingRef.current?.focus();
-                            }}
-                          >
-                            Buscar em todo o ano de {year}
-                          </Button>
-                        ))}
+                      {searched && widerSearches}
                       <Button
                         variant="outline"
                         className="h-11 md:h-9"
@@ -199,6 +199,12 @@ function Entries({
                 />
                 {pages > 1 && (
                   <Pagination page={meta.page} totalPages={pages} total={meta.total} onPageChange={openPage} />
+                )}
+                {searched && !period.wholeYear && (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">Esta busca olhou só {periodLabel(period)}.</p>
+                    <div className="flex flex-wrap gap-2">{widerSearches}</div>
+                  </div>
                 )}
               </div>
             );

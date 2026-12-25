@@ -328,6 +328,27 @@ test("a search with nothing in January looks in the year before, at 320 px with 
   await expect(page).toHaveURL(/ano=2026&mes=todos/);
 });
 
+test("a search that finds something in the month offers the whole year below it, at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  await visit(page, `${december}&busca=Aluguel`, 320);
+  await page.route(/\/entries\?/, (route) => {
+    const totals = { income: 0, expense: 50_000, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+    const found = new URL(route.request().url()).searchParams.has("month") ? entries.slice(1, 2) : entries;
+    return route.fulfill({ json: { data: found, meta: { page: 1, per_page: 20, total: found.length }, totals } });
+  });
+  await page.reload();
+  await expect(button(page, "Lançamento dois")).toBeVisible();
+  await expect(page.getByText("Esta busca olhou só dezembro de 2026.")).toBeVisible();
+  await expectNothingLost(page);
+  const wider = button(page, "Buscar em todo o ano de 2026");
+  await expectInReach(wider);
+  await expectAccessible(page, 320);
+  await wider.press("Enter");
+  await expect(page.getByRole("heading", { name: "Lista de lançamentos" })).toBeFocused();
+  await expect(button(page, "Lançamento n0")).toBeVisible();
+  await expect(wider).toHaveCount(0);
+});
+
 test("the sheet gives the focus back to what opened it", async ({ page }) => {
   await visit(page, december, 1280);
   const row = button(page, "Lançamento dois");

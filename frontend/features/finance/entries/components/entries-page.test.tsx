@@ -193,6 +193,29 @@ describe("a search that finds nothing in the period", () => {
     expect(screen.getByText("1 lançamento.")).toBeInTheDocument();
   });
 
+  it("offers the whole year below what it found in the month, and not again in the year", async () => {
+    scene.entries = [entryOf("a")];
+    openEntries("?livro=empresa&ano=2026&mes=12&busca=luz&situacao=aguardando");
+    const found = await screen.findByRole("button", { name: "Lançamento a" });
+    expect(screen.getByText("Esta busca olhou só dezembro de 2026.")).toBeInTheDocument();
+    expect(offers()).toEqual([inYear(2026)]);
+    const offer = screen.getByRole("button", { name: inYear(2026) });
+    expect(found.compareDocumentPosition(offer)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(offer);
+    await waitFor(() =>
+      expect(lastSearch()).toEqual({ year: "2026", page: "1", per_page: "20", text: "luz", status: "pending" }),
+    );
+    expect(screen.getByRole("heading", { name: "Lista de lançamentos" })).toHaveFocus();
+    await waitFor(() => expect(offers()).toEqual([]));
+  });
+
+  it("offers no other year below a list without a search", async () => {
+    scene.entries = [entryOf("a")];
+    openEntries("?livro=empresa&ano=2026&mes=12&situacao=aguardando");
+    await screen.findByRole("button", { name: "Lançamento a" });
+    expect(offers()).toEqual([]);
+  });
+
   it("offers no other year without a search", async () => {
     scene.entries = [];
     openEntries("?livro=empresa&ano=2026&mes=12&situacao=aguardando");
