@@ -24,6 +24,12 @@ const authorizationTexts: Record<NonNullable<PropertyArrival["authorization"]>, 
     "A autorização foi dada quando você estava na imobiliária. Confira com o proprietário se continua valendo.",
 };
 
+const fileNames: Record<string, string | undefined> = {
+  authorization: "Autorização assinada",
+  contract: "Contrato de locação",
+  inspection: "Vistoria",
+};
+
 // Loading or failing says nothing: almost none arrived, and the record must stay as it is for the others.
 export function PropertyArrivalCard({ property }: { property: Property }) {
   const { data: arrival } = usePropertyArrival(property.id);
@@ -76,7 +82,7 @@ function Arrived({ property, arrival }: { property: Property; arrival: PropertyA
 
 function ToReview({ property, arrival }: { property: Property; arrival: PropertyArrival }) {
   const canSeeCustomers = useCurrentUser().data?.workspace?.permissions.includes("customer:read");
-  const { authorization, has_rental_without_party, missing_files_count: missing } = arrival;
+  const { authorization, has_rental_without_party, missing_files, missing_files_count: missing } = arrival;
   return (
     <ul className="space-y-4 wrap-anywhere">
       <li>O código agora é {property.code}. As anotações internas não vieram.</li>
@@ -95,6 +101,13 @@ function ToReview({ property, arrival }: { property: Property; arrival: Property
         <li>
           {missing === 1 ? "1 arquivo não veio." : `${missing} arquivos não vieram.`} Peça de novo a quem assinou ou ao
           proprietário.
+          {missing_files.length > 0 && (
+            <ul className="list-disc pl-5">
+              {missing_files.map((kind, index) => (
+                <li key={index}>{fileNames[kind] ?? "Outro arquivo"}</li>
+              ))}
+            </ul>
+          )}
         </li>
       )}
       {has_rental_without_party && (

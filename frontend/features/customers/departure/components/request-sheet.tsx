@@ -23,7 +23,7 @@ import type { SheetControl } from "@/features/customers/shared/components/use-sh
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import { useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
-import { isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { answerSent, isInAgency, isOneItem, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
 import { UnsureFailure } from "./unsure-failure";
 
 export type RequestAction = "erase" | "contest";
@@ -91,8 +91,9 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
   const submit = form.handleSubmit(async ({ current_password }) => {
     setFailure(undefined);
     waitForAnswer(true);
+    let answered: Awaited<ReturnType<typeof answerRequest>>;
     try {
-      await answerRequest(request.id, { answer: "done", current_password, saw_arrival: request.has_arrived });
+      answered = await answerRequest(request.id, { answer: "done", current_password, saw_arrival: request.has_arrived });
     } catch (error) {
       if (mayHaveChanged(error)) void reload();
       else waitForAnswer(false);
@@ -101,7 +102,8 @@ function EraseForm({ departureId, request, hasProperties, waitForAnswer, onDone 
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
-    toast.success(!erases ? "Resposta enviada." : isInAgency(request) ? "Pedido para apagar enviado." : "Dados apagados.");
+    const erasedNow = isInAgency(request) ? "Pedido para apagar enviado." : "Dados apagados.";
+    toast.success(!erases ? "Resposta enviada." : ((answered && answerSent(answered)) ?? erasedNow));
     await reload();
     // An answer that is late must not close the sheet of another request.
     if (document.getElementById(id)) onDone();

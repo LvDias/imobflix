@@ -33,9 +33,12 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **Imobiliária:** the name starts empty, with the help "O nome da sua imobiliária."; no "Titular da conta", only "CNPJ": "Usamos o CNPJ para identificar a imobiliária e evitar contas repetidas. Ele é privado e não aparece nos anúncios." A name already typed stays when the kind changes; a CPF is cleared. Back to "Corretor individual" with no document typed, it starts on CPF again.
 - Turned off with the form open (403 `agency_unavailable`): alert "Ainda não é possível criar conta de imobiliária.", and the kind stays on the screen, to be changed.
 
+- **From what waits after leaving an agency** (`?tipo=individual`) †: "Corretor individual" comes chosen, with "Os clientes e imóveis que esperam por você chegam só na conta individual." in place of its description. The person may still choose the other one.
+- **Something waits** (`GET /departures`, only with `departures_enabled`) †, below the title, also for who has another account open, and never when creating an agency from the list of accounts: "**{3 clientes e 2 imóveis} esperam por você.** Crie a conta individual para receber.", the sum of every departure, and "Ver sua saída", or "Ver suas saídas" when more than one has something.
+
 ## Another account
 
-`/criar-conta?tipo=imobiliaria` or `?tipo=individual`, from the list of accounts, for who has one open. Without an account `tipo` is ignored, except by the title of the tab, which the server writes without knowing the person; with one, an address that is not offered to the person goes to `/`. This is decided once, when the page first knows the person.
+`/criar-conta?tipo=imobiliaria` or `?tipo=individual`, from the list of accounts, for who has one open. Without an account `tipo=imobiliaria` is ignored, except by the title of the tab, which the server writes without knowing the person; with one, an address that is not offered to the person goes to `/`. This is decided once, when the page first knows the person.
 
 - "Voltar" to `/`; title and button "Criar imobiliária" or "Criar conta individual"; "Esta conta fica separada das suas outras. Só quem for convidado para ela vê o que for cadastrado nela. Não dá para mudar o tipo depois." No "Tipo da conta" and nothing below the form.
 - **Result:** "A conta está pronta", "Ela já aparece na sua lista de contas. Você continua na conta atual até trocar.", then "Conta nova" and "Conta atual" with the whole name, kind and role. "Abrir a conta" / "Trocando…" and "Ficar na conta atual", each described to screen readers by the account it is about. The API answers the same for an account the person already owned, so the title does not say "criada". Without an active account, only "Abrir a conta".

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { newAccounts } from "@/components/shared/account-kind";
 import { useSwitchAccount, type Account } from "@/components/shared/account-list";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -35,8 +36,10 @@ export function progressText({ arrived, total }: Counted, words: Words = custome
   return `${arrived === 1 ? "Chegou" : "Chegaram"} ${arrived} de ${count(total, words)}.`;
 }
 
-export function waitingText(departure: MyDeparture) {
-  const [people, places] = [customersOf(departure), propertiesOf(departure)].map(({ arrived, total }) => total - arrived);
+export function waitingText(...departures: MyDeparture[]) {
+  const [people, places] = [customersOf, propertiesOf].map((countOf) =>
+    departures.map(countOf).reduce((sum, { arrived, total }) => sum + total - arrived, 0),
+  );
   const parts = [people > 0 && count(people, customers), places > 0 && count(places, properties)].filter(Boolean);
   return `${parts.join(" e ")} ${people + places === 1 ? "espera" : "esperam"} por você.`;
 }
@@ -44,7 +47,7 @@ export function waitingText(departure: MyDeparture) {
 export function CreateAccount() {
   return (
     <Button asChild className={buttonClass}>
-      <Link href="/criar-conta?tipo=individual">Criar conta individual</Link>
+      <Link href={newAccounts.individual.path}>Criar conta individual</Link>
     </Button>
   );
 }
@@ -209,8 +212,8 @@ export function MyProperties({ departure, rows }: { departure: MyDeparture; rows
       </ul>
       {waiting > 0 && (
         <p className="text-sm">
-          Um imóvel chega depois dos clientes ligados a ele. O que tem locação em vigor ainda não pode ser copiado. As
-          fotos chegam depois do imóvel, uma a uma.
+          Um imóvel chega depois dos clientes ligados a ele. As fotos chegam depois do imóvel, uma a uma. Um
+          imóvel com locação em vigor ainda não chega à sua conta. Por enquanto, não há nada que você possa fazer aqui.
         </p>
       )}
       {departure.is_late && people.total === 0 && <Late withProperties />}

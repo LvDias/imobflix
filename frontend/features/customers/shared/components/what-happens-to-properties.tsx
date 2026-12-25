@@ -13,7 +13,9 @@ type Preview = Pick<
   | "kept_property_files"
   | "kept_property_photos"
   | "rentals_with_money"
->;
+> &
+  // Not in what an agency confirms: nothing is on the way to one.
+  Partial<Pick<components["schemas"]["AnonymizationPreviewDto"], "erases_waiting_files">>;
 type AuthorizationCount = Preview["kept_property_authorizations"][number];
 type OwnedProperty = Preview["properties"][number];
 
@@ -28,6 +30,11 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
   return (
     <>
       <Properties id={id} preview={preview} />
+      {preview.erases_waiting_files && (
+        <p id={`${id}-waiting`}>
+          As fotos e os arquivos dos imóveis desta pessoa que ainda estão chegando da imobiliária também são apagados.
+        </p>
+      )}
       <Authorizations id={`${id}-authorizations`} preview={preview} />
       <RentalFiles id={`${id}-rentals`} preview={preview} />
       <RentalMoney id={`${id}-money`} preview={preview} />

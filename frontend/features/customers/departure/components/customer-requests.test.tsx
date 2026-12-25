@@ -28,6 +28,7 @@ const waiting: CustomerRequest = {
   is_attached: false,
   contested_before: false,
   has_own_erasure_request: false,
+  waits_for_rental: false,
 };
 const closed = { customer_name: null, note: null, answer_until: null, answered_on: "2026-12-23" };
 
@@ -183,6 +184,37 @@ describe("the requests of customers who left", () => {
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Já apaguei" }));
     expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { kept_until: "2031-06-01" },
+      "Resposta enviada. Os dados ficam guardados até 01/06/2031.",
+      "Por causa de uma locação encerrada, os dados ficam guardados até 01/06/2031 e depois são apagados. Eles não vão para a sua conta.",
+    ],
+    [
+      { waits_for_rental: true },
+      "Resposta enviada. Os dados são apagados depois que a locação acabar.",
+      "Por causa de uma locação em vigor, os dados só podem ser apagados depois que ela acabar. Eles não vão para a sua conta.",
+    ],
+  ])("does not say that the data was erased while a rental keeps it: %o", async (kept, toast, text) => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => {
+      requests = [
+        { ...waiting, ...closed, ...kept, answer: "done" },
+        { ...waiting, ...closed, ...kept, id: "vencido", answer: "expired" },
+      ];
+      return HttpResponse.json({ data: { kept_until: null, waits_for_rental: false, ...kept } });
+    };
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await screen.findByText(toast)).toBeInTheDocument();
+    const [done, expired] = (await section()).getAllByRole("listitem");
+    await waitFor(() => expect(done).toHaveTextContent(`Você mandou apagar em 23/12/2026.${text}`));
+    expect(expired).toHaveTextContent(`Encerrado em 23/12/2026, sem uma resposta sua.${text}`);
+    expect(screen.queryByText(/Dados apagados|Você apagou|foram apagados/)).not.toBeInTheDocument();
   });
 
   it("says what each situation changes", async () => {

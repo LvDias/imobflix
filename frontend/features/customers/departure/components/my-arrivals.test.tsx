@@ -182,7 +182,7 @@ describe("on Início", () => {
     departure = { ...nothing, customers_waiting: 1, customers_arrived: 4, properties_total: 2 };
     const { client, container } = open(<MyArrivalsBlock />);
     const shown = await region("Clientes de Imobiliária Exemplo");
-    expect(shown.getByText("Chegaram 4 de 5 clientes.")).toBeInTheDocument();
+    expect(shown.getByText("Seus clientes estão chegando: 4 de 5. Isso pode levar algumas horas. Você não precisa fazer nada e já pode usar a conta.")).toBeInTheDocument();
     expect(shown.getByRole("link", { name: "Ver saída" })).toHaveAttribute("href", "/configuracoes/seguranca/saidas/saida");
     departure = { ...nothing, customers_arrived: 5, properties_total: 2 };
     await client.invalidateQueries();
