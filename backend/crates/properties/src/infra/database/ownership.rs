@@ -249,7 +249,8 @@ async fn advance(
     Ok(())
 }
 
-/// What the merged customer owned, authorized and rented becomes of the one that stays.
+/// What the merged customer owned, authorized and rented becomes of the one that stays. Its only refusal is of a rental
+/// in force between the two, and names the property.
 pub async fn move_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -257,6 +258,7 @@ pub async fn move_owner(
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
     lock_owned(conn, workspace_id, removed).await?;
+    rentals::refuse_both_sides(conn, workspace_id, [kept, removed]).await?;
     let mut moved: Vec<Uuid> = sqlx::query_scalar(
         "WITH gone AS (DELETE FROM properties.owners WHERE workspace_id = $1 AND contact_id = $3 \
          RETURNING property_id, linked_by_member_id, linked_at), \

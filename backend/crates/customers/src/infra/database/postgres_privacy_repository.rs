@@ -38,6 +38,10 @@ use crate::enterprise::value_objects::retention;
 
 const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
+/// To who may not see the property, so the answer never says that there is one.
+const CANNOT_MERGE_NOW: &str =
+    "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador.";
+
 const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
 
 pub struct PostgresPrivacyRepository {
@@ -278,7 +282,12 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         let pair = [kept_id, removed_id];
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
-        moved.await?;
+        moved.await.map_err(|error| match error {
+            UseCaseError::Refused(_) if scope.only_member().is_some() => {
+                UseCaseError::Refused(CANNOT_MERGE_NOW.into())
+            }
+            error => error,
+        })?;
         let notice = Notice {
             previous: Some((
                 &self.encryption,
