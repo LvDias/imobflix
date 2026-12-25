@@ -526,15 +526,21 @@ async function readNumbers(context: BrowserContext, active: Account, other: Acco
   const expense = (id: string, filter: Schemas["DashboardFilterDto"]): Schemas["DashboardAskDto"] => ({
     id, source: "finance_results", measures: ["expense"], period: "this_month", filter,
   });
+  const available = (id: string, book_id: string, card_id: string): Schemas["DashboardAskDto"] => ({
+    id, source: "credit_card", measures: ["available"], filter: { book_id, card_id },
+  });
   const cards = [
     count("customers", "customers"),
     count("deals", "open_deals"),
     count("stage", "open_deals", { stage_id: active.ids.stages }),
     expense("book", { book_id: active.book }),
     expense("category", { book_id: active.book, category_id: active.categories.expense }),
+    available("card", active.book, active.ids.cards),
     count("their-stage", "open_deals", { stage_id: other.ids.stages }),
     expense("their-book", { book_id: other.book }),
     expense("their-category", { book_id: active.book, category_id: other.categories.expense }),
+    available("their-card", active.book, other.ids.cards),
+    available("their-card-and-book", other.book, other.ids.cards),
   ];
   const numbers = await send<Schemas["DashboardNumbersDto"][]>(context, "POST", "/dashboard-numbers", { cards });
   const lists = await Promise.all(["/contacts", "/deals"].map((path) => get<unknown[]>(context, `${path}?per_page=100`)));
@@ -544,8 +550,10 @@ async function readNumbers(context: BrowserContext, active: Account, other: Acco
     ["stage", "ok", 0],
     ["book", "ok", 100],
     ["category", "ok", 100],
-    ...["their-stage", "their-book", "their-category"].map((id) => [id, "no_access", undefined]),
+    ["card", "ok", 500_000],
+    ...["their-stage", "their-book", "their-category", "their-card", "their-card-and-book"].map((id) => [id, "no_access", undefined]),
   ]);
+  expect(numbers.flatMap(({ credit_card }) => credit_card?.name ?? [])).toEqual([`Cartão ${active.mark}`]);
   for (const text of [other.mark, other.name]) expect(JSON.stringify(numbers)).not.toContain(text);
   return { cards };
 }
@@ -596,6 +604,7 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
   expect((await sendFile(context, { contact_id: contact }, `contrato-${mark}.pdf`)).status()).toBe(201);
   const entry = await createEntry(context, book, { category: "Marketing", date: today, amount: 100, description: `Gasto ${mark}` });
+  ids.cards = await create(`/finance/books/${book.id}/cards`, { name: `Cartão ${mark}`, limit: 500_000, closing_day: 10, due_day: 20 });
   const charge = await create(`/finance/books/${book.id}/charges`, {
     action_id: randomUUID(), name: `Cobrança ${mark}`, payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
     category: book.category("Marketing"), responsible: member.id, notify: true, paid_until: "2026-09-10",

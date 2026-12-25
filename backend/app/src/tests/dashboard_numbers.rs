@@ -163,32 +163,33 @@ async fn the_cards_of_finance_show_the_numbers_of_its_screens(pool: PgPool) {
     app.close().await;
 }
 
-/// The credit card, bought with `amount` on each day.
-async fn bought(
+async fn new_card(router: &Router, session: &str, book: &str, name: &str) -> Value {
+    let card = json!({ "name": name, "limit": 100_000, "closing_day": 10, "due_day": 20, "last_digits": "4321" });
+    let uri = format!("/api/finance/books/{book}/cards");
+    let (status, card) = call(router, session, "POST", &uri, card).await;
+    assert_eq!(status, 201, "{card}");
+    card["data"]["id"].clone()
+}
+
+async fn buy(
     router: &Router,
     session: &str,
     book: &str,
-    name: &str,
-    of: &[(time::Date, i64)],
-) -> Value {
+    card: &Value,
+    day: time::Date,
+    amount: i64,
+) {
     let base = format!("/api/finance/books/{book}");
-    let card = json!({ "name": name, "limit": 100_000, "closing_day": 10, "due_day": 20, "last_digits": "4321" });
-    let (status, card) = call(router, session, "POST", &format!("{base}/cards"), card).await;
-    assert_eq!(status, 201, "{card}");
     let catalog = read(router, session, &format!("{base}/catalog")).await;
     let mut categories = catalog["data"]["categories"].as_array().unwrap().iter();
     let category = categories.find(|category| category["group"] == "expense");
-    let category = &category.unwrap()["id"];
-    for (day, amount) in of {
-        let entry = json!({
-            "action_id": Uuid::now_v7(), "date": day.to_string(), "description": "Compra inventada",
-            "category": category, "payment_method": "credit_card", "card": card["data"]["id"],
-            "amount": amount, "status": "pending", "frequency": "once",
-        });
-        let made = call(router, session, "POST", &format!("{base}/entries"), entry).await;
-        assert_eq!(made.0, 201, "{}", made.1);
-    }
-    card["data"].clone()
+    let entry = json!({
+        "action_id": Uuid::now_v7(), "date": day.to_string(), "description": "Compra inventada",
+        "category": category.unwrap()["id"], "payment_method": "credit_card", "card": card,
+        "amount": amount, "status": "pending", "frequency": "once",
+    });
+    let (status, answer) = call(router, session, "POST", &format!("{base}/entries"), entry).await;
+    assert_eq!(status, 201, "{answer}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -199,10 +200,19 @@ async fn a_credit_card_shows_what_its_screen_does(pool: PgPool) {
     let (book, _) = business_book(&router, &session).await;
     let id = book.as_str().unwrap();
     let today = clock::business_date(clock::now());
+    let long_ago = today - time::Duration::days(100);
+    let accounts = format!("/api/finance/books/{id}/accounts");
+    let account = json!({ "name": "Conta inventada" });
+    let (status, account) = call(&router, &session, "POST", &accounts, account).await;
+    assert_eq!(status, 201, "{account}");
+    let account = &account["data"]["id"];
+
     // One late invoice and the open one, which together exceed the limit.
-    let days = [(today - time::Duration::days(100), 30_000), (today, 90_000)];
-    let blue = bought(&router, &session, id, "Azul", &days).await["id"].clone();
-    let green = bought(&router, &session, id, "Verde", &[]).await["id"].clone();
+    let blue = new_card(&router, &session, id, "Azul").await;
+    buy(&router, &session, id, &blue, long_ago, 30_000).await;
+    buy(&router, &session, id, &blue, today, 90_000).await;
+    let green = new_card(&router, &session, id, "Verde").await;
+    buy(&router, &session, id, &green, today, 7_000).await;
     let uri = format!("/api/finance/books/{id}/cards");
     let shown = async || {
         let cards = json!([
@@ -222,40 +232,62 @@ async fn a_credit_card_shows_what_its_screen_does(pool: PgPool) {
             assert_eq!((&card["from"], &card["rows"]), (&Value::Null, &Value::Null));
             assert_eq!(card["columns"][0]["previous_total"], Value::Null);
         }
-        assert_eq!(total(&read_now[2]), 0);
         assert_eq!(read_now[1]["columns"][0]["label"], "Disponível");
-        read_now[..2].to_vec()
+        read_now
     };
 
     let late = shown().await;
+    let invoice = |card: &Value| card["credit_card"]["invoice"].clone();
     assert_eq!(total(&late[0]), 30_000);
     assert_eq!(late[0]["columns"][0]["label"], "Fatura");
     assert_eq!(late[0]["unit"], "cents");
-    assert_eq!(late[0]["credit_card"]["invoice"]["status"], "late");
+    assert_eq!(invoice(&late[0])["status"], "late");
     assert_eq!(total(&late[1]), -20_000);
+    assert_eq!(total(&late[2]), 7_000);
 
     // Paid, it gives its place to the open one.
-    let closing = late[0]["credit_card"]["invoice"]["closing_on"]
-        .as_str()
-        .unwrap();
-    let accounts = format!("/api/finance/books/{id}/accounts");
-    let account = json!({ "name": "Conta inventada" });
-    let (status, account) = call(&router, &session, "POST", &accounts, account).await;
-    assert_eq!(status, 201, "{account}");
+    let closing = invoice(&late[0])["closing_on"].clone();
     let pay = format!(
-        "{uri}/{}/invoices/{closing}/payments",
-        blue.as_str().unwrap()
+        "{uri}/{}/invoices/{}/payments",
+        blue.as_str().unwrap(),
+        closing.as_str().unwrap()
     );
-    let payment = json!({ "action_id": Uuid::now_v7(), "total": 30_000,
-        "account": account["data"]["id"], "date": today.to_string() });
+    let payment = json!({ "action_id": Uuid::now_v7(), "total": 30_000, "account": account,
+        "date": today.to_string() });
     let (status, answer) = call(&router, &session, "POST", &pay, payment).await;
     assert!(status.is_success(), "{answer}");
     let open = shown().await;
-    assert_eq!(open[0]["credit_card"]["invoice"]["status"], "open");
-    assert_eq!(
-        (total(&open[0]), total(&open[1])),
-        (&json!(90_000), &json!(10_000))
-    );
+    assert_eq!(invoice(&open[0])["status"], "open");
+    assert_eq!(total(&open[0]), 90_000);
+    assert_eq!(total(&open[1]), 10_000);
+
+    // What enters after the payment is what is left to pay, and never the whole invoice.
+    buy(&router, &session, id, &blue, long_ago, 5_000).await;
+    let part = shown().await;
+    assert_eq!(invoice(&part[0])["total"], 35_000);
+    assert_eq!(total(&part[0]), 5_000);
+
+    // By hand, because an open invoice is not paid on the screen: all settled, there is nothing to pay.
+    let paid = "WITH payment AS (INSERT INTO finance.invoice_payments \
+         (id, workspace_id, book_id, card_id, closing_on, paid_on, account_id) \
+         SELECT gen_random_uuid(), workspace_id, book_id, card_id, $2::date, $3, $4 \
+         FROM finance.entries WHERE card_id = $1 RETURNING id) \
+         UPDATE finance.entries SET status = 'settled', invoice_payment_id = payment.id \
+         FROM payment WHERE card_id = $1";
+    let id_of = |value: &Value| value.as_str().unwrap().parse::<Uuid>().unwrap();
+    let closing = invoice(&part[2])["closing_on"].clone();
+    let done = sqlx::query(paid)
+        .bind(id_of(&green))
+        .bind(closing.as_str().unwrap())
+        .bind(today)
+        .bind(id_of(account))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+    let settled = shown().await;
+    assert_eq!(invoice(&settled[2])["total"], 7_000);
+    assert_eq!(total(&settled[2]), 0);
     app.close().await;
 }
 
@@ -269,12 +301,12 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
     let (book, _) = business_book(&router, &of_ana).await;
     let (of_other, _) = business_book(&router, &of_bia).await;
     let id = book.as_str().unwrap();
-    let card = bought(&router, &of_ana, id, "Azul", &[]).await;
-    let removed = bought(&router, &of_ana, id, "Verde", &[]).await;
-    let foreign = bought(&router, &of_bia, of_other.as_str().unwrap(), "Azul", &[]).await;
+    let card = new_card(&router, &of_ana, id, "Azul").await;
+    let removed = new_card(&router, &of_ana, id, "Verde").await;
+    let foreign = new_card(&router, &of_bia, of_other.as_str().unwrap(), "Azul").await;
     let uri = format!(
         "/api/finance/books/{id}/cards/{}",
-        removed["id"].as_str().unwrap()
+        removed.as_str().unwrap()
     );
     let (status, answer) = call(&router, &of_ana, "DELETE", &uri, json!({})).await;
     assert!(status.is_success(), "{answer}");
@@ -285,16 +317,13 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
         let read = numbers(&router, session, json!([asked])).await;
         read[0].clone()
     };
-    assert_eq!(
-        reading(&of_ana, of(&book, &card["id"])).await["state"],
-        "ok"
-    );
-    let closed = reading(&of_ana, of(&invented, &card["id"])).await;
+    assert_eq!(reading(&of_ana, of(&book, &card)).await["state"], "ok");
+    let closed = reading(&of_ana, of(&invented, &card)).await;
     assert_eq!(
         (&closed["state"], &closed["credit_card"]),
         (&json!("no_access"), &Value::Null)
     );
-    for card in [&invented, &removed["id"], &foreign["id"]] {
+    for card in [&invented, &removed, &foreign] {
         assert_eq!(reading(&of_ana, of(&book, card)).await, closed);
         // Stored like any other: the saving never tells them apart.
         let mut kept = of(&book, card);
@@ -314,11 +343,8 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
             "{answer}"
         );
     }
-    assert_eq!(reading(&of_bia, of(&book, &card["id"])).await, closed);
-    assert_eq!(
-        reading(&of_ana, of(&of_other, &foreign["id"])).await,
-        closed
-    );
+    assert_eq!(reading(&of_bia, of(&book, &card)).await, closed);
+    assert_eq!(reading(&of_ana, of(&of_other, &foreign)).await, closed);
 
     // Checked at each reading: the same session loses the card with the role.
     sqlx::query("UPDATE auth.members SET role = 'broker' WHERE user_id = $1")
@@ -326,7 +352,7 @@ async fn a_credit_card_that_is_removed_foreign_or_invented_is_no_access(pool: Pg
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(reading(&of_ana, of(&book, &card["id"])).await, closed);
+    assert_eq!(reading(&of_ana, of(&book, &card)).await, closed);
     app.close().await;
 }
 
