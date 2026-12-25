@@ -28,7 +28,7 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    mkdir -p /opt/imobflix-backup &&
    chmod 700 /opt/imobflix-backup &&
    cd /opt/imobflix-backup &&
-   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
+   curl -fsSL -o backup.sh --retry 5 https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
    chmod 700 backup.sh
    ```
 

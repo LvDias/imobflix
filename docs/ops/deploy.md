@@ -221,7 +221,7 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 **Never to a commit before `343ee25b`.** It would connect the former volumes again (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which no version uses any more. From now on, going back is to `343ee25b` or a newer commit. When the previous one is older, fix the problem in a new version. A copy from before `343ee25b` can still be restored: do it with `343ee25b` or a newer commit on the air, and never choose the older one.
 
-Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
+**With the backup service on, turn it off first:** "To turn it off", in "The backup service". Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
 A version from before the e-mails of a departure must never send the notices of this database: it does not know their three kinds, and they would stay in the queue. Before its API runs on it, delete them: `DELETE FROM auth.notices WHERE departure_id IS NOT NULL;`. After a restore of a backup from before those e-mails there is nothing to delete.
 
@@ -369,7 +369,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 ## The backup service
 
-**Not in use yet:** the backup of today is the script of `backup.md`, and the way back from the copies of this service, in `backup.md`, was not rehearsed yet. Leave its variables out until this section says otherwise.
+**Not in use yet:** the backup of today is the script of `backup.md`, and this service was only rehearsed with an invented storage, never with B2 itself. Leave its variables out until this section says otherwise.
 
 `imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. A backup that is badly set never stops the site.
 
@@ -390,7 +390,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
   2. Wait for `backup finished`, with that word, in the log.
   3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
 - **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
-- **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying.
+- **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying. **With the backup on, do all of this before going back to an older version by the Git ref:** otherwise the container stays running, no longer finds the database, and sends "O backup falhou" every day, without any copy.
 - **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
 - **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.
 - **It only reaches Postgres and the storage of the files,** in a network of its own, and has no access to Docker.
