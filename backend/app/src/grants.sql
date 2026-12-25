@@ -123,13 +123,13 @@ GRANT SELECT, INSERT, UPDATE ON
 GRANT SELECT, INSERT, DELETE ON
     finance.book_access,
     finance.budget_amounts,
-    finance.statement_imports
+    finance.statement_imports,
+    finance.imported_lines
     TO imobflix_app;
 GRANT DELETE ON finance.charge_emails TO imobflix_app;
 GRANT SELECT, INSERT ON
     finance.card_previous_days,
-    finance.actions,
-    finance.imported_lines
+    finance.actions
     TO imobflix_app;
 
 GRANT SELECT, INSERT ON assistant.account_choices, assistant.person_acceptances,

@@ -213,6 +213,58 @@ async fn an_imported_entry_edited_later_is_still_already_imported(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
+async fn only_a_commission_awaited_again_forgets_its_line(pool: PgPool) {
+    use EntryStatus::{Cancelled, Pending, Settled};
+    let scene = Scene::new(pool).await;
+    let repository = PostgresEntryRepository::new(scene.pool.clone());
+    let (workspace_id, book) = (scene.actor.workspace_id(), &scene.catalog.book);
+    let commission = EntryOrigin::Commission(Uuid::now_v7());
+    for (origin, steps) in [
+        (commission, vec![(Pending, 0)]),
+        (commission, vec![(Cancelled, 1), (Pending, 0)]),
+        (EntryOrigin::Statement, vec![(Cancelled, 1), (Pending, 1)]),
+    ] {
+        let data = EntryData {
+            origin,
+            status: Settled,
+            account_id: Some(scene.catalog.account),
+            ..scene.catalog.entry(EntryGroup::Income)
+        };
+        let id = scene.store(data).await.id();
+        sqlx::query(
+            "INSERT INTO finance.imported_lines \
+             (workspace_id, book_id, account_id, entry_id, bank_id, posted_on, signed_cents) \
+             SELECT workspace_id, book_id, account_id, id, 'N1', entry_date, amount_cents \
+             FROM finance.entries WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+        for (status, kept) in steps {
+            let ids = [id];
+            let found = repository.find(workspace_id, book.book_id, &ids).await;
+            let before = found.unwrap().remove(0);
+            let data = EntryData {
+                status,
+                ..before.data().clone()
+            };
+            let after = before.changed(book, before.version(), data).unwrap();
+            let batch = EntryBatch::new(&scene.actor).update(before, after);
+            repository.save(&batch).await.unwrap();
+            let lines: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM finance.imported_lines WHERE entry_id = $1",
+            )
+            .bind(id)
+            .fetch_one(&scene.pool)
+            .await
+            .unwrap();
+            assert_eq!(lines, kept, "{origin:?} {status:?}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
 async fn an_account_removed_after_the_preview_takes_no_line(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let id = scene.upload(&ofx(1)).await.statement.id;

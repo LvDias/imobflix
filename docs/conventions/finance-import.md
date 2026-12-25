@@ -31,7 +31,7 @@ Under `/finance/books/{book_id}/statement-imports`:
 
 Never stored: `StatementImport::checked` computes them from `StatementHistory`, on every reading and again in the confirmation.
 
-- `already_imported`: account, bank identifier, date and amount equal to a row of `finance.imported_lines` whose entry was not removed. That table keeps what the bank sent, so editing the entry changes nothing.
+- `already_imported`: account, bank identifier, date and amount equal to a row of `finance.imported_lines` whose entry was not removed. That table keeps what the bank sent, so editing the entry changes nothing. One exception: whenever an installment of a commission is saved as Aguardando, whatever its status was before, its row is deleted (`entry_store::update`), because another line may settle it later. Cancelled, it keeps the row.
 - `similar`: something of the book with the same amount and direction, of this account or of none, not cancelled. Each one explains one line, the nearest first. The line is shown and starts unticked, and is never refused: the person may still tick it. `similar.kind` says what it is, and `SimilarKind` how far it is searched, before or after:
 
   | `kind` | What it is | Days |

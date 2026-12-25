@@ -1864,6 +1864,7 @@ async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
         "SELECT id FROM finance.transfers FOR UPDATE",
         "SELECT id FROM finance.accounts FOR UPDATE",
         "DELETE FROM finance.statement_imports",
+        "DELETE FROM finance.imported_lines",
         "DELETE FROM finance.book_access",
     ] {
         let allowed = sqlx::raw_sql(statement).execute(&app).await;
