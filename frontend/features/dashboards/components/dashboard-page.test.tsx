@@ -523,6 +523,10 @@ describe("the editing", () => {
     await waitFor(async () => expect(await card("Imóveis por situação")).toHaveTextContent(/Disponível2/));
     if (text) expect(await card("Imóveis por situação")).toHaveTextContent(text);
     else expect(await card("Imóveis por situação")).not.toHaveTextContent(/imobiliária|captador/);
+    await press("Baixar em planilha: Imóveis por situação");
+    const file = vi.mocked(downloadCsv).mock.lastCall![1];
+    if (text) expect(file).toContain(`"${text}"`);
+    else expect(file).not.toMatch(/imobiliária|captador/);
   });
 
   describe("the formula", () => {
@@ -614,5 +618,15 @@ describe("the editing", () => {
     expect(screen.getAllByRole("button", { name: /^Baixar/ })).toHaveLength(2);
     await press("Editar painel");
     expect(screen.queryByRole("button", { name: /^Baixar/ })).not.toBeInTheDocument();
+  });
+
+  it("says in the file, and never in its name, of which book the card is", async () => {
+    books = [{ id: "empresa", name: '=Livro "novo"' }, { id: "pessoal", name: "Pessoal" }];
+    answers = [money("income", "Receitas", 100000)];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Receitas" }));
+    const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
+    expect(name).toBe("imobflix-receitas.csv");
+    expect(file.split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Só o efetivado."', '"Livro: =Livro ""novo"""', ""]);
   });
 });
