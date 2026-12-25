@@ -17924,6 +17924,56 @@
         }
       }
     },
+    "/api/followed-deals": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listFollowedDeals",
+        "responses": {
+          "200": {
+            "description": "The last 5 that moved, of all the properties that the person captures now, as in listPropertyFollowedDeals. Empty for who captures none, and in an individual account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyFollowedDealListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -24693,6 +24743,97 @@
         }
       }
     },
+    "/api/properties/{id}/followed-deals": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertyFollowedDeals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deals linked to the property that its captor does not attend, open or ended in the last 30 days, the last that moved first. Empty for a captor who sees every deal of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowedDealListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet, or the person is not the captor of this property now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, of another broker, or the account is not an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/history": {
       "get": {
         "tags": [
@@ -29971,7 +30112,7 @@
         },
         "responses": {
           "201": {
-            "description": "The new stage, right before the closed one",
+            "description": "The new stage, right before the closed one, with the simple_stage of the one before it",
             "content": {
               "application/json": {
                 "schema": {
@@ -30193,7 +30334,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StageBody"
+                "$ref": "#/components/schemas/UpdateStageBody"
               }
             }
           },
@@ -30201,7 +30342,7 @@
         },
         "responses": {
           "200": {
-            "description": "The renamed stage; its kind never changes",
+            "description": "The changed stage; its kind never changes",
             "content": {
               "application/json": {
                 "schema": {
@@ -30251,7 +30392,7 @@
             }
           },
           "422": {
-            "description": "Invalid or repeated name, or a fixed stage",
+            "description": "Invalid or repeated name, neither name nor simple_stage, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account",
             "content": {
               "application/json": {
                 "schema": {
@@ -40823,6 +40964,62 @@
           }
         }
       },
+      "FollowedDealDto": {
+        "type": "object",
+        "description": "A deal of somebody else, as the captor of its property follows it. since is null when the deal entered the stage before the date was kept. customer_name is the first name and the last initial of the buyer, null without one that the account still shows",
+        "required": [
+          "stage"
+        ],
+        "properties": {
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Rui I."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FollowedStageDto"
+          }
+        }
+      },
+      "FollowedDealListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowedDealDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "FollowedStageDto": {
+        "type": "string",
+        "enum": [
+          "received",
+          "in_contact",
+          "visit",
+          "proposal",
+          "documentation",
+          "closed",
+          "not_advanced"
+        ]
+      },
       "FoundCustomerDto": {
         "type": "object",
         "description": "The name of the customer is not said, nor whether they arrived.",
@@ -42012,6 +42209,13 @@
           "is_removed"
         ],
         "properties": {
+          "captor_follows": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only in an agency: the name of who captured the property, when they do not see this deal and follow its stage. Null when nobody does."
+          },
           "code": {
             "type": "string",
             "example": "IM-0042"
@@ -42915,6 +43119,59 @@
               "$ref": "#/components/schemas/SettledDealDto"
             },
             "description": "The held ones first. At most 500."
+          }
+        }
+      },
+      "MyFollowedDealDto": {
+        "type": "object",
+        "description": "The other fields are as in FollowedDealDto",
+        "required": [
+          "property_id",
+          "code",
+          "title",
+          "stage"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0017"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/FollowedStageDto"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MyFollowedDealListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyFollowedDealDto"
+            }
           }
         }
       },
@@ -45800,6 +46057,14 @@
                 "type": "null"
               }
             ]
+          },
+          "following_captor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The captor as a member, with the id that the assignees of a deal have. They follow the stage of a deal linked to this property, unless they are an assignee of it. Null when they see every deal of the agency."
           },
           "is_captor": {
             "type": "boolean"
@@ -51875,6 +52140,18 @@
           }
         }
       },
+      "SimpleStageDto": {
+        "type": "string",
+        "enum": [
+          "received",
+          "in_contact",
+          "visit",
+          "proposal",
+          "documentation",
+          "closed",
+          "not_advanced"
+        ]
+      },
       "SiteLeadBody": {
         "type": "object",
         "description": "submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text",
@@ -52045,6 +52322,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "simple_stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SimpleStageDto",
+                "description": "What the captor of a linked property reads, instead of the name. Only in an agency, and only in\n/stages: the board leaves it out."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -54737,6 +55025,29 @@
             ],
             "description": "Null or empty leaves the photo without a caption.",
             "maxLength": 120
+          }
+        }
+      },
+      "UpdateStageBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Without it, or null, it stays as it is, and then simple_stage has to come."
+          },
+          "simple_stage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SimpleStageDto",
+                "description": "Without it, or null, it stays as it is. Only in an agency: in_contact, visit, proposal or\ndocumentation."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
