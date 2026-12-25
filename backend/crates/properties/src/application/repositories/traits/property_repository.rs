@@ -89,6 +89,7 @@ pub struct StatePlaces {
 pub struct PropertyAddress {
     pub zip_code: String,
     pub number: String,
+    pub street: Option<String>,
     pub complement: Option<String>,
     pub block: Option<String>,
     pub unit: Option<String>,
