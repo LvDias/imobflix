@@ -14,7 +14,7 @@ import {
   zero,
   type Fraction,
 } from "./number";
-import { plain, tokensOf, treeOf, type Comparison, type Node, type Reference, type Writing } from "./read";
+import { plain, tokensOf, treeOf, withoutInvisible, type Comparison, type Node, type Reference, type Writing } from "./read";
 
 export const MAX_ROWS = 1_000;
 /** Of the whole panel. A row read is one step, and so is each number or sign of a formula. */
@@ -84,11 +84,12 @@ export function namesOf(cards: Pick<Card, "id" | "title">[]) {
 function rewritten(text: string, from: Writing, write: (card: string) => string) {
   let done = 0;
   let result = "";
-  for (const { type, value, start } of tokensOf(text, from)) {
+  for (const { type, value, start, end } of tokensOf(text, from)) {
     if (type !== "reference" && type !== "text") continue;
     // Straight quotes, whatever the phone typed: the server looks for the cards outside them.
     result += text.slice(done, start) + (type === "text" ? `"${value}"` : write(value));
-    done = start + value.length + 2;
+    // The end of a card has its column too, and a text may have lost what nobody sees.
+    done = type === "text" ? end : start + value.length + 2;
   }
   return result + text.slice(done);
 }
@@ -216,7 +217,7 @@ function amountOf(value: number | string, unit: Unit, name: string): Fraction {
   return unit === "number" ? amount : divided(amount, whole(100));
 }
 
-const sameText = (text: string) => text.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
+const sameText = (text: string) => withoutInvisible(text).normalize("NFC").trim().toLocaleLowerCase("pt-BR");
 
 function holds(sign: Comparison, order: number) {
   if (sign === "=") return order === 0;
@@ -442,18 +443,19 @@ export function calculate(cards: Card[]): Map<string, Result> {
     const labels = tested.unit === "text" ? textsOf(tested.list, tested.index) : undefined;
     const wantedText = typeof wanted.value === "string" ? sameText(wanted.value) : "";
     let total = zero;
-    let found = 0;
+    let hasText = false;
     for (const [place, row] of tested.list.rows.entries()) {
       const [cell, amount] = [row[tested.index], row[summed.index]];
       if (cell === null) continue;
+      if (labels?.[place] === wantedText) hasText = true;
       const isMatch = labels
         ? holdsText(wanted.sign, labels[place], wantedText)
         : matches(wanted.sign, amountOf(cell, tested.unit as Unit, tested.name), wanted.value);
       if (!isMatch) continue;
-      found++;
       if (amount !== null) total = add(total, amountOf(amount, summed.unit, summed.name));
     }
-    if (!found && wanted.sign === "=" && typeof wanted.value === "string") notes.add(`Nenhuma linha é "${wanted.value}".`);
+    // Also when it asks for the others: a wrong name there would add everything.
+    if (!hasText && (wanted.sign === "=" || wanted.sign === "<>") && typeof wanted.value === "string") notes.add(`Nenhuma linha é "${wanted.value}".`);
     return total;
   }
 

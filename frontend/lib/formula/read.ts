@@ -46,6 +46,9 @@ export const plain = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase();
 
+/** The three that come with a pasted text and that nobody sees. */
+export const withoutInvisible = (text: string) => text.replace(/[\u200b\u2060\ufeff]/g, "");
+
 const byPlainName = new Map(Object.keys(functions).map((name) => [plain(name), name as FunctionName]));
 
 type Token = {
@@ -108,7 +111,7 @@ export function tokensOf(text: string, writing: Writing): Token[] {
       if (at === text.length) throw new FormulaError("Falta fechar as aspas.");
       at++;
       if (/[{}]/.test(value)) unclear(value.slice(value.search(/[{}]/)));
-      push("text", value);
+      push("text", withoutInvisible(value));
     } else if (char === opens) {
       at++;
       const name = readWhile((next) => next !== closes);

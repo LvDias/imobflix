@@ -97,6 +97,20 @@ describe("the calculation", () => {
     });
   });
 
+  it("says it too when the text is the one left out, and only then", () => {
+    const but = (text: string) => one(`=SOMASE({l}.Categoria;"<>${text}";{l}.Valor)`, "money");
+    expect(but("Alugel")).toMatchObject({ value: { units: 100_000 }, notes: ['Nenhuma linha é "Alugel".'] });
+    expect(but(" aluguel")).toMatchObject({ value: { units: 30_050 }, notes: [] });
+  });
+
+  it.each(["\u200b", "\u2060", "\ufeff"])("does not tell apart a text with %j, typed or in the list", (unseen) => {
+    const saved = toSaved(`=SOMASE([Por categoria].Categoria;“Alu${unseen}guel”;[Por categoria].Valor)+1`, "f", [...sources, formula("f", "=1")]);
+    expect(saved).toEqual({ saved: '=SOMASE({l}.Categoria;"Aluguel";{l}.Valor)+1' });
+    const pasted: Card[] = [{ id: "l", title: "l", source: expenses([[`Alu${unseen}guel`, 100, "1", ""], ["Outros", 200, "1", ""]]) }];
+    for (const [text, expected] of [["Aluguel", 100], ["<>Aluguel", 200], [`<>Alu${unseen}guel`, 200]] as const)
+      expect(one(`=SOMASE({l}.Categoria;"${text}";{l}.Valor)`, "money", pasted)).toMatchObject({ value: { units: expected }, notes: [] });
+  });
+
   it("calculates only the part of SE that is used", () => {
     expect(units(one("=SE({z}=0;0;{r}/{z})"))).toBe(0);
   });
