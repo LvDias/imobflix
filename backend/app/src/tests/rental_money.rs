@@ -45,8 +45,9 @@ pub(super) async fn record(
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO properties.rental_month_records (id, workspace_id, rental_id, month, action_id, kind, \
-         happened_on, amount_cents, contact_id, recorded_by_member_id, created_at) \
-         SELECT $2, workspace_id, id, '2018-03-01', $2, $3, '2018-03-10', $4, $5::uuid, id, now() \
+         reason, happened_on, amount_cents, contact_id, recorded_by_member_id, created_at) \
+         SELECT $2, workspace_id, id, '2018-03-01', $2, $3, CASE $3 WHEN 'deduction' THEN 'repair' END, \
+         '2018-03-10', $4, $5::uuid, id, now() \
          FROM properties.rentals WHERE id = $1",
     )
     .bind(id_of(rental))
@@ -305,6 +306,73 @@ async fn a_property_is_not_removed_while_a_rental_of_it_has_money_of_somebody(po
     app.close().await;
 }
 
+/// The removal saw no money, and then waited for the one who was recording it.
+#[sqlx::test(migrations = false)]
+async fn a_payment_recorded_while_the_property_is_being_removed_keeps_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let (one, _) = ended_rental(&router, &session, &ready, managed(), "2020-06-01").await;
+    stored_month(&pool, &one).await;
+    let property = ready.rentals.trim_end_matches("/rentals");
+    let version = read(&router, &session, property).await["data"]["version"].clone();
+    let receipt = json!({ "action_id": Uuid::now_v7(), "rental_version": 2, "month_version": 1,
+        "record": { "kind": "receipt", "on": "2018-03-10", "amount_cents": 250_000 } });
+    let requests = [
+        ("POST", format!("{one}/months/2018-03/records"), receipt),
+        (
+            "DELETE",
+            format!("{property}?version={version}"),
+            Value::Null,
+        ),
+    ];
+    let answers = one_after_the_other(&pool, (&router, &session), requests).await;
+    assert_eq!(answers[0].0, 200, "{answers:?}");
+    let error = &answers[1].1["error"];
+    assert_eq!(
+        (answers[1].0, &error["message"]),
+        (409, &json!("Este imóvel não pode ser removido agora."))
+    );
+    read(&router, &session, property).await;
+    app.close().await;
+}
+
+/// Nothing more is recorded there, so waiting for a record would keep the property for ever.
+#[sqlx::test(migrations = false)]
+async fn a_property_without_the_data_of_its_owner_is_removed_with_money_of_somebody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let (one, _) = ended_rental(&router, &session, &ready, managed(), "2020-06-01").await;
+    stored_month(&pool, &one).await;
+    record(&pool, &one, ("receipt", 250_000, None)).await;
+    let property = ready.rentals.trim_end_matches("/rentals");
+    let version = async || read(&router, &session, property).await["data"]["version"].clone();
+    let remove = async || {
+        let uri = format!("{property}?version={}", version().await);
+        call(&router, &session, "DELETE", &uri, Value::Null).await.0
+    };
+
+    // Sold to somebody who is not in the contract.
+    let caio = new_contact(&router, &session, "Caio Inventado").await;
+    let id = property.rsplit('/').next().unwrap();
+    let owners: (i64, &[&str]) = (version().await.as_i64().unwrap(), &[&caio]);
+    let set = set_owners(&router, &session, id, owners).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    assert_eq!(remove().await, 409);
+    let erased = anonymize(&router, &session, &caio, "Caio Inventado").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+    let lost: i16 = sqlx::query_scalar("SELECT anonymized_parties FROM properties.rentals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lost, 0, "the rental itself lost nobody");
+    assert_eq!(remove().await, 204);
+    app.close().await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
     let app = app_role_pool(&pool).await;
@@ -319,9 +387,17 @@ async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
     changes["guarantor_ids"] = json!([&bia]);
     let (one, _) = ended_rental(&router, &session, &ready, changes, "2018-03-31").await;
     stored_month(&pool, &one).await;
+    let receipt = record(&pool, &one, ("receipt", 260_000, None)).await;
+    sqlx::query(
+        "UPDATE properties.rental_month_records SET late_charges_cents = 1_300 WHERE id = $1",
+    )
+    .bind(receipt)
+    .execute(&pool)
+    .await
+    .unwrap();
     for paid in [
-        ("receipt", 260_000, None),
         ("return", 10_000, None),
+        ("deduction", 7_000, None),
         ("transfer", 100_000, Some(ready.rui.as_str())),
         ("transfer", 50_000, Some(caio.as_str())),
     ] {
@@ -345,7 +421,7 @@ async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
         json!({ "month": "2018-03", "due_on": "2018-03-05", "rent_cents": 250_000,
             "condominium_fee_cents": null, "property_tax_cents": null, "is_dismissed": false,
             "tenant": { "returned_cents": 10_000, "receipts": [
-                { "received_on": "2018-03-10", "amount_cents": 260_000, "late_charges_cents": 0 }] } })
+                { "received_on": "2018-03-10", "amount_cents": 260_000, "late_charges_cents": 1_300 }] } })
     );
     assert_eq!(of_lia.get("rental_transfers"), None);
 
@@ -360,8 +436,8 @@ async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
         (march.get("tenant"), &march["landlord"]),
         (
             None,
-            &json!({ "received_cents": 250_000, "late_charges_cents": 0, "earned_fee_cents": 25_000,
-                "deducted_cents": 0 })
+            &json!({ "received_cents": 250_000, "late_charges_cents": 1_300, "earned_fee_cents": 25_000,
+                "deducted_cents": 7_000 })
         )
     );
     let transfer = |amount: i64| {
