@@ -11,6 +11,7 @@ const nothing: PropertyArrival = {
   arrived_at: "2026-12-24T01:00:00Z",
   reviewed_at: null,
   authorization: null,
+  missing_files: [],
   missing_files_count: 0,
   has_rental_without_party: false,
 };
@@ -72,7 +73,7 @@ it("says only what every arrival has when there is nothing else", async () => {
 });
 
 it("says what to check, and leads to each section", async () => {
-  arrival = { ...nothing, authorization: "ended_with_departure", missing_files_count: 2, has_rental_without_party: true };
+  arrival = { ...nothing, authorization: "ended_with_departure", missing_files: ["authorization", "contract"], missing_files_count: 2, has_rental_without_party: true };
   owners = [];
   open();
   const shown = await card();
@@ -91,7 +92,7 @@ it("says what to check, and leads to each section", async () => {
 });
 
 it("has no way to a section that the page does not have", async () => {
-  arrival = { ...nothing, authorization: "given_to_captor", missing_files_count: 1, has_rental_without_party: true };
+  arrival = { ...nothing, authorization: "given_to_captor", missing_files: ["contract"], missing_files_count: 1, has_rental_without_party: true };
   open(everything, "individual", "sale");
   const shown = await card();
   expect(shown.getByText(/Confira com o proprietário se continua valendo/)).toBeInTheDocument();

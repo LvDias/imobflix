@@ -16,6 +16,10 @@ type Property = Schemas["PropertyDto"];
 const changed = "O que será apagado mudou. Confira a lista e confirme de novo.";
 const toConfirm = "/member-departures/erasures-to-confirm";
 
+/** The dump has the properties of every test: only a title that no other one uses proves that it was erased. */
+const ofThisTest = (what: string) => `${what} ${randomUUID()}`;
+const streetOf = (title: string) => `Rua da ${title}`;
+
 /** Ana's agency. Bruno brought the customer, who is the only owner of a house of the agency. Caio is a colleague. */
 async function signUpTeam(ana: BrowserContext, newContext: () => Promise<BrowserContext>, customer: string) {
   const [bruno, caio] = [await newContext(), await newContext()];
@@ -55,7 +59,7 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
       captor: members.find(({ name }) => name === me.name)!.id,
       owner: owner.id,
       title,
-      street: "Rua Inventada do Segredo",
+      street: streetOf(title),
       notes: "Anotação inventada",
     });
   return { bruno, caio, broker, owner, cpf, password, register, comesToOwn };
@@ -78,7 +82,7 @@ async function confirmItems(page: Page, titles: string[], password: string) {
 
 test("nothing of a property is erased with a customer before who asked read that it leaves", async ({ context, newContext }) => {
   const { bruno, caio, owner, password, register, comesToOwn } = await signUpTeam(context, newContext, "Rui Inventado");
-  const titles = ["Casa Inventada do Lago", "Sobrado Inventado da Serra", "Chácara Inventada do Vale"] as const;
+  const titles = [ofThisTest("Casa"), ofThisTest("Sobrado"), ofThisTest("Chácara")] as const;
   const first = await register(titles[0]);
   const requests = (by: BrowserContext) => get<Erasure[]>(by, `/erasure-requests?contact_id=${owner.id}`);
   const page = await context.newPage();
@@ -140,13 +144,13 @@ test("nothing of a property is erased with a customer before who asked read that
     await routinesUntil(async () => (await requests(context))[0]?.status === "applied");
     for (const property of [first, second, third]) expect(await isEmptied(context, property)).toBe(true);
     const dump = databaseDump();
-    for (const secret of [...titles, "Rua Inventada do Segredo"]) expect(dump.includes(secret), secret).toBe(false);
+    for (const secret of [...titles.map(streetOf), ...titles]) expect(dump.includes(secret), secret).toBe(false);
   });
 });
 
 test("the copy of who left with a broker waits in Quem saiu until what leaves is read again", async ({ context, newContext }) => {
   const { bruno, caio, broker, owner, cpf, password, register, comesToOwn } = await signUpTeam(context, newContext, "Nara Inventada");
-  const titles = ["Casa Inventada da Praia", "Lote Inventado do Morro"] as const;
+  const titles = [ofThisTest("Casa"), ofThisTest("Lote")] as const;
   const first = await register(titles[0]);
   const waiting = () => get<Schemas["ErasureToConfirmDto"][]>(context, toConfirm);
   const page = await context.newPage();
@@ -209,6 +213,6 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     expect(await waiting()).toEqual([]);
     expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: false }]);
     const dump = databaseDump();
-    for (const secret of [...titles, "Rua Inventada do Segredo"]) expect(dump.includes(secret), secret).toBe(false);
+    for (const secret of [...titles.map(streetOf), ...titles]) expect(dump.includes(secret), secret).toBe(false);
   });
 });

@@ -346,11 +346,11 @@ test("who asked to be erased does not arrive with the properties, and who was er
     }
   });
 
-  const requests = () => get<(Request & { kept_until: string | null })[]>(bruno, `/departures/${departure}/requests`);
+  const requests = () => get<Request[]>(bruno, `/departures/${departure}/requests`);
   // The answer takes the name away.
   const asked = new Map((await requests()).map(({ id, customer_name }) => [customer_name?.split(" ")[0], id]));
   const answerTo = (customer: Customer, body: Schemas["AnswerCustomerRequestBody"]) =>
-    send<{ kept_until: string | null }>(bruno, "POST", `/departures/${departure}/requests/${asked.get(customer.name.split(" ")[0])}/answer`, body);
+    send<Schemas["AnsweredCustomerRequestDto"]>(bruno, "POST", `/departures/${departure}/requests/${asked.get(customer.name.split(" ")[0])}/answer`, body);
   const done = { answer: "done", current_password: broker.password, saw_arrival: false } as const;
 
   await test.step("still without an account, who left erases the only owner of a property, which goes too", async () => {
