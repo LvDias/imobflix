@@ -1115,10 +1115,12 @@ test.describe("what was typed is there after more minutes than the cache keeps",
           await expect(box).toBeVisible();
           if (isTyped) await box.fill(text);
           // Whoever comes back before the tab acts on the new access finds the page as it was. The list tells that it did:
-          // it is read when the person goes to it, and once more then.
-          const listIsRead = async () => {
+          // it is read when the person goes to it, and once more then. The focus reads it too, before the access is known:
+          // only a reading that leaves after the answer about the person counts.
+          let isKnown = false;
+          const listIsRead = async (isReady = () => true) => {
             if (how !== "on the way back" || isLost) return;
-            await page.waitForRequest((request) => new URL(request.url()).pathname === "/api/contacts");
+            await page.waitForRequest((request) => isReady() && new URL(request.url()).pathname === "/api/contacts");
           };
           const arrived = listIsRead();
           if (how === "on the way back") {
@@ -1126,7 +1128,10 @@ test.describe("what was typed is there after more minutes than the cache keeps",
             await expect(page).toHaveURL(new RegExp(`${list}$`));
           }
           await arrived;
-          const acted = listIsRead();
+          page.on("response", (response) => {
+            if (new URL(response.url()).pathname === "/api/me") isKnown = true;
+          });
+          const acted = listIsRead(() => isKnown);
           await lose();
           await acted;
           if (how === "on the way back") await page.goForward();
