@@ -37,11 +37,11 @@ impl EndAuthorizationUseCase {
         actor.require(WRITE)?;
 
         let (property_id, id) = (request.property_id, request.id);
-        let before = self.desk.changeable(actor, property_id, id).await?;
+        let (writer, before) = self.desk.changeable(actor, property_id, id).await?;
         let today = clock::business_date(clock::now());
         let after = before.ended(request.version, request.last_day, today)?;
         let update = AuthorizationUpdate {
-            actor,
+            writer: &writer,
             authorization: &after,
             added_signers: &[],
             is_new_purpose: false,

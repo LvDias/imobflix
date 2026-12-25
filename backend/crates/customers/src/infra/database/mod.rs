@@ -58,6 +58,7 @@ pub use contact_names::{
 };
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;
+pub use membership::{hold_for_departure as hold_member_alone, hold_for_write};
 pub use owned_properties::OwnedProperties;
 pub use postgres_activity_repository::PostgresActivityRepository;
 pub use postgres_arrival_card_repository::PostgresArrivalCardRepository;

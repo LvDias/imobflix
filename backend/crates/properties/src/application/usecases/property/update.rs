@@ -35,7 +35,7 @@ impl UpdatePropertyUseCase {
     ) -> Result<UpdatePropertyResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let before = self.desk.find(actor, request.id).await?.property;
+        let before = self.desk.find_to_write(actor, request.id).await?.property;
         let data = request.changes.apply(before.data().clone());
         let loses_rent = before.record().status == Status::Rented && !data.purpose.has_rent();
         let repository = &self.desk.property_repository;
@@ -60,7 +60,7 @@ impl UpdatePropertyUseCase {
                 after,
                 audit,
             };
-            repository.save(change).await?;
+            repository.save(actor, change).await?;
         }
         let data = self.desk.details(actor, request.id).await?;
         Ok(UpdatePropertyResponse { data })

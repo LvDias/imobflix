@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -148,7 +148,7 @@ pub trait PropertyRepository: Send + Sync {
         id: Uuid,
     ) -> Result<Option<Property>, UseCaseError>;
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError>;
+    async fn save(&self, actor: &Actor, change: PropertyChange) -> Result<(), UseCaseError>;
 
     async fn has_rental_in_force(&self, workspace_id: Uuid, id: Uuid)
     -> Result<bool, UseCaseError>;

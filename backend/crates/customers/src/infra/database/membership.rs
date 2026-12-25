@@ -36,6 +36,16 @@ async fn share(conn: &mut PgConnection, member_id: Uuid) -> Result<(), UseCaseEr
     Ok(())
 }
 
+/// The same, for who writes in a transaction that another module started.
+pub async fn hold_for_write(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    author: Uuid,
+) -> Result<(), UseCaseError> {
+    share(conn, author).await?;
+    refuse_ended(conn, workspace_id, &[author], author).await
+}
+
 /// In a query of its own: it has to see what was committed while the lock was awaited.
 async fn refuse_ended(
     conn: &mut PgConnection,
@@ -59,8 +69,8 @@ async fn refuse_ended(
     Ok(())
 }
 
-/// The departure: waits for the writes of `leaver` under way and stops the next ones. Who ends it
-/// shares their own lock, as in any other write.
+/// The departure and the change of a role: waits for the writes of `leaver` under way and stops the next ones.
+/// Who asks for it shares their own lock, as in any other write.
 pub async fn hold_for_departure(
     conn: &mut PgConnection,
     workspace_id: Uuid,

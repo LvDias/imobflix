@@ -80,7 +80,10 @@ impl Scene {
             member_id: self.member_id,
             audit: self.event(before),
         };
-        self.repository.save(change).await.map(|()| after)
+        self.repository
+            .save(&self.ana, change)
+            .await
+            .map(|()| after)
     }
 
     async fn update(&self, before: &Property, data: PropertyData) -> Property {
@@ -767,7 +770,7 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
         member_id: scene.member_id,
         audit: event,
     };
-    scene.repository.save(change).await.unwrap();
+    scene.repository.save(&scene.ana, change).await.unwrap();
     let recorded: serde_json::Value =
         sqlx::query_scalar("SELECT payload->'changes' FROM kernel.outbox ORDER BY id DESC LIMIT 1")
             .fetch_one(&pool)

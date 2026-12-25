@@ -214,9 +214,9 @@ async fn list_property_photos(
     responses(
         (status = 201, description = "Saved and waiting to be prepared: the list says when it is ready", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "refused: the same photo is already in this property, or the property was removed", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "refused: the same photo is already in this property, or the property was removed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field file: wrong type, too large or already 40 photos. Field place: out of range", body = ErrorBody),
         (status = 429, description = "Too many photos in this hour or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -245,9 +245,9 @@ async fn send_property_photo(
     responses(
         (status = 200, description = "The photos in the new order. The first one that is ready is the cover", body = PropertyPhotoListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "A photo came in, left or moved meanwhile", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "A photo came in, left or moved meanwhile. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "photo_ids does not have every photo once", body = ErrorBody),
     )
 )]
@@ -272,8 +272,9 @@ async fn order_property_photos(
     responses(
         (status = 200, description = "Saved", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
         (status = 422, description = "Field caption: longer than 120 characters", body = ErrorBody),
     )
 )]
@@ -297,8 +298,9 @@ async fn update_property_photo(
     responses(
         (status = 204, description = "Erased with all its versions. There is no restore"),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn remove_property_photo(
@@ -318,8 +320,9 @@ async fn remove_property_photo(
     responses(
         (status = 200, description = "A photo that failed waits to be prepared again. Any other stays as it is", body = PropertyPhotoResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: in an agency, the captor changed meanwhile. refused, with the message to show: the property was removed or lost the data of its owner, or what the person may do in the agency changed meanwhile", body = ErrorBody),
     )
 )]
 async fn prepare_property_photo_again(

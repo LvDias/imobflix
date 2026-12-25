@@ -94,7 +94,7 @@ pub fn router(context: &PropertiesContext) -> Router {
     let desk = AuthorizationDesk {
         property_desk: desk(context),
         authorization_repository: Arc::new(PostgresAuthorizationRepository::new(
-            context.pool.clone(),
+            context.write_door(),
             context.owner_lock.clone(),
         )),
         owner_directory: context.owners.clone(),
@@ -330,9 +330,9 @@ async fn correct_property_authorization(
     responses(
         (status = 200, description = "Saved. The one before it was erased", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: the property is closed. server_full, with the message to show: the disk is almost full. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field replaces_file: there is one already, and nobody confirmed. Field file: wrong type or too large. Field file_name: missing or too long", body = ErrorBody),
         (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
         (status = 502, description = "Storage unavailable", body = ErrorBody),
@@ -403,9 +403,9 @@ async fn reveal_property_authorization_file(
     responses(
         (status = 200, description = "Ended after last_day, which is still in force. The file stays", body = PropertyAuthorizationResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
-        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 409, description = "conflict: changed after the page was read. refused, with the message to show: it has not started, another one took its place, or the property is closed. In an agency also conflict when the captor changed meanwhile, and refused, with the message to show, when what the person may do changed", body = ErrorBody),
         (status = 422, description = "Field last_day: before the start or after the end", body = ErrorBody),
     )
 )]

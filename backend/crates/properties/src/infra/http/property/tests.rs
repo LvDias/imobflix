@@ -13,7 +13,7 @@ use crate::application::ports::fakes::{
     InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
-use crate::test_support::{NoCustomers, actor, ample_space, migrated};
+use crate::test_support::{NoCustomers, SteadyMembers, actor, ample_space, migrated};
 
 struct Api {
     router: Router,
@@ -32,6 +32,7 @@ impl Api {
             agency_properties_enabled: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
             owner_lock: Arc::new(NoCustomers),
+            member_lock: Arc::new(SteadyMembers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
         });

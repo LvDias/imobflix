@@ -32,7 +32,7 @@ impl SetPropertyStatusUseCase {
     ) -> Result<SetPropertyStatusResponse, UseCaseError> {
         actor.require(WRITE)?;
 
-        let before = self.desk.find(actor, request.id).await?.property;
+        let before = self.desk.find_to_write(actor, request.id).await?.property;
         let after = before.with_status(request.version, request.status)?;
         let [from, to] = [&before, &after].map(|property| property.record().status);
         if from != to {
@@ -45,7 +45,7 @@ impl SetPropertyStatusUseCase {
                 after,
                 audit,
             };
-            self.desk.property_repository.save(change).await?;
+            self.desk.property_repository.save(actor, change).await?;
         }
         let data = self.desk.details(actor, request.id).await?;
         Ok(SetPropertyStatusResponse { data })

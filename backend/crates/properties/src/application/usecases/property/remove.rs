@@ -33,7 +33,7 @@ impl RemovePropertyUseCase {
         let version = request
             .version
             .ok_or_else(|| UseCaseError::validation("version", "Informe a versão do imóvel."))?;
-        let before = self.desk.find(actor, request.id).await?.property;
+        let before = self.desk.find_to_write(actor, request.id).await?.property;
         let member_id = self.desk.member_id(actor).await?;
         if !can_manage(actor, member_id, &before) {
             return Err(UseCaseError::Forbidden);
@@ -64,7 +64,7 @@ impl RemovePropertyUseCase {
             after,
             audit,
         };
-        repository.save(change).await?;
+        repository.save(actor, change).await?;
         Ok(())
     }
 }

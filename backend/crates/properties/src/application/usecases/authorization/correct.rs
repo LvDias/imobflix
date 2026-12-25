@@ -36,7 +36,7 @@ impl CorrectAuthorizationUseCase {
         actor.require(WRITE)?;
 
         let (property_id, id) = (request.property_id, request.id);
-        let before = self.desk.changeable(actor, property_id, id).await?;
+        let (writer, before) = self.desk.changeable(actor, property_id, id).await?;
         let form = request.form;
         let after = before.corrected(request.version, form.terms.checked()?, form.signer_ids)?;
         let fields = before.changed_fields(&after);
@@ -46,7 +46,7 @@ impl CorrectAuthorizationUseCase {
             let added = after.record().signer_ids.iter().copied();
             let added: Vec<Uuid> = added.filter(|id| !earlier.contains(id)).collect();
             let update = AuthorizationUpdate {
-                actor,
+                writer: &writer,
                 authorization: &after,
                 added_signers: &added,
                 is_new_purpose: fields.contains(&AuthorizationField::Purpose),

@@ -7,17 +7,24 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::property_row::stored;
+use super::write_door::{WriteDoor, lock_property};
 use crate::application::repositories::traits::{DocumentRepository, MAX_DOCUMENTS};
+use crate::application::scope::Writer;
 use crate::enterprise::entities::{Document, DocumentRecord};
 use crate::enterprise::value_objects::DocumentKind;
 
 pub struct PostgresDocumentRepository {
     pool: PgPool,
+    door: WriteDoor,
 }
 
 impl PostgresDocumentRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(door: impl Into<WriteDoor>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+        }
     }
 }
 
@@ -54,28 +61,17 @@ impl TryFrom<DocumentRow> for Document {
     }
 }
 
-/// Every write of a file waits here, and so do the removal of its property and the anonymization
-/// of an owner.
 pub async fn hold_property(
     conn: &mut PgConnection,
-    workspace_id: Uuid,
+    writer: &Writer<'_>,
     property_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    let is_closed: Option<bool> = sqlx::query_scalar(
-        "SELECT deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(workspace_id)
-    .bind(property_id)
-    .fetch_optional(conn)
-    .await?;
-    match is_closed {
-        None => Err(UseCaseError::NotFound("property")),
-        Some(true) => Err(UseCaseError::Refused(
+    match lock_property(conn, writer, property_id).await?.is_closed {
+        true => Err(UseCaseError::Refused(
             "Este imóvel foi removido ou ficou sem os dados do proprietário e não recebe mais arquivos nem autorização."
                 .into(),
         )),
-        Some(false) => Ok(()),
+        false => Ok(()),
     }
 }
 
@@ -98,9 +94,13 @@ pub async fn find_property(
     }
 }
 
-async fn hold_room(conn: &mut PgConnection, document: &Document) -> Result<(), UseCaseError> {
+async fn hold_room(
+    conn: &mut PgConnection,
+    writer: &Writer<'_>,
+    document: &Document,
+) -> Result<(), UseCaseError> {
     let record = document.record();
-    hold_property(conn, record.workspace_id, record.property_id).await?;
+    hold_property(conn, writer, record.property_id).await?;
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM properties.documents WHERE workspace_id = $1 AND property_id = $2",
     )
@@ -137,17 +137,26 @@ impl DocumentRepository for PostgresDocumentRepository {
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
-    async fn check_room(&self, document: &Document) -> Result<(), UseCaseError> {
-        let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, document).await?;
+    async fn check_room(
+        &self,
+        writer: &Writer<'_>,
+        document: &Document,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.door.open(writer.actor).await?;
+        hold_room(&mut tx, writer, document).await?;
         tx.rollback().await?;
         Ok(())
     }
 
-    async fn register(&self, document: &Document, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn register(
+        &self,
+        writer: &Writer<'_>,
+        document: &Document,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = document.record();
-        let mut tx = self.pool.begin().await?;
-        hold_room(&mut tx, document).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        hold_room(&mut tx, writer, document).await?;
         sqlx::query(
             "INSERT INTO properties.documents (id, workspace_id, property_id, kind, file_name, \
              storage_key, content_type, size_bytes, sent_by_member_id, created_at) \
@@ -170,10 +179,15 @@ impl DocumentRepository for PostgresDocumentRepository {
         Ok(())
     }
 
-    async fn remove(&self, document: &Document, audit: OutboxEvent) -> Result<(), UseCaseError> {
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        document: &Document,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
         let record = document.record();
-        let mut tx = self.pool.begin().await?;
-        hold_property(&mut tx, record.workspace_id, record.property_id).await?;
+        let mut tx = self.door.open(writer.actor).await?;
+        hold_property(&mut tx, writer, record.property_id).await?;
         let removed =
             sqlx::query("DELETE FROM properties.documents WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)

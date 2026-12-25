@@ -37,7 +37,7 @@ impl RegisterDocumentUseCase {
         actor.require(WRITE)?;
 
         let property_desk = &self.desk.property_desk;
-        property_desk.allow(actor, request.property_id).await?;
+        let writer = property_desk.writer(actor, request.property_id).await?;
         let file = UploadedFile::parse(request.bytes)?;
         let workspace_id = actor.workspace_id();
         let document = Document::new(DocumentRecord {
@@ -55,13 +55,13 @@ impl RegisterDocumentUseCase {
         let audit = document_event(actor, AuditAction::Created, &document)?;
 
         let repository = &self.desk.document_repository;
-        repository.check_room(&document).await?;
+        repository.check_room(&writer, &document).await?;
         let storage = self.desk.storage.as_ref();
         let (key, content_type) = (&document.record().storage_key, file.file_type().as_str());
         storage
             .put(workspace_id, key, file.into_bytes(), content_type)
             .await?;
-        if let Err(error) = repository.register(&document, audit).await {
+        if let Err(error) = repository.register(&writer, &document, audit).await {
             if is_refusal(&error) {
                 erase_file(storage, workspace_id, key).await;
             }

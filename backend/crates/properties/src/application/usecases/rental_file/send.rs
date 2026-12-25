@@ -40,7 +40,7 @@ impl SendRentalFileUseCase {
         actor.require(WRITE)?;
 
         let property_desk = &self.desk.property_desk;
-        property_desk.allow(actor, request.property_id).await?;
+        let writer = property_desk.writer(actor, request.property_id).await?;
         let bytes = UploadedFile::parse(request.bytes)?;
         let workspace_id = actor.workspace_id();
         let member_id = self.desk.property_desk.member_id(actor).await?;
@@ -61,13 +61,13 @@ impl SendRentalFileUseCase {
         let mut names = self.desk.property_desk.names(workspace_id).await?;
 
         let repository = &self.desk.rental_file_repository;
-        repository.check_room(&file).await?;
+        repository.check_room(&writer, &file).await?;
         let storage = self.desk.storage.as_ref();
         let (key, content_type) = (&file.record().storage_key, bytes.file_type().as_str());
         storage
             .put(workspace_id, key, bytes.into_bytes(), content_type)
             .await?;
-        if let Err(error) = repository.register(&file, audit).await {
+        if let Err(error) = repository.register(&writer, &file, audit).await {
             if is_refusal(&error) {
                 erase_file(storage, workspace_id, key).await;
             }

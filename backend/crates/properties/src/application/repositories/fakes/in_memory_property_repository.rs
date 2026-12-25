@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -252,7 +252,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         Ok(false)
     }
 
-    async fn save(&self, change: PropertyChange) -> Result<(), UseCaseError> {
+    async fn save(&self, _: &Actor, change: PropertyChange) -> Result<(), UseCaseError> {
         let now = clock::now();
         let mut rows = self.rows.lock().unwrap();
         let row = rows

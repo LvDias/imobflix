@@ -32,9 +32,17 @@ impl DocumentDesk {
         id: Uuid,
     ) -> Result<Document, UseCaseError> {
         self.property_desk.allow(actor, property_id).await?;
-        let documents = self
-            .document_repository
-            .list(actor.workspace_id(), property_id);
+        self.find(actor.workspace_id(), property_id, id).await
+    }
+
+    /// For who already may see it.
+    async fn find(
+        &self,
+        workspace_id: Uuid,
+        property_id: Uuid,
+        id: Uuid,
+    ) -> Result<Document, UseCaseError> {
+        let documents = self.document_repository.list(workspace_id, property_id);
         let mut documents = documents.await?.into_iter();
         documents
             .find(|document| document.record().id == id)

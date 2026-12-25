@@ -4,7 +4,7 @@ use shared_kernel::{Encryption, Storage};
 use sqlx::PgPool;
 
 use crate::application::ports::{MemberDirectory, OwnerDirectory, PhotoSpace, RevealLimit};
-use crate::infra::database::OwnerLock;
+use crate::infra::database::{MemberLock, OwnerLock, WriteDoor};
 
 #[derive(Clone)]
 pub struct PropertiesContext {
@@ -14,7 +14,14 @@ pub struct PropertiesContext {
     pub photo_space: PhotoSpace,
     pub owners: Arc<dyn OwnerDirectory>,
     pub owner_lock: Arc<dyn OwnerLock>,
+    pub member_lock: Arc<dyn MemberLock>,
     pub reveal_limit: Arc<dyn RevealLimit>,
     pub encryption: Encryption,
     pub agency_properties_enabled: bool,
+}
+
+impl PropertiesContext {
+    pub(crate) fn write_door(&self) -> WriteDoor {
+        WriteDoor::new(self.pool.clone(), self.member_lock.clone())
+    }
 }
