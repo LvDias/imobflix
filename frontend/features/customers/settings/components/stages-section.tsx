@@ -12,7 +12,7 @@ import { EditItemForm, NewItemForm } from "@/features/customers/shared/component
 import { ItemAction, ItemOptions } from "@/features/customers/shared/components/item-options";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import { simpleStageLabels, type SimpleStage } from "@/features/customers/shared/components/simple-stage";
+import { simpleStages, type SimpleStage } from "@/components/shared/simple-stage";
 import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { useStageWrites } from "../api/use-stage-writes";
@@ -57,7 +57,10 @@ export function StagesSection() {
         {(stages) => (
           <>
             {stages.some(captorStageOf) && (
-              <p className="text-sm">O captador de um imóvel vê só estas etapas, e não os nomes do seu quadro.</p>
+              <p className="text-sm">
+                O captador de um imóvel vê só estas etapas, e não os nomes do seu quadro. Vê também a data, o primeiro
+                nome do comprador e a inicial do sobrenome.
+              </p>
             )}
             <ol className="divide-y">
               {stages.map((stage, index) => (
@@ -88,7 +91,7 @@ export function StagesSection() {
                 onAdd={async (name) => {
                   const seen = captorStageOf(await add(name));
                   setMessage(
-                    `${name}, posição ${stages.length - 1} de ${stages.length + 1}.${seen ? ` Para o captador: ${simpleStageLabels[seen]}.` : ""}`,
+                    `${name}, posição ${stages.length - 1} de ${stages.length + 1}.${seen ? ` Para o captador: ${simpleStages[seen].label}.` : ""}`,
                   );
                 }}
                 onAdded={() => {
@@ -174,7 +177,7 @@ function StageRow({
     <li ref={rowRef} tabIndex={-1} className="flex flex-wrap items-center gap-x-2 py-1 text-sm">
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1">
         <p className="wrap-anywhere">{name}</p>
-        {captorStage && <p className="text-muted-foreground">Para o captador: {simpleStageLabels[captorStage]}</p>}
+        {captorStage && <p className="text-muted-foreground">Para o captador: {simpleStages[captorStage].label}</p>}
         {documentation && (
           <p className="text-muted-foreground">
             A partir daqui, o cartão destaca o que falta para fechar.
@@ -192,15 +195,6 @@ function StageRow({
           <ItemAction icon={ArrowUp} label="Subir" item={name} disabled={isFirst} onClick={() => moveBy(-1)} />
           <ItemAction icon={ArrowDown} label="Descer" item={name} disabled={isLast} onClick={() => moveBy(1)} />
           <ItemAction data-edit icon={Pencil} label="Renomear" item={name} onClick={() => setEditing(true)} />
-          {captorStage && (
-            <ChangeCaptorStage
-              name={name}
-              current={captorStage}
-              headingRef={headingRef}
-              onSave={onCaptorStage}
-              onGone={reportFailure}
-            />
-          )}
           <ConfirmDialog
             trigger={<ItemAction icon={Trash2} label="Remover" item={name} />}
             title={`Remover a etapa ${name}?`}
@@ -213,6 +207,15 @@ function StageRow({
             onConfirm={() => void confirmRemoval()}
             headingRef={landingRef}
           />
+          {captorStage && (
+            <ChangeCaptorStage
+              name={name}
+              current={captorStage}
+              headingRef={headingRef}
+              onSave={onCaptorStage}
+              onGone={reportFailure}
+            />
+          )}
         </ItemOptions>
       )}
       {refusal && (

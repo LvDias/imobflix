@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
-import type { SimpleStage } from "@/features/customers/shared/components/simple-stage";
+import type { SimpleStage } from "@/components/shared/simple-stage";
 import { stagesKey, type Stage } from "@/features/customers/shared/api/use-stages";
 import { api } from "@/lib/api/client";
 import { isFixed } from "../schemas/stage";
@@ -69,10 +69,8 @@ export function useStageWrites() {
   const setSimple = useMutation({
     ...shared,
     mutationFn: async ({ id, simple_stage }: { id: string; simple_stage: SimpleStage }) => {
-      // The API asks for the name too: the one on screen now, which may have just been changed.
-      const name = read().find((stage) => stage.id === id)?.name;
       const saved = await answer(
-        api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { name, simple_stage } }),
+        api.PATCH("/api/stages/{id}", { params: { path: { id } }, body: { simple_stage } }),
       );
       await write((stages) => stages.map((stage) => (stage.id === id ? saved : stage)));
     },

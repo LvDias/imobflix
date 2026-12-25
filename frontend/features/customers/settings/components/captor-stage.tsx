@@ -5,13 +5,13 @@ import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/com
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { ItemAction } from "@/features/customers/shared/components/item-options";
-import { simpleStageLabels, type SimpleStage } from "@/features/customers/shared/components/simple-stage";
+import { simpleStages, type SimpleStage } from "@/components/shared/simple-stage";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
 
 const choices = (["in_contact", "visit", "proposal", "documentation"] as const).map((value) => ({
   value,
-  label: simpleStageLabels[value],
+  label: simpleStages[value].label,
 }));
 
 type Props = {
@@ -29,6 +29,7 @@ export function ChangeCaptorStage({
   return (
     <>
       <ItemAction
+        className="max-md:col-span-2"
         icon={Eye}
         label="Alterar etapa do captador"
         item={`em ${name}`}

@@ -403,7 +403,7 @@ describe("what the captor of a property sees", () => {
 
   it("is under each stage, fixed in the fixed ones", async () => {
     show();
-    expect(await screen.findByText("O captador de um imóvel vê só estas etapas, e não os nomes do seu quadro.")).toBeInTheDocument();
+    expect(await screen.findByText(/^O captador de um imóvel vê só estas etapas, .* a inicial do sobrenome\.$/)).toBeInTheDocument();
     expect(row("Novo")).toHaveTextContent("Para o captador: Recebida");
     expect(row("Papelada")).toHaveTextContent("Para o captador: Documentação");
     expect(row("Fechado")).toHaveTextContent("Para o captador: Fechado");
@@ -419,7 +419,7 @@ describe("what the captor of a property sees", () => {
     await userEvent.click(sheet.getByRole("radio", { name: "Proposta" }));
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Etapa para o captador alterada.")).toBeInTheDocument();
-    expect(sent).toEqual([{ name: "Visita", simple_stage: "proposal" }]);
+    expect(sent).toEqual([{ simple_stage: "proposal" }]);
     expect(row("Visita")).toHaveTextContent("Para o captador: Proposta");
     await waitFor(async () => expect(await button("Alterar etapa do captador em Visita")).toHaveFocus());
   });
