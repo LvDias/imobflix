@@ -279,9 +279,9 @@ describe("income of the month", () => {
   });
 
   it.each([
-    ["Sobrou", 130_000],
-    ["Faltou", -130_000],
-  ])("says how much was left over by the settled balance, not by the result: %s", async (word, settled) => {
+    ["Sobrou", 130_000, "O que sobrou é o Saldo do mês só com o que já foi efetivado: as entradas menos as saídas."],
+    ["Faltou", -130_000, "O que faltou é o Saldo do mês só com o que já foi efetivado: as saídas passaram das entradas."],
+  ])("says how much was left over by the settled balance, not by the result: %s", async (word, settled, help) => {
     summary.month.statement = { ...december, balance: both(999_900, settled) };
     open(<OverviewPage />);
     const link = await screen.findByRole("link", {
@@ -294,7 +294,9 @@ describe("income of the month", () => {
       mes: "12",
       situacao: "efetivado",
     });
-    expect(screen.getByText(/Não é o saldo do banco: a compra no cartão só conta quando a fatura é paga\.$/)).toBeInTheDocument();
+    expect(
+      screen.getByText(`${help} Não é o saldo do banco: a compra no cartão só conta quando a fatura é paga.`),
+    ).toBeInTheDocument();
   });
 
   it("says which expenses still wait, only when there are some", async () => {

@@ -124,23 +124,23 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
         {canImport ? (
           <Alert role="note">
             <TriangleAlert className="text-warning!" aria-hidden />
-            <AlertTitle>Deixe de fora:</AlertTitle>
+            <AlertTitle>Deixe de fora, para não contar duas vezes:</AlertTitle>
             <AlertDescription>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em
-                  Lançamentos, toque em Marcar como efetivado no que já está lá.
+                  Comissões e outros valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como
+                  efetivado no que já está lá.
                 </li>
                 <li>
                   Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
                   a linha como Gasto.
                 </li>
-                <li>Movimentos entre contas do mesmo livro. Eles contariam duas vezes.</li>
-                <li>
-                  Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que
-                  rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
-                </li>
+                <li>Movimentos entre contas do mesmo livro.</li>
               </ul>
+              <p className="mt-1 leading-5!">
+                Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido
+                como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
+              </p>
               {similar > 0 && (
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e

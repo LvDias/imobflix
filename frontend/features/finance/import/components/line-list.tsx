@@ -12,7 +12,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import type { Category } from "../../shared/api/use-catalog";
 import { CategoryChoices } from "../../shared/components/choices";
 import type { StatementLine } from "../api/imports";
-import { dateText, detailOf, groupsOf, lineStatuses, nameOf, type ImportRow } from "../lines";
+import { dateText, detailOf, groupsOf, nameOf, statusOf, type ImportRow } from "../lines";
 
 type Props = {
   rows: ImportRow[];
@@ -129,7 +129,7 @@ function LineBlock({ row, id, ...props }: LineProps) {
         </Label>
       </div>
       <div className="space-y-1">
-        <StatusBadge status={lineStatuses[line.situation]} />
+        <StatusBadge status={statusOf(line)} />
         <Detail line={line} id={id} />
       </div>
       <CategorySelect row={row} {...props} />
@@ -150,12 +150,12 @@ function LineRow({ row, id, ...props }: LineProps) {
           <span className="line-clamp-3 leading-snug wrap-anywhere">{line.description}</span>
         </Label>
         <div className="xl:hidden">
-          <StatusBadge status={lineStatuses[line.situation]} />
+          <StatusBadge status={statusOf(line)} />
         </div>
         <Detail line={line} id={id} />
       </TableCell>
       <TableCell className="max-xl:hidden">
-        <StatusBadge status={lineStatuses[line.situation]} />
+        <StatusBadge status={statusOf(line)} />
       </TableCell>
       <TableCell className="w-48 min-w-40 xl:w-60">
         <CategorySelect row={row} {...props} />

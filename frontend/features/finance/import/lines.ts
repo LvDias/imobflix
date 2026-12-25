@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Copy, Plus } from "lucide-react";
+import { CircleAlert, CircleCheck, Copy, Plus, TriangleAlert } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
 import type { Status } from "@/components/shared/status-badge";
 import type { EntryGroup } from "../shared/amounts";
@@ -22,12 +22,18 @@ export const groupsOf: Record<Direction, readonly EntryGroup[]> = {
   out: ["expense", "investment", "withdrawal"],
 };
 
-export const lineStatuses: Record<Situation, Status> = {
+const lineStatuses: Record<Situation, Status> = {
   new: { label: "Nova", icon: Plus, tone: "muted" },
   already_imported: { label: "Já importada", icon: CircleCheck, tone: "success" },
   similar: { label: "Parece repetida", icon: Copy, tone: "warning" },
   error: { label: "Com erro", icon: CircleAlert, tone: "destructive" },
 };
+
+// The money of an awaited commission is not in the book as received yet: it is not a repeated line.
+export const statusOf = ({ situation, similar }: StatementLine): Status =>
+  situation === "similar" && similar?.kind === "awaited_commission"
+    ? { label: "Confira", icon: TriangleAlert, tone: "warning" }
+    : lineStatuses[situation];
 
 export const situationFilters: { value: string; label: string; situation?: Situation }[] = [
   { value: "todas", label: "Todas" },
@@ -92,7 +98,7 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   const date = shownDate(similar.date);
   switch (kind) {
     case "awaited_commission":
-      return `Pode ser a comissão que você espera: ${description}, prevista para ${date}. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.`;
+      return `Pode ser a comissão que você espera: ${description}, prevista para ${date}. Se for, não importe esta linha: em Lançamentos, toque em Marcar como efetivado na comissão, com a data do extrato.`;
     // No entry: `id` is of the payment, and `description` the name of the card.
     case "invoice":
       return `Parece o pagamento da fatura de ${description}, já registrado em ${date}. Se for, não importe esta linha.`;
@@ -107,7 +113,7 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
 export const dateText = ({ date }: StatementLine) => (date ? shownDate(date) : "Data não lida");
 
 export function nameOf(line: StatementLine) {
-  const { amount, direction, description, situation } = line;
+  const { amount, direction, description } = line;
   const value = amount && direction ? `${direction === "in" ? "mais" : "menos"} R$ ${formatMoney(amount)}` : "Valor não lido";
-  return `${description}, ${dateText(line)}, ${value}, ${lineStatuses[situation].label}`;
+  return `${description}, ${dateText(line)}, ${value}, ${statusOf(line).label}`;
 }
