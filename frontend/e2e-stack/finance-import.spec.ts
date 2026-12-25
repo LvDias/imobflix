@@ -507,7 +507,7 @@ test("a commission that came with another amount is chosen in its line, again af
   await test.step("changed in another tab, it is refused whole, and only that choice is made again", async () => {
     const other = await context.newPage();
     await other.goto(place("/lancamentos", company, { ano: "2026", mes: "11" }));
-    await other.getByRole("row").filter({ hasText: "30/11/2026" }).getByRole("button", { name: new RegExp(`^${description}`) }).click();
+    await other.getByRole("row").filter({ hasText: "30/11/2026" }).getByRole("button", { name: new RegExp(`^${description.replace(/[()]/g, "\\$&")}`) }).click();
     const form = dialog(other, "Editar lançamento");
     await form.getByLabel("Valor em reais").fill("4800,00");
     await form.getByRole("button", { name: "Salvar", exact: true }).click();
