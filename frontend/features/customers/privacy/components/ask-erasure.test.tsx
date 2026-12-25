@@ -25,7 +25,7 @@ const refuse = (status: number, message: string, field: string | null = null, co
 
 let earlier: ErasureRequest[];
 let sent: string[];
-let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
+let kept: Pick<components["schemas"]["AnonymizationPreviewDto"], "rentals" | "erased_rental_files" | "kept_property_files" | "kept_property_photos" | "erased_property_authorizations" | "kept_property_authorizations">;
 let answer: () => Response;
 let contestUntil: string | null;
 
@@ -55,14 +55,14 @@ beforeEach(async () => {
   earlier = [];
   sent = [];
   contestUntil = "2027-01-03";
-  kept = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
+  kept = { rentals: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   answer = () => HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
   serveMembers([{ ...member("ana", "Ana Exemplo", true), role: "owner" }, member("caio", "Caio Teste")]);
   server.use(
     http.get("*/api/erasure-requests", ({ request }) => page(request.url.includes("status=open") ? earlier.filter(({ status }) => status === "open") : earlier)),
     http.get("*/api/contacts/:id/anonymize", () =>
       HttpResponse.json({
-        data: { contest_until: contestUntil, rentals: [], erased_rental_files: [], deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
+        data: { contest_until: contestUntil, deals_with_other_people: [{ id: "negocio", property_title: "Casa Exemplo", is_removed: true }], properties: [], ...kept, arrived_from: [] },
       }),
     ),
     http.post("*/api/contacts/:id/erasure-requests", async ({ request }) => {
@@ -74,8 +74,8 @@ beforeEach(async () => {
 
 it("lists the files that stay, and the button reads what to do about them", async () => {
   kept = {
+    ...kept,
     erased_property_authorizations: [{ ids: ["a"], property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 0 }],
-    kept_property_authorizations: [],
     kept_property_files: [
       { id: "a", property_id: "imovel", code: "IM-0002", is_removed: false, kind: "authorization", file_name: "assinada.pdf" },
     ],
