@@ -1219,6 +1219,10 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
             sheet.account = account([250_000, 25_000], &[(DUE, cents, 0)]);
         }
     };
+    // A late charge never pays the rent.
+    let charged = |sheet: &mut MonthSheet| {
+        sheet.account = account([250_000, 25_000], &[(DUE, 107_142, 5_000)]);
+    };
     let direct = |cents: i64| {
         move |sheet: &mut MonthSheet| {
             paid(cents)(sheet);
@@ -1226,9 +1230,10 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
         }
     };
     // What was paid, whether it is late, and what counts as late.
-    let cases: [(&dyn Fn(&mut MonthSheet), MonthSituation, i64); 7] = [
+    let cases: [(&dyn Fn(&mut MonthSheet), MonthSituation, i64); 8] = [
         (&paid(1), MonthSituation::Late, 107_142),
         (&paid(107_142), MonthSituation::Late, 1),
+        (&charged, MonthSituation::Late, 1),
         (&paid(107_143), MonthSituation::Due, 0),
         (&paid(249_999), MonthSituation::Due, 0),
         (&paid(250_000), MonthSituation::Paid, 0),
@@ -1240,6 +1245,7 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
         let sheet = read(&over, change);
         assert!(sheet.is_to_check());
         assert_eq!(sheet.situation(after), situation);
+        assert_eq!(sheet.late_cents(after), late_cents);
         let is_late = situation == MonthSituation::Late;
         for (pick, is_picked) in [
             (MonthPick::ToCheck, true),

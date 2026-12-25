@@ -1007,6 +1007,9 @@ async fn a_whole_month_of_a_rental_that_ended_waits_to_be_checked(pool: PgPool) 
     );
     let sums = months.account("/summary").await["data"].clone();
     assert_eq!(sums["late_cents"], asked - 1_000);
+    // The month says the same as the sum. What may still be recorded in it is another number.
+    assert_eq!(shown["late_cents"], sums["late_cents"]);
+    assert_eq!(shown["missing_cents"], 249_000);
     assert_eq!(sums["counts"]["late"], 1);
     let found = months.account("?filter=to_check").await;
     assert_eq!(found["meta"]["total"], 1);
@@ -1021,6 +1024,7 @@ async fn a_whole_month_of_a_rental_that_ended_waits_to_be_checked(pool: PgPool) 
     let paid = months.add(old, 1, rest).await;
     assert_eq!(paid.1["data"]["situation"], "due", "{}", paid.1);
     assert_eq!(paid.1["data"]["days_late"], 0);
+    assert_eq!(paid.1["data"]["late_cents"], 0);
     assert_eq!(paid.1["data"]["late_tenants"], Value::Null);
     assert_eq!([count("late").await, count("to_check").await], [0, 1]);
 
