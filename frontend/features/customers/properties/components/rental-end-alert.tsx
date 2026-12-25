@@ -8,16 +8,25 @@ import { useRentals, type RentalProperty } from "../api/use-rentals";
 import { GoOnWithoutEnd } from "./rental-actions";
 import { useCanChangeRentals } from "./register-rental";
 import { rentalEndId, rentalEndPlace } from "./rental-places";
-import { useRentalSheets } from "./rental-sheets";
+import { useRentalSheetControls, useRentalSheets } from "./rental-sheets";
 
 // At the top of the record, until somebody says what happened.
 export function RentalEndAlert({ property }: { property: RentalProperty }) {
-  return useCanChangeRentals() && property.purpose !== "sale" ? <EndPassed property={property} /> : null;
+  const controls = useRentalSheetControls(rentalEndPlace);
+  return useCanChangeRentals() && property.purpose !== "sale" ? (
+    <EndPassed property={property} controls={controls} />
+  ) : null;
 }
 
-function EndPassed({ property }: { property: RentalProperty }) {
+function EndPassed({
+  property,
+  controls,
+}: {
+  property: RentalProperty;
+  controls: ReturnType<typeof useRentalSheetControls>;
+}) {
   const rental = useRentals(property.id).data?.rows.find(({ state }) => state === "end_passed");
-  const { open, sheets } = useRentalSheets(property, rentalEndPlace);
+  const { open, sheets } = useRentalSheets(property, controls);
   return (
     <div id={rental && rentalEndId} tabIndex={-1} className="empty:hidden">
       {rental?.ends_on && (

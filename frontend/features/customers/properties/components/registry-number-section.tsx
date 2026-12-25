@@ -14,8 +14,7 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
-import { useLostDocuments, useTyped, type OnTyped } from "@/features/customers/shared/components/use-lost-documents";
-import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import {
   findRegistryNumber,
   revealRegistryNumber,
@@ -32,10 +31,9 @@ type Section = { id: string; title: string; property: Property };
 
 export function RegistryNumberSection(section: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const editing = useSheet(headingRef);
-  const onTyped = useLostDocuments(editing.sheet);
+  const editing = useDocumentSheet(headingRef);
   return useCanSeeDocuments() ? (
-    <RegistryNumberBlock {...section} headingRef={headingRef} editing={editing} onTyped={onTyped} />
+    <RegistryNumberBlock {...section} headingRef={headingRef} editing={editing} />
   ) : null;
 }
 
@@ -45,9 +43,8 @@ function RegistryNumberBlock({
   property,
   headingRef,
   editing,
-  onTyped,
   ...section
-}: Section & { headingRef: React.RefObject<HTMLHeadingElement | null>; editing: SheetControl; onTyped: OnTyped }) {
+}: Section & { headingRef: React.RefObject<HTMLHeadingElement | null>; editing: DocumentSheet }) {
   const query = useRegistryNumber(property);
   const canEdit = usePropertyAccess().canWrite;
   return (
@@ -87,7 +84,7 @@ function RegistryNumberBlock({
               reload={async () => (await query.refetch({ throwOnError: true })).data}
               control={editing}
             >
-              {(props) => <RegistryNumberForm {...props} property={property} onTyped={onTyped} />}
+              {(props) => <RegistryNumberForm {...props} property={property} />}
             </PropertySheet>
           </>
         )}
@@ -99,14 +96,12 @@ function RegistryNumberBlock({
 function RegistryNumberForm({
   start,
   property,
-  onTyped,
   ...props
-}: PropertyFormProps<RegistryNumber> & { property: Property; onTyped: OnTyped }) {
+}: PropertyFormProps<RegistryNumber> & { property: Property }) {
   const { setRegistryNumber } = usePropertyWrites(property);
   const [matches, setMatches] = useState<PropertyMatch[]>([]);
   const form = useForm({ resolver: zodResolver(registryNumberSchema), defaultValues: { registry_number: "" } });
   const { formState, getValues, register } = form;
-  useTyped(formState, onTyped);
 
   async function isNew(number: string) {
     if (!number || matches.length > 0) return true;

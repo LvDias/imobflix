@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn, sendFilesNatively } from "@/features/customers/shared/components/test-support";
 import { heldRequest } from "@/test/late-failure";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Authorization, Purpose, Situation } from "../api/use-authorizations";
 import type { PropertyOwner } from "../api/use-property";
@@ -411,5 +412,25 @@ describe("the authorization of a property", () => {
     await press(/^Alterações/);
     expect(await screen.findByText("Corrigido: quem autorizou, honorários")).toBeInTheDocument();
     expect(screen.getByText("Autorização registrada")).toBeInTheDocument();
+  });
+});
+
+describe("without the documents any more", () => {
+  const lose = (client: ReturnType<typeof open>["client"]) =>
+    act(async () => {
+      client.setQueryData(currentUserKey, (user: { workspace: object } | undefined) =>
+        user && { ...user, workspace: { ...user.workspace, permissions: everything.filter((one) => one !== "customer:document") } },
+      );
+    });
+  const noAccess = "Você não tem mais acesso aos documentos.";
+
+  it("closes the sheet of an authorization and says that the text is gone", async () => {
+    const { client } = open();
+    await press(/^Encerrar/);
+    day("Último dia", "2026-10-10");
+    await lose(client);
+    expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Em vigor")).toBeInTheDocument();
   });
 });

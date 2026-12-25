@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
 import { useRentals, type RentalProperty } from "../api/use-rentals";
 import { PropertySheet } from "./property-form";
@@ -20,27 +20,43 @@ export function useCanChangeRentals() {
 export function RegisterRental({
   property,
   variant,
+  control,
   otherwise = null,
 }: {
   property: RentalProperty;
   variant?: "outline";
+  // Of the section, which stays without the documents. The header has its own here.
+  control?: DocumentSheet;
   otherwise?: React.ReactNode;
 }) {
   const canChange = useCanChangeRentals();
-  return canChange ? <Register property={property} variant={variant} otherwise={otherwise} /> : otherwise;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const own = useDocumentSheet(buttonRef);
+  if (!canChange) return otherwise;
+  return (
+    <Register
+      property={property}
+      variant={variant}
+      buttonRef={buttonRef}
+      registering={control ?? own}
+      otherwise={otherwise}
+    />
+  );
 }
 
 function Register({
   property,
   variant,
+  buttonRef,
+  registering,
   otherwise,
 }: {
   property: RentalProperty;
-  variant?: "outline";
+  variant: "outline" | undefined;
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  registering: DocumentSheet;
   otherwise: React.ReactNode;
 }) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const registering = useSheet(buttonRef);
   const rentals = useRentals(property.id);
   const owners = usePropertyOwners(property);
   if (rentals.isPending) return null;

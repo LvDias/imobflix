@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { bia, renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
@@ -151,6 +152,44 @@ async function fillRequired(sheet: Sheet) {
   await pickBia(sheet);
   await userEvent.type(sheet.getByLabelText("Dia do vencimento"), "5");
 }
+
+describe("without the documents any more", () => {
+  const lose = (client: ReturnType<typeof open>["client"]) =>
+    act(async () => {
+      client.setQueryData(currentUserKey, (user: { workspace: object } | undefined) =>
+        user && { ...user, workspace: { ...user.workspace, permissions: everything.filter((one) => one !== "customer:document") } },
+      );
+    });
+  const noAccess = "Você não tem mais acesso aos documentos.";
+
+  it("closes the sheet of a rental and says that the text is gone", async () => {
+    rentals = [rental];
+    const { client } = open();
+    await press(/^Encerrar/);
+    await userEvent.type(screen.getByLabelText(/^Motivo/), "Texto digitado");
+    await lose(client);
+    expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Nenhuma locação em vigor.")).toBeInTheDocument();
+  });
+
+  it("closes an untouched registration without speaking of a text", async () => {
+    const { client } = open();
+    await openSheet();
+    await lose(client);
+    expect(await screen.findByText(noAccess)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says nothing with no sheet open", async () => {
+    rentals = [rental];
+    const { client } = open();
+    await screen.findByRole("button", { name: /^Encerrar/ });
+    await lose(client);
+    expect(await screen.findByText("Nenhuma locação em vigor.")).toBeInTheDocument();
+    expect(screen.queryByText(noAccess)).not.toBeInTheDocument();
+  });
+});
 
 describe("a file on its way when its place leaves the screen", () => {
   const notSent = "Um arquivo da locação não foi enviado.";
