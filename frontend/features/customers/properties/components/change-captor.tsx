@@ -7,6 +7,7 @@ import { MemberPicker } from "@/features/customers/shared/components/member-pick
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useCurrentUser } from "@/lib/session";
 import { useCaptorChange, type Property } from "../api/use-property";
+import { useOpenSideRequest } from "../api/use-side-requests";
 import { PropertyForm, PropertySheet, type PropertyFormProps } from "./property-form";
 
 // Under what "Captação" says, for who manages the agency.
@@ -45,6 +46,7 @@ export function ChangeCaptor({
 
 function CaptorForm({ start: { id, listing, version }, ...props }: PropertyFormProps<Property>) {
   const { change } = useCaptorChange(id);
+  const { data: request } = useOpenSideRequest(id, true);
   const form = useForm({ defaultValues: { member_id: "" } });
   return (
     <PropertyForm
@@ -80,6 +82,7 @@ function CaptorForm({ start: { id, listing, version }, ...props }: PropertyFormP
         O novo captador passa a ver o proprietário e o endereço.
         {listing?.captor && !listing.is_captor && ` ${listing.captor.name} deixa de ver, se não for titular ou administrador.`}
       </p>
+      {request && <p className="text-sm">O pedido aberto para mudar de quem é o imóvel é cancelado.</p>}
     </PropertyForm>
   );
 }
