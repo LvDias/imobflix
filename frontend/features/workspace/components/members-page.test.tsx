@@ -645,3 +645,22 @@ it.each([
   if (isTold) expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" });
   else expect(told).not.toHaveBeenCalled();
 });
+
+it("does not bring the names back when a reading fails after the refusal", async () => {
+  invitations = [pending];
+  const client = createQueryClient();
+  renderPage(<><PeopleWatch /><MembersPage /></>, "", client);
+  await people();
+  await invited();
+  const answer = async (response: () => ReturnType<typeof fail>) => {
+    server.use(http.get("*/api/members", response), http.get("*/api/invitations", response));
+    // The error of a reading tried again comes after the waits of the retries.
+    await act(() => client.refetchQueries({ queryKey: ["workspace-people"] }));
+  };
+  await answer(() => fail(403, null, "Sem permissão", "forbidden"));
+  expect(await screen.findAllByText("Acesso não permitido")).toHaveLength(2);
+  await answer(() => fail(500, null, "Erro", "internal"));
+  await waitFor(() => expect(screen.queryByText("Acesso não permitido")).not.toBeInTheDocument(), { timeout: 15_000 });
+  expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(2);
+  for (const name of ["Bia Exemplo", "Caio Exemplo", pending.email]) expect(screen.queryByText(name)).not.toBeInTheDocument();
+}, 20_000);
