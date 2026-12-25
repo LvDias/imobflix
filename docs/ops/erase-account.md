@@ -124,6 +124,7 @@ An `ERROR` with `nothing changed` says everything that holds the data:
 |---|---|
 | `the wait ends on …` | wait until that day |
 | `an event of the account was not delivered yet` | wait a few minutes and run it again; if it stays, follow the alert of the stuck queue |
+| `the account is suspended` | nothing is erased, and a `close` is refused too, until the suspension is lifted: `suspend-account.md`. Tell the person that the request was received and is waiting; ask for help on what to say of the reason |
 | `a customer has an open request to be erased` | it is answered first: ask for help |
 | `a deal closed less than 5 years ago`, `a rental is in force or ended less than 5 years ago` | nothing is erased. The account stays closed, and somebody tells the person until when |
 
@@ -131,7 +132,7 @@ What stays: ids, dates and the cost of the chat, with no name; the account and t
 
 ## After a restore
 
-Before the site opens, for each person of the list, repeat the last step written there:
+Before the site opens, for each person of the list, repeat the last step written there. If the account is also in the list of suspended accounts (`suspend-account.md`), follow both lists in the order of their days, because a `close` and an `erase` refuse a suspended account:
 
 - `close`: step 4, with `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`, so that the wait does not start again;
 - `reopen`: step 4 with `step=reopen`;

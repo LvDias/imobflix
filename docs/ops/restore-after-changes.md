@@ -80,7 +80,7 @@ It runs in one transaction. **It worked only if it ends with the two lists below
 docker exec <postgres> psql -U imobflix -d postgres -c 'REVOKE CONNECT ON DATABASE imobflix_before FROM PUBLIC, imobflix_app'
 ```
 
-**Then compare with the list of closed accounts,** kept outside the database: "After a restore", in `erase-account.md`. The script keeps closed the ones the current database knew, so normally there is no `close` to repeat. **An `erase` is always repeated:** the backup brings the data of that account back.
+**Then compare with the list of closed accounts,** kept outside the database: "After a restore", in `erase-account.md`. The accounts that Imobflix suspended need nothing here: the script keeps each one as it is in the current database. The script keeps closed the ones the current database knew, so normally there is no `close` to repeat. **An `erase` is always repeated:** the backup brings the data of that account back.
 
 **If the restore of step 5 or step 6 fails, or the connection is cut before `APPLIED`**, nothing was lost: put the current database back, with the site still closed, and ask for help. If the connection was cut, the script may still be writing: wait until the query of step 5 shows no connection to `imobflix`. If one stays `idle in transaction` for 5 minutes, nothing else is coming. End it with this command, with the `pid` the query shows, which undoes what it had not committed:
 

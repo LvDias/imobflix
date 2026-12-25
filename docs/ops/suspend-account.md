@@ -1,0 +1,53 @@
+# Suspend an account
+
+Only by decision of Imobflix, and only an individual account: an agency is refused, because its brokers could not start to leave. There is no screen for it and no term: nothing is erased, and only we lift it. For somebody who asks to leave, use `erase-account.md`.
+
+**What stops, at once and for everybody in the account:** every screen and route of it, the chat, its invitations, its site forms and the reminders of its charges. A request already being saved at that moment still ends. A link to a file that is already open works until it ends, 15 minutes at most.
+
+**What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests of the customers of that account also go on: while it is suspended, we answer them together with the owner, who cannot open the customers.
+
+## 1. Find the account
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT w.id, w.kind, w.suspended_at FROM auth.users u JOIN auth.members m ON m.user_id = u.id AND m.role = 'owner' JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL WHERE lower(u.email) = lower('pessoa@example.com') AND u.email_verified_at IS NOT NULL ORDER BY m.deleted_at IS NULL DESC"
+```
+
+From here on use only the `id` of the line that is `individual`. No line means that the person owns no account, or that it was already erased.
+
+## 2. See what would change
+
+Copy `docs/ops/suspend-account.sql` to an empty folder on the server and work from it. The preview is the step itself, undone at the end:
+
+```
+grep -qx 'COMMIT;' suspend-account.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' suspend-account.sql | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=suspend -v account=<id> -U imobflix -d imobflix
+```
+
+Nothing at all means that the file was changed while being copied: copy it again. It shows how many `people` lose the account, how many requests of customers to be erased are open and the nearest term of them. **With an open request, decide before suspending who answers it and when.** An `ERROR` changed nothing. With `lock timeout`, run it again.
+
+## 3. Suspend
+
+```
+grep -qx 'COMMIT;' suspend-account.sql && { cat suspend-account.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=suspend -v account=<id> -U imobflix -d imobflix
+```
+
+It worked if it ends with `APPLIED`. Without it, do not conclude anything: wait a minute and run the query of step 1, which shows the day in `suspended_at` when the account is suspended.
+
+## 4. Write it down and tell the owner
+
+At once, in the list of suspended accounts, kept outside the database with the list of closed accounts: `account`, the day and the time, the last step done (`suspend` or `lift`), the reason and who of us decided. No name, e-mail or document. **A copy from before does not know about the suspension.**
+
+Then write to the owner from the support address: that the account is suspended, the reason in one sentence, that nothing was erased, and how to answer. If the suspension comes from an order that may forbid telling the reason, ask for help before writing.
+
+## Lift
+
+Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list and tell the owner. The account comes back as it was: the invitations still in their term and the forms work again. The reminders of the days in between are not sent.
+
+## With a request to leave
+
+`erase-account.sql` refuses a suspended account, both to close it and to erase it. One already closed may be suspended, and then its data is not erased until the suspension is lifted. The request does not stay without an answer: `erase-account.md`, "What may hold the data".
+
+## After a restore
+
+After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended: do not lift the suspension to get past it, ask for help.
+
+After the **plain** restore (`backup.md`), before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the restored version has no `auth.workspaces.suspended_at`, the script fails: keep the site closed until it is on a version that has it.
