@@ -113,7 +113,7 @@ impl Asked {
         (told, None)
     }
 
-    async fn packaged(&self) -> String {
+    pub(super) async fn packaged(&self) -> String {
         text(&self.pool, PACKAGED).await
     }
 

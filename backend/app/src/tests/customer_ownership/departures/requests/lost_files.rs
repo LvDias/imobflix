@@ -50,16 +50,19 @@ impl Asked {
         }
     }
 
-    async fn command(&self, args: &str, now: OffsetDateTime) -> Result<String, String> {
-        let mailer = EmailWaitingMailer {
+    pub(super) fn mailer(&self) -> EmailWaitingMailer {
+        EmailWaitingMailer {
             pool: self.app.clone(),
             email_gateway: self.emails.clone(),
             web_url: "https://imobflix.example".into(),
             alert_email: Some(ALERTS.into()),
-        };
+        }
+    }
+
+    async fn command(&self, args: &str, now: OffsetDateTime) -> Result<String, String> {
         let files = customers::lost_files(
             self.app.clone(),
-            Arc::new(mailer),
+            Arc::new(self.mailer()),
             self.context.storage.clone(),
         );
         let args: Vec<String> = args.split(' ').map(str::to_owned).collect();
@@ -101,11 +104,11 @@ impl Asked {
     }
 }
 
-fn refusal(answer: Result<String, String>) -> String {
+pub(super) fn refusal(answer: Result<String, String>) -> String {
     answer.unwrap_err()
 }
 
-fn decision(answer: &str) -> &str {
+pub(super) fn decision(answer: &str) -> &str {
     let line = answer.lines().next().unwrap();
     line.strip_prefix("decision ").unwrap()
 }

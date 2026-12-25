@@ -26,11 +26,18 @@ pub struct RequestEmail {
     pub contested_before: bool,
 }
 
+/// Whose files are lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LostBy {
+    Customer(Uuid),
+    Property(Uuid),
+}
+
 /// The operation goes on without files of who left. Only ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LossEmail {
     pub departure_id: Uuid,
-    pub contact_id: Uuid,
+    pub of: LostBy,
     pub loss_ids: Vec<Uuid>,
     pub holds_from: OffsetDateTime,
 }

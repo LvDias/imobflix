@@ -24,3 +24,6 @@ VALUES (id('p', 60), id('a', 1), id('x', 1), id('c', 60), now(), now());
 INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, recorded_by_member_id, recorded_by_user_id,
     created_at, answer_until, told_at, copy_erased_at, answer, answered_at)
 VALUES (id('r', 61), id('a', 1), id('x', 1), id('c', 61), 'erasure', id('m', 1), id('u', 1), now(), current_date + 3, now(), now(), 'done', now());
+-- What the operation decided to go on without.
+INSERT INTO properties.departure_losses (id, workspace_id, departure_id, property_id, file_id, reason, decided_by, decided_at)
+VALUES (id('l', 50), id('a', 1), id('x', 1), id('i', 50), id('id', 50), 'lost', 'new', now());

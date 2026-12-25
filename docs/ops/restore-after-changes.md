@@ -128,7 +128,7 @@ What the script copies from the current database:
 | Who left an agency, what goes with them, and the customers and deals that left | as they are now. A version from before `customers.departures` has no place for them: if someone already left, step 6 ends with `ERROR` and applies nothing. The same for one that has `customers.departure_contacts` without `original_erased_at` or `document_hash`, if any customer who left has one of them |
 | Customers who arrived in the individual account of a broker after the backup | they arrive again when the routine runs, with what the broker had recorded in the agency and without what was edited after the arrival. Who was erased or removed there does not come back. When the agency had already erased its copy, 30 days after the departure, they come back from the package of the backup, or from the original there; with neither, or when they or somebody of the same deal asked to be erased, they go to the list below. **Three limits:** a deal emptied because its only customer was erased comes back whole with the next of its customers, without the erased one but with comments that may name them: read it and erase what does; what the broker emptied or erased only in part after the arrival, such as an RG or a file, comes back and must be erased again, and what they had marked as told and checked is asked again; and one whose copy the agency erased because the customer asked does not come back |
 | What a person who left recorded that a customer asked for | as it is now, open or answered. A version from before `customers.broker_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 |
-| The files of who left that the operation goes on without | as they are now. A version from before `customers.departure_losses` has no place for them: decide them again |
+| The files of who left that the operation goes on without, also the ones of a property | as they are now. A version from before `customers.departure_losses`, or `properties.departure_losses`, has no place for them: decide them again |
 | What a customer who left asked for: correction or erasure | as it is now, open or answered. An open request to erase who arrives again has 10 new days, and the broker is told again. A version from before `customers.departure_requests` has no place for it: if any of them is a request to erase, answered or not, step 6 ends with `ERROR` and applies nothing. Only a correction is lost: read it in the copy of step 4 and record it again |
 | Customers, deals, comments, follow-ups, checklist items and files that were removed or erased | stay removed |
 | Customer or deal data that was emptied | stays empty |
@@ -279,6 +279,9 @@ DO $$ BEGIN
     IF to_regclass('customers.departure_losses') IS NOT NULL THEN
         UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
+    IF to_regclass('properties.departure_losses') IS NOT NULL THEN
+        UPDATE properties.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
+    END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
         INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)
@@ -398,6 +401,45 @@ docker exec <api> /usr/local/bin/app lost-files undo <decision_id>
 ```
 
 After that `undo` is refused, even if a file with no customer named is still in the deal. If its original comes back, the file stays past the term and the daily e-mail goes on, with no command to end it: ask for help the same day, and do not touch the database by hand. Taking a decision back sends no e-mail: write it in the diary.
+
+### A file of a property
+
+A property that left with its broker waits whole for a file that is missing or changed: before it is copied, and again before it arrives. Every hour the log of the API says `a property of who left was not copied` or `a property of who left did not arrive whole`, with the `departure_id` and the `property_id`. **No e-mail says so: only the log does.**
+
+```
+docker exec <api> /usr/local/bin/app lost-property-files show <departure_id> <property_id>
+```
+
+Each line has the id of a file, its kind and its two states, as above. `outside not copied yet` means that only the original counts so far. A photo has a line for the original and one for each size, all with the same id.
+
+1. **Outside is `missing` or `changed`, and the original is `ok`:** copy it in the bucket, as in 2 above. The paths and the `sha256`:
+
+   ```
+   docker exec -i <postgres> psql -U imobflix -d imobflix <<'SQL'
+   SELECT f.kind, f.of_id AS id, f.width, k.departure_id || '/' || f.storage_key AS outside, encode(f.sha256, 'hex') AS sha256,
+          k.workspace_id || '/' || coalesce(d.storage_key, a.storage_key, r.storage_key, 'property-photos/' || p.file_id
+              || coalesce('/' || f.width || '.webp', '/original')) AS original
+     FROM properties.departure_packages k JOIN properties.departure_package_files f ON f.package_id = k.id
+     LEFT JOIN properties.documents d ON d.id = f.of_id
+     LEFT JOIN properties.authorizations a ON a.id = f.of_id
+     LEFT JOIN properties.rental_files r ON r.id = f.of_id
+     LEFT JOIN properties.photos p ON p.id = f.of_id
+    WHERE k.departure_id = '<departure_id>' AND k.property_id = '<property_id>' AND f.storage_key IS NOT NULL;
+   SQL
+   ```
+
+2. **The original is `missing` too, or it was not copied yet:** look in the last copies: "Files that left the bucket", in `backup.md`. Put back only the same file.
+3. **No copy has it:** Luan decides, and it goes in the diary, as in 4 above. Then:
+
+   ```
+   docker exec <api> /usr/local/bin/app lost-property-files accept <departure_id> <property_id> --decided-by "<who>" --reason lost --file <id>
+   ```
+
+`lost`, `by-hand`, the 24 hours and the e-mail are as above. A photo goes whole or not at all: one that lost any size does not go. Then the property arrives in up to three hours, and the page of the arrival counts the files that did not. A file that is found meanwhile goes as always. **A decision taken before the copy does not cover the package:** if the file is lost again outside, decide again. Take it back, until the property goes on, with:
+
+```
+docker exec <api> /usr/local/bin/app lost-property-files undo <decision_id>
+```
 
 ## Rehearse
 

@@ -514,6 +514,7 @@ CALL pg_temp.replace_rows('customers.departure_requests');
 CALL pg_temp.replace_rows('customers.broker_requests');
 -- What the operation decided to go on without, and what it gave up deciding.
 CALL pg_temp.replace_rows('customers.departure_losses');
+CALL pg_temp.replace_rows('properties.departure_losses');
 CALL pg_temp.replace_rows('customers.departure_follow_ups', 'w.follow_up_id IN (SELECT id FROM customers.follow_ups)');
 -- Whole, also of a customer the backup does not have: the package does not depend on the original.
 CALL pg_temp.replace_rows('customers.departure_packages');

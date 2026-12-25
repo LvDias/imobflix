@@ -395,6 +395,9 @@ DO $$ BEGIN
     IF to_regclass('customers.departure_losses') IS NOT NULL THEN
         UPDATE customers.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
     END IF;
+    IF to_regclass('properties.departure_losses') IS NOT NULL THEN
+        UPDATE properties.departure_losses SET ended_at = now() WHERE ended_at IS NULL;
+    END IF;
     IF to_regclass('assistant.conversations') IS NOT NULL THEN
         DELETE FROM assistant.conversations;
         INSERT INTO assistant.account_choices (id, workspace_id, member_id, enabled, text_version, chosen_at)

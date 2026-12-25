@@ -10,6 +10,7 @@ use super::owned_properties::{OwnedProperties, PropertyPackage};
 use crate::application::repositories::traits::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
 };
+use crate::enterprise::value_objects::original_term;
 
 pub struct PostgresPropertyCopyRepository {
     pool: PgPool,
@@ -69,13 +70,17 @@ impl PropertyCopyRepository for PostgresPropertyCopyRepository {
     async fn files(
         &self,
         property: &PropertyToCopy,
+        now: OffsetDateTime,
     ) -> Result<Option<Vec<PropertyFile>>, UseCaseError> {
         let mut conn = self.pool.acquire().await?;
         let people = self.properties.people_to_copy(&mut conn, property).await?;
         let Some(going) = who_goes(&mut conn, property, &people).await? else {
             return Ok(None);
         };
-        let files = self.properties.files_to_copy(&mut conn, property, &going);
+        let decided_until = original_term::loss_decided_until(now);
+        let files = self
+            .properties
+            .files_to_copy(&mut conn, property, &going, decided_until);
         files.await.map(Some)
     }
 
@@ -109,6 +114,7 @@ impl PropertyCopyRepository for PostgresPropertyCopyRepository {
             held: &held,
             going: &going,
             files,
+            decided_until: original_term::loss_decided_until(now),
             now,
         };
         let is_written = self.properties.store_package(&mut tx, package).await?;

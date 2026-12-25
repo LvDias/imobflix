@@ -10,6 +10,7 @@ pub mod customers;
 pub mod erase_originals;
 pub mod expire;
 pub mod lost_files;
+pub mod lost_property_files;
 pub mod preview;
 pub mod record;
 pub mod release;

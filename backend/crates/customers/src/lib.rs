@@ -4,10 +4,10 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, Member, MemberDirectory,
-    OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory, PropertyName,
-    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits,
-    WaitingEmail, WaitingMailer,
+    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, LostBy, Member,
+    MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
+    PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail,
+    SiteFormLimits, WaitingEmail, WaitingMailer,
 };
 pub use application::repositories::traits::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
@@ -19,11 +19,17 @@ pub use application::repositories::traits::{
     PropertiesPreview, PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyToCopy,
     RentalLink,
 };
-pub use application::repositories::traits::{DevelopmentCopied, LostReason};
+pub use application::repositories::traits::{
+    DevelopmentCopied, FilesOfProperty, LostPropertyFileRepository, LostReason, PropertyLoss,
+    StoredPropertyFile,
+};
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
 pub use application::usecases::departure::lost_files::{
     AcceptLoss, AcceptedLoss, CheckedFile, CheckedFiles, FileState, LostFiles, LostFilesUseCase,
+};
+pub use application::usecases::departure::lost_property_files::{
+    AcceptPropertyLoss, CheckedPropertyFile, CheckedPropertyFiles, LostPropertyFilesUseCase,
 };
 pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsUseCase;
 pub use context::CustomersContext;

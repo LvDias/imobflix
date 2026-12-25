@@ -21,6 +21,8 @@ pub struct PropertyPackage<'a> {
     /// Of them, who goes with the broker.
     pub going: &'a [Uuid],
     pub files: &'a [PropertyFileCopy],
+    /// The losses decided until then already hold.
+    pub decided_until: OffsetDateTime,
     pub now: OffsetDateTime,
 }
 
@@ -153,6 +155,7 @@ pub trait OwnedProperties: Send + Sync {
         conn: &mut PgConnection,
         property: &PropertyToCopy,
         going: &[Uuid],
+        decided_until: OffsetDateTime,
     ) -> Result<Vec<PropertyFile>, UseCaseError>;
 
     /// The database is on the same disk.
@@ -237,7 +240,17 @@ pub trait OwnedProperties: Send + Sync {
         conn: &mut PgConnection,
         photo: ArrivingPropertyPhoto,
         copied: &[PropertyFileArriving],
+        now: OffsetDateTime,
     ) -> Result<ArrivedPropertyFiles, UseCaseError>;
+
+    /// True when a loss decided until then covers this file of a package, which is not there: only its line stays.
+    async fn give_up_file(
+        &self,
+        conn: &mut PgConnection,
+        file_id: Uuid,
+        decided_until: OffsetDateTime,
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError>;
 
     /// Each person in a property that left or waits to leave, and when the last copy of theirs was checked.
     /// None: one of them has no copy yet. Of every account without `workspace_id`.

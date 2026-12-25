@@ -170,8 +170,10 @@ GRANT SELECT, INSERT, DELETE ON
     properties.departure_package_people,
     properties.departure_package_rentals
     TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (arrived_at), DELETE ON properties.departure_package_files TO imobflix_app;
-GRANT SELECT, INSERT, UPDATE (reviewed_at) ON properties.arrivals TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (arrived_at, storage_key, sha256, size_bytes), DELETE
+    ON properties.departure_package_files TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (reviewed_at, missing_files) ON properties.arrivals TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE (ended_at) ON properties.departure_losses TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.developments, properties.floor_plans TO imobflix_app;
 GRANT SELECT, INSERT ON properties.price_list_changes, properties.development_history TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON properties.rental_controls TO imobflix_app;

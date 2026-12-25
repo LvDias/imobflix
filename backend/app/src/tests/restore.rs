@@ -472,7 +472,7 @@ async fn a_version_without_departures_of_properties_goes_on_only_while_none_left
     run(
         &restored,
         "ALTER TABLE properties.properties DROP COLUMN leaving_since CASCADE, DROP COLUMN transferred_at CASCADE; \
-         DROP TABLE properties.departure_properties, properties.departure_package_people, \
+         DROP TABLE properties.departure_properties, properties.departure_losses, properties.departure_package_people, \
          properties.departure_package_files, properties.departure_package_rentals, \
          properties.departure_packages, properties.arrivals; \
          ALTER TABLE properties.history DROP COLUMN has_arrived CASCADE; \
@@ -1323,6 +1323,13 @@ async fn a_property_that_left_with_its_broker_is_neither_lost_nor_delivered_twic
             "61 arrived 0/1 emptied 0/0 erased",
         ]
     );
+    let decided: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM properties.departure_losses WHERE id = id('l', 50) AND ended_at IS NULL",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(decided, 1);
 
     // What the guide takes out of the storage of the backup.
     let ids: Vec<String> = expected

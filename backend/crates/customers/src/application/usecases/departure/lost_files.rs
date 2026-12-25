@@ -6,7 +6,7 @@ use shared_kernel::{Storage, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::application::ports::{LossEmail, WaitingMailer};
+use crate::application::ports::{LossEmail, LostBy, WaitingMailer};
 use crate::application::repositories::traits::{
     FileOfWhoLeft, FilesOfWhoLeft, Loss, LostFileRepository, LostReason,
 };
@@ -71,8 +71,64 @@ pub struct AcceptedLoss {
     pub was_told: bool,
 }
 
-fn refused<T>(why: impl Into<String>) -> Result<T, UseCaseError> {
+pub(super) fn refused<T>(why: impl Into<String>) -> Result<T, UseCaseError> {
     Err(UseCaseError::Refused(why.into()))
+}
+
+pub(super) fn check_who_decided(name: &str) -> Result<&str, UseCaseError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return refused("say who decided, in up to 100 characters");
+    }
+    Ok(name)
+}
+
+/// After the decision is written, which stands without the e-mail too.
+pub(super) async fn tell(
+    mailer: &dyn WaitingMailer,
+    departure_id: Uuid,
+    of: LostBy,
+    ids: Vec<Uuid>,
+    now: OffsetDateTime,
+) -> AcceptedLoss {
+    let holds_from = original_term::loss_holds_from(now);
+    tracing::info!(%departure_id, ?of, loss_ids = ?ids, "the operation goes on without files of who left");
+    let email = LossEmail {
+        departure_id,
+        of,
+        loss_ids: ids.clone(),
+        holds_from,
+    };
+    let told = mailer.alert_of_loss(&email).await;
+    if let Err(error) = &told {
+        tracing::error!(%error, "the operation was not told of a loss");
+    }
+    AcceptedLoss {
+        ids,
+        holds_from,
+        was_told: told.is_ok(),
+    }
+}
+
+pub(super) async fn state(
+    storage: &dyn Storage,
+    folder: Uuid,
+    file: Option<(&String, Option<&[u8]>)>,
+) -> FileState {
+    let Some((key, sha256)) = file else {
+        return FileState::Missing;
+    };
+    match storage.read(folder, key).await {
+        Err(error) => {
+            tracing::error!(%error, "a file of who left could not be read");
+            FileState::Unread
+        }
+        Ok(None) => FileState::Missing,
+        Ok(Some(bytes)) => match sha256 {
+            Some(sha256) if digest(&SHA256, &bytes).as_ref() != sha256 => FileState::Changed,
+            _ => FileState::Whole,
+        },
+    }
 }
 
 impl LostFilesUseCase {
@@ -90,10 +146,7 @@ impl LostFilesUseCase {
         body: AcceptLoss,
         now: OffsetDateTime,
     ) -> Result<AcceptedLoss, UseCaseError> {
-        let decided_by = body.decided_by.trim();
-        if decided_by.is_empty() || decided_by.chars().count() > MAX_NAME {
-            return refused("say who decided, in up to 100 characters");
-        }
+        let decided_by = check_who_decided(&body.decided_by)?;
         let seen = self.read(body.departure_id, body.contact_id).await?;
         // Before the lock: a slow storage would keep the customer locked.
         let checked = self.check(&seen).await?;
@@ -127,24 +180,9 @@ impl LostFilesUseCase {
         if !accepted {
             return refused("something changed meanwhile, run it again");
         }
-        let ids: Vec<Uuid> = losses.iter().map(|loss| loss.id).collect();
-        let holds_from = original_term::loss_holds_from(now);
-        tracing::info!(departure_id = %body.departure_id, contact_id = %body.contact_id, loss_ids = ?ids, "the operation goes on without files of who left");
-        let email = LossEmail {
-            departure_id: body.departure_id,
-            contact_id: body.contact_id,
-            loss_ids: ids.clone(),
-            holds_from,
-        };
-        let told = self.mailer.alert_of_loss(&email).await;
-        if let Err(error) = &told {
-            tracing::error!(%error, "the operation was not told of a loss");
-        }
-        Ok(AcceptedLoss {
-            ids,
-            holds_from,
-            was_told: told.is_ok(),
-        })
+        let ids = losses.iter().map(|loss| loss.id).collect();
+        let of = LostBy::Customer(body.contact_id);
+        Ok(tell(self.mailer.as_ref(), body.departure_id, of, ids, now).await)
     }
 
     pub async fn undo(&self, loss_id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
@@ -176,30 +214,14 @@ impl LostFilesUseCase {
     }
 
     async fn check_file(&self, seen: &FilesOfWhoLeft, file: &FileOfWhoLeft) -> CheckedFile {
+        let storage = self.storage.as_ref();
         let outside = file.outside.as_ref();
         let outside = outside.map(|file| (&file.storage_key, Some(&file.sha256[..])));
         let original = file.original.as_ref().map(|key| (key, None));
         CheckedFile {
             document_id: file.document_id,
-            outside: self.state(seen.departed.departure_id, outside).await,
-            original: self.state(seen.departed.workspace_id, original).await,
-        }
-    }
-
-    async fn state(&self, folder: Uuid, file: Option<(&String, Option<&[u8]>)>) -> FileState {
-        let Some((key, sha256)) = file else {
-            return FileState::Missing;
-        };
-        match self.storage.read(folder, key).await {
-            Err(error) => {
-                tracing::error!(%error, "a file of who left could not be read");
-                FileState::Unread
-            }
-            Ok(None) => FileState::Missing,
-            Ok(Some(bytes)) => match sha256 {
-                Some(sha256) if digest(&SHA256, &bytes).as_ref() != sha256 => FileState::Changed,
-                _ => FileState::Whole,
-            },
+            outside: state(storage, seen.departed.departure_id, outside).await,
+            original: state(storage, seen.departed.workspace_id, original).await,
         }
     }
 }

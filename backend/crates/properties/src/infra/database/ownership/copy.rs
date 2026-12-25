@@ -9,6 +9,7 @@ use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::lost::{end_losses, given_up};
 use crate::enterprise::entities::Photo;
 use crate::enterprise::value_objects::{HistoryKind, Section};
 use crate::infra::database::departure_columns::DECIDED;
@@ -36,6 +37,8 @@ pub struct PropertyFile {
     pub size_bytes: i64,
     /// Recorded when it was sent, of the original of a photo.
     pub sha256: Option<Vec<u8>>,
+    /// The operation goes on without it, when it is not there.
+    pub is_given_up: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,7 +145,7 @@ pub async fn people_to_copy(
 }
 
 #[derive(sqlx::FromRow)]
-struct FileRow {
+pub(super) struct FileRow {
     kind: String,
     of_id: Uuid,
     width: Option<i32>,
@@ -154,7 +157,7 @@ struct FileRow {
 }
 
 impl FileRow {
-    fn file(&self) -> PropertyFile {
+    pub(super) fn file(&self, given_up: &[Uuid]) -> PropertyFile {
         PropertyFile {
             kind: self.kind.clone(),
             of_id: self.of_id,
@@ -163,11 +166,12 @@ impl FileRow {
             content_type: self.content_type.clone(),
             size_bytes: self.size_bytes,
             sha256: self.sha256.clone(),
+            is_given_up: given_up.contains(&self.of_id),
         }
     }
 }
 
-async fn read_files(
+pub(super) async fn read_files(
     conn: &mut PgConnection,
     property: &PropertyToCopy,
     going: &[Uuid],
@@ -215,9 +219,11 @@ pub async fn files_to_copy(
     conn: &mut PgConnection,
     property: &PropertyToCopy,
     going: &[Uuid],
+    decided_until: OffsetDateTime,
 ) -> Result<Vec<PropertyFile>, UseCaseError> {
-    let files = read_files(conn, property, going).await?;
-    Ok(files.iter().map(FileRow::file).collect())
+    let files = read_files(&mut *conn, property, going).await?;
+    let given_up = given_up(conn, property, decided_until).await?;
+    Ok(files.iter().map(|row| row.file(&given_up)).collect())
 }
 
 /// Everything but the people and the files, and the registry number apart, still encrypted.
@@ -299,7 +305,7 @@ async fn read_content(
         .await?)
 }
 
-/// Copies already read back, of the files that `files_to_copy` said.
+/// Copies already read back, of the files that `files_to_copy` said. Only one that was given up may have none.
 pub struct PropertyPackage<'a> {
     pub property: &'a PropertyToCopy,
     /// Everyone in the property, whom the caller holds.
@@ -307,6 +313,8 @@ pub struct PropertyPackage<'a> {
     /// Of them, who goes with the broker.
     pub going: &'a [Uuid],
     pub files: &'a [CopiedPropertyFile],
+    /// The losses decided until then already hold.
+    pub decided_until: OffsetDateTime,
     pub now: OffsetDateTime,
 }
 
@@ -322,6 +330,7 @@ pub async fn store_package(
         held,
         going,
         files,
+        decided_until,
         now,
     } = package;
     let PropertyToCopy {
@@ -350,12 +359,16 @@ pub async fn store_package(
         return Ok(false);
     }
     let found = read_files(&mut *conn, property, going).await?;
+    let given_up = given_up(&mut *conn, property, decided_until).await?;
     let copied = |row: &FileRow| {
-        let file = row.file();
+        let file = row.file(&given_up);
         files.iter().find(|copied| copied.file == file)
     };
-    let taken = found.iter().filter(|row| row.storage_key.is_some());
-    if taken.clone().count() != files.len() || taken.clone().any(|row| copied(row).is_none()) {
+    let is_settled = |row: &FileRow| {
+        row.storage_key.is_none() || given_up.contains(&row.of_id) || copied(row).is_some()
+    };
+    let taken = found.iter().filter(|row| copied(row).is_some()).count();
+    if taken != files.len() || !found.iter().all(is_settled) {
         return Ok(false);
     }
 
@@ -422,6 +435,7 @@ pub async fn store_package(
         .execute(&mut *conn)
         .await?;
     }
+    end_losses(conn, id, now).await?;
     Ok(true)
 }
 

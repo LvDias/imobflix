@@ -22,7 +22,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 21] = [
+const DECIDED: [(&str, &[Decision]); 22] = [
     (
         "deal_copies.rs",
         &[
@@ -124,6 +124,17 @@ const DECIDED: [(&str, &[Decision]); 21] = [
             ),
             ("waiting_leave", 2, "is what makes one that waits leave"),
             ("is_in_the_only_copy", 1, REACHES),
+        ],
+    ),
+    (
+        "ownership/lost.rs",
+        &[
+            (
+                "files_of_property",
+                1,
+                "is of the command of the operation, which only shows ids",
+            ),
+            ("accept_losses", 1, "holds it for that command"),
         ],
     ),
     (

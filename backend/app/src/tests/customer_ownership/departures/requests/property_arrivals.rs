@@ -28,7 +28,7 @@ const ERASE_RUI: &str = "UPDATE customers.contacts SET anonymized_at = now(), de
 
 impl Asked {
     /// Copied, and Rui, who owns it, is in the individual account of Bia.
-    async fn about_to_arrive(pool: PgPool) -> Self {
+    pub(super) async fn about_to_arrive(pool: PgPool) -> Self {
         let asked = Self::with_a_whole_property(pool).await;
         asked.copy().await;
         asked.copy_properties().await;
@@ -37,12 +37,12 @@ impl Asked {
         asked
     }
 
-    async fn arrive_properties(&self) {
+    pub(super) async fn arrive_properties(&self) {
         let arrivals = customers::departure_property_arrivals(&self.context);
         arrivals.handle(clock::now()).await.unwrap();
     }
 
-    async fn there(&self) -> String {
+    pub(super) async fn there(&self) -> String {
         text(&self.pool, THERE).await
     }
 
@@ -51,7 +51,7 @@ impl Asked {
     }
 
     /// In the storage of the individual account.
-    async fn stored_there(&self) -> usize {
+    pub(super) async fn stored_there(&self) -> usize {
         let account = self.new_account().await;
         let mut stored = 0;
         for folder in [
