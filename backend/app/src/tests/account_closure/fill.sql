@@ -14,6 +14,8 @@ DO $$ DECLARE
     names text;
     advanced boolean;
 BEGIN
+    -- ON CONFLICT refuses a table whose unique key waits for the commit, as the position of a photo.
+    SET CONSTRAINTS ALL IMMEDIATE;
     SELECT f.account, f.person INTO STRICT account, person FROM filling f;
     SELECT id INTO STRICT member FROM auth.members WHERE workspace_id = account AND user_id = person;
     SELECT jsonb_build_object(
@@ -74,15 +76,15 @@ BEGIN
                 END IF;
             END LOOP;
             SELECT string_agg(quote_ident(key), ', ') INTO names FROM jsonb_object_keys(content) key;
-            kept := NULL;
-            EXECUTE format('INSERT INTO %1$s AS t (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::%1$s, $1) ON CONFLICT DO NOTHING RETURNING to_jsonb(t)', target, names)
-               INTO kept USING content;
+            BEGIN
+                EXECUTE format('INSERT INTO %1$s AS t (%2$s) SELECT %2$s FROM jsonb_populate_record(NULL::%1$s, $1) RETURNING to_jsonb(t)', target, names)
+                   INTO kept USING content;
             -- One for each account or person: the one that is already there.
-            IF kept IS NULL THEN
+            EXCEPTION WHEN unique_violation THEN
                 names := CASE WHEN content ? 'workspace_id' THEN 'workspace_id' ELSE 'user_id' END;
                 EXECUTE format('SELECT to_jsonb(t) FROM %s t WHERE %I = $1 LIMIT 1', target, names)
                    INTO STRICT kept USING (content ->> names)::uuid;
-            END IF;
+            END;
             filled := filled || jsonb_build_object(target, kept);
             tables := array_remove(tables, target);
             advanced := true;
