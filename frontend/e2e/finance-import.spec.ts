@@ -230,7 +230,7 @@ test("the keyboard skips the lines and imports", async ({ page }) => {
     test.step(`Enter in ${where}`, () => page.keyboard.press("Enter"), { timeout: 5_000 });
   await visit(page, { search: inPreview, shown: [line(1), line(2)] });
   await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
-  await page.getByLabel(/^Categoria de Linha 2,/).selectOption(sales);
+  await page.getByLabel(/^Categoria de Linha 2,/).selectOption(marketing);
   const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
   await skip.focus();
   await expect(skip).toBeInViewport({ ratio: 1 });
