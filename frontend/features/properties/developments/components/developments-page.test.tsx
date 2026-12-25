@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -62,6 +62,23 @@ describe("areas of Imóveis", () => {
     expect(screen.queryByRole("link", { name: "Empreendimentos" })).not.toBeInTheDocument();
     expect(screen.queryByText("Conteúdo")).not.toBeInTheDocument();
   });
+});
+
+it("does not download the covers again when the person comes back to the list", async () => {
+  let signature = 0;
+  server.use(
+    http.get("*/api/developments", () => {
+      signature += 1;
+      const versions = [{ width: 640, height: 360, url: `https://files.example.com/a?signature=${signature}` }];
+      const cover = { id: "a", status: "ready" as const, is_cover: true, created_at: inventado.created_at, versions };
+      return list([developmentSummary({ cover, name: `Leitura ${signature}` })]);
+    }),
+  );
+  const { client } = open();
+  await screen.findByRole("link", { name: "Leitura 1" });
+  await act(() => client.invalidateQueries({ queryKey: ["properties", "developments", "list"] }));
+  await screen.findByRole("link", { name: "Leitura 2" });
+  expect(screen.getByRole("presentation")).toHaveAttribute("src", "https://files.example.com/a?signature=1");
 });
 
 describe("list", () => {
