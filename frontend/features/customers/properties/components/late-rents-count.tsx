@@ -1,7 +1,7 @@
 "use client";
 
 import { MenuCount } from "@/components/shared/menu-count";
-import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanSeeDocuments } from "@/features/customers/shared/api/use-privacy-access";
 import { useMonthNotices } from "../api/use-due-rentals";
 import { useHasRentalMonths } from "../api/use-rental-months";
 

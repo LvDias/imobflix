@@ -2,7 +2,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { useCurrentUser } from "@/lib/session";
 import type { ErasureRequest } from "../api/use-erasures";
 import { formatDay, localDateTime } from "./dates";
-import { documentKindLabels } from "./document-upload";
+import { documentKindLabels } from "./document-kinds";
 import { MemberName } from "./member-name";
 
 const items: Record<NonNullable<ErasureRequest["block"]>, string> = {

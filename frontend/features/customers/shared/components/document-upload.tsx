@@ -10,16 +10,9 @@ import { OptionSelect } from "@/components/shared/option-select";
 import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
+import { documentKindLabels } from "./document-kinds";
 
-export const documentKindLabels = {
-  identity: "RG ou CNH",
-  cpf: "CPF",
-  proof_of_address: "Comprovante de endereço",
-  proof_of_income: "Comprovante de renda",
-  marital_status: "Estado civil",
-  contract: "Contrato",
-  other: "Outro",
-};
+export { documentKindLabels };
 
 export type DocumentKind = keyof typeof documentKindLabels;
 export type UploadDocument<Kind = DocumentKind> = (
