@@ -25,7 +25,18 @@ const copiedTitle = (
 
 const kindNames: Record<string, string | undefined> = { ...propertyFileKinds, authorization: "Autorização assinada" };
 
+// Off, only who has something here reads of an area that they may never have seen.
+export function useTellsOfFormerOwners(preview: Preview) {
+  const { isOn } = usePropertyAccess();
+  const { properties, erases_waiting_files, erased_rental_files, rentals_with_money } = preview;
+  const authorizations = [...preview.erased_property_authorizations, ...preview.kept_property_authorizations];
+  const kept = [...preview.kept_property_files, ...preview.kept_property_photos];
+  const any = [properties, erased_rental_files, rentals_with_money ?? [], authorizations, kept].some((list) => list.length > 0);
+  return isOn || any || Boolean(erases_waiting_files);
+}
+
 export function WhatHappensToProperties({ id, preview }: { id: string; preview: Preview }) {
+  const tellsOfFormerOwners = useTellsOfFormerOwners(preview);
   return (
     <>
       <Properties id={id} preview={preview} />
@@ -38,10 +49,12 @@ export function WhatHappensToProperties({ id, preview }: { id: string; preview: 
       <RentalFiles id={`${id}-rentals`} preview={preview} />
       <RentalMoney id={`${id}-money`} preview={preview} />
       <KeptFiles id={`${id}-files`} preview={preview} />
-      <p id={`${id}-former`}>
-        Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos deles
-        podem ainda citar o nome dela.
-      </p>
+      {tellsOfFormerOwners && (
+        <p id={`${id}-former`}>
+          Imóveis que já foram desta pessoa e que ela não autorizou anunciar não aparecem aqui, e os textos e arquivos
+          deles podem ainda citar o nome dela.
+        </p>
+      )}
     </>
   );
 }
@@ -266,8 +279,8 @@ function KeptFiles({ id, preview }: { id: string; preview: Preview }) {
         ) : (
           <p>
             {files.length === 0
-              ? "Estas fotos continuam guardadas"
-              : `Estes arquivos${photos.length > 0 ? " e fotos" : ""} continuam guardados`}{" "}
+              ? "As fotos dos imóveis continuam guardadas"
+              : `Os arquivos ${photos.length > 0 ? "e as fotos " : ""}dos imóveis continuam guardados`}{" "}
             e podem ter dados desta pessoa.
           </p>
         )}

@@ -50,7 +50,7 @@ export function HomePage({
           ))}
         </div>
       </div>
-      {/* Only when every block has its size: nothing moves it after it shows. */}
+      {/* Only when every block of the day has its size. A notice that arrives in `start` can still push it. */}
       <div className="empty:hidden group-has-[[data-loading]]/home:hidden">{end}</div>
     </div>
   );

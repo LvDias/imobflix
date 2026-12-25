@@ -21,7 +21,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
-import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
+import { useTellsOfFormerOwners, WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { ApiError } from "@/lib/api/client";
 import { anonymizeContact, askAgencyToErase, type AnonymizationPreview, type ArrivedFrom, type Retention } from "../api/use-privacy";
 import { customers, useFinalWrite, type CustomerList } from "./use-final-write";
@@ -259,6 +259,7 @@ function AnonymizeForm({
   const erasesProperties = preview.properties.some(({ has_other_owners }) => !has_other_owners);
   const hasAuthorizations = preview.erased_property_authorizations.length + preview.kept_property_authorizations.length > 0;
   const keepsFiles = preview.kept_property_files.length + preview.kept_property_photos.length > 0;
+  const tellsOfFormerOwners = useTellsOfFormerOwners(preview);
   const fieldRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -382,7 +383,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, tellsOfFormerOwners && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}
