@@ -48,7 +48,7 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 | "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
-| "Endereço" | CEP, street, number, complement, district, city, UF |
+| "Endereço" | CEP, street, number, complement, district, city, UF (`StateField` and `CityField`, `phase-2-shared.md`) |
 | "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
 
 - "Sobre a pessoa" and "Endereço" without any data say only "Nada informado." †, with the same "Editar". With one field filled, each of the others says "Não informado". The notice of what somebody else changed stays above. "Documentos pessoais" always shows each field, because each has its own state.

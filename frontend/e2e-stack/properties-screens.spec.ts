@@ -1,4 +1,5 @@
 import { expectAccessible } from "../e2e/axe";
+import { openAll } from "../e2e/record-rows";
 import { button, expect, get, heading, newPhone, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -27,8 +28,9 @@ test("a property goes from the registration with only what is required to sold, 
     await page.getByRole("button", { name: "Cadastrar imóvel" }).first().click();
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Apartamento");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByRole("radio", { name: "Apartamento", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -91,6 +93,7 @@ test("a property goes from the registration with only what is required to sold, 
     await expect(heading(page, owner)).toBeVisible();
     await section("Imóveis").getByRole("link", { name: "Apartamento de 3 quartos, Setor Bueno" }).click();
     await expect(page).toHaveURL(record);
+    await openAll(page);
     await expect(section("Proprietários").getByRole("link", { name: owner, exact: true })).toBeVisible();
   });
 
@@ -127,13 +130,16 @@ test("a property goes from the registration with only what is required to sold, 
     await page.goto("/imoveis?novo=1");
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
-    await form.getByLabel("Aluguel por mês (opcional)").fill("2500");
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Aluguel por mês").fill("2500");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(heading(page, "Casa, Centro")).toBeVisible();
+    await openAll(page);
     const location = await edit("Localização");
     await location.getByLabel("CEP").fill("74000000");
     await location.getByLabel("Número").fill("10");

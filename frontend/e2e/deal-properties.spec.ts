@@ -3,6 +3,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -225,6 +226,7 @@ for (const width of [360, 768, 1024, 1280]) {
     test(`the deals of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { closed: 1 });
       await open(page, "/imoveis/imovel", width, colorScheme);
+      await openAll(page);
       const deals = region(page, "Negócios");
       await expect(deals.getByRole("listitem")).toHaveCount(5);
       await deals.getByRole("button", { name: "Ver todos (6)" }).press("Enter");
@@ -307,6 +309,7 @@ for (const width of [320, 1280]) {
     const asked: string[] = [];
     page.on("request", (request) => asked.push(new URL(request.url()).pathname));
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await expect(region(page, "Negócios").getByRole("link").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Criar negócio" })).toBeVisible();
     await expectAccessible(page, width);

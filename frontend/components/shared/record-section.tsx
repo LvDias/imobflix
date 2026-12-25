@@ -5,6 +5,7 @@ import { FormField } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { RecordRow, useRows } from "./record-rows";
 import { shownElement } from "./shown-element";
 
 export function RecordSection({
@@ -12,14 +13,27 @@ export function RecordSection({
   title,
   action,
   headingRef,
+  summary,
+  opensFor,
   children,
 }: {
   id: string;
   title: string;
   action?: React.ReactNode;
   headingRef?: React.Ref<HTMLHeadingElement>;
+  // Only inside RecordRows: what the closed row says, and what of the address opens it.
+  summary?: string;
+  opensFor?: string | null;
   children: React.ReactNode;
 }) {
+  if (useRows()) {
+    return (
+      <RecordRow {...{ id, title, headingRef, summary, opensFor }}>
+        {children}
+        {action}
+      </RecordRow>
+    );
+  }
   return (
     <section aria-labelledby={id}>
       <Card className="gap-4 p-4">

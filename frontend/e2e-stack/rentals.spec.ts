@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { BrowserContext, Page } from "@playwright/test";
 import { businessDate, formatDay } from "../components/shared/business-date";
 import { address, choose, expectOpens, picture, statuses } from "./files";
+import { openAll } from "../e2e/record-rows";
 import { call, expect, get, newPhone, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Property = Schemas["PropertyDto"];
@@ -53,6 +54,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
   const section = region(page, "Locação");
   const dialog = (name: string) => page.getByRole("dialog", { name });
   await page.goto(`/imoveis/${property.id}`);
+  await openAll(page);
 
   await test.step("registers it, with a tenant who was not in Clientes", async () => {
     await section.getByRole("button", { name: "Registrar locação" }).click();
@@ -61,14 +63,17 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     await form.getByLabel("Início").fill(start);
     await form.getByRole("radio", { name: "Tem data para acabar" }).click();
     await form.getByLabel("Fim", { exact: true }).fill(end);
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
     await form.getByRole("button", { name: "Cadastrar novo cliente" }).click();
     await form.getByLabel("Nome", { exact: true }).fill(tenant.name);
     await form.getByLabel("WhatsApp", { exact: true }).fill(tenant.whatsapp);
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
     await form.getByRole("button", { name: "Registrar locação" }).click();
     await expect(page.getByText("Locação registrada.").first()).toBeVisible();
@@ -144,6 +149,7 @@ test("a rental whose end passed is renewed, holds its tenant, is exported withou
   const section = region(page, "Locação");
   const contract = picture("contrato-inventado.png");
   await page.goto(`/imoveis/${property.id}`);
+  await openAll(page);
   await sendContract(page, contract);
 
   await test.step("renews it from the alert at the top", async () => {
@@ -196,6 +202,7 @@ test("a rental whose end passed is renewed, holds its tenant, is exported withou
     const stored = await address(context, file);
     expect(await statuses(page.request, [stored])).toEqual([200]);
     await page.goto(`/imoveis/${property.id}`);
+    await openAll(page);
     await section.getByRole("button", { name: "Locações anteriores (1)" }).click();
     await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await section.getByRole("button", { name: /^Excluir registro/ }).click();

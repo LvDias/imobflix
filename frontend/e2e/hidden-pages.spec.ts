@@ -2,6 +2,7 @@ import type { Page, Request as Sent, Response as Answer } from "@playwright/test
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 test.describe.configure({ mode: "parallel" });
@@ -1895,6 +1896,7 @@ test.describe("a property left behind", () => {
     if (path === `${at}/owners`) return { json: { data: { property_version: 1, owners: [{ ...party, whatsapp: "+5562999990000" }] } } };
     if (path === `${at}/registry-number`) return { json: { data: { property_version: 1, masked: null } } };
     if (path === `${at}/rentals`) return { json: { data: [rental], meta: { page: 1, per_page: 20, total: 1 }, can_register: false } };
+    if (path === `${at}/rentals/situation`) return { json: { data: { is_rented: true, starts_on: "2026-01-01", ends_on: null } } };
     if (path === `${at}/photos`) return { json: { data: [], meta: { version: 1 } } };
   };
   const everything = ["customer:read", "customer:write", "customer:document", "property:read", "property:write", "property:manage"];
@@ -1933,6 +1935,7 @@ test.describe("a property left behind", () => {
   ]) {
     test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
       await open(page);
+      await openAll(page);
       if (behind) await page.getByRole("button", { name: behind }).click();
       await page.getByRole("button", { name }).click();
       const box = sheet(page).getByRole("textbox", { name: field });
@@ -1948,6 +1951,12 @@ test.describe("a property left behind", () => {
 
   test("a permission lost meanwhile takes it away at once, says that the text is gone, and shows nothing of before without the API", async ({ page }) => {
     const change = await open(page);
+    // What the closed rows say of the rental and of the papers is only for who sees the documents.
+    const rentalRow = page.getByRole("button", { name: /^Locação / }).filter({ visible: true });
+    const papersRow = page.getByRole("button", { name: /^Matrícula/ }).filter({ visible: true });
+    await expect(rentalRow).toHaveAccessibleName(/Em vigor · R\$\s2\.500,00/);
+    await expect(papersRow).toHaveCount(1);
+    await page.getByRole("button", { name: /^Descrição / }).click();
     await page.getByRole("button", { name: "Editar Descrição" }).click();
     await sheet(page).getByRole("textbox", { name: "Descrição" }).fill("Texto digitado");
     await leave(page);
@@ -1962,9 +1971,14 @@ test.describe("a property left behind", () => {
     await expect(page.getByText("Não foi possível carregar este imóvel.")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
     await expect(title(page, "Casa Exemplo")).toHaveCount(0);
+    await expect(rentalRow).toHaveCount(0);
+    await expect(page.getByText(/Bia Teste|2\.500,00/).filter({ visible: true })).toHaveCount(0);
     await page.unroute(`**/api/${at}`);
     await page.getByRole("button", { name: "Tentar novamente" }).click();
     await expect(title(page, "Casa Exemplo")).toBeVisible();
+    await expect(rentalRow).toHaveAccessibleName(/^Locação Alugado/);
+    await expect(rentalRow).not.toHaveAccessibleName(/R\$/);
+    await expect(papersRow).toHaveCount(0);
     await expect(sheet(page)).toHaveCount(0);
   });
 });

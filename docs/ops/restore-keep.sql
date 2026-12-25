@@ -19,14 +19,15 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
--- The chat and the properties, only when both versions have them. The generated columns are computed here again.
+-- The chat, the dashboards and the properties, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
+CREATE SCHEMA was_dashboards;
 CREATE SCHEMA was_properties;
 CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
 DO $$ DECLARE
     module text;
 BEGIN
-    FOREACH module IN ARRAY ARRAY['assistant', 'properties'] LOOP
+    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties'] LOOP
         IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
             EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
         END IF;
@@ -619,6 +620,8 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 CALL pg_temp.replace_rows('assistant.spend_warnings');
+-- The same for what each person arranged for themselves.
+CALL pg_temp.replace_rows('dashboards.dashboards', 'w.member_id IN (SELECT id FROM auth.members)');
 
 -- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos, files and authorizations of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
 CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
@@ -1151,7 +1154,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_properties CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

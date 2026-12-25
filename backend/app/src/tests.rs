@@ -57,12 +57,14 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
 mod followed_deals;
 mod grants;
 mod old_data;
 mod own_data;
+mod person_dashboards;
 mod person_record;
 mod photo_space;
 mod plain_logs;
@@ -1640,6 +1642,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM assistant.model_calls",
         "UPDATE assistant.spend_warnings SET warned_at = now()",
         "DELETE FROM assistant.spend_warnings",
+        "UPDATE dashboards.dashboards SET member_id = id",
+        "UPDATE dashboards.dashboards SET workspace_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

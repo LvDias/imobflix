@@ -134,7 +134,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'properties') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -378,6 +378,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "closing-answer",
             json!({ "closing_ids": [id], "keeps_data": true }),
         ),
+        (
+            "dashboards",
+            json!({ "name": "Painel", "cards": [], "version": 1 }),
+        ),
+        ("dashboard-numbers", json!({ "cards": [] })),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
         (
@@ -428,6 +433,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let choice = json!({ "enabled": true, "text_version": 1 });
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
+    let dashboard = json!({ "name": "Painel", "cards": [] });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -445,6 +451,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "/api/assistant" => Some(&choice),
             "/api/assistant/acceptances" => Some(&acceptance),
             "/api/assistant/personal-books" => Some(&personal_books),
+            "/api/dashboards" => Some(&dashboard),
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
         let body = body.map_or(json!({ "version": 1 }), Value::clone);

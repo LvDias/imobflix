@@ -3,6 +3,7 @@ import type { BrowserContext } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { address, photosOf } from "./files";
 import { databaseDump, endRental, newCpf, propertyCopies, routinesUntil, webUrl } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { button, call, expect, get, heading, joinAccount, newPhone, region, send, shownAccount, signUpAgency, test, type Schemas } from "./test";
 
 type Contact = Schemas["ContactDto"];
@@ -287,6 +288,7 @@ test("the property of who left arrives whole in the individual account, once, an
     await expect(page).toHaveURL(`${webUrl}/imoveis?chegada=pendentes`);
     await page.getByRole("main").getByRole("link", { name: title }).filter({ visible: true }).first().click();
     await expect(heading(page, title)).toBeVisible();
+    await openAll(page);
     const card = region(page, "Este imóvel chegou de uma imobiliária");
     await expect(card).toContainText("O código agora é IM-0001. As anotações internas não vieram.");
     await expect(card).toContainText("A autorização era da imobiliária e chegou encerrada no dia da sua saída.");

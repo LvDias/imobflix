@@ -67,8 +67,12 @@ export async function addEntry(page: Page, { type, amount, description, category
 
 /** Each line of a statement of the summary, [total, settled], as the screen shows it. */
 export async function statement(page: Page, title: string) {
+  const closed = region(page, title).getByRole("button", { expanded: false });
+  if (await closed.count()) await closed.first().click();
   const texts = await region(page, title).getByRole("link").allTextContents();
   const lines: Record<string, [string, string]> = {};
+  const [still] = await region(page, title).getByText(/^Sem movimento: /).allTextContents();
+  for (const label of still?.replace(/^Sem movimento: |\.$/g, "").split(", ") ?? []) lines[label] = ["0,00", "0,00"];
   for (const text of texts) {
     const found = /^(.+), (total|efetivado), \S?(mais |menos )?R\$\s([\d.,]+), ver/.exec(text);
     if (!found) continue;

@@ -1,4 +1,5 @@
 import { businessDate } from "../components/shared/business-date";
+import { openAll } from "../e2e/record-rows";
 import { button, confirmBothChannels, expect, fillSignUp, get, heading, newPerson, newPhone, region, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -56,8 +57,9 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await nextSteps.getByRole("link", { name: "Cadastrar imóvel" }).click();
     const form = dialog("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -82,18 +84,22 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the rental is not registered before saying whether she manages it", async () => {
+    await openAll(page);
     await section.getByRole("button", { name: "Registrar locação" }).click();
     const form = dialog("Registrar locação");
     await form.getByRole("radio", { name: "Residencial" }).click();
     await form.getByLabel("Início").fill(start);
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("button", { name: "Cadastrar novo cliente" }).click();
     await form.getByLabel("Nome", { exact: true }).fill(tenant);
     await form.getByLabel("WhatsApp", { exact: true }).fill(newPhone());
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Aluguel por mês").fill("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("button", { name: "Registrar locação" }).click();
     await expect(form.getByText("Escolha se você administra este aluguel.")).toBeVisible();
     await form.getByRole("radio", { name: "Sim", exact: true }).click();

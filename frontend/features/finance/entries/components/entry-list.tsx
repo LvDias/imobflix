@@ -19,7 +19,13 @@ import type { ShowFrom } from "./entry-sheets";
 const canSettle = ({ status, card, is_linked, has_hidden_side }: Entry) =>
   status === "pending" && !card && !is_linked && !has_hidden_side;
 
-export function EntryTotals({ totals }: { totals: List["totals"] }) {
+// Settled is what is usual: only who hears the list is told.
+function EntryStatus({ status }: Pick<Entry, "status">) {
+  if (status === "settled") return <span className="sr-only">{entryStatuses.settled.label}</span>;
+  return <StatusBadge status={entryStatuses[status]} />;
+}
+
+export function EntryTotals({ totals, hasCancelled }: { totals: List["totals"]; hasCancelled: boolean }) {
   const groups = groupNames.filter((group) => totals[group] > 0);
   return (
     <div className="space-y-2">
@@ -35,7 +41,9 @@ export function EntryTotals({ totals }: { totals: List["totals"] }) {
           ))}
         </dl>
       )}
-      <p className="text-sm text-muted-foreground">Cancelados aparecem na lista, mas não somam.</p>
+      {hasCancelled && (
+        <p className="text-sm text-muted-foreground">Cancelados aparecem na lista, mas não somam.</p>
+      )}
     </div>
   );
 }
@@ -77,24 +85,31 @@ function EntryRows({ entries, showFrom }: Props) {
             <EntryButton entry={entry} showFrom={showFrom} />
             <EntryAmount entry={entry} />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
-              {[shownDate(entry.date).slice(0, 5), entry.category.name, sourceName(entry), ...marksOf(entry)]
+          <div className="flex items-center justify-between gap-x-3 gap-y-1 large-text:flex-wrap">
+            <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground tabular-nums">
+              {[
+                canSettle(entry) && entryStatuses.pending.label,
+                shownDate(entry.date).slice(0, 5),
+                entry.category.name,
+                sourceName(entry),
+                ...marksOf(entry),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
-            <StatusBadge status={entryStatuses[entry.status]} />
+            {canSettle(entry) ? (
+              <Button
+                variant="link"
+                className="h-11 px-0 underline"
+                aria-label={`Marcar como efetivado: ${entry.description}`}
+                onClick={(event) => showFrom(event.currentTarget, { kind: "settle", entry })}
+              >
+                Marcar como efetivado
+              </Button>
+            ) : (
+              <EntryStatus status={entry.status} />
+            )}
           </div>
-          {canSettle(entry) && (
-            <Button
-              variant="link"
-              className="h-11 px-0 underline"
-              aria-label={`Marcar como efetivado: ${entry.description}`}
-              onClick={(event) => showFrom(event.currentTarget, { kind: "settle", entry })}
-            >
-              Marcar como efetivado
-            </Button>
-          )}
         </li>
       ))}
     </ul>
@@ -155,7 +170,7 @@ function EntryLine({ entry, showFrom }: { entry: Entry; showFrom: ShowFrom }) {
       </TableCell>
       <TableCell className="min-w-24 wrap-anywhere whitespace-normal max-xl:hidden">{sourceName(entry) ?? "Sem conta"}</TableCell>
       <TableCell>
-        <StatusBadge status={entryStatuses[entry.status]} />
+        <EntryStatus status={entry.status} />
       </TableCell>
       <TableCell className="text-right">
         <EntryAmount entry={entry} />

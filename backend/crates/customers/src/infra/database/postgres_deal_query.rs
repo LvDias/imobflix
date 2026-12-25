@@ -29,7 +29,7 @@ const LAST_MOVEMENT: &str = "greatest(d.created_at, \
      (SELECT max(f.completed_at) FROM customers.follow_ups f \
       WHERE f.workspace_id = d.workspace_id AND f.deal_id = d.id AND f.deleted_at IS NULL))";
 
-const IS_OPEN: &str = "(d.closed_on IS NULL AND d.loss_reason IS NULL)";
+pub(super) const IS_OPEN: &str = "(d.closed_on IS NULL AND d.loss_reason IS NULL)";
 
 pub struct PostgresDealQuery {
     pool: PgPool,
@@ -194,7 +194,7 @@ impl PartyRow {
     }
 }
 
-fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &DealFilter) {
+pub(super) fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &DealFilter) {
     query
         .push(" FROM customers.deals d WHERE d.deleted_at IS NULL AND d.workspace_id = ")
         .push_bind(scope.workspace_id());

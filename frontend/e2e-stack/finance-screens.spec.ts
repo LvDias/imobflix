@@ -1,9 +1,10 @@
 import { expectAccessible } from "../e2e/axe";
+import { openAll } from "../e2e/record-rows";
 import { fill, october, place } from "./finance";
 import { expect, signUpOwner, test } from "./test";
 
 const screens: [path: string, loaded: string, search?: Record<string, string>][] = [
-  ["", "Saldo acumulado"],
+  ["", "Recebido em outubro de 2026"],
   ["/lancamentos", "Gasto da Ana"],
   ["/fluxo-de-caixa", "Outubro"],
   ["/cartoes", "Cartão da Ana"],
@@ -29,6 +30,7 @@ for (const width of [360, 1280]) {
         await test.step(path || "/", async () => {
           await page.goto(place(path, path === "/patrimonio" ? personal : company, { ...october, ...search }));
           await expect(page.getByRole("main").getByText(loaded).filter({ visible: true }).first()).toBeVisible();
+          if (!path) await openAll(page);
           await expect(page.locator("main [aria-busy=true]")).toHaveCount(0);
           await expect(page.getByRole("main")).not.toContainText(/Não foi possível|não encontrado|não permitido/);
           await expectAccessible(page, width);

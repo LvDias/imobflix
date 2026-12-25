@@ -58,7 +58,7 @@ Below the list: "Empreendimentos removidos".
 1. "Nome do empreendimento". "Informe o nome."
 2. "Construtora": input with a `<datalist>` of the ones of the account. Help: "Só o nome da empresa. O contato de quem trabalha lá fica em Clientes." "Informe a construtora."
 3. "Categoria principal": the groups of the properties, starting at "Escolha". Each floor plan may have another one.
-4. "Estado (UF)", "Cidade", "Bairro".
+4. "Estado (UF)", "Cidade", "Bairro", as in `properties.md`.
 
 Under the button: "O resto você completa depois." Success: the new record, focus on the `h1`, toast "Empreendimento cadastrado."
 

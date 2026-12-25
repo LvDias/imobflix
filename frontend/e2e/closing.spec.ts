@@ -213,7 +213,7 @@ test("a deal is closed by keyboard from the board, filling in who buys", async (
   await first.getByLabel("Número").fill("10");
   await first.getByLabel("Bairro").fill("Centro");
   await first.getByLabel("Cidade").fill("Goiânia");
-  await first.getByLabel("Estado (UF)").selectOption("GO");
+  await first.getByLabel("Estado (UF)").fill("GO");
   await first.getByLabel("Cidade").press("Enter");
   await expect(page.getByText(`${bia.name}: dados completos`, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: caio.name })).toBeFocused();

@@ -58,7 +58,8 @@ export type EntryDraft = Pick<EntryInput, "type" | "date" | "source">;
 type Form = UseFormReturn<EntryInput, unknown, EntryOutput>;
 
 const fieldNames = { account: "source", card: "source" };
-const foldedFields = ["source", "date", "status", "subcategory", "payment_method", "installments", "frequency", "note"] as const;
+const placeFields = ["source", "date", "status"] as const;
+const detailFields = ["subcategory", "payment_method", "installments", "frequency", "note"] as const;
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
 const plannedHelp =
@@ -132,6 +133,7 @@ export function EntryForm({
     defaultValues: defaultsOf(entry, draft, lastSource(book.id, catalog)),
   });
   const { isDirty } = useFormState({ control: form.control });
+  const [wide] = useState(useMediaQuery("(min-width: 768px)"));
   const [type, split] = useWatch({ control: form.control, name: ["type", "split"] });
   const removal = useEntryRemoval(book.id, entry);
   // Only when the form opens: Next runs the effect again when the person comes back to the page, where the sheet, or its
@@ -257,7 +259,29 @@ export function EntryForm({
         ) : (
           <NoCategories group={type} />
         )}
-        <Folded form={form} catalog={catalog} startsOpen={entry !== undefined}>
+        <Folded
+          form={form}
+          names={placeFields}
+          alwaysOpen={wide || entry !== undefined}
+          label={(open) => (
+            <>
+              <Filled form={form} catalog={catalog} />
+              <span className="font-semibold">{open ? "Ocultar" : "Mudar"}</span>
+            </>
+          )}
+        >
+          <Place form={form} catalog={catalog} entry={entry} />
+        </Folded>
+        <Folded
+          form={form}
+          names={detailFields}
+          label={() => (
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              <span className="block font-semibold">Mais detalhes</span>
+              <FilledDetails form={form} catalog={catalog} entry={entry} />
+            </span>
+          )}
+        >
           <Details form={form} catalog={catalog} entry={entry} />
         </Folded>
         {entry?.card && (
@@ -319,24 +343,25 @@ function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entr
   };
 }
 
+// One button that says what is already filled, over the fields. An error in one of them opens it.
 function Folded({
   form,
-  catalog,
-  startsOpen,
+  names,
+  alwaysOpen = false,
+  label,
   children,
 }: {
   form: Form;
-  catalog: Catalog;
-  startsOpen: boolean;
+  names: readonly (keyof EntryInput)[];
+  alwaysOpen?: boolean;
+  label: (open: boolean) => React.ReactNode;
   children: React.ReactNode;
 }) {
   const id = useId();
-  const wide = useMediaQuery("(min-width: 768px)");
-  const [alwaysOpen] = useState(wide || startsOpen);
   const [open, setOpen] = useState(alwaysOpen);
   const contentRef = useRef<HTMLDivElement>(null);
   const { errors } = useFormState({ control: form.control });
-  const hasError = foldedFields.some((name) => errors[name]);
+  const hasError = names.some((name) => errors[name]);
   if (hasError && !open) setOpen(true);
 
   useEffect(() => {
@@ -355,15 +380,12 @@ function Folded({
           aria-controls={id}
           onClick={() => setOpen(!open)}
         >
-          <Filled form={form} catalog={catalog} />
-          <span className="flex shrink-0 items-center gap-1 font-semibold">
-            {open ? "Ocultar" : "Mudar"}
-            <ChevronDown className={cn(open && "rotate-180")} aria-hidden />
-          </span>
+          {label(open)}
+          <ChevronDown className={cn("shrink-0", open && "rotate-180")} aria-hidden />
         </Button>
       )}
-      <div id={id} ref={contentRef} hidden={!open} className="space-y-6">
-        {open && children}
+      <div id={id} ref={contentRef} data-kept-hidden hidden={!open} className="space-y-6">
+        {children}
       </div>
     </div>
   );
@@ -377,17 +399,45 @@ function Filled({ form, catalog: { accounts, cards } }: { form: Form; catalog: C
     ...cards.filter((card) => sourceOf({ card }) === source),
   ];
   return (
-    <span className="min-w-0 wrap-anywhere">
+    <span className="min-w-0 flex-1 wrap-anywhere">
       {[day, chosen?.name ?? "Sem conta", entryStatuses[statusFor({ status, date, source })].label].join(" · ")}
     </span>
   );
 }
 
-function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
-  const [type, category, source, date, status] = useWatch({
+function useSubcategories(form: Form, catalog: Catalog, entry: Entry | undefined) {
+  const category = useWatch({ control: form.control, name: "category" });
+  return withCurrent(
+    category ? subcategoriesOf(catalog, category) : [],
+    category === entry?.category.id ? entry?.subcategory : undefined,
+  );
+}
+
+function FilledDetails({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const [source, subcategory, method, split, installments, frequency, note] = useWatch({
     control: form.control,
-    name: ["type", "category", "source", "date", "status"],
+    name: ["source", "subcategory", "payment_method", "split", "installments", "frequency", "note"],
   });
+  const chosen = useSubcategories(form, catalog, entry).find(({ id }) => id === subcategory);
+  const shownMethod = cardIn(source) ? "credit_card" : method;
+  const count = split && readInstallments(installments);
+  return (
+    <span className="block text-muted-foreground">
+      {[
+        chosen?.name,
+        methods.find(({ value }) => value === shownMethod)?.label,
+        count && `${count} parcelas`,
+        frequency !== "once" && frequencies.find(({ value }) => value === frequency)?.label,
+        note.trim() && "com observação",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
+  );
+}
+
+function Place({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const [type, source, date, status] = useWatch({ control: form.control, name: ["type", "source", "date", "status"] });
   const card = cardIn(source);
   // Settling put in it the day and the account of the money, and the planned date is no longer in the entry. With the account
   // of a wrong statement, the right one would not find the commission.
@@ -404,10 +454,6 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
       if (!source) form.setValue("source", settledIn, { shouldDirty: true });
     }
   };
-  const subcategories = withCurrent(
-    category ? subcategoriesOf(catalog, category) : [],
-    category === entry?.category.id ? entry?.subcategory : undefined,
-  );
   return (
     <>
       <SelectField form={form} name="source" label="Conta ou cartão">
@@ -425,6 +471,15 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
         help={card ? cardStatusHelp : isUndone ? plannedHelp : undefined}
         error={form.formState.errors.status?.message}
       />
+    </>
+  );
+}
+
+function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const card = cardIn(useWatch({ control: form.control, name: "source" }));
+  const subcategories = useSubcategories(form, catalog, entry);
+  return (
+    <>
       {subcategories.length > 0 && (
         <SelectField
           form={form}

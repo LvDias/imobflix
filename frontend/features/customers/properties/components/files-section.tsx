@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { nothingYet } from "@/components/shared/record-rows";
 import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
@@ -21,8 +22,9 @@ function Files({ property, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, reload, upload, remove, addressOf } = usePropertyFiles(property.id);
   const canWrite = useCanChangeProperty(property);
+  const count = query.data?.length;
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={count === undefined ? undefined : count === 0 ? nothingYet : count === 1 ? "1 arquivo" : `${count} arquivos`}>
       <RecordBlock query={query} headingRef={headingRef} what="os arquivos">
         {(files) => (
           <>

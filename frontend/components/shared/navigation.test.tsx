@@ -51,8 +51,8 @@ describe("navigation by permission", () => {
     open("/", ["member:read", "finance:access"]);
     await screen.findAllByRole("link", { name: "Financeiro" });
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toEqual(["Início", "Financeiro", "Afiliados", "Publicações", "Configurações"]);
-    expect(texts(bar)).toEqual(["Início", "Financeiro", "Configurações"]);
+    expect(texts(sidebar)).toEqual(["Início", "Painel", "Financeiro", "Afiliados", "Publicações", "Configurações"]);
+    expect(texts(bar)).toEqual(["Início", "Financeiro", "Painel", "Configurações"]);
     await userEvent.click(within(bar).getByRole("button", { name: "Mais" }));
     expect(texts(await screen.findByRole("dialog"))).toEqual(["Afiliados", "Publicações"]);
   });
@@ -60,20 +60,20 @@ describe("navigation by permission", () => {
   it("keeps the places of the hidden items until it knows the person", async () => {
     open("/", ["finance:access"]);
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(sidebar.querySelectorAll("li")).toHaveLength(9);
+    expect(sidebar.querySelectorAll("li")).toHaveLength(10);
     expect(bar.querySelectorAll("li")).toHaveLength(5);
     expect(texts(bar)).toEqual(["Início"]);
-    await waitFor(() => expect(bar.querySelectorAll("li")).toHaveLength(4));
-    expect(sidebar.querySelectorAll("li")).toHaveLength(5);
+    await waitFor(() => expect(texts(bar)).toEqual(["Início", "Financeiro", "Painel", "Configurações"]));
+    expect(sidebar.querySelectorAll("li")).toHaveLength(6);
   });
 
   it("shows them with customer:read", async () => {
     open("/clientes/ana", ["customer:read"]);
     expect(await screen.findByText("Conteúdo")).toBeInTheDocument();
     const [sidebar, bar] = screen.getAllByRole("navigation", { name: "Principal" });
-    expect(texts(sidebar)).toHaveLength(7);
+    expect(texts(sidebar)).toHaveLength(8);
     expect(texts(sidebar)).not.toContain("Financeiro");
-    expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Agenda"]);
+    expect(texts(bar)).toEqual(["Início", "Clientes", "Negócios", "Painel"]);
   });
 
   it("puts the count beside Financeiro only for who can open it", async () => {

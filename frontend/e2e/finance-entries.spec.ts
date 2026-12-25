@@ -190,6 +190,9 @@ for (const width of [360, 1280]) {
       const form = sheet(page, "Novo lançamento");
       await expect(form.getByLabel("Valor em reais")).toBeFocused();
       if (width === 360) await form.getByRole("button", { name: /Mudar/ }).click();
+      await expect(form.getByLabel("Conta ou cartão")).toBeVisible();
+      await check(page);
+      await form.getByRole("button", { name: /^Mais detalhes/ }).click();
       await form.getByRole("checkbox", { name: "Parcelar" }).click();
       await form.getByRole("button", { name: "Salvar", exact: true }).click();
       await expect(form.getByText("Escolha uma categoria.")).toBeVisible();

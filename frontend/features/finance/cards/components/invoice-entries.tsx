@@ -15,6 +15,12 @@ import { EntrySheet } from "./entry-sheet";
 
 type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
 
+// The invoice already says whether it is paid: only what is different from it has a badge.
+const withStatus = (entries: Entry[]) => {
+  const isPaidInPart = entries.some(({ status }) => status === "settled");
+  return entries.filter(({ status }) => status === "cancelled" || (status === "pending" && isPaidInPart));
+};
+
 export function InvoiceEntries({ isOpen, entries, ...props }: Props & { isOpen: boolean }) {
   const wide = useMediaQuery("(min-width: 768px)");
   if (entries.length === 0) {
@@ -49,6 +55,7 @@ function EntryButton({ entry, ...props }: { entry: Entry } & React.ComponentProp
 }
 
 function EntryRows({ entries, ...props }: Props) {
+  const marked = withStatus(entries);
   return (
     <ul className="divide-y rounded-xl border bg-card">
       {entries.map((entry) => (
@@ -61,7 +68,7 @@ function EntryRows({ entries, ...props }: Props) {
             <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
               {[shownDate(entry.date), entry.category.name, installmentText(entry)].filter(Boolean).join(" · ")}
             </p>
-            <StatusBadge status={entryStatuses[entry.status]} />
+            {marked.includes(entry) && <StatusBadge status={entryStatuses[entry.status]} />}
           </div>
         </li>
       ))}
@@ -70,6 +77,8 @@ function EntryRows({ entries, ...props }: Props) {
 }
 
 function EntryTable({ entries, ...props }: Props) {
+  const marked = withStatus(entries);
+  const hasInstallments = entries.some(({ installment }) => installment);
   return (
     <div className="rounded-xl border bg-card">
       <Table>
@@ -79,8 +88,8 @@ function EntryTable({ entries, ...props }: Props) {
             <TableHead className="px-4">Data da compra</TableHead>
             <TableHead>Descrição</TableHead>
             <TableHead>Categoria</TableHead>
-            <TableHead>Parcela</TableHead>
-            <TableHead>Situação</TableHead>
+            {hasInstallments && <TableHead>Parcela</TableHead>}
+            {marked.length > 0 && <TableHead>Situação</TableHead>}
             <TableHead className="px-4 text-right">Valor</TableHead>
           </TableRow>
         </TableHeader>
@@ -92,10 +101,20 @@ function EntryTable({ entries, ...props }: Props) {
                 <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
               </TableCell>
               <TableCell className="wrap-anywhere whitespace-normal">{entry.category.name}</TableCell>
-              <TableCell className="tabular-nums">{installmentText(entry) ?? "Única"}</TableCell>
-              <TableCell>
-                <StatusBadge status={entryStatuses[entry.status]} />
-              </TableCell>
+              {hasInstallments && (
+                <TableCell className="tabular-nums">
+                  {installmentText(entry) ?? <span className="sr-only">Única</span>}
+                </TableCell>
+              )}
+              {marked.length > 0 && (
+                <TableCell>
+                  {marked.includes(entry) ? (
+                    <StatusBadge status={entryStatuses[entry.status]} />
+                  ) : (
+                    <span className="sr-only">{entryStatuses[entry.status].label}</span>
+                  )}
+                </TableCell>
+              )}
               <TableCell className="px-4 text-right">
                 <EntryAmount entry={entry} />
               </TableCell>

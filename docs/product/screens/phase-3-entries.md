@@ -32,14 +32,15 @@ Record money in seconds on the phone, and find any entry later.
 
 ### Totals of the filter
 
-Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. With a cancelled one on the page: "Cancelados aparecem na lista, mas não somam."
 
 ### List
 
 Newest date first.
 
-- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
+- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge or, when it can be settled here, "Aguardando" first in that text and "Marcar como efetivado" in place of the badge, so that it takes no line of its own. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
 - **≥ md:** columns "Data", "Descrição", "Categoria" (group icon, category, subcategory in muted), "Conta ou cartão", "Situação", "Valor", actions.
+- **Efetivado has no badge**, on any width: it is the usual one, and only screen readers hear it. Aguardando and Cancelado do.
 - Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
 - Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
 
@@ -54,13 +55,18 @@ Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs 
 | `description` | "Descrição" | |
 | `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |
 
-Under them, one button (`aria-expanded`) that says what is already filled: "Hoje · Banco Exemplo · Efetivado" with "Mudar". It opens the rest in place; when editing and from md, it starts open. An error in a hidden field opens it.
+No steps here: a simple expense keeps its few taps. Under them, two closed groups, each one a button (`aria-expanded`) that says what is already filled and opens in place. An error in a hidden field opens its group, with the focus on it.
+
+- "Hoje · Banco Exemplo · Efetivado" with "Mudar": account, date and status. From md and when editing, these fields are always in sight, without the button.
+- "Mais detalhes" † with, for example, "Marketing digital · Boleto · 3 parcelas · Mensal · com observação": the rest. Only what is not the default shows, besides the method. It starts closed also from md and when editing.
 
 | Field | Label | Behavior |
 |---|---|---|
+| **"Hoje · …"** | | |
 | `source` | "Conta ou cartão" | select with "Contas bancárias", "Cartões" and "Sem conta". Cards only for Gasto. Starts on the last account used in this book in this browser, if it still exists; otherwise "Sem conta" |
 | `date` | "Data" | today. For a card: "O gasto conta no mês da compra, mesmo que a fatura vença depois." |
 | `status` | radio group "Situação" | below |
+| **"Mais detalhes"** | | |
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |

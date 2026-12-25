@@ -162,7 +162,7 @@ describe("registering", () => {
     await userEvent.type(field("Nome do empreendimento"), " Residencial Inventado ");
     await userEvent.type(field("Construtora"), "Construtora Exemplo");
     await userEvent.selectOptions(field("Categoria principal"), "Apartamento");
-    await userEvent.selectOptions(field("Estado (UF)"), "GO");
+    await userEvent.type(field("Estado (UF)"), "GO");
     await userEvent.type(field("Cidade"), "Goiânia");
     await userEvent.type(field("Bairro"), "Setor Bueno");
     return dialog;

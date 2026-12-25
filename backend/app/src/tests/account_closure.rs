@@ -901,6 +901,8 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
             row["workspace_id"] == json!(bia.workspace_id)
                 && !table.starts_with("assistant.")
                 && !["auth.members", "auth.invitations"].contains(&table)
+                // The dashboard that the person arranged there goes with the person.
+                && !(table == "dashboards.dashboards" && mentions(row, &person))
         })
     };
     assert_eq!(recorded_there(&after), recorded_there(&before));

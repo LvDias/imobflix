@@ -29,7 +29,7 @@ const noContacts =
 export function PurposeSection(props: SectionProps) {
   const { category, purpose, title } = props.property;
   return (
-    <EditableSection {...props} Form={PurposeForm}>
+    <EditableSection {...props} Form={PurposeForm} summary={purposeLabels[purpose]}>
       <Values>
         <Value label="Finalidade">{purposeLabels[purpose]}</Value>
         <Value label="Categoria">{categoryLabels[category]}</Value>

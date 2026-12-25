@@ -3,9 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { FormSteps, useFormSteps } from "./form-steps";
 import { useLateSubmit } from "./late-submit";
 import { PasswordField } from "./password-field";
 
@@ -128,6 +130,57 @@ it.each([true, false])("keeps an open sheet only when something was changed in i
   expect(copy.querySelectorAll("[role=dialog]")).toHaveLength(dirty ? 1 : 0);
   expect(copy.querySelectorAll("[data-slot=sheet-overlay]")).toHaveLength(dirty ? 1 : 0);
   expect(screen.getByLabelText("Anotação").closest("[inert]") !== null).toBe(dirty);
+});
+
+it("shows every step of a form in the still copy, with what was typed in them", async () => {
+  function Register() {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ defaultValues: { start: "", district: "", rent: "" } });
+    const control = useFormSteps(form, [["start"], ["district"], ["rent"]]);
+    const field = (name: "start" | "district" | "rent", label: string) => ({
+      title: `Etapa de ${label}`,
+      content: <input aria-label={label} {...form.register(name)} />,
+    });
+    return (
+      <FormSheet trigger={<button>Registrar</button>} title="Registrar locação" open={open} onOpenChange={setOpen}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void control.submit(() => {});
+          }}
+        >
+          <FormSteps
+            control={control}
+            steps={[field("start", "Início"), field("district", "Bairro"), field("rent", "Aluguel")]}
+            dirty={form.formState.isDirty}
+            pending={false}
+            onSave={() => {}}
+          />
+        </form>
+        <p hidden>Nunca à vista</p>
+      </FormSheet>
+    );
+  }
+  await openPage(<Register />);
+  await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
+  await userEvent.type(await screen.findByLabelText("Início"), "01/02/2027");
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(screen.getByLabelText("Bairro")).toBeVisible());
+  await userEvent.type(screen.getByLabelText("Bairro"), "Setor Inventado");
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(screen.getByLabelText("Aluguel")).toBeVisible());
+  expect(screen.getByLabelText("Início")).not.toBeVisible();
+  current = at("conta-b");
+  announce("account");
+  await notice();
+  for (const [label, typed] of [
+    ["Início", "01/02/2027"],
+    ["Bairro", "Setor Inventado"],
+  ]) {
+    expect(screen.getByLabelText(label)).toBeVisible();
+    expect(screen.getByLabelText(label)).toHaveValue(typed);
+  }
+  expect(screen.getByText("Nunca à vista")).not.toBeVisible();
 });
 
 it("sends the account of the page in reads and writes", async () => {

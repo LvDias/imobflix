@@ -3,6 +3,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -322,6 +323,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
     test(`the authorization of a property has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
       await open(page, "/imoveis/imovel", width, colorScheme);
+      await openAll(page);
       const section = region(page, "Autorização para anunciar");
       await section.getByRole("button", { name: "Autorizações anteriores (1)" }).press("Enter");
       await expect(section.getByText("Substituída")).toBeVisible();
@@ -354,6 +356,7 @@ for (const width of [320, 360, 768, 1024, 1280]) {
     test(`the sections of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
       await open(page, "/imoveis/imovel", width, colorScheme);
+      await openAll(page);
       await expect(region(page, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
       await expect(region(page, "Matrícula").getByRole("button", { name: /^Mostrar/ })).toBeVisible();
       await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
@@ -396,6 +399,7 @@ for (const width of [320, 1280]) {
 test("writes to the owner from the property at 320px", async ({ page }) => {
   await serve(page);
   await open(page, "/imoveis/imovel", 320);
+  await openAll(page);
   const owners = region(page, "Proprietários");
   for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/"], [/^Ligar: /, "tel:+"]] as const) {
     const link = owners.getByRole("link", { name });
@@ -427,6 +431,7 @@ test("a customer with one property has nothing more to show", async ({ page }) =
 test("an owner is added and taken out by keyboard, and no name or number goes to an address or notice", async ({ page }) => {
   const addresses = await serve(page);
   await open(page, "/imoveis/imovel", 360);
+  await openAll(page);
   await page.getByRole("button", { name: "Adicionar proprietário" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Adicionar proprietário" });
   await dialog.getByRole("searchbox").fill("exemplo");
@@ -472,9 +477,8 @@ test("an erasure takes the place of a page that is sending a photo in another ta
     void dialog.dismiss();
   });
   await open(tab, "/imoveis/imovel", 1280);
+  await openAll(tab);
   await expect(region(tab, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
-  // The browser only asks in a page that was touched.
-  await region(tab, "Fotos").getByRole("heading", { name: "Fotos" }).click();
   await tab.locator('input[type="file"][multiple]').setInputFiles({ name: "1.jpg", mimeType: "image/jpeg", buffer: Buffer.from("foto") });
   await isSending;
   await expect(tab.getByText("Enviando. Falta 1 foto.")).toBeVisible();
@@ -498,32 +502,41 @@ test("an erasure takes the place of a page that is sending a photo in another ta
 });
 
 for (const width of [320, 1280]) {
-  test(`registering a rental at ${width} px opens what was refused in a closed group`, async ({ page }) => {
+  test(`registering a rental at ${width} px goes by steps, and opens the closed group of what was refused`, async ({ page }) => {
     await serve(page, { hasRental: false });
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
+    const step = (name: string) => sheet.getByRole("heading", { level: 3, name, exact: true });
+    const next = async (title: string) => {
+      await sheet.getByRole("button", { name: "Continuar" }).click();
+      await expect(step(title)).toBeFocused();
+      await expectAccessible(page, width);
+    };
+    await sheet.getByRole("button", { name: "Continuar" }).click();
+    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
+    await expectAccessible(page, width);
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await next("Pessoas");
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await next("Valores");
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await next("Administração");
+    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
+    await next("Comissão, garantia e reajuste (opcional)");
     await expect(sheet.getByText("Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões.")).toBeVisible();
     const group = sheet.getByRole("button", { name: /^Reajuste/ });
     await group.click();
     await sheet.getByLabel("Índice").fill("x".repeat(61));
     await group.click();
-    await sheet.getByRole("button", { name: "Registrar locação" }).click();
-    await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
-    await expect(sheet.getByText("Escolha se você administra este aluguel.")).toBeVisible();
-    await expect(sheet.getByText("Use no máximo 60 caracteres.")).toBeAttached();
-    await expect(sheet.getByRole("radio", { name: "Residencial" })).toBeFocused();
-    await expectAccessible(page, width);
-
-    // With only the closed group refused, the focus goes into it.
-    await sheet.getByRole("radio", { name: "Residencial" }).click();
-    await sheet.getByLabel("Início").fill("2027-01-01");
-    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
-    await sheet.getByLabel("Buscar cliente").fill("Caio");
-    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
-    await sheet.getByLabel("Dia do vencimento").fill("5");
-    await sheet.getByRole("radio", { name: "Não", exact: true }).click();
-    await group.click();
+    // From the step before, the first one that can register.
+    await sheet.getByRole("button", { name: "Voltar" }).click();
+    await expect(step("Administração")).toBeFocused();
     await sheet.getByRole("button", { name: "Registrar locação" }).click();
     await expect(sheet.getByLabel("Índice")).toBeFocused();
     await expect(sheet.getByLabel("Índice")).toBeInViewport();
@@ -534,6 +547,7 @@ for (const width of [320, 1280]) {
   test(`adjusting and correcting a rental at ${width} px fits and is accessible`, async ({ page }) => {
     await serve(page);
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: /^Reajustar/ }).click();
     const adjusting = page.getByRole("dialog", { name: "Reajustar aluguel" });
     await adjusting.getByRole("radio", { name: "Porcentagem" }).click();
@@ -545,11 +559,16 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
 
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await expectAccessible(page, width);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
-    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    const groups = correcting.locator("button[aria-expanded]");
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+    for (const group of (await groups.all()).reverse()) await group.click();
+    await expect(correcting.getByLabel("Tipo de garantia")).toBeVisible();
     await expectAccessible(page, width);
   });
 }
@@ -558,6 +577,7 @@ test("undoing an adjustment lands on its row, after the question left with its a
   const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2026-06-01" };
   await serve(page, { rentalNow: { last_adjustment: last, can_undo_adjustment: true } });
   await open(page, "/imoveis/imovel", 360);
+  await openAll(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("button", { name: /^Mais ações da locação/ }).press("Enter");
   await page.getByRole("button", { name: /^Alterações da locação/ }).press("Enter");
@@ -601,6 +621,7 @@ for (const how of ["with the page in sight", "on the way back"]) {
       await page.evaluate(() => (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/imoveis/imovel"));
       const title = page.locator("h1:visible", { hasText: longTitle });
       await expect(title).toBeVisible();
+      await openAll(page);
       await page.getByRole("button", { name: /^Alterar/ }).click();
       const box = page.getByRole("dialog", { name: "Editar Matrícula" }).getByLabel("Número da matrícula");
       await expect(box).toBeVisible();
@@ -631,6 +652,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of the rental, of what is beside it and of its forms is lost", async ({ page }) => {
     await serve(page);
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await expect(region(page, "Proprietários").getByRole("link", { name: longName, exact: true })).toBeVisible();
     await expect(region(page, "Arquivos").getByRole("listitem")).toHaveCount(2);
     const adjust = page.getByRole("button", { name: /^Reajustar/ });
@@ -646,22 +668,46 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page, adjusting.getByRole("button", { name: "Salvar reajuste" }));
 
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await expectNothingLost(page);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
-    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(correcting.getByRole("button", { name: /^Garantia/ })).toHaveAttribute("aria-expanded", "false");
+    await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
+    for (const group of (await correcting.locator("button[aria-expanded]").all()).reverse()) await group.click();
+    await expect(correcting.getByLabel("Tipo de garantia")).toBeVisible();
     await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
   });
 
   test("nothing of registering a rental is lost", async ({ page }) => {
     await serve(page, { hasRental: false });
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await page.getByRole("button", { name: "Registrar locação" }).click();
     const sheet = page.getByRole("dialog", { name: "Registrar locação" });
     const save = sheet.getByRole("button", { name: "Registrar locação" });
-    await save.click();
+    const next = sheet.getByRole("button", { name: "Continuar" });
+    await next.click();
     await expect(sheet.getByText("Escolha o tipo de locação.")).toBeVisible();
+    await expectNothingLost(page, next);
+    await sheet.getByRole("radio", { name: "Residencial" }).click();
+    await sheet.getByLabel("Início").fill("2027-01-01");
+    await sheet.getByRole("radio", { name: "Sem prazo" }).click();
+    await next.click();
+    await sheet.getByLabel("Buscar cliente").fill("Caio");
+    await sheet.getByRole("button", { name: /^Caio Exemplo/ }).click();
+    await expectNothingLost(page, next);
+    await next.click();
+    await sheet.getByLabel("Dia do vencimento").fill("5");
+    await expectNothingLost(page, next);
+    await next.click();
+    await sheet.getByRole("radio", { name: "Sim", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Passa pela minha conta" }).click();
+    await expectNothingLost(page, next);
+    await expectNothingLost(page, save);
+    await next.click();
+    await expect(sheet.getByRole("heading", { name: "Comissão, garantia e reajuste (opcional)" })).toBeFocused();
     await expectNothingLost(page, save);
   });
 

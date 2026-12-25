@@ -10,6 +10,7 @@ import { FieldProblem } from "@/components/shared/field-problem";
 import { focusNext, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { RecordBlock } from "@/components/shared/record-block";
+import { nothingYet, useRowNote } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import { shownElement } from "@/components/shared/shown-element";
 import { useLostReading, useTyped, type OnTyped } from "@/components/shared/use-lost-reading";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { useCanEditProperty, type Property } from "../../shared/api/use-properties";
+import { counted } from "../../shared/format";
 import { tooLong } from "../../shared/text";
 import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
@@ -75,6 +77,12 @@ export function AlbumPhotos({
   const [moving, setMoving] = useState(false);
   const [moved, setMoved] = useState("");
   const photos = query.data?.data ?? [];
+  const { photos_waiting: waiting } = query.data?.meta ?? {};
+  const failed = photos.filter(({ status }) => status === "failed").length;
+  const nameOf = (count: number) => counted(count, album.one, album.many);
+  useRowNote(query.data && failed === 0 && (photos.length > 0 ? nameOf(photos.length) : nothingYet));
+  useRowNote(failed > 0 && `${failed} de ${nameOf(photos.length)} com problema`, true);
+  useRowNote(waiting && `${waiting.count === 1 ? "Falta" : "Faltam"} ${nameOf(waiting.count)}`, true);
 
   function land(id: string, label: string) {
     const row = shownElement(`[id="${id}"]`);

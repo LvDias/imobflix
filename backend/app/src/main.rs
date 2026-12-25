@@ -7,6 +7,8 @@ mod channel_routes;
 mod charge_mailer;
 mod cleanup;
 mod config;
+mod dashboard_members;
+mod dashboard_numbers;
 mod deal_properties;
 mod deals;
 mod departure_route;
@@ -276,6 +278,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         pool.clone(),
         assistant::clean_up,
     );
+    routines::start(
+        "dashboards of who left",
+        &operator_alert,
+        dashboard_members::context(&pool),
+        dashboards::clean_up,
+    );
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
     let storage = CleanupStorage::new(customers.storage.clone(), operator_alert.clone());
@@ -325,6 +333,7 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     customers::migrate(pool).await?;
     finance::migrate(pool).await?;
     assistant::migrate(pool).await?;
+    dashboards::migrate(pool).await?;
     properties::migrate(pool).await
 }
 

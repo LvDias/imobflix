@@ -23,6 +23,8 @@ use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
+use crate::dashboard_members::{self, AuthDashboardMembers};
+use crate::dashboard_numbers::{NumbersOfScreens, ReadingsPerPerson};
 use crate::deals::CustomersDealDirectory;
 use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
@@ -37,6 +39,7 @@ use crate::uploads::{self, UploadLimits};
     paths(health, departure_route::start_departure),
     nest(
         (path = "/api", api = assistant::ApiDoc),
+        (path = "/api", api = dashboards::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
@@ -181,7 +184,14 @@ fn routes(
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth.clone()))
+        .merge(auth::router(auth.clone().with_own_dashboards(Arc::new(
+            AuthDashboardMembers(pool.clone()),
+        ))))
+        .merge(dashboards::router(dashboard_members::context(&pool)))
+        .merge(dashboards::numbers_router(
+            Arc::new(NumbersOfScreens::new(&pool, auth)),
+            Arc::new(ReadingsPerPerson(auth.rate_limiter())),
+        ))
         .merge(billing::router(pool))
         .merge(customers)
         .merge(departure)

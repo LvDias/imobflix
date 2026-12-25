@@ -8,6 +8,7 @@ import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
+import { openAll } from "./record-rows";
 
 type Schemas = components["schemas"];
 
@@ -491,6 +492,13 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
+test("large text loses nothing in Visão geral with every row open", async ({ page }) => {
+  await open(page, pages["Visão geral"]);
+  await openAll(page);
+  await expect(page.getByRole("button", { name: "Ver em tabela" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
 for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
   test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
     await open(page, path);
@@ -640,6 +648,19 @@ for (const [path, button, last] of sheets) {
     await expectNothingLost(page, end);
   });
 }
+
+test("large text loses nothing in a new entry with its two groups open", async ({ page }) => {
+  await open(page, "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12");
+  await page.getByRole("button", { name: "Novo lançamento", exact: true }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Novo lançamento" });
+  await sheet.getByRole("button", { name: /^Mais detalhes/ }).click();
+  await sheet.getByRole("button", { name: /Mudar$/ }).click();
+  await expect(sheet.getByLabel("Conta ou cartão")).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "Parcelar" }).click();
+  await expect(sheet.getByLabel("Número de parcelas")).toBeVisible();
+  await expectNothingLost(page, sheet.locator("[data-slot=form-sheet-footer] button[type=submit]"));
+  await expectAccessible(page, 320);
+});
 
 for (const [path, name, route, doubt] of [
   ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],

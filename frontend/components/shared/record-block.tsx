@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
+import { useRowNote } from "./record-rows";
 
 export function RecordBlock<Data>({
   query,
@@ -17,6 +18,7 @@ export function RecordBlock<Data>({
 }) {
   const { data, isFetching, isFetchNextPageError, isLoadingError, isRefetchError, refetch } = query;
   const failed = isLoadingError || (isRefetchError && !isFetchNextPageError);
+  useRowNote(failed && (isLoadingError ? "Não carregou" : "Não atualizou"), true);
   return (
     <>
       {data === undefined && !failed && <LoadingRows />}

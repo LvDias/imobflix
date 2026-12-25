@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Value, Values } from "@/components/shared/values";
 import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
 import { DetailFields } from "../../shared/components/detail-fields";
@@ -19,7 +20,7 @@ import {
   type Details,
 } from "../../shared/details";
 import { hasField, privateAreaLabel, totalAreaLabel } from "../../shared/fields";
-import { automaticTitle, formatArea } from "../../shared/format";
+import { automaticTitle, formatArea, mainFeatures } from "../../shared/format";
 import { keysOf, type Category } from "../../shared/options";
 import { EditableSection, type SectionProps } from "./editable-section";
 import { yesOrNo } from "./prices-section";
@@ -33,7 +34,7 @@ function countText(property: Property | PropertyOverview, field: CountField) {
 
 export function FeaturesSection(props: SectionProps) {
   return (
-    <EditableSection {...props} Form={FeaturesForm}>
+    <EditableSection {...props} Form={FeaturesForm} summary={mainFeatures(props.property) || nothingYet}>
       <FeatureValues property={props.property} />
     </EditableSection>
   );

@@ -13,26 +13,16 @@ export function usePlaceSuggestions(
 ) {
   const id = useId();
   const inState = places.filter((place) => !state || place.state === state);
-  const cities = [...new Set(inState.map((place) => place.city))];
+  const cities = places.map((place) => ({ name: place.city, state: place.state }));
   const districts = [...new Set(inState.filter((place) => sameText(place.city, city)).flatMap((place) => place.districts))];
-  const ids = { city: `${id}-cidades`, district: `${id}-bairros` };
   return {
-    suggestions: ids,
+    suggestions: { city: cities, district: id },
     lists: (
-      <>
-        <Options id={ids.city} values={cities} />
-        <Options id={ids.district} values={districts} />
-      </>
+      <datalist id={id}>
+        {districts.map((district) => (
+          <option key={district} value={district} />
+        ))}
+      </datalist>
     ),
   };
-}
-
-function Options({ id, values }: { id: string; values: string[] }) {
-  return (
-    <datalist id={id}>
-      {values.map((value) => (
-        <option key={value} value={value} />
-      ))}
-    </datalist>
-  );
 }

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
+import { useRowNote } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { useLostReading } from "@/components/shared/use-lost-reading";
@@ -84,7 +85,22 @@ export function AuthorizationSection({ property, ...section }: Section) {
   );
 }
 
+function rowText({ standing, starts_on, last_day }: Situation) {
+  if (!standing || !starts_on) return "Sem autorização";
+  if (standing === "scheduled") return `Começa em ${formatDay(starts_on)}`;
+  if (standing === "expired") return `Vencida${last_day ? ` em ${formatDay(last_day)}` : ""}`;
+  if (standing === "expiring") return `Vence em breve${last_day ? `, em ${formatDay(last_day)}` : ""}`;
+  if (standing === "in_force") return last_day ? `Até ${formatDay(last_day)}` : "Prazo indeterminado";
+  return standings[standing].label;
+}
+
 function Situations({ rows, seesAll }: { rows: Situation[]; seesAll: boolean }) {
+  useRowNote(
+    rows
+      .map((row) => (rows.length > 1 ? `${purposeTexts[row.purpose]}: ${rowText(row)}` : rowText(row)))
+      .join(" · "),
+    rows.some(({ standing }) => !standing || standing === "expired" || standing === "expiring"),
+  );
   // For who sees the authorization itself, below, the only purpose of a property says nothing new.
   const shown = rows.filter(({ standing }) => !seesAll || rows.length > 1 || !standing);
   if (shown.length === 0) return null;
@@ -288,6 +304,7 @@ function AuthorizationItem({
   const about = `da autorização para ${purposeTexts[purpose].toLowerCase()} de ${formatDay(starts_on)}`;
   const button = "h-11 aria-disabled:opacity-50 md:h-9";
 
+  useRowNote(is_changeable && !file && "Falta o arquivo assinado", true);
   return (
     <li className="space-y-4 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

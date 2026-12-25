@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
@@ -15,8 +15,8 @@ use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
     AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
-    HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository,
-    PropertySort, RemovedProperty, StatePlaces, StoredProperty,
+    HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyGroup,
+    PropertyRepository, PropertySort, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
@@ -626,6 +626,28 @@ impl PropertyRepository for PostgresPropertyRepository {
             .await?;
         let properties = rows.into_iter().map(TryInto::try_into);
         Ok((properties.collect::<Result<_, _>>()?, total.unsigned_abs()))
+    }
+
+    async fn count_by(
+        &self,
+        seen: SeenBy,
+        filter: &PropertyFilter,
+        group: PropertyGroup,
+    ) -> Result<HashMap<String, u64>, UseCaseError> {
+        let key = match group {
+            PropertyGroup::Status => "p.status",
+            PropertyGroup::Purpose => "p.purpose",
+            PropertyGroup::Category => "p.category",
+        };
+        let sql = format!("SELECT {key}, count(*) {} GROUP BY 1", filtered());
+        let query = sqlx::query_as(AssertSqlSafe(sql));
+        let rows: Vec<(String, i64)> = bind_filter!(query, seen, filter)
+            .fetch_all(&self.pool)
+            .await?;
+        let counts = rows.into_iter();
+        Ok(counts
+            .map(|(key, count)| (key, count.unsigned_abs()))
+            .collect())
     }
 
     async fn list_removed(

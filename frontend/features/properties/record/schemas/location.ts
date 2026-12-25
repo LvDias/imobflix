@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatZipCode } from "@/components/shared/zip-code";
+import { isState, notAState } from "@/lib/states";
 import type { Address, Property, PropertyChange } from "../../shared/api/use-properties";
 import { hasField } from "../../shared/fields";
 import type { Category } from "../../shared/options";
@@ -53,6 +54,7 @@ export const locationSchema = z.custom<LocationValues>().superRefine((values, co
   const { city, district, state, zip_code } = values;
   if (zip_code && !/^\d{5}-\d{3}$/.test(zip_code)) report("zip_code", "CEP inválido. Informe os 8 números.");
   if (!state) report("state", "Escolha o estado.");
+  else if (!isState(state)) report("state", notAState);
   if (!city.trim()) report("city", "Informe a cidade.");
   if (!district.trim()) report("district", "Informe o bairro.");
   for (const field of Object.keys(limits) as (keyof typeof limits)[]) report(field, tooLong(values[field], limits[field]));

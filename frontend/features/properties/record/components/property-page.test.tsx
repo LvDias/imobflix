@@ -9,7 +9,7 @@ import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { overviewKey, propertyKey, type Property, type PropertyListing } from "../../shared/api/use-properties";
 import { PropertiesWatch } from "../../shared/components/properties-watch";
-import { broker, flat, flatOverview, list, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
+import { broker, flat, flatOverview, list, openRow, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
 import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
 
@@ -45,7 +45,7 @@ const photo: components["schemas"]["PropertyPhotoDto"] = {
   versions: [],
 };
 const notFound = () => refuse(404, "Não encontrado", null, "not_found");
-const section = (name: string) => screen.findByRole("region", { name });
+const section = async (name: string) => openRow(await screen.findByRole("region", { name }));
 
 async function edit(name: string) {
   await userEvent.click(within(await section(name)).getByRole("button", { name: `Editar ${name}` }));
@@ -97,11 +97,11 @@ describe("record", () => {
     expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Fotos",
-      "Finalidade e título",
       "Preços",
       "Características",
       "Localização",
       "Descrição",
+      "Finalidade e título",
       "Anotações internas",
       "Histórico",
       "Remover imóvel",
@@ -147,7 +147,7 @@ describe("record", () => {
     expect(await section("Preços")).toBeInTheDocument();
   });
 
-  it("takes the sections that the page gives, in their places and by permission", async () => {
+  it("takes the sections that the page gives, in their groups and by permission", async () => {
     const Content = ({ id, title, property }: React.ComponentProps<ExtraSection["Content"]>) => (
       <section aria-labelledby={id}>
         <h2 id={id}>{title}</h2>
@@ -155,16 +155,59 @@ describe("record", () => {
       </section>
     );
     open({}, [...broker, "customer:read"], [
-      { id: "a", title: "Ao lado", place: "side", permission: "customer:read", Content },
-      { id: "b", title: "Depois", place: { after: "location" }, Content },
-      { id: "c", title: "Restrita", place: { after: "location" }, permission: "customer:document", Content },
+      { id: "a", title: "Pessoas", group: "people", permission: "customer:read", Content },
+      { id: "b", title: "Papel", group: "papers", Content },
+      { id: "c", title: "Restrita", group: "papers", permission: "customer:document", Content },
     ]);
-    await section("Ao lado");
-    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(titles[0]).toBe("Ao lado");
-    expect(titles.slice(titles.indexOf("Localização"), titles.indexOf("Descrição"))).toEqual(["Localização", "Depois"]);
-    const jumps = within(screen.getByLabelText("Ir para")).getAllByRole("option").map((option) => option.textContent);
-    expect(jumps.slice(1)).toEqual(titles);
+    const titlesOf = async (name: string) =>
+      within(await screen.findByRole("group", { name })).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(await titlesOf("Pessoas e negócios")).toEqual(["Pessoas"]);
+    expect(await titlesOf("Documentos e registro")).toEqual(["Papel", "Anotações internas", "Histórico"]);
+  });
+
+  it("starts with every row closed, saying what it has, and opens them all at once", async () => {
+    open();
+    const rows = () => screen.getAllByRole("button").filter((button) => button.matches("[aria-expanded][aria-labelledby]"));
+    const prices = await screen.findByRole("button", { name: /^Preços R\$/, expanded: false });
+    expect(screen.queryByRole("button", { name: "Editar Preços" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fotos 1 foto" })).toBeInTheDocument();
+    await userEvent.click(prices);
+    expect(screen.getByRole("button", { name: "Editar Preços" })).toBeVisible();
+    expect(prices).toHaveAccessibleName("Preços");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    expect(rows()).toHaveLength(8);
+    for (const row of rows()) expect(row).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    for (const row of rows()) expect(row).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the block that the address names", async () => {
+    window.location.hash = "#localizacao";
+    open();
+    expect(await screen.findByRole("button", { name: "Editar Localização" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Localização" })).toHaveFocus();
+    window.location.hash = "";
+  });
+
+  it("says in the closed row what must not be missed", async () => {
+    server.use(
+      http.get(`${at}/history`, () => refuse(400)),
+      http.get(`${at}/photos`, () => HttpResponse.json({ data: [photo, { ...photo, id: "foto-2", status: "failed" }], meta: { version: 1 } })),
+    );
+    open();
+    expect(await screen.findByRole("button", { name: "Histórico Não carregou" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fotos 1 de 2 fotos com problema" })).toBeInTheDocument();
+  });
+
+  it("shows the first photos at the top, which lead to all of them", async () => {
+    server.use(
+      http.get(`${at}/photos`, () =>
+        HttpResponse.json({ data: [{ ...photo, versions: [{ width: 640, height: 480, url: "https://fotos.test/1" }] }], meta: { version: 1 } }),
+      ),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver 1 foto" }));
+    expect(screen.getByRole("button", { name: "Adicionar fotos" })).toBeVisible();
   });
 });
 
@@ -569,7 +612,7 @@ describe("what is missing in a section of another feature", () => {
     </>
   );
   const extra: ExtraSection[] = [
-    { id: "a", title: "Ao lado", place: "side", missing: { label: "Proprietário", before: "description" }, Content },
+    { id: "a", title: "Ao lado", group: "people", missing: { label: "Proprietário", before: "description" }, Content },
   ];
 
   it("is counted and listed in its place while the section says so", async () => {
@@ -809,7 +852,7 @@ describe("prices", () => {
       ),
     );
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Ver histórico de preços" }));
+    await userEvent.click(within(await section("Preços")).getByRole("button", { name: "Ver histórico de preços" }));
     const dialog = await screen.findByRole("dialog", { name: "Histórico de preços" });
     const rows = await within(dialog).findAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("de R$ 650.000,00 → para R$ 630.000,00VendaAna Exemplo, 23/12/2026 14:05");
@@ -1113,7 +1156,7 @@ describe("history", () => {
       ),
     );
     open();
-    const rows = within(await screen.findByRole("region", { name: "Histórico" }));
+    const rows = within(await section("Histórico"));
     expect((await rows.findAllByRole("listitem")).map(({ textContent }) => textContent)).toEqual([
       "Imóvel chegou de uma imobiliária23/12/2026 14:05",
       "Situação alteradaAutor não disponível, 22/12/2026 14:05",
@@ -1168,7 +1211,7 @@ describe("a property whose owner was anonymized", () => {
     open(
       { anonymized_at: "2026-12-23T17:05:00Z", status: "off_market", title: "Apartamento, Goiânia", district: "" },
       broker,
-      [{ id: "proprietarios", title: "Proprietários", place: "side", Content }],
+      [{ id: "proprietarios", title: "Proprietários", group: "people", Content }],
     );
     expect(await screen.findByRole("note")).toHaveTextContent(
       "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.",
@@ -1225,7 +1268,7 @@ describe("with deals", () => {
       Counts: ({ children }) => children({ ...counts, total: counts.open + counts.closed }),
     };
     const extra: ExtraSection[] = [
-      { id: "negocios", title: "Negócios", place: "side", staysErased: true, Content: ({ title }) => <h2>{title}</h2> },
+      { id: "negocios", title: "Negócios", group: "people", staysErased: true, Content: ({ title }) => <h2>{title}</h2> },
     ];
     saved = { ...flat, ...property };
     return renderSignedIn(
@@ -1351,7 +1394,7 @@ describe("the deals of others, for the captor", () => {
   it("leaves once the API says that somebody else is the captor", async () => {
     server.use(http.get(followed, () => refuse(403, "Sem permissão", null, "forbidden")));
     show(listing);
-    await section("Negócios de outras pessoas");
+    await screen.findByRole("region", { name: "Negócios de outras pessoas" });
     server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: flatOverview })));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).not.toBeInTheDocument());
   });

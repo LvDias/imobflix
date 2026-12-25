@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { cardDays } from "../../cards/components/texts";
 import type { Book } from "../../shared/api/use-books";
 import { useCatalog, type Card } from "../../shared/api/use-catalog";
 import { bookLabel } from "../../shared/components/book-picker";
@@ -49,7 +50,7 @@ export function CardsSection({ book, headingRef }: Props) {
               {cards.map((card) => (
                 <Row
                   key={card.id}
-                  details={`Limite de R$ ${formatMoney(card.limit)} · Fecha dia ${card.closing_day} · Vence dia ${card.due_day}`}
+                  details={`Limite de R$ ${formatMoney(card.limit)} · ${cardDays(card.closing_day, card.due_day)}`}
                   name={
                     <RecordSheet {...sheet} trigger={<RowButton>{card.name}</RowButton>} title={card.name} noticeName="Cartão">
                       {(close) => (

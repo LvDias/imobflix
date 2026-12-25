@@ -6,12 +6,14 @@ import { CheckboxList } from "@/components/shared/checkbox-list";
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
 import { FormField } from "@/components/shared/form-field";
+import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Money } from "@/components/shared/money-text";
 import { RadioField } from "@/components/shared/radio-field";
 import { Value, Values } from "@/components/shared/values";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
+import { nothingYet } from "@/components/shared/record-rows";
 import { ChoiceInput } from "../../shared/components/detail-fields";
 import { guaranteeLabels, hasRent, hasSale, keysOf } from "../../shared/options";
 import { pricesSchema, toPriceChange, toPrices, type PriceValues } from "../schemas/prices";
@@ -43,10 +45,18 @@ function Amount({ cents, children }: { cents: number | null | undefined; childre
   );
 }
 
+export function priceSummary({ purpose, rent_cents, sale_price_cents }: Property | PropertyOverview) {
+  const prices = [
+    hasSale(purpose) && typeof sale_price_cents === "number" && `R$ ${formatMoney(sale_price_cents)}`,
+    hasRent(purpose) && typeof rent_cents === "number" && `R$ ${formatMoney(rent_cents)} por mês`,
+  ];
+  return prices.filter(Boolean).join(" · ") || nothingYet;
+}
+
 export function PricesSection(props: SectionProps) {
   const { property } = props;
   return (
-    <EditableSection {...props} Form={PricesForm}>
+    <EditableSection {...props} Form={PricesForm} summary={priceSummary(property)}>
       <PriceValuesOf property={property} />
       {property.has_price_history && <PriceHistory propertyId={property.id} />}
     </EditableSection>

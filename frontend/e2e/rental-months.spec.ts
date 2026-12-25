@@ -4,6 +4,7 @@ import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -367,10 +368,13 @@ for (const width of [320, 360, 768, 1280]) {
       await expect(row(page)).toBeInViewport();
       await expectAccessible(page, width);
       await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
-      await month(page).getByRole("button", { name: /^Mudar valores do mês/ }).press("Enter");
+      const amounts = month(page).getByRole("button", { name: /^Mudar valores do mês/ });
+      await amounts.press("Enter");
       await expect(page.getByRole("dialog", { name: "Mudar valores do mês" })).toBeVisible();
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
+      // The focus comes back right after the sheet leaves, and would take the next key with it.
+      await expect(amounts).toBeFocused();
       await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
       await expect(page.getByRole("dialog", { name: "Registrar recebimento" })).toBeVisible();
       await expectAccessible(page, width);
@@ -385,6 +389,7 @@ for (const width of [320, 360, 768, 1280]) {
   test(`the control is turned on by keyboard at ${width}px`, async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
@@ -435,9 +440,16 @@ async function registerManaged(page: Page) {
   await form.getByRole("radio", { name: "Residencial" }).press("Space");
   await form.getByLabel("Início").fill("2026-01-01");
   await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
+  const next = async (title: string) => {
+    await form.getByRole("button", { name: "Continuar" }).press("Enter");
+    await expect(form.getByRole("heading", { level: 3, name: title, exact: true })).toBeFocused();
+  };
+  await next("Pessoas");
   await form.getByLabel("Buscar cliente").fill("Caio");
   await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
+  await next("Valores");
   await form.getByLabel("Dia do vencimento").fill("10");
+  await next("Administração");
   await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
   await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
   await form.getByRole("button", { name: "Registrar locação" }).press("Enter");
@@ -817,9 +829,19 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     }
   });
 
+  test("the closed row says what is late, then that the contract is missing, and nothing of it is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", 320);
+    const closed = page.getByRole("button", { name: /^Locação 1 mês em atraso · Falta o contrato assinado · Em vigor · / });
+    await expect(closed).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("1 mês em atraso · Falta o contrato assinado", { exact: true })).toBeVisible();
+    await expectNothingLost(page);
+  });
+
   test("nothing of turning the control on is lost", async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));

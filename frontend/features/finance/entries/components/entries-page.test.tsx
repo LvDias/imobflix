@@ -112,7 +112,25 @@ describe("list", () => {
     expect(totals).toHaveTextContent("mais R$ 999.999.999,99");
     expect(totals).toHaveTextContent("menos R$ 0,01");
     expect(totals).not.toHaveTextContent("Aportes");
-    expect(screen.getByText("Cancelados aparecem na lista, mas não somam.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Cancelados aparecem/)).not.toBeInTheDocument();
+  });
+
+  it.each([false, true])("says the situation that is not the usual one, and what does not add up (wide: %s)", async (wide) => {
+    atWidth(wide);
+    scene.entries = [
+      entryOf("feito"),
+      entryOf("livre", { status: "pending" }),
+      entryOf("cartao", { status: "pending", card: { id: card, name: "Cartão Azul" } }),
+      entryOf("fora", { status: "cancelled" }),
+    ];
+    openEntries();
+    expect(await screen.findByText("Cancelados aparecem na lista, mas não somam.")).toBeInTheDocument();
+    const [settled, free, onCard, cancelled] = scene.entries.map(
+      ({ description }) => screen.getByRole("button", { name: description }).closest<HTMLElement>("li, tr")!,
+    );
+    expect(within(settled).getByText("Efetivado")).toHaveClass("sr-only");
+    for (const row of [free, onCard]) expect(row).toHaveTextContent("Aguardando");
+    expect(within(cancelled).getByText("Cancelado")).not.toHaveClass("sr-only");
   });
 
   it.each([false, true])("offers to settle only what may be settled here (wide: %s)", async (wide) => {

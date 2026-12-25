@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { legalVersions } from "../lib/legal";
-import { newCpf, webUrl, withTerms } from "./stack";
+import { newCpf, routinesUntil, webUrl, withTerms } from "./stack";
 import {
   button,
   expect,
@@ -190,6 +190,90 @@ test("who did not accept contests in the account that asks, and nothing else ope
       await accept(page);
       await expect(page).toHaveURL(`/clientes/${customer.id}`);
       await expect(heading(page, "Rui Inventado")).toBeVisible();
+    });
+
+    await broker.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
+
+test("who left answers for one item before accepting, and the rest stays closed", async ({ context, newContext }) => {
+  // The customer arrives by the routines, which may have to start more than once.
+  test.setTimeout(240_000);
+  const ana = await signUpAgency(context, "Ana");
+  const broker = await newContext();
+  const bruno = await joinAccount(context, broker, "Bruno", "broker");
+  const customer = await send<Schemas["ContactDto"]>(broker, "POST", "/contacts", {
+    name: "Rui Inventado",
+    whatsapp: newPhone(),
+    ownership: "me",
+    profession: "Profissão Inventada",
+  });
+  const asked = await context.request.post(`${webUrl}/api/contacts/${customer.id}/erasure-requests`, {
+    headers: { Origin: webUrl, ...(await shownAccount(context)) },
+    multipart: { reason: "A pessoa pediu", current_password: ana.password, block: "profession" },
+  });
+  expect(asked.status(), await asked.text()).toBe(201);
+  const { version: seen } = await get<Schemas["DeparturePreviewDto"]>(broker, "/departure-preview");
+  const { id: departure } = await send<{ id: string }>(broker, "POST", "/member-departures/start", {
+    version: seen,
+    current_password: bruno.password,
+  });
+  await send(broker, "POST", "/workspaces", { name: bruno.account, document_type: "cpf", document: bruno.cpf });
+  const customers = () => get<Schemas["ContactDto"][]>(broker, "/contacts?per_page=100");
+  await routinesUntil(async () => (await customers()).length === 1);
+  const [{ id }] = await customers();
+  const record = () => get<Schemas["ContactDto"]>(broker, `/contacts/${id}`);
+  // What the person says that they did, in their own record.
+  await send(broker, "PATCH", `/contacts/${id}`, { version: (await record()).version, profession: null });
+  const before = await record();
+  expect(before.profession ?? null).toBeNull();
+  const requests = () => get<Schemas["CustomerRequestDto"][]>(broker, `/departures/${departure}/requests`);
+  expect(await requests()).toMatchObject([{ block: "profession", has_arrived: true }]);
+
+  await withTerms(`${version}@2026-12-22`, async (apiUrl) => {
+    await publishTerms(broker, apiUrl);
+    const page = await broker.newPage();
+    const isClosed = async () => {
+      for (const path of ["/departures", `/departures/${departure}`, `/contacts/${id}`]) {
+        const response = await broker.request.get(`${apiUrl}${path}`, { headers: await shownAccount(broker) });
+        expect([response.status(), (await response.json()).error?.code], path).toEqual([403, "terms_outdated"]);
+      }
+      await page.goto(`/clientes/${id}`);
+      await expect(page).toHaveURL(`/novos-termos?voltar=${encodeURIComponent(`/clientes/${id}`)}`);
+    };
+
+    await test.step("the terms lead to the request, which says that the answer erases nothing", async () => {
+      await isClosed();
+      await page.getByRole("link", { name: "Ver pedidos" }).click();
+      await expect(heading(page, "Pedidos de clientes")).toBeVisible();
+      await expect(heading(page, /^Pedido para apagar profissão de Rui/, 3)).toBeVisible();
+      await expect(page.getByText(`Você saiu de ${ana.account}.`)).toBeVisible();
+      await expect(page.getByText("“Já apaguei” só registra a resposta.")).toBeVisible();
+      await expect(page.locator(`a[href*="${id}"]:not([href^="/novos-termos"])`)).toHaveCount(0);
+    });
+
+    await test.step("the answer needs the password, and takes the request out of the list", async () => {
+      await button(page, /^Já apaguei: profissão de Rui/).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Senha atual", { exact: true }).fill(bruno.password);
+      await sheet.getByRole("button", { name: "Já apaguei" }).click();
+      await expect(page.getByText("Resposta enviada.")).toBeVisible();
+      await expect(page.getByText("Nenhum pedido espera a sua resposta.")).toBeVisible();
+      await expect(heading(page, "Pedidos de clientes")).toBeFocused();
+      expect(await requests()).toMatchObject([{ answer: "done" }]);
+      // The answer alone changes nothing in the record.
+      expect(await record()).toMatchObject({ version: before.version, name: before.name, whatsapp: before.whatsapp });
+    });
+
+    await test.step("everything else opens only after the acceptance, with the customer and the answer there", async () => {
+      await isClosed();
+      await expect(button(page, "Aceitar e continuar")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Ver pedidos" })).toHaveCount(0);
+      await accept(page);
+      await expect(page).toHaveURL(`/clientes/${id}`);
+      await expect(heading(page, "Rui Inventado")).toBeVisible();
+      await page.goto(`/configuracoes/seguranca/saidas/${departure}`);
+      await expect(page.getByText(/^Você respondeu em .+ que já apagou\.$/)).toBeVisible();
     });
 
     await broker.unrouteAll({ behavior: "ignoreErrors" });

@@ -10,9 +10,10 @@ pub use application::gateways::{
 pub use application::identity::ConfirmedIdentity;
 pub use application::limits::AuthLimits;
 pub use application::phone_code_budget::PhoneCodeBudget;
+pub use application::ports::OwnDashboards;
 pub use application::rate_limiter::{RateLimiter, Reservation};
 pub use context::{AuthConfig, AuthContext, MemberSummary};
-pub use enterprise::entities::{EndedMembership, TermsSchedule};
+pub use enterprise::entities::{EndedMembership, OwnDashboard, TermsSchedule};
 pub use enterprise::value_objects::{Email, LimitWindow, Phone, RateLimit, Role, WorkspaceKind};
 pub use infra::crypto::{AccessTokenKeys, AuthKeys};
 pub use infra::database::departure::{
