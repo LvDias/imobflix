@@ -153,7 +153,8 @@ describe("leaving", () => {
     second.unmount();
     preview = { ...preview, member: { id: "membro-caio", name: "Caio Teste" } };
     renderSignedIn(<RemovePage memberId="membro-caio" />, admin, "agency");
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    // The agency is the one that closes it, and its day does not wait.
+    expect(await screen.findByText(`${text} Mas o negócio só pode ser fechado até o último dia.`)).toBeInTheDocument();
   });
 
   it("speaks of erasing what waits only when the API gives a date", async () => {

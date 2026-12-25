@@ -116,7 +116,9 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
                       {hold_days && `, pelo prazo de ${hold_days} ${hold_days === 1 ? "dia" : "dias"} que ${name} aceitou`}
                     </p>
                   )}
-                  {held_until && is_delivery_paused && <p className="font-normal">{pausedHoldText}</p>}
+                  {held_until && is_delivery_paused && (
+                    <p className="font-normal">{pausedHoldText} Mas o negócio só pode ser fechado até o último dia.</p>
+                  )}
                 </>
               ),
           },
