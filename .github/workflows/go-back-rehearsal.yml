@@ -1,0 +1,102 @@
+# Going back from one version to the one before it, for any two commits, without changing this file.
+# By hand: the two commits and the scene. That button only exists once the file is on main. Until then, and also after, the name of
+# a branch says the same: a push to go-back/<commit before>/<new commit> or go-back/<commit before>/<new commit>/<scene>.
+name: Go back rehearsal
+on:
+  workflow_dispatch:
+    inputs:
+      before:
+        description: The commit to go back to, whole
+        required: true
+      new:
+        description: The commit that is on the air, whole
+        required: true
+      scene:
+        description: What people do in the new version
+        type: choice
+        options: [every-day, question, other-amount]
+        default: every-day
+  push:
+    branches: ["go-back/**"]
+permissions:
+  contents: read
+concurrency:
+  group: go-back-rehearsal-${{ github.ref }}-${{ inputs.before }}-${{ inputs.new }}-${{ inputs.scene }}
+  cancel-in-progress: true
+jobs:
+  rehearse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      DOCKER_BUILD_SUMMARY: "false"
+    steps:
+      - name: Read the two commits and the scene
+        id: pair
+        env:
+          PAIR: ${{ github.event_name == 'push' && github.ref_name || format('go-back/{0}/{1}/{2}', inputs.before, inputs.new, inputs.scene) }}
+        run: |
+          if ! [[ "$PAIR" =~ ^go-back/([0-9a-f]{40})/([0-9a-f]{40})(/(every-day|question|other-amount))?$ ]]; then
+            echo "::error::$PAIR is not go-back/<40 letters of the commit before>/<40 of the new one>/<scene>"
+            exit 1
+          fi
+          {
+            echo "before=${BASH_REMATCH[1]}"
+            echo "new=${BASH_REMATCH[2]}"
+            echo "scene=${BASH_REMATCH[4]:-every-day}"
+          } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.pair.outputs.new }}
+          path: new
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.pair.outputs.before }}
+          path: before
+      - run: python3 .github/scripts/go_back_rehearsal.py before new --check
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - name: Load the development values for the image build
+        run: cp .env.example .env
+      - name: Build the image of the new version
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: |
+            deploy/compose.dev.yml
+            deploy/compose.e2e.yml
+          targets: api
+          load: true
+          set: |
+            api.context=new/backend
+            api.tags=imobflix-api:new
+            api.cache-from=type=gha,scope=e2e-api
+      - name: Build the image of the version before
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: |
+            deploy/compose.dev.yml
+            deploy/compose.e2e.yml
+          targets: api
+          load: true
+          set: |
+            api.context=before/backend
+            api.tags=imobflix-api:before
+            api.cache-from=type=gha,scope=e2e-api
+      - run: sudo python3 -u .github/scripts/go_back_rehearsal.py before new "$SCENE"
+        env:
+          SCENE: ${{ steps.pair.outputs.scene }}
+      - name: Service logs
+        if: failure()
+        run: |
+          for id in $(docker ps -aq --filter label=com.docker.compose.project=imobflix); do
+            docker inspect -f '{{.Name}}' "$id"
+            docker logs --tail 80 "$id" 2>&1
+          done
