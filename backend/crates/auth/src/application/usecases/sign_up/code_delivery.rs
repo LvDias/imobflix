@@ -12,6 +12,7 @@ use crate::application::phone_code_budget::PhoneCodeBudget;
 use crate::application::ports::{HashPurpose, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{SignUpRepository, UserRepository};
+use crate::application::usecases::questions_to;
 use crate::enterprise::entities::{CodeState, ResendBlock, VerificationCode};
 use crate::enterprise::value_objects::{ContactAddress, ContactChannel, Email, Phone, RateLimit};
 
@@ -37,6 +38,7 @@ pub struct CodeDelivery {
     pub limits: AuthLimits,
     pub budget: PhoneCodeBudget,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 pub struct IssuedCode {
@@ -281,7 +283,7 @@ impl CodeDelivery {
                 id: Uuid::now_v7(),
                 to: email.address().to_string(),
                 subject: subject.to_string(),
-                text,
+                text: text + &questions_to(self.support_email.as_ref()),
             })
             .await
     }

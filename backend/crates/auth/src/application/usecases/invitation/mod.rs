@@ -14,8 +14,9 @@ use uuid::Uuid;
 
 use crate::application::gateways::{EmailGateway, EmailMessage};
 use crate::application::repositories::traits::WorkspaceRepository;
+use crate::application::usecases::questions_to;
 use crate::enterprise::entities::{Invitation, Workspace};
-use crate::enterprise::value_objects::Role;
+use crate::enterprise::value_objects::{Email, Role};
 
 async fn workspace_of(
     workspace_repository: &dyn WorkspaceRepository,
@@ -48,6 +49,7 @@ fn record(
 async fn send_invitation(
     email_gateway: &dyn EmailGateway,
     web_url: &str,
+    support_email: Option<&Email>,
     workspace: &Workspace,
     invitation: &Invitation,
     token: &InvitationToken,
@@ -68,7 +70,7 @@ async fn send_invitation(
             id: Uuid::now_v7(),
             to: invitation.email().address().to_string(),
             subject: subject.into(),
-            text,
+            text: text + &questions_to(support_email),
         })
         .await
 }

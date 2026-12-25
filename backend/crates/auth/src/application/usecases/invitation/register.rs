@@ -36,6 +36,7 @@ pub struct RegisterInvitationUseCase {
     pub emails_per_workspace: RateLimit,
     pub emails_per_user: RateLimit,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 impl RegisterInvitationUseCase {
@@ -115,6 +116,7 @@ impl RegisterInvitationUseCase {
         let sent = send_invitation(
             self.email_gateway.as_ref(),
             &self.web_url,
+            self.support_email.as_ref(),
             &workspace,
             &invitation,
             &token,
@@ -234,6 +236,11 @@ mod tests {
             assert!(message.text.contains("/convite#token="));
             assert!(message.text.contains("não diz quem convidou"));
             assert!(message.text.contains("use o mais recente"));
+            assert!(
+                message
+                    .text
+                    .ends_with("\n\nDúvidas? Escreva para suporte@example.com.\n")
+            );
             for hidden in ["Conta Inventada", "papel", "Corretor"] {
                 assert!(!message.text.contains(hidden), "{hidden}");
             }
