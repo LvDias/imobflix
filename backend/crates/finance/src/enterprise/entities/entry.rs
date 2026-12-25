@@ -349,12 +349,8 @@ fn validated(
         group,
         EntryData {
             description: text::required("description", &data.description, text::DESCRIPTION_MAX)?,
-            note: text::optional("note", data.note.as_deref(), text::NOTE_MAX)?,
-            external_reference: text::optional(
-                "external_reference",
-                data.external_reference.as_deref(),
-                text::EXTERNAL_REFERENCE_MAX,
-            )?,
+            note: text::note(data.note.as_deref())?,
+            external_reference: text::external_reference(data.external_reference.as_deref())?,
             ..data
         },
     ))

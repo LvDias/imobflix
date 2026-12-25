@@ -23,11 +23,7 @@ impl BookRecordData for CategoryData {
         }
         Ok(Self {
             name: text::required("name", &self.name, text::NAME_MAX)?,
-            external_reference: text::optional(
-                "external_reference",
-                self.external_reference.as_deref(),
-                text::EXTERNAL_REFERENCE_MAX,
-            )?,
+            external_reference: text::external_reference(self.external_reference.as_deref())?,
             ..self
         })
     }
