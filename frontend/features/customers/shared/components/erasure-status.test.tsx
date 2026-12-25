@@ -1,7 +1,7 @@
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ErasureRequest } from "../api/use-erasures";
-import { erasedItem, ErasureStatus } from "./erasure-status";
+import { erasedItem, ErasureStatus, whileRented } from "./erasure-status";
 import { member, renderSignedIn, serveMembers } from "./test-support";
 
 const request: ErasureRequest = {
@@ -120,8 +120,8 @@ describe("status of a request to erase", () => {
     ["the term runs", {}, "contestar até o fim do dia 03/01/2027."],
     ["the document came", attached, "anexado por Ana Exemplo em 01/01/2027."],
     ["it was contested", { ...contested, ...attached }, "O pedido escrito foi anexado por Ana Exemplo em 01/01/2027."],
-    ["the term is over", { contest_until: "2027-01-02" }, ""],
-    ["a deal keeps it too", { retained_until: "2031-03-10" }, ""],
+    ["the term is over", { contest_until: "2027-01-02" }, whileRented],
+    ["a deal keeps it too", { retained_until: "2031-03-10" }, whileRented],
     ["the customer left with the broker", { is_only_agency_copy: true }, "Este pedido apaga só a cópia que ficou na imobiliária."],
   ])("promises no erasure and no date while a rental lasts, when %s", async (_, over, text) => {
     for (const isBroker of [true, false]) {

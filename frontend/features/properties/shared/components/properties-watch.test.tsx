@@ -27,6 +27,8 @@ function open() {
       client.setQueryData<User>(currentUserKey, (user) =>
         user?.workspace ? { ...user, workspace: { ...user.workspace, ...to } } : undefined,
       );
+      // TanStack tells the components in a timer: without this, the test would look before they know.
+      await new Promise((resolve) => setTimeout(resolve));
     });
   const fail = (status: number, code: string) =>
     act(async () => {
@@ -39,7 +41,7 @@ function open() {
 
 it("forgets what the pages left behind read of properties with a permission or the role", async () => {
   const lost = open();
-  await lost.change({ permissions: broker.slice(1) });
+  await lost.change({ permissions: broker.filter((permission) => permission !== "property:read") });
   expect(lost.left()).toEqual([contact]);
   const moved = open();
   await moved.change({ role: "assistant" });
