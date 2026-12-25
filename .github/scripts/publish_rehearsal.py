@@ -4,7 +4,8 @@ publish_rehearsal.py <folder of the version on the air>, as root.
 The version on the air creates the database and people use it by the API. Then only the migration of this version runs,
 and every column of before must have the same rows. The API of before, still running, must read the same. Then the rest
 is published, with every switch off: the rows must be the same after its routines, and so must the pages that each person
-reads, whole. All the data is invented.
+reads, whole. At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
+All the data is invented.
 
 Limits: the database is small, so the time of the migration is the one of a site with few accounts. The pages are not
 opened, only the API. It runs as development, only so that the codes go to Mailpit. The tables printed as empty prove
@@ -12,6 +13,7 @@ nothing about their rows. The routines are only what runs when the API starts: t
 With PROPERTIES_ENABLED off, every route of the properties, of the months and of the agencies' properties is the same 404.
 """
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -226,6 +228,67 @@ def versions():
                     "false, false, '')))[1]::text::int) FROM pg_tables WHERE tablename LIKE '%sqlx%'"))
 
 
+def deploy_with(people, properties_enabled):
+    """The Deploy after a change in the panel. The answer is the variables of the API that is running."""
+    rehearsal.deploy(SITE_FOLDER)
+    for name, person in people.items():
+        # The access cookie may have ended meanwhile.
+        expect(person.call("POST", "/sessions/refresh")[0], 204, f"the session of {name} goes on after the Deploy")
+        # Never in an agency, which has a switch of its own.
+        has_properties = properties_enabled and name == "Ana"
+        wanted = {**dict.fromkeys(SWITCHES, False), "properties_enabled": has_properties}
+        me = person.ok("GET", "/me")
+        expect({switch: me[switch] for switch in SWITCHES}, wanted, f"for {name}, properties are {'on' if has_properties else 'off'}")
+    return json.loads(shell("docker", "inspect", "-f", "{{json .Config.Env}}", container("imobflix-api")))
+
+
+def turn_properties_on_and_off(ana, people, tables):
+    """Over accounts that already had customers and deals."""
+    # What Ana does here is written in her audit, page after page.
+    ana.pages = [page for page in ana.pages if not page.startswith("/audit-records")]
+    rows_at_rest(tables)
+    before = {name: read(person) for name, person in people.items()}
+    [rui] = [one["id"] for one in ana.ok("GET", "/contacts?per_page=100") if one["name"] == "Rui Inventado"]
+
+    print("\n=== Properties on", flush=True)
+    panel = {"PROPERTIES_ENABLED": "true", "API_MEMORY_LIMIT": "3g", "PROPERTY_PHOTOS_TOTAL_GB": "5", "SIGN_UP_OPEN": "false"}
+    for name, value in panel.items():
+        rehearsal.turn(name, value)
+    running = deploy_with(people, True)
+    # The limit of the memory is of the container, and not one of its variables.
+    missing = [f"{name}={value}" for name, value in panel.items() if name != "API_MEMORY_LIMIT" and f"{name}={value}" not in running]
+    expect(missing, [], "the API has what was set in the panel")
+    limits = shell("docker", "inspect", "-f", "{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}", container("imobflix-api")).strip()
+    expect(limits, "3221225472 3221225472", "the API may use 3 GB, and no swap on top")
+    stranger = {"name": "Ivo Inventado", "email": "ivo@example.com", "phone": "11912345678", "password": "Senha-longa-inventada!",
+                "terms": True, "terms_version": ana.ok("GET", "/terms")["version"]}
+    status, answer = Person().call("POST", "/sign-ups", stranger)
+    expect((status, answer["error"]["code"]), (403, "sign_up_closed"), "nobody new signs up without an invitation")
+
+    house = ana.property(rui, street="Rua Inventada")
+    album = f"{house}/photos"
+    owner = SimpleNamespace(ana=ana)
+    rehearsal.Account.send_photo(owner, album, 10)
+    saved, photos = ana.ok("GET", house), rehearsal.Account.photos(owner, album)
+    opens = [len(versions) > 0 and all(isinstance(version, str) for version in versions) for versions in photos]
+    expect(opens, [True], "Ana registers a property of Rui, and every version of its photo opens")
+    agency = [people[name].call("GET", "/properties")[0] for name in ("Dora", "Caio")]
+    expect(agency, [404, 404], "an agency still has no properties")
+
+    print("\n=== Properties off again", flush=True)
+    turn_everything_off()
+    deploy_with(people, False)
+    for name, person in people.items():
+        expect_same_pages(name, person, before[name])
+    expect([ana.call("GET", page)[0] for page in ("/properties", house, album)], [404] * 3, "the property of Ana does not open")
+
+    print("\n=== Properties on again", flush=True)
+    rehearsal.turn("PROPERTIES_ENABLED", "true")
+    deploy_with(people, True)
+    expect(ana.ok("GET", house), saved, "the property of Ana is the same as before")
+    expect(rehearsal.Account.photos(owner, album), photos, "its photo opens, the same as before")
+
+
 def main():
     [published] = sys.argv[1:]
     # Only this one, for there to be an agency.
@@ -294,7 +357,9 @@ def main():
     eva.ok("POST", "/workspaces", {"name": "Conta Nova Inventada", "document_type": "cpf", "document": new_cpf()})
     eva.sign_in()
     expect(simple_stages(eva), standard, "a new account gets its stages")
-    print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API.")
+    turn_properties_on_and_off(ana, people, tables)
+    print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API,\n"
+          "also after properties were turned on and off.")
 
 
 if __name__ == "__main__":
