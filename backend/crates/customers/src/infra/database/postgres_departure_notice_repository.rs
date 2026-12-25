@@ -42,8 +42,7 @@ impl DepartureNoticeRepository for PostgresDepartureNoticeRepository {
             let has_properties = has_properties_that_wait(&mut conn, properties, user_id).await?;
             untold.push(Untold {
                 user_id,
-                // The sentence about them is another text.
-                email_id: Uuid::from_u128(email_id.as_u128() ^ u128::from(has_properties)),
+                email_id,
                 customers,
                 has_properties,
                 last_left_at,

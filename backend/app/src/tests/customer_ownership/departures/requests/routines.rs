@@ -117,15 +117,46 @@ async fn the_operation_is_told_of_a_property_stopped_by_an_error_that_repeats(po
     }
     assert!(!email.text.contains("algum arquivo") && !email.text.contains("broken"));
 
+    // After a restart nothing is remembered, and the provider sends the same id only once.
+    let restarted = customers::package_routines(&context, Arc::new(asked.mailer()));
+    for expected in [1, 2] {
+        restarted.handle(now).await;
+        assert_eq!(told().len(), expected);
+    }
+    assert_eq!(told()[1].id, email.id);
+
     let tomorrow = now + time::Duration::days(1);
     routines.handle(tomorrow).await;
-    assert_eq!(told().len(), 2);
+    assert_eq!(told().len(), 3);
+    assert_ne!(told()[2].id, email.id);
     asked
         .run("ALTER TABLE properties.departure_packages DROP CONSTRAINT broken")
         .await;
     routines.handle(tomorrow).await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
-    assert_eq!(told().len(), 2, "it waits no more");
+    assert_eq!(told().len(), 3, "it waits no more");
+}
+
+/// The first try may have gone out before its answer was lost.
+#[sqlx::test(migrations = false)]
+async fn the_e_mail_of_the_departure_has_another_id_with_another_text_or_address(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let (id, bia) = (Uuid::now_v7(), asked.people[1].user_id);
+    let mailer = asked.mailer();
+    for (customers, has_properties) in [(2, true), (2, true), (2, false), (1, true)] {
+        let told = mailer.tell_who_left(id, bia, customers, has_properties);
+        told.await.unwrap();
+    }
+    asked
+        .run("UPDATE auth.users SET email = 'outra@example.com' WHERE email = 'bia@example.com'")
+        .await;
+    mailer.tell_who_left(id, bia, 2, true).await.unwrap();
+    let sent = asked.emails.sent();
+    let mut ids: Vec<Uuid> = sent.iter().rev().take(5).map(|email| email.id).collect();
+    assert_eq!(ids[3], ids[4], "the same text is sent only once");
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 4);
 }
 
 #[sqlx::test(migrations = false)]
