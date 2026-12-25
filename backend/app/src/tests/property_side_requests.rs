@@ -190,7 +190,7 @@ async fn a_tenant_of_another_origin_keeps_the_property_in_the_agency(pool: PgPoo
 }
 
 pub(super) const PROPERTY: &str = "SELECT 1 FROM properties.properties WHERE id = $1 FOR UPDATE";
-const CUSTOMER: &str = "SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE";
+pub(super) const CUSTOMER: &str = "SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE";
 
 /// Both wait for the same row, the first one first.
 pub(super) async fn in_order(

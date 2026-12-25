@@ -459,7 +459,7 @@ pub struct DealDto {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
-    /// The open requests to erase a customer of this deal that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
+    /// The open requests to erase a customer of this deal, or an owner of its property, that closing it holds for 5 years. Not empty: warn before the reader closes it, and send the ids back in the closing.
     erasure_request_ids: Vec<Uuid>,
     /// Only while the deal stays because of a broker who left the agency.
     #[serde(skip_serializing_if = "Option::is_none")]
