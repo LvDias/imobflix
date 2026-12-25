@@ -2007,6 +2007,21 @@ test.describe("Financeiro left behind", () => {
     await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
   });
 
+  test("the whole of Financeiro lost meanwhile takes the text away and says so", async ({ page }) => {
+    const { box, comeBack } = await leaveTyping(page);
+    const workspace = { ...owner.workspace, role: "broker", permissions: ["customer:read", "customer:write"] };
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspace } } }));
+    const read = page.waitForResponse("**/api/me");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.clock.runFor(1_000);
+    await read;
+    await expect(page.getByRole("link", { name: "Financeiro" }).filter({ visible: true })).toHaveCount(0);
+    await comeBack();
+    await expect(page.getByText("Acesso não permitido")).toBeVisible();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(box).toHaveCount(0);
+  });
+
   test("a book lost meanwhile takes the text away and says so, also when its readings fail", async ({ page }) => {
     const { now, box, comeBack } = await leaveTyping(page);
     now.books = books.slice(0, 1);

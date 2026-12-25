@@ -32,10 +32,11 @@ export function useUnsavedText() {
   }, []);
   // Asks the pages that already hold the browser from closing, and then any form that was typed in and is still open.
   // A form that is sending may say by itself what came of it, and then what it holds is not lost.
-  return ({ ignoresSending = false } = {}) => {
+  // `onlyTyped`: photos on their way and the choices of an import hold the browser too, without a text.
+  return ({ ignoresSending = false, onlyTyped = false } = {}) => {
     const sending = "form[data-sending]";
     const isHeld = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-    if (!(ignoresSending && document.querySelector(sending)) && isHeld()) return true;
+    if (!onlyTyped && !(ignoresSending && document.querySelector(sending)) && isHeld()) return true;
     return [...typed.current].some(
       ([field, before]) => field.isConnected && field.value !== before && !(ignoresSending && field.closest(sending)),
     );

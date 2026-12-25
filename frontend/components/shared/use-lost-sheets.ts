@@ -1,15 +1,6 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { toast } from "sonner";
-import { focusNext } from "./focus-next";
-import { lastingNotice } from "./lasting-notice";
-import { shownTitle } from "./shown-element";
-
-// What is being sent says by itself what came of it, and a sheet on its way out was closed by the person.
-const hasTyped = (page: string) =>
-  document.querySelector(
-    `[role=dialog][data-state=open] [data-slot=form-sheet-footer][data-page="${page}"][data-dirty]:not([data-pending])`,
-  ) !== null;
+import { hasTypedInSheet, sayTextIsLost } from "./text-loss";
 
 // Longer than the page takes to draw an answer, or itself on the way back.
 const drawn = 100;
@@ -21,14 +12,12 @@ export function useLostSheets(page: string | undefined, isShown: boolean, hears:
   const typedIn = useRef<string>(undefined);
 
   const look = useEffectEvent(() => {
-    if (isShown && page) typedIn.current = hasTyped(page) ? page : undefined;
+    if (isShown && page) typedIn.current = hasTypedInSheet(page) ? page : undefined;
   });
   const say = useEffectEvent(() => {
-    if (!typedIn.current || hasTyped(typedIn.current)) return;
+    if (!typedIn.current || hasTypedInSheet(typedIn.current)) return;
     typedIn.current = undefined;
-    toast.warning("O que você digitou não foi salvo.", lastingNotice);
-    // After the sheets that left say where they leave the focus.
-    setTimeout(() => focusNext(null, shownTitle()));
+    sayTextIsLost();
   });
 
   // An answer is heard before the page draws it, while the sheets are still there.

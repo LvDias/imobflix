@@ -1,0 +1,71 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
+import { afterEach, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
+import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { PagePermission } from "./page-permission";
+import { createQueryClient } from "./providers";
+
+type User = components["schemas"]["CurrentUserDto"];
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/financeiro/avisos" }));
+
+const lost = "O que você digitou não foi salvo.";
+const as = (...permissions: string[]) => ({ id: "ana", workspace: { id: "conta", role: "admin", permissions } }) as unknown as User;
+
+function open(page: React.ReactNode, user = as("finance:access")) {
+  const client = createQueryClient();
+  client.setQueryDefaults(currentUserKey, { staleTime: Infinity });
+  client.setQueryData(currentUserKey, user);
+  render(
+    <QueryClientProvider client={client}>
+      <main><PagePermission>{page}</PagePermission></main>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  return async () => {
+    act(() => void client.setQueryData(currentUserKey, as("customer:read")));
+    expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  };
+}
+
+const sheet = (state: { dirty: boolean; pending: boolean }) => (
+  <FormSheet trigger={<button>Abrir</button>} title="Cobrança" open onOpenChange={() => {}}>
+    <form><FormSheetFooter {...state} /></form>
+  </FormSheet>
+);
+
+afterEach(() => void toast.dismiss());
+
+it("says that the text of a sheet is gone with the page, once, and takes the focus to the title", async () => {
+  const lose = open(sheet({ dirty: true, pending: false }));
+  await lose();
+  expect(screen.getAllByText(lost)).toHaveLength(1);
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Financeiro" })).toHaveFocus());
+});
+
+it("says it of a form of the page itself", async () => {
+  const lose = open(<form><input aria-label="Nome" /></form>);
+  await userEvent.type(screen.getByLabelText("Nome"), "Texto digitado");
+  await lose();
+  expect(screen.getByText(lost)).toBeInTheDocument();
+});
+
+it.each([
+  ["nothing was typed", sheet({ dirty: false, pending: false })],
+  ["the sheet is being sent", sheet({ dirty: true, pending: true })],
+])("says nothing of a text when %s", async (_when, page) => {
+  await open(page)();
+  expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
+
+it("says nothing when the page was never open", () => {
+  open(sheet({ dirty: true, pending: false }), as("customer:read"));
+  expect(screen.getByText("Acesso não permitido")).toBeInTheDocument();
+  expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
