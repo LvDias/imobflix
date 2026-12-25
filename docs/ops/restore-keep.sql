@@ -411,7 +411,7 @@ DO $$ BEGIN
          -- A version from before what who left passes on refuses its notice.
          WHERE w.kind <> 'customer_request' OR to_regclass('customers.broker_requests') IS NOT NULL;
         -- A version from before the notices about a property has no place for them.
-        IF EXISTS (SELECT FROM information_schema.columns
+        IF to_regclass('properties.properties') IS NOT NULL AND EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema = 'customers' AND table_name = 'owner_notices' AND column_name = 'property_id') THEN
             INSERT INTO customers.owner_notices
                 (id, workspace_id, member_id, property_id, kind, actor_member_id, fields, occurred_at, seen_at, emailed_on)
