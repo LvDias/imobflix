@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -1033,3 +1034,21 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page);
   });
 });
+
+for (const size of middleSizes) {
+  test(`the list, a property and its form are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto("/imoveis");
+    await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expectInPlace(page);
+    await page.goto("/imoveis?novo=1");
+    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Salvar" }));
+    await page.goto(`/imoveis/${id(1)}`);
+    const photo = main(page).getByRole("listitem", { name: /^Foto 1 de/ });
+    await expect(photo).toBeVisible();
+    await expectInPlace(page);
+    expect((await photo.boundingBox())!.width).toBeGreaterThan(200);
+    await expectWholeMenu(page);
+  });
+}

@@ -3,6 +3,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -564,3 +565,19 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));
   });
 });
+
+for (const size of middleSizes) {
+  test(`the months, their form and the rents of the month are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto(address);
+    await expect(row(page)).toBeFocused();
+    await expectInPlace(page);
+    await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
+    const form = page.getByRole("dialog", { name: "Registrar recebimento" });
+    await expectInPlace(page, form.getByRole("button", { name: "Salvar recebimento" }));
+    await page.goto("/imoveis/alugueis");
+    await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+    await expectInPlace(page);
+  });
+}

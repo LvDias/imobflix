@@ -14,15 +14,23 @@ export async function largeText(page: Page) {
 
 // Of the open sheet or question, or of the whole page. `save` is the button that sends the form.
 export async function expectNothingLost(page: Page, save?: Locator) {
-  await page.evaluate(() => document.fonts.ready.then(() => {}));
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+  await settled(page);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await expect.poll(() => page.evaluate(findLost, width)).toEqual([]);
-  if (!save) return;
-  await save.scrollIntoViewIfNeeded();
-  await expect(save).toBeInViewport({ ratio: 0.99 });
-  await save.click({ trial: true });
+  if (save) await expectInReach(save);
+}
+
+export async function settled(page: Page) {
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
+}
+
+// Whole on the screen after scrolling, and with nothing over it.
+export async function expectInReach(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeInViewport({ ratio: 0.99 });
+  await control.click({ trial: true });
 }
 
 // Runs in the page: it can use nothing from outside.

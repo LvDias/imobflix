@@ -109,24 +109,27 @@ export function AlbumPhotos({
           photos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhuma {album.one}.</p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-              {photos.map((photo, index) => (
-                <PhotoCard
-                  key={photo.id}
-                  photo={photo}
-                  position={index + 1}
-                  count={photos.length}
-                  album={album}
-                  canWrite={canWrite}
-                  moving={moving}
-                  editor={editorOf(photo.id)}
-                  onCaption={setCaptioned}
-                  onTyped={setTyped}
-                  headingRef={headingRef}
-                  onMove={(label, to) => void move(photo.id, label, to)}
-                />
-              ))}
-            </ul>
+            // By the room of the section, and not of the screen: at 1024px the column beside it takes half.
+            <div className="@container">
+              <ul className="grid gap-4 @sm:grid-cols-2 @min-[44rem]:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <PhotoCard
+                    key={photo.id}
+                    photo={photo}
+                    position={index + 1}
+                    count={photos.length}
+                    album={album}
+                    canWrite={canWrite}
+                    moving={moving}
+                    editor={editorOf(photo.id)}
+                    onCaption={setCaptioned}
+                    onTyped={setTyped}
+                    headingRef={headingRef}
+                    onMove={(label, to) => void move(photo.id, label, to)}
+                  />
+                ))}
+              </ul>
+            </div>
           )
         }
       </RecordBlock>

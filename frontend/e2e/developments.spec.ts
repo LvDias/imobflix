@@ -3,6 +3,7 @@ import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { xlsxOf } from "../test/spreadsheet";
 
@@ -403,3 +404,20 @@ test("imports the price list from a spreadsheet, unpacked by the browser", async
   await expect(sheet.getByLabel("Preço", { exact: true }).last()).toHaveValue("500.029,00");
   expect(requests.join()).not.toContain("Maria");
 });
+
+for (const size of middleSizes) {
+  test(`the developments, one of them and its forms are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await serve(page);
+    await page.goto("/imoveis/empreendimentos");
+    await expect(page.getByRole("link", { name: longName })).toBeVisible();
+    await expectInPlace(page);
+    await page.getByRole("button", { name: "Cadastrar empreendimento" }).click();
+    await expectInPlace(page, page.getByRole("dialog", { name: "Cadastrar empreendimento" }).getByRole("button", { name: "Salvar" }));
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
+    await expectInPlace(page);
+    await page.getByRole("button", { name: "Nova tabela" }).click();
+    await expectInPlace(page, page.getByRole("dialog", { name: "Nova tabela" }).getByRole("button", { name: "Salvar tabela" }));
+  });
+}

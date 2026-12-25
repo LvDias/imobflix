@@ -5,6 +5,7 @@ import type { components } from "../lib/api/schema";
 import { legalVersion } from "../lib/legal";
 import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
+import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -1409,3 +1410,24 @@ test("large text loses nothing in what waits for an individual account, and in w
   await expect(page.getByRole("link", { name: "IM-0001" })).toBeVisible();
   await expectNothingLost(page);
 });
+
+// The full account again, with the common text, at the sizes that no other scene opens.
+for (const size of middleSizes) {
+  test(`the pages of every day and their forms are in place at ${size.width}x${size.height}`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize(size);
+    for (const name of ["Início", "Clientes", "Negócios em quadro", "Negócios em lista", "Visão geral", "Lançamentos"] as const) {
+      await test.step(name, async () => {
+        await load(page, pages[name]);
+        await expectInPlace(page);
+      });
+    }
+    await button(page, "Novo lançamento").click();
+    await expectInPlace(page, submitOf(page));
+    await load(page, pages.Clientes);
+    await button(page, "Novo cliente").click();
+    await expectInPlace(page, submitOf(page));
+    await page.goto(pages.Configurações);
+    await expectWholeMenu(page);
+  });
+}
