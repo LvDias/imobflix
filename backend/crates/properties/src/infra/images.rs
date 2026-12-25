@@ -410,9 +410,9 @@ pub mod tests {
             Err(UnreadablePhoto) => ("refused".into(), String::new()),
         };
         println!(
-            "\nMEASURED | {} | {} | {sent_bytes} | {total} | {versions} | {before} | {peak} | {seconds} |",
+            "\nMEASURED | {} | {:?} | {sent_bytes} | {total} | {versions} | {before} | {peak} | {seconds} |",
             name.display(),
-            quality(kind),
+            qualities(kind),
         );
     }
 

@@ -96,6 +96,14 @@ save_png_of_16_bits("12-drawing-16-bits-tall.png", drawing(2100, TALLEST))
 cmyk = Image.fromarray(drawing(2929, TALLEST)).convert("CMYK")
 save_jpg("13-drawing-cmyk-progressive-tall.jpg", cmyk, progressive=True, icc_profile=SRGB)
 
+# The most pixels that a version may have.
+Image.fromarray(drawing(1920, 2880)).save(FOLDER / "14-drawing-2880.png")
+image, options = noise_of_16_colors(1920, 2880)
+image.save(FOLDER / "15-noise-colors-2880.png", **options)
+alpha = RANDOM.integers(0, 256, 16, dtype=np.uint8).tobytes()
+image, options = noise_of_16_colors(1920, 2880, transparency=alpha)
+image.save(FOLDER / "16-transparent-2880.png", **options)
+
 for path in sorted(FOLDER.iterdir()):
     size = path.stat().st_size
     print(path.name, size)

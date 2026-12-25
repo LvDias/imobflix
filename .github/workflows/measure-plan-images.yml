@@ -3,7 +3,7 @@ name: Measure plan images
 on:
   workflow_dispatch:
   push:
-    branches: ["local/measure-plan-images"]
+    branches: ["local/measure-plan-images", "local/measure-plan-images-2"]
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,7 @@ jobs:
         run: |
           cd backend
           {
-            echo '| image | quality | sent, bytes | total, bytes | versions | MB before | MB at most | seconds |'
+            echo '| image | qualities | sent, bytes | total, bytes | versions | MB before | MB at most | seconds |'
             echo '|---|---|---|---|---|---|---|---|'
           } > "$RUNNER_TEMP/measured.md"
           failed=0
