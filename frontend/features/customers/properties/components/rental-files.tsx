@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { DocumentUpload, uploadFailure, type UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -35,7 +36,10 @@ export function RentalFiles({ propertyId, rentalId, hidden }: { propertyId: stri
       // Closed, or gone to the earlier rentals, it has nowhere to say it.
       const isSeen = groupRef.current && !groupRef.current.hidden;
       if (!isSeen && !options.signal.aborted && error instanceof Error) {
-        toast.error("Um arquivo da locação não foi enviado.", { description: uploadFailure(error) });
+        toast.error("Um arquivo da locação não foi enviado.", {
+          description: uploadFailure(error),
+          ...lastingNotice,
+        });
       }
       throw error;
     }

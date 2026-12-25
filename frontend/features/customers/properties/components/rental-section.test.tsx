@@ -196,6 +196,9 @@ describe("a file on its way when its place leaves the screen", () => {
     await screen.findByRole("button", { name: "Locações anteriores (1)" });
     fail();
     expect(await screen.findByText(notSent)).toBeInTheDocument();
+    // It stays until the person closes it.
+    await press("Fechar");
+    await waitFor(() => expect(screen.queryByText(notSent)).not.toBeInTheDocument());
   });
 });
 
