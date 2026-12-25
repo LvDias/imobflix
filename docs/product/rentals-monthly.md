@@ -8,6 +8,8 @@ Goal: the broker who manages rentals knows, on any day, who did not pay, what ha
 
 **The amounts were read by the finance check on 2026-12-25,** and everything here is still subject to the answers of Luan.
 
+Screens and their texts: `screens/rentals-monthly.md`.
+
 Marks, as in `properties.md`: **[L]** said by Luan. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[Qn]** follows question n. **[confirmar]** legal or accounting reading. **†** a text of the screen that waits for review. "P 64" is criterion 64 of `properties.md`.
 
 ## The two ways of the money [L]
