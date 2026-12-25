@@ -57,6 +57,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
 mod followed_deals;

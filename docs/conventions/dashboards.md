@@ -7,6 +7,11 @@
 - Every role may arrange one: it opens nothing. What a card shows is checked at each reading.
 - A book, category or stage of another account is stored like an invented one. Only the reading of the card says that there is no access: the saving never tells them apart.
 - **A formula cites cards as `{id}`**, only of the same dashboard, and never depends on itself. The browser calculates; the server only checks the size, what is cited and the circles. Each cited card counts as one character of the 1,000. A brace anywhere else is refused, between quotes too.
+- **The numbers come from `POST /api/dashboard-numbers`,** which stores nothing and serves a stored dashboard, the ready-made one and one being arranged. `dashboard_numbers.rs` in the app asks each module, with the calculation and the access of the screen that the number comes from: never a copy of the rule. A new source asks for the permission of its screen before the scope, because in an individual account the scope alone opens everything.
+- Each card is answered by itself: `ok`, `no_access` or `failed`. `no_access` is the same for a lost, foreign or invented book or category, for the role and for a part that is off (`PROPERTIES_ENABLED`, `RENTAL_MONTHS_ENABLED`). The reason of a `failed` is only in the log.
+- **A reading has its own limits:** 3 connections apart from the ones of the other screens, 3 seconds for each query, 2 to get a connection and 8 for everything; what is left is `failed`. One reading at a time and 60 a minute for each person. Up to 24 cards, 5 books and 1,000 rows in a card, and the total is of all the rows.
+- Limit: the reading at a time is counted in the memory of one API. With two of them, each counts its own.
+- `total` null means that there is no value yet, never zero. Column and group names are one word, because a formula writes them as `[Título].Receitas`.
 - A card that this version does not read, stored by a newer one, comes as `unknown`, and the others open.
 - `version` guards the saving: 409 when the dashboard changed since the page read it.
 - **Not audited,** and titles and formulas, which are free text, never go to the log, the outbox or an error.

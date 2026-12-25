@@ -1,9 +1,9 @@
-mod card;
+pub mod card;
 mod dashboard;
 mod formula;
 
 pub use card::{Card, CardData, StoredCard};
-pub use dashboard::{Dashboard, MAX_DASHBOARDS, Owner};
+pub use dashboard::{Dashboard, MAX_DASHBOARDS, Owner, readable};
 
 /// A name or a title, which fits one line.
 fn one_line(text: &str) -> String {

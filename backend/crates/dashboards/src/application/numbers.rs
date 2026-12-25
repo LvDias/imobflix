@@ -1,0 +1,50 @@
+use async_trait::async_trait;
+use shared_kernel::{Actor, UseCaseError};
+use uuid::Uuid;
+
+use crate::enterprise::value_objects::{Grouping, Measure, Source, Span};
+
+/// What a card asks, with the dates that its period means today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ask {
+    pub source: Source,
+    pub measures: Vec<Measure>,
+    pub group_by: Option<Grouping>,
+    pub span: Option<Span>,
+    pub book_id: Option<Uuid>,
+    pub category_id: Option<Uuid>,
+    pub stage_id: Option<Uuid>,
+    pub with_pending: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// One for each measure, of everything, also of what does not fit in `rows`. None: there is no value yet, which is not zero.
+    pub totals: Vec<Option<i64>>,
+    pub rows: Option<Vec<ReadingRow>>,
+    /// Lost deals without the day of the loss, which a period leaves out.
+    pub undated: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadingRow {
+    /// A month comes as 2026-12.
+    pub key: String,
+    /// None in a month: this module names it.
+    pub name: Option<String>,
+    pub values: Vec<i64>,
+}
+
+/// Reads with the calculation and the access of the screen that each number comes from.
+#[async_trait]
+pub trait NumberReader: Send + Sync {
+    /// All of the same source and book, so that one reading serves them. One answer for each ask, in order: none when
+    /// this person does not reach only that one.
+    async fn read(&self, actor: &Actor, asks: &[Ask])
+    -> Result<Vec<Option<Reading>>, UseCaseError>;
+}
+
+#[async_trait]
+pub trait ReadingLimit: Send + Sync {
+    async fn admit(&self, user_id: Uuid) -> Result<(), UseCaseError>;
+}

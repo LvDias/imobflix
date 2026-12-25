@@ -382,6 +382,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "dashboards",
             json!({ "name": "Painel", "cards": [], "version": 1 }),
         ),
+        ("dashboard-numbers", json!({ "cards": [] })),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
         (

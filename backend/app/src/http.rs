@@ -24,6 +24,7 @@ use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
 use crate::dashboard_members::{self, AuthDashboardMembers};
+use crate::dashboard_numbers::{NumbersOfScreens, ReadingsPerPerson};
 use crate::deals::CustomersDealDirectory;
 use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
@@ -187,6 +188,10 @@ fn routes(
             AuthDashboardMembers(pool.clone()),
         ))))
         .merge(dashboards::router(dashboard_members::context(&pool)))
+        .merge(dashboards::numbers_router(
+            Arc::new(NumbersOfScreens::new(&pool, auth)),
+            Arc::new(ReadingsPerPerson(auth.rate_limiter())),
+        ))
         .merge(billing::router(pool))
         .merge(customers)
         .merge(departure)

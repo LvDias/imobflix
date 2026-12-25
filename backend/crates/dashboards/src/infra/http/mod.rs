@@ -1,3 +1,5 @@
+mod numbers;
+
 use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection};
@@ -31,6 +33,7 @@ const MAX_BODY_BYTES: usize = 128 * 1024;
 
 #[derive(OpenApi)]
 #[openapi(paths(
+    numbers::read_dashboard_numbers,
     list_dashboards,
     register_dashboard,
     get_dashboard,
@@ -38,6 +41,8 @@ const MAX_BODY_BYTES: usize = 128 * 1024;
     remove_dashboard
 ))]
 pub struct ApiDoc;
+
+pub use numbers::numbers_router;
 
 #[derive(Clone)]
 struct DashboardState {
@@ -193,7 +198,7 @@ async fn list_dashboards(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet", body = ErrorBody),
         (status = 409, description = "`dashboard_limit`: the person already has 10 in this account", body = ErrorBody),
-        (status = 422, description = "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so", body = ErrorBody),
+        (status = 422, description = "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers, which read up to 5 books, and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so", body = ErrorBody),
     )
 )]
 async fn register_dashboard(
