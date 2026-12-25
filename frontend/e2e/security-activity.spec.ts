@@ -108,7 +108,7 @@ for (const width of [360, 1280]) {
 
 for (const [name, accounts, start, back] of [
   ["several accounts", owner.workspaces, "/", "Escolha uma conta"],
-  ["no account", [], "/criar-conta", "Criar sua conta"],
+  ["no account", [], "/criar-conta", "Falta só este passo"],
 ] as const) {
   test(`with ${name} and none active, the password is changed and only routes of the person are asked`, async ({ page, context }) => {
     const api = await serve(context, accounts as typeof owner.workspaces);

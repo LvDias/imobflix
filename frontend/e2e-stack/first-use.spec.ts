@@ -33,7 +33,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   await test.step("the first customer comes from Início", async () => {
     const first = region(page, "Comece pelo primeiro cliente");
     await expect(nextSteps).toHaveCount(0);
-    await first.getByRole("link", { name: "Novo negócio" }).click();
+    await first.getByRole("link", { name: "Cadastrar cliente e negócio" }).click();
     const form = dialog("Novo negócio");
     await form.getByLabel("Nome", { exact: true }).fill(customer);
     await form.getByLabel("WhatsApp", { exact: true }).fill(newPhone());

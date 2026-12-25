@@ -38,12 +38,12 @@ for (const width of [360, 1280]) {
     test(`a new account starts with one step, at ${at}`, async ({ page }) => {
       await open(page, "/", width, colorScheme);
       const start = page.getByRole("region", { name: "Comece pelo primeiro cliente" });
-      await expect(start.getByRole("link")).toHaveText(["Novo negócio", "Criar livro", "Complete seu perfil quando puder"]);
+      await expect(start.getByRole("link")).toHaveText(["Cadastrar cliente e negócio", "Criar livro", "Complete seu perfil quando puder"]);
       await expect(page.getByText("Tudo em dia. Nada para hoje.")).toHaveCount(0);
       await expectAccessible(page, width);
       await shot(page, `inicio-${at}`);
 
-      await start.getByRole("link", { name: "Novo negócio" }).click();
+      await start.getByRole("link", { name: "Cadastrar cliente e negócio" }).click();
       const sheet = page.getByRole("dialog", { name: "Novo negócio" });
       await expect(sheet.getByLabel("Nome")).toBeVisible();
       await expect(sheet.getByRole("searchbox")).toHaveCount(0);
@@ -76,7 +76,7 @@ for (const width of [360, 1280]) {
       properties = 1;
       await serveCharges(page, 0);
       await page.reload();
-      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
     });
 
@@ -94,7 +94,7 @@ for (const width of [360, 1280]) {
       const steps = page.getByRole("region", { name: "Próximos passos" });
       // In the page and out of sight: what comes above would push it.
       await expect(page.getByRole("link", { name: "Criar livro", includeHidden: true })).toHaveCount(1);
-      await expect(page.getByText("Tudo em dia. Nada para hoje.")).toBeVisible();
+      await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
       release();
       await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();

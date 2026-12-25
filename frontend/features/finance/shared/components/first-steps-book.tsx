@@ -13,7 +13,7 @@ function CreateBook() {
   const { data } = useChargeNotices();
   if (data?.books.length !== 0) return null;
   return (
-    <FirstStep href="/financeiro/ajustes?secao=livros&novo=1" text="Organize as contas da empresa e as pessoais">
+    <FirstStep href="/financeiro/ajustes?secao=livros&novo=1" text="Para controlar o dinheiro da empresa ou o pessoal">
       Criar livro
     </FirstStep>
   );

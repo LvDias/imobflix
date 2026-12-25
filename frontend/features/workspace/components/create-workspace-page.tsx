@@ -108,11 +108,11 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
     <div className="space-y-6">
       <PageHeader
         before={another && <BackLink href="/">Voltar</BackLink>}
-        title={another ? newAccounts[another].label : "Criar sua conta"}
+        title={another ? newAccounts[another].label : "Falta só este passo"}
         description={
           another
             ? "Esta conta fica separada das suas outras. Só quem for convidado para ela vê o que for cadastrado nela. Não dá para mudar o tipo depois."
-            : "É aqui que ficam seus clientes, imóveis e finanças. Se alguém ajuda você, dá para convidar depois."
+            : "Você já tem o seu acesso. Agora crie a conta onde ficam seus clientes, negócios e finanças. Se alguém ajuda você, dá para convidar depois."
         }
       />
       {user && !leaving && another !== "agency" && waiting}
