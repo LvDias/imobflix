@@ -205,6 +205,7 @@ export function FormSheet({
   const ownRef = useRef<HTMLHeadingElement>(null);
   const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
+  const isShown = useRef(false);
   const [asking, setAsking] = useState(false);
   const [turn, setTurn] = useState(0);
   const startOver = useCallback(() => {
@@ -228,7 +229,16 @@ export function FormSheet({
   useEffect(() => close(), [closed]);
   const setAsks = useCallback((asks: boolean) => {
     dirty.current = asks;
-    if (!asks) setAsking(false);
+    // Hiding the page undoes the effects of the form too, after the ones here: that takes no question away.
+    if (!asks && isShown.current) setAsking(false);
+  }, []);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    // Back on the page, the form has already said whether there is still something to ask.
+    if (!dirty.current) setAsking(false);
+    return () => {
+      isShown.current = false;
+    };
   }, []);
   // A save that finishes behind the question closes the sheet: the next opening must not ask.
   if (!open && asking) setAsking(false);

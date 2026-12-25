@@ -120,6 +120,33 @@ describe("FormSheet", () => {
     expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it.each([
+    ["is still there on the way back", true],
+    ["is gone on the way back when there is nothing left to discard", false],
+  ])("the question of a page left behind %s", async (_, stillDirty) => {
+    const page = (mode: "visible" | "hidden", dirty: boolean) => (
+      <Activity mode={mode}>
+        <FormSheet title="Contato" open onOpenChange={() => undefined}>
+          <input aria-label="Nome" />
+          <FormSheetFooter dirty={dirty} pending={false} />
+        </FormSheet>
+      </Activity>
+    );
+    const { rerender } = render(page("visible", true));
+    await userEvent.keyboard("{Escape}");
+    await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" });
+    rerender(page("hidden", true));
+    rerender(page("hidden", stillDirty));
+    rerender(page("visible", stillDirty));
+    if (stillDirty) {
+      await userEvent.click(await screen.findByRole("button", { name: "Continuar editando" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await userEvent.keyboard("{Escape}");
+      expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    } else await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Nome")).toBeInTheDocument();
+  });
+
   it("closes without asking after a save", async () => {
     await openSheet();
     await userEvent.type(screen.getByLabelText("Nome"), "Ana");
