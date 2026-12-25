@@ -44,6 +44,8 @@ export function useEnding({
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
   const finished = useRef(false);
+  // React lets go of the ref when the page is left behind.
+  const sender = useRef<HTMLElement>(null);
   // The sheet stays as if it were still sending until it goes away.
   const [isFinished, setFinished] = useState(false);
   const placeOf = useSheetPlace();
@@ -63,7 +65,7 @@ export function useEnding({
     const onDealPage = window.location.pathname === `/negocios/${dealId}`;
     const here = window.location.pathname + window.location.search;
     const path = hasLeft && onDealPage ? "/negocios" : inClosedSheet(rootRef.current) ? undefined : here;
-    forgetDelivered(dealId, hold, notice, path);
+    forgetDelivered(dealId, hold, notice, path, sender.current);
   }
 
   return {
@@ -76,6 +78,7 @@ export function useEnding({
     ) {
       if (finished.current) return;
       setFailure(undefined);
+      sender.current = rootRef.current;
       try {
         return await request();
       } catch (error) {

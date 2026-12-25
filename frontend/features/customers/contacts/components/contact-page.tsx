@@ -10,14 +10,14 @@ import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
-import { SheetPage } from "@/components/shared/form-sheet";
+import { SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { useBroughtBySomeoneElse, useCanMerge, useIsInAgency } from "@/features/customers/shared/api/use-ownership";
-import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -245,6 +245,8 @@ function Privacy({
   const [failure, setFailure] = useState<Error>();
   const { remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
+  const placeOf = useSheetPlace();
+  const saidLate = useLateFailure(undefined, "Remover cliente");
   // The page keeps the customer until the list takes its place, and nothing after that: the history may come back here.
   const leave = useEffectEvent(() => {
     if (isRemoved.current) forget(contact.id);
@@ -260,13 +262,15 @@ function Privacy({
       await remove(contact.id);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
-        if (error instanceof Error) setFailure(error);
+        if (!saidLate(error) && error instanceof Error) setFailure(error);
         return;
       }
     }
     isRemoved.current = true;
     toast.success("Cliente removido.");
-    router.replace("/clientes");
+    // The page was already left: the address is of another one.
+    if (placeOf() === "hidden") forget(contact.id);
+    else router.replace("/clientes");
   }
 
   return (

@@ -213,11 +213,8 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         {(!customer.isLoading || customer.errorUpdateCount > 0) && (
           <NewDealForm
             customer={customer.data ?? null}
-            onCreated={async () => {
-              await refresh();
-              toast.success("Negócio criado.");
-              await setAddress({ novo: null, cliente: null });
-            }}
+            onCreated={() => void setAddress({ novo: null, cliente: null })}
+            onClose={() => void setAddress({ novo: null, cliente: null })}
           />
         )}
       </FormSheet>

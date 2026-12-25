@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
-import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useRefusal } from "@/components/shared/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
@@ -278,9 +278,11 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
       {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
-        <FormAlert key={lacking.turn}>
-          {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
-        </FormAlert>
+        <div key={lacking.turn} data-slot="save-failure" tabIndex={-1}>
+          <FormAlert>
+            {lackingCount === 1 ? "Falta 1 item para fechar." : `Faltam ${lackingCount} itens para fechar.`}
+          </FormAlert>
+        </div>
       )}
       <FormProvider {...form}>
         <form

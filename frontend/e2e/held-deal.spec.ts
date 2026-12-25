@@ -380,6 +380,7 @@ for (const width of [360, 1280]) {
           await expect(page).toHaveURL(/perfil$/);
           answered.resolve();
           await expectForgotten(page, before);
+          await expect(page.getByText(/não foi salvo|pode não ter sido salvo/)).toHaveCount(0);
           await page.goBack();
           await expect(page).toHaveURL(dealPath);
           await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();
@@ -387,6 +388,18 @@ for (const width of [360, 1280]) {
         });
       }
     }
+
+    test(`${action} says that a new customer typed on a page left behind was lost, at ${width}px`, async ({ page, context }) => {
+      await serveLeaving(context);
+      const { questions, before } = await visit(page, "/clientes?novo=1", width);
+      await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Leo Inventado");
+      await page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), dealPath);
+      await expect(page).toHaveURL(dealPath);
+      await end(page, action);
+      await expect(page.getByText(new RegExp(`^${done[action]}.*O que você digitou não foi salvo\\.$`))).toBeVisible();
+      await expectForgotten(page, before);
+      expect(questions).toEqual([]);
+    });
 
     test(`${action} asks about a description being written, and the browser does not, at ${width}px`, async ({ page, context }) => {
       await serveLeaving(context);

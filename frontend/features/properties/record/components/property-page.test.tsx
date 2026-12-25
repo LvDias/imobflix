@@ -30,6 +30,7 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   );
 }
 
+const notFound = () => refuse(404, "Não encontrado", null, "not_found");
 const section = (name: string) => screen.findByRole("region", { name });
 
 async function edit(name: string) {
@@ -105,7 +106,7 @@ describe("record", () => {
   });
 
   it("says that it is gone, or offers to try again", async () => {
-    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+    server.use(http.get(at, notFound));
     const { unmount } = open();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
@@ -577,8 +578,7 @@ describe("features, location and texts", () => {
 
 describe("removed by somebody else while a sheet is open", () => {
   beforeEach(() => {
-    const gone = () => refuse(404, "Não encontrado", null, "not_found");
-    server.use(http.patch(at, gone), http.put(`${at}/status`, gone));
+    server.use(http.patch(at, notFound), http.put(`${at}/status`, notFound));
   });
   const landsOnTitle = async () => {
     const title = await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" });
@@ -589,7 +589,7 @@ describe("removed by somebody else while a sheet is open", () => {
     open();
     const dialog = await edit("Preços");
     await retype(within(dialog).getByLabelText("Preço de venda"), "1");
-    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+    server.use(http.get(at, notFound));
     await save(dialog);
     await landsOnTitle();
   });
@@ -599,7 +599,7 @@ describe("removed by somebody else while a sheet is open", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Mudar situação" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Reservado" }));
-    server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+    server.use(http.get(at, notFound));
     await save(dialog);
     await landsOnTitle();
   });
@@ -654,6 +654,39 @@ describe("a property that the API refuses after it was read", () => {
     await reread(client);
     expect(screen.getByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(client.getQueryData(propertyKey(flat.id))).toBeDefined();
+  });
+
+  it.each([
+    ["forbidden", () => refuse(403, "Sem permissão", null, "forbidden"), "Acesso não permitido", false],
+    ["gone", notFound, "Não encontramos este imóvel", true],
+  ])("%s: closes the sheet, says that the text was lost and does not come back after a failure", async (_, refused, title, keepsOthers) => {
+    const { client } = open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    client.setQueryData(propertyKey("outro"), { ...saved, id: "outro" });
+    client.setQueryData(list, "read before");
+    server.use(http.get(at, refused));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    const heading = await screen.findByRole("heading", { level: 1, name: title });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined();
+    expect(client.getQueryData(propertyKey("outro")) !== undefined).toBe(keepsOthers);
+    expect(client.getQueryData(list) !== undefined).toBe(keepsOthers);
+    server.use(http.get(at, () => refuse(400)));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    await screen.findByText("Não foi possível carregar este imóvel.");
+    expect(document.body).not.toHaveTextContent(flat.title);
+  });
+
+  it("new terms are only a question: the page and the text stay", async () => {
+    const { client } = open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    server.use(http.get(at, () => refuse(403, "Aceite os termos", null, "terms_outdated")));
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
+    expect(within(dialog).getByLabelText("Preço de venda")).toHaveValue("1");
   });
 });
 

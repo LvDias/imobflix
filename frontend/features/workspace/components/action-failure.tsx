@@ -14,7 +14,7 @@ export function ActionFailure({
   children?: React.ReactNode;
 }) {
   return (
-    <div ref={focusOnMount} tabIndex={-1}>
+    <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>
         {isStale(error) ? (
           <>

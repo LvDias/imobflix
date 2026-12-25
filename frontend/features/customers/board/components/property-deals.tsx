@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,7 @@ import { RecordBlock } from "@/features/customers/shared/components/record-block
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useCurrentUser } from "@/lib/session";
-import { useRefreshDeals, type DealCard } from "../api/use-deals";
+import { type DealCard } from "../api/use-deals";
 import { usePropertyDeals } from "../api/use-property-deals";
 import { NewDealForm, type FixedProperty } from "./new-deal-form";
 
@@ -44,7 +43,6 @@ export function CreateDeal({ property }: { property: DealProperty }) {
 function CreateButton({ property, ...button }: { property: DealProperty; variant?: "outline" }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const { show, sheet } = useSheet(buttonRef);
-  const refresh = useRefreshDeals();
   const router = useRouter();
   return (
     <>
@@ -55,12 +53,11 @@ function CreateButton({ property, ...button }: { property: DealProperty; variant
         <NewDealForm
           customer={null}
           property={property}
-          onCreated={async ({ id }) => {
-            await refresh();
-            toast.success("Negócio criado.");
+          onCreated={({ id }) => {
             sheet.onOpenChange(false);
             router.push(`/negocios/${id}`);
           }}
+          onClose={() => sheet.onOpenChange(false)}
         />
       </FormSheet>
     </>

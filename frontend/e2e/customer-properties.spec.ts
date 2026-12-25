@@ -520,3 +520,41 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+for (const how of ["with the page in sight", "on the way back"]) {
+  for (const isTyped of [true, false]) {
+    test(`the registry number is not seen any more ${how}, ${isTyped ? "typed" : "untouched"}: the sheet goes and says so, at 320px`, async ({ page }) => {
+      await serve(page);
+      let isAllowed = true;
+      await page.route("**/api/me", async (route) => {
+        if (isAllowed) return route.fallback();
+        const workspace = { ...owner.workspace, permissions: ["customer:read", "customer:write", "property:read", "property:write"] };
+        return route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspace } } });
+      });
+      await open(page, record, 320);
+      await expect(region(page, "Imóveis").getByRole("link").first()).toBeVisible();
+      // Inside the app, so that going back hides the page instead of closing it.
+      await page.evaluate(() => (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/imoveis/imovel"));
+      const title = page.locator("h1:visible", { hasText: longTitle });
+      await expect(title).toBeVisible();
+      await page.getByRole("button", { name: /^Alterar/ }).click();
+      const box = page.getByRole("dialog", { name: "Editar Matrícula" }).getByLabel("Número da matrícula");
+      await expect(box).toBeVisible();
+      if (isTyped) await box.fill("12.345");
+      if (how === "on the way back") {
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${record}$`));
+      }
+      isAllowed = false;
+      const read = page.waitForResponse("**/api/me");
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await read;
+      if (how === "on the way back") await page.goForward();
+      const lost = "Você não tem mais acesso aos documentos.";
+      await expect(page.getByText(lost)).toHaveText(isTyped ? `${lost} O que você digitou não foi salvo.` : lost);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Matrícula" })).toHaveCount(0);
+      await expect(title).toBeFocused();
+    });
+  }
+}

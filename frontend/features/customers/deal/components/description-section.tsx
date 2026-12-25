@@ -8,6 +8,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { focusNext, useKeptFocus } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
+import { useLateFailure } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
@@ -109,6 +110,7 @@ function DescriptionForm({
   const [next, setNext] = useState<() => void>();
   const [failure, setFailure] = useState<Error>();
   const { update } = useDealWrites(deal.id);
+  const saidLate = useLateFailure(undefined, title);
   const form = useForm({
     resolver: zodResolver(descriptionSchema),
     defaultValues: { description: deal.description ?? "" },
@@ -132,7 +134,7 @@ function DescriptionForm({
     try {
       await update(deal.version, { description: description || null });
     } catch (error) {
-      if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
     toast.success("Dados salvos.");
@@ -144,6 +146,7 @@ function DescriptionForm({
       ref={formRef}
       noValidate
       data-slot="description-form"
+      data-sending={isSubmitting || undefined}
       data-typed={(isDirty && !isSubmitting) || undefined}
       className="space-y-4"
       onSubmit={(event) => {

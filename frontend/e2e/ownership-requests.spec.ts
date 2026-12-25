@@ -180,6 +180,17 @@ for (const width of [360, 1280]) {
         await expect(page.getByText(/^Bia /)).toHaveCount(0);
       });
 
+      test("the broker who loses the customer is told that what was typed on a page left behind went too", async ({ page }) => {
+        await serve(page, { origin: { ...ofCaio, open_request: request } });
+        await open(page, "/clientes?novo=1");
+        await page.getByRole("dialog", { name: "Novo cliente" }).getByLabel("Nome").fill("Leo Inventado");
+        await page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), record);
+        await attendance(page).getByRole("button", { name: "Aceitar" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Aceitar pedido" }).click();
+        await expect(page).toHaveURL(/\/clientes$/);
+        await expect(page.getByText(/você não vê mais o cadastro\. O que você digitou não foi salvo\.$/)).toBeVisible();
+      });
+
       test("the owner asks with a reason and then waits", async ({ page }) => {
         const { sent } = await serve(page, { reader: ana });
         await open(page, record);

@@ -5,7 +5,6 @@ import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormSheet } from "@/components/shared/form-sheet";
@@ -66,8 +65,7 @@ export function PropertiesPage() {
     void address.setAdding(true);
   }
 
-  async function goToRecord({ code, id }: Property) {
-    toast.success(`Imóvel cadastrado: ${code}.`);
+  async function goToRecord({ id }: Property) {
     await address.setAdding(false);
     router.push(`/imoveis/${id}`);
   }
@@ -226,7 +224,7 @@ export function PropertiesPage() {
           opener?.focus();
         }}
       >
-        <NewPropertyForm onCreated={(property) => void goToRecord(property)} />
+        <NewPropertyForm onCreated={(property) => void goToRecord(property)} onClose={() => void address.setAdding(false)} />
       </FormSheet>
       <FormSheet
         title="Filtros"

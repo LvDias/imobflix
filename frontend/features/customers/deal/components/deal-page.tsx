@@ -16,7 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
-import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";
@@ -263,7 +263,7 @@ function OpenDeal({
           />
           <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
           <LeadsSection {...sections.leads} deal={deal} />
-          {canSeeDocuments && <FilesSection {...sections.files} deal={deal} />}
+          <FilesSection {...sections.files} deal={deal} />
         </div>
         <div className="min-w-0 space-y-6 lg:col-start-1">
           <DescriptionSection key={erasedDescriptions} {...sections.description} deal={deal} askFirst={askFirst} />

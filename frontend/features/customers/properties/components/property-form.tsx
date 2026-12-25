@@ -101,14 +101,14 @@ export function PropertyForm<Input extends FieldValues, Output>({
   before: (values: Output) => Promise<boolean>;
   // `isLeaving` says, at any moment, whether the sheet was discarded or is asking about it. False stops without a failure.
   save: (values: Output, isLeaving: () => boolean) => Promise<unknown>;
-  // What to say when the sheet was discarded and the answer of `save` was lost.
+  // What to say when the answer of `save` was lost.
   unconfirmed?: () => string | undefined;
   notice: string;
   submitLabel?: string;
   pendingLabel?: string;
   children: React.ReactNode;
 }) {
-  const [failure, setFailure] = useState<Error>();
+  const [failure, setFailure] = useState<{ error: Error; unconfirmed?: string }>();
   const saidLate = useLateFailure();
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
@@ -126,7 +126,7 @@ export function PropertyForm<Input extends FieldValues, Output>({
       await onReload();
     } catch (error) {
       if (!(error instanceof Gone)) throw error;
-      setFailure(error);
+      setFailure({ error });
     }
   }
 
@@ -138,7 +138,9 @@ export function PropertyForm<Input extends FieldValues, Output>({
       if (leaving.current) return;
       if ((await save(values, () => leaving.current)) === false) return;
     } catch (error) {
-      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) setFailure(error);
+      if (!saidLate(error, unconfirmed?.()) && !showFieldFailure(form, error, fieldNames) && error instanceof Error) {
+        setFailure({ error, unconfirmed: unconfirmed?.() });
+      }
       return;
     }
     toast.success(notice);
@@ -155,12 +157,12 @@ export function PropertyForm<Input extends FieldValues, Output>({
         if (!isSubmitting) void form.handleSubmit(submit)();
       }}
     >
-      {failure instanceof Gone ? (
-        <div ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{failure.message}</FormAlert>
+      {failure?.error instanceof Gone ? (
+        <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
+          <FormAlert>{failure.error.message}</FormAlert>
         </div>
       ) : (
-        failure && <SaveFailure error={failure} onReload={reload} />
+        failure && <SaveFailure {...failure} onReload={reload} />
       )}
       {children}
       <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>

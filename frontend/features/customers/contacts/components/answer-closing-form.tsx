@@ -5,7 +5,7 @@ import { useAfterRedraw } from "@/components/shared/focus-next";
 import { focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
 import { PasswordField } from "@/components/shared/password-field";
 import { RadioField } from "@/components/shared/radio-field";
@@ -93,7 +93,7 @@ export function AnswerClosingForm({
       return (
         <Finished close="Fechar">
           {isForbidden ? (
-            <div ref={focusOnMount} tabIndex={-1}>
+            <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
               <FormAlert>Você não pode mais responder a este pedido.</FormAlert>
             </div>
           ) : (
@@ -117,7 +117,7 @@ export function AnswerClosingForm({
     return (
       <>
         {hasChanged && (
-          <div key={`alert ${ids.join()}`} ref={focusOnMount} tabIndex={-1}>
+          <div key={`alert ${ids.join()}`} ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
             <FormAlert>
               <p>
                 <strong className="font-semibold">Os negócios deste pedido mudaram.</strong> Nada foi respondido. Confira
@@ -255,14 +255,7 @@ function Answer({
 
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
-      {failure &&
-        (isUnconfirmed(failure) ? (
-          <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{unconfirmed}</FormAlert>
-          </div>
-        ) : (
-          <SaveFailure error={failure} />
-        ))}
+      {failure && <SaveFailure error={failure} unconfirmed={unconfirmed} />}
       <div className="space-y-4 text-sm wrap-anywhere">
         <p>
           Pedido para apagar {erasedItem(request)}

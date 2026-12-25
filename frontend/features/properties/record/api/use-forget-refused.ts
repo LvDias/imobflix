@@ -1,14 +1,7 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { ApiError } from "@/lib/api/client";
+import type { refusalOf } from "@/components/shared/use-refused-record";
 import { propertiesKey, propertyKey } from "../../shared/api/use-properties";
-
-// Without the code of the API it is another question, as the one of new terms, and says nothing about the property.
-export function refusalOf(error: unknown) {
-  if (!(error instanceof ApiError)) return;
-  if (error.status === 404 && error.detail?.code === "not_found") return "gone";
-  if (error.status === 403 && error.detail?.code === "forbidden") return "forbidden";
-}
 
 // The feature of customers reads some of it too: the owners, the registry number, the files and the authorizations, in the
 // families ["customers", "property-…"], and the owners again in a deal, by the id of the property; and the properties of a

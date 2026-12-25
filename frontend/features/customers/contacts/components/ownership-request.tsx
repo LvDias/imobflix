@@ -22,6 +22,7 @@ import { useAllMembers, useCurrentMember } from "@/features/customers/shared/api
 import type { Origin } from "@/features/customers/shared/api/use-ownership";
 import { useRequestWrites, type RequestAction } from "@/features/customers/shared/api/use-ownership-requests";
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
+import { sayingSheetsAreLost } from "@/features/customers/shared/api/erasure";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { MemberName, MemberNamesFailure } from "@/features/customers/shared/components/member-name";
@@ -193,7 +194,7 @@ function RequestNotice({
         await writes.readAgain();
       } else if (here.current) {
         // A new document: nothing of the customer stays in memory, and no "not found" shows in between.
-        replaceDocument("/clientes", { warning: recordLost });
+        replaceDocument("/clientes", sayingSheetsAreLost({ warning: recordLost }));
         return;
       } else {
         toast.warning(recordLost, lastingNotice);
@@ -327,7 +328,7 @@ function AskForm({ contact, origin, onSaved }: { contact: Contact; origin: Origi
         <form noValidate className="space-y-6" onSubmit={submit}>
           {failure &&
             (isConflict(failure) ? (
-              <div ref={focusOnMount} tabIndex={-1}>
+              <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
                 <FormAlert>{changedText}</FormAlert>
               </div>
             ) : (

@@ -400,6 +400,44 @@ for (const width of [360, 1280]) {
   }
 }
 
+for (const status of [500, 201]) {
+  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the failure is there"} on the way back`, async ({ page }) => {
+    await mockPeople(page);
+    const answer = Promise.withResolvers<void>();
+    let sent = 0;
+    await page.route("**/api/invitations", async (route) => {
+      sent += 1;
+      await answer.promise;
+      if (status === 500) return refuse(route, 500);
+      return route.fulfill({ status, json: { data: { id: "i3" } } });
+    });
+    await view(page, 1280);
+    await page.goto("/configuracoes/membros");
+    await page.getByRole("button", { name: "Convidar pessoa" }).click();
+    await page.getByLabel("E-mail").fill("bia@exemplo.com");
+    await page.getByRole("radio", { name: /^Assistente/ }).click();
+    await page.getByRole("button", { name: "Enviar convite" }).click();
+    await expect.poll(() => sent).toBe(1);
+    await page.evaluate(() => {
+      (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
+    });
+    await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+    answer.resolve();
+    await expect(
+      page.getByText(status === 500 ? "O envio de “Convidar pessoa” falhou depois que você saiu da página." : "Convite enviado para bia@exemplo.com."),
+    ).toHaveCount(1);
+    await page.goBack();
+    await expect(page).toHaveURL(/membros$/);
+    const sheet = page.getByRole("dialog").filter({ visible: true });
+    if (status === 201) await expect(sheet).toHaveCount(0);
+    else {
+      await expect(sheet.getByLabel("E-mail")).toHaveValue("bia@exemplo.com");
+      await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+    }
+    expect(sent).toBe(1);
+  });
+}
+
 const focusedNotice = (page: Page) => page.locator(":focus").filter({ has: page.getByRole("alert") });
 
 async function watchFocus(page: Page) {

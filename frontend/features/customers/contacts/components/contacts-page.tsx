@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createParser, parseAsInteger, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -375,11 +374,8 @@ export function ContactsPage() {
         }}
       >
         <NewContactForm
-          onCreated={(id, labelsSaved) => {
-            if (labelsSaved) toast.success("Cliente cadastrado.");
-            else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
-            void goToRecord(id);
-          }}
+          onCreated={(id) => void goToRecord(id)}
+          onClose={() => void setAddress({ novo: null })}
           onUse={(id) => void goToRecord(id)}
         />
       </FormSheet>

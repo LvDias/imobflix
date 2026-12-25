@@ -477,6 +477,40 @@ test("40 photos fit in 320 px", async ({ page }) => {
   await expectAccessible(page, 320);
 });
 
+for (const place of ["in sight", "left behind"]) {
+  test(`a property refused with its page ${place}, and a sheet with text: everything goes, said once, at 320px`, async ({ page }) => {
+    await serve(page);
+    let status = 200;
+    await page.route(new RegExp(`/api/properties/${id(1)}$`), (route) => {
+      if (status === 200) return route.fallback();
+      const code = status === 403 ? "forbidden" : "internal";
+      return route.fulfill({ status, json: { error: { code, field: null, message: "Erro" } } });
+    });
+    const push = (url: string) =>
+      page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), url);
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const shown = page.getByRole("heading", { level: 1, name: "Acesso não permitido" });
+    await page.getByRole("button", { name: "Editar Descrição" }).click();
+    await page.getByRole("dialog").getByLabel("Descrição").fill("Texto digitado");
+    status = 403;
+    if (place === "in sight") await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    else {
+      await push("/configuracoes/perfil");
+      await expect(page).toHaveURL(/perfil$/);
+      await page.goBack();
+    }
+    await expect(shown).toBeFocused();
+    await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(main(page)).not.toContainText(record.title);
+    await expectAccessible(page, 320);
+    status = 500;
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(500);
+    await expect(main(page)).not.toContainText(record.title);
+  });
+}
+
 test("the pages kept hidden behind a record never take its focus", async ({ page }) => {
   await serve(page);
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>

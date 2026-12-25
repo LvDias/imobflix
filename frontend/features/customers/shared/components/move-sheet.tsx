@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, lateText, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import type { Stage } from "../api/use-stages";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -39,6 +38,7 @@ export function MoveSheet({
       title={`Mover negócio de ${customer}`}
       open={open}
       startsAtTitle={!current}
+      returnsToChoice
       onOpenChange={onOpenChange}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
@@ -69,13 +69,7 @@ function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMove
       await onMove({ stage, place });
       if (placeOf() !== "closed") onMoved();
     } catch (error) {
-      const place = placeOf();
-      if (place === "closed") saidLate(error);
-      else if (error instanceof Error) {
-        // Still open on the page left behind: whoever comes back finds it there too.
-        if (place === "hidden") toast.error(lateText(error));
-        setFailure(error);
-      }
+      if (!saidLate(error) && error instanceof Error) setFailure(error);
     }
     setPending(false);
   }

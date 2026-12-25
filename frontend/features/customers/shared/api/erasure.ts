@@ -3,7 +3,7 @@ import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
-import { dropLeftBehind } from "./drop-left-behind";
+import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { textLost } from "./use-lost-participants";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");
@@ -12,7 +12,7 @@ export type ErasureNotice = ArrivalNotice;
 // "departed": somebody left the agency with customers, and the API does not say which. The id is of nothing shown.
 export type Erasure = { id: string; reason: "merged" | "anonymized" | "delivered" | "departed" };
 export const departed: Erasure = { id: "", reason: "departed" };
-type Forget = (erasure: Erasure, notice?: ErasureNotice) => void;
+type Forget = (erasure: Erasure, notice?: ErasureNotice, sender?: Element | null) => void;
 let forgetInThisTab: Forget = () => {};
 
 export function onErasure(forget: Forget) {
@@ -29,8 +29,9 @@ export function announceErasure(erasure: Erasure) {
   channel?.postMessage(erasure);
 }
 
-export function forgetHere(erasure: Erasure, notice?: ErasureNotice) {
-  forgetInThisTab(erasure, notice);
+// `sender`: something in the sheet that did this, which has nothing to lose.
+export function forgetHere(erasure: Erasure, notice?: ErasureNotice, sender?: Element | null) {
+  forgetInThisTab(erasure, notice, sender);
 }
 
 // The answer of the first try was lost, or somebody else did it: nobody can say which.
@@ -55,9 +56,13 @@ function sayingTextIsLost(notice: ErasureNotice | undefined, lost = mayBeLost): 
 
 export type LostInSheets = "nothing" | "typed" | "sending";
 
-// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose.
-export function lostInSheets(): LostInSheets {
-  const typed = [...document.querySelectorAll("[data-dirty]")].filter((node) => !node.closest("[data-state=closed]"));
+// In the sheets of every page, also of those that Next keeps hidden. One that is closing has nothing to lose, and neither
+// does the one that `sender` is in, whose request was done.
+export function lostInSheets(sender?: Element | null): LostInSheets {
+  const done = sender?.closest("[data-slot=sheet-content]");
+  const typed = [...document.querySelectorAll("[data-dirty]")].filter(
+    (node) => !node.closest("[data-state=closed]") && !done?.contains(node),
+  );
   if (typed.length === 0) return "nothing";
   return typed.some((node) => node.matches("[data-pending]")) ? "sending" : "typed";
 }
@@ -77,13 +82,19 @@ export function forgetDelivered(
   { leaving_contact_ids }: components["schemas"]["DealHoldDto"],
   notice: ErasureNotice,
   path?: string,
+  sender?: Element | null,
 ) {
   const ids = [...leaving_contact_ids, dealId];
   for (const id of ids) announceErasure({ id, reason: "delivered" });
-  // The sheet that did this is typed in too, so only a page that holds the browser counts.
-  const holdsBrowser = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
-  if (path) return replaceWithoutAsking(path, notice, holdsBrowser());
-  for (const id of ids) forgetHere({ id, reason: "delivered" }, id === dealId ? notice : undefined);
+  if (path) {
+    // What is typed outside a sheet holds the browser.
+    const holdsBrowser = !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const lost = lostInSheets(sender);
+    letBrowserGo();
+    replaceDocument(path, sayingSheetsAreLost(notice, holdsBrowser ? "sending" : lost));
+    return;
+  }
+  for (const id of ids) forgetHere({ id, reason: "delivered" }, id === dealId ? notice : undefined, sender);
 }
 
 const uuids = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi;

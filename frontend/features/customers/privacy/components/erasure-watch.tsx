@@ -37,14 +37,14 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   const said = useRef<{ notice: ErasureNotice; isShown: () => boolean }>(undefined);
   const leaving = staleOn !== undefined && staleOn !== pathname;
 
-  const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice) => {
+  const forget = useEffectEvent((erasure: Erasure, notice?: ErasureNotice, sender?: Element | null) => {
     // After a merge, a hidden page may show who is erased now under the id of the discarded record.
     if (erasure.reason === "merged") hidesMerged.current ||= shown.has(erasure.id);
     const mayHideMerged = hidesMerged.current && !["merged", "departed"].includes(erasure.reason);
     if (mayHideMerged || mustReload(queryClient, shown, erasure)) {
       if (erasure.reason === "merged") return reopen(sayingSheetsAreLost(notice));
       // Each customer who leaves comes by itself, and after the first the browser is no longer held.
-      lostText.current ||= hasUnsavedText() || document.querySelector("[data-dirty]") !== null;
+      lostText.current ||= hasUnsavedText() || lostInSheets(sender) !== "nothing";
       replaceWithoutAsking(window.location.pathname + window.location.search, notice, lostText.current);
       return;
     }
@@ -54,7 +54,7 @@ export function ErasureWatch({ children }: { children: React.ReactNode }) {
   });
   useEffect(() => rememberShown(queryClient, shown), [queryClient, shown]);
   useEffect(() => forgetRefused(queryClient), [queryClient]);
-  useEffect(() => onErasure((erasure, notice) => forget(erasure, notice)), []);
+  useEffect(() => onErasure((erasure, notice, sender) => forget(erasure, notice, sender)), []);
   const leave = (lost: LostInSheets) => {
     // The guard of the page that just went is still there, and who stayed would have nothing on the screen.
     letBrowserGo();

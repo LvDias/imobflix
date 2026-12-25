@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import type { AccountKind } from "@/components/shared/account-kind";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,7 @@ function ManageForm({
   onGone,
 }: ManageProps & { onClose: () => void; onGone: () => void }) {
   const checkboxId = useId();
-  const formRef = useRef<HTMLFormElement>(null);
+  const placeOf = useSheetPlace();
   const saidLate = useLateFailure();
   // The question gives the focus back to its button as it closes: a refusal shown before that would lose it.
   const [closingQuestion, setClosingQuestion] = useState(false);
@@ -90,7 +90,7 @@ function ManageForm({
 
   // A late answer must not close a sheet opened after this one was discarded.
   const close = () => {
-    if (formRef.current) onClose();
+    if (placeOf() !== "closed") onClose();
   };
   const fail = (failure: unknown) => {
     if (failure instanceof ApiError && failure.status === 404) {
@@ -151,7 +151,7 @@ function ManageForm({
           )}
         </ActionFailure>
       )}
-      <form ref={formRef} noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
+      <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-6">
         <Controller
           control={control}
           name="role"

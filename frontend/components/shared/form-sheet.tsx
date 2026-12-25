@@ -1,6 +1,17 @@
 "use client";
 
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useInsertionEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +36,8 @@ export const SheetPage = createContext<string | undefined>(undefined);
 // A new number closes every sheet of the page, without asking about what was typed.
 export const SheetsClosed = createContext(0);
 const DirtyRef = createContext<React.RefObject<boolean>>({ current: false });
-const SheetState = createContext({ open: true, asking: false, title: "" });
+const SheetState = createContext({ open: true, asking: false, title: "", startOver: () => {} });
+const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
 
 // Closed, or asking whether to discard.
 export function useLeavingSheet() {
@@ -33,11 +45,22 @@ export function useLeavingSheet() {
   return asking || !open;
 }
 
-// Where an answer finds the form: on screen, on a page left behind that Next keeps hidden, or in a sheet that was closed.
+type SheetPlace = "shown" | "hidden" | "closed" | "gone";
+
+// Where an answer finds the form: on screen, on a page left behind that Next keeps hidden, in a sheet that was closed, or
+// gone while the person was on its page.
 export function useSheetPlace() {
   const { open } = useContext(SheetState);
   const isShown = useRef(false);
   const isClosed = useRef(false);
+  const isGone = useRef(false);
+  // Hiding a page does not undo this one, and it goes before the others.
+  useInsertionEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = isShown.current;
+    };
+  }, []);
   useLayoutEffect(() => {
     isClosed.current = !open;
   }, [open]);
@@ -47,9 +70,52 @@ export function useSheetPlace() {
       isShown.current = false;
     };
   }, []);
-  return () => {
+  return (): SheetPlace => {
     if (isClosed.current) return "closed";
+    if (isGone.current) return "gone";
     return isShown.current ? "shown" : "hidden";
+  };
+}
+
+// For what comes after a success and changes the address, which is of the page on screen. On a page left behind it does
+// not happen: `onReturn` runs when that page is shown again. In a sheet that was closed, nothing is left to do.
+// It has to be called inside the sheet, or it takes the next one for the one that was sent.
+export function useAfterSuccess() {
+  const placeOf = useSheetPlace();
+  const { startOver } = useContext(SheetState);
+  const waiting = useRef<(() => void)[]>([]);
+  const cameBackTo = useRef("");
+  const isInAddress = useRef(false);
+  // Hiding a page does not undo this one: it hears the button of the browser that brings the page back.
+  useInsertionEffect(() => {
+    const note = () => {
+      cameBackTo.current = window.location.href;
+    };
+    window.addEventListener("popstate", note);
+    return () => window.removeEventListener("popstate", note);
+  }, []);
+  useEffect(() => {
+    const wasInAddress = isInAddress.current;
+    // The address that brings the page back may start the sheet over, and this form goes away.
+    const timer = setTimeout(() => {
+      if (waiting.current.length === 0) return;
+      const ends = waiting.current.splice(0);
+      // A link that asks for the sheet wants an empty one, and not the one that was saved.
+      if (wasInAddress && asksForSheet() && cameBackTo.current !== window.location.href) return startOver();
+      for (const end of ends) end();
+    });
+    return () => {
+      clearTimeout(timer);
+      cameBackTo.current = "";
+    };
+  }, [startOver]);
+  useEffect(() => {
+    isInAddress.current = asksForSheet();
+  });
+  return (onShown: () => void, onReturn: () => void) => {
+    const place = placeOf();
+    if (place === "shown") onShown();
+    if (place === "hidden") waiting.current.push(onReturn);
   };
 }
 
@@ -61,23 +127,27 @@ export function lateText(error: Error) {
 export const isUnconfirmed = (error: Error) =>
   !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
 
-// Says in a notice that a request failed when its sheet was discarded while sending. False while the form can still show it.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong.
-export function useLateFailure(unconfirmed?: string) {
-  const { open, title } = useContext(SheetState);
-  const closed = useRef(false);
-  useLayoutEffect(() => {
-    closed.current = !open;
-    return () => {
-      closed.current = true;
-    };
-  }, [open]);
+const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
+
+// Tells which form it was, in the notice of a failure.
+export function useLateDescription(name?: string) {
+  const { title } = useContext(SheetState);
+  return (place: SheetPlace) => `O envio de “${name ?? title}” falhou${howLate[place]}.`;
+}
+
+// Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
+// behind the form is still there, so it keeps the failure too, for whoever comes back.
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `name` is for a form that
+// is not in a sheet.
+export function useLateFailure(unconfirmed?: string, name?: string) {
+  const describe = useLateDescription(name);
+  const placeOf = useSheetPlace();
   return (error: unknown, unconfirmedNow = unconfirmed) => {
-    if (closed.current && error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
-    else if (closed.current && error instanceof Error) {
-      toast.error(lateText(error), { description: `O envio de “${title}” falhou depois que você fechou.` });
-    }
-    return closed.current;
+    const place = placeOf();
+    if (place === "shown") return false;
+    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
+    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    return place !== "hidden";
   };
 }
 
@@ -87,6 +157,7 @@ export function FormSheet({
   description,
   open,
   startsAtTitle = false,
+  returnsToChoice = false,
   readOnly = false,
   onOpenChange,
   onCloseAutoFocus,
@@ -97,6 +168,8 @@ export function FormSheet({
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
+  // The first field is a choice, which a key does not erase: whoever comes back to the page finds the focus on it.
+  returnsToChoice?: boolean;
   // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
   readOnly?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -107,6 +180,19 @@ export function FormSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const dirty = useRef(false);
   const [asking, setAsking] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const startOver = useCallback(() => {
+    setAsking(false);
+    setTurn((last) => last + 1);
+  }, []);
+  // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
+  const wasLeftOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (!open) wasLeftOpen.current = false;
+    return () => {
+      wasLeftOpen.current = open;
+    };
+  }, [open]);
   const closed = useContext(SheetsClosed);
   const seen = useRef(closed);
   const close = useEffectEvent(() => {
@@ -131,10 +217,14 @@ export function FormSheet({
         onOpenAutoFocus={(event) => {
           // Also when Next shows the page again: a failure that arrived meanwhile comes first.
           const content = event.target instanceof HTMLElement ? event.target : undefined;
-          const failure = content?.querySelector<HTMLElement>("[data-slot=save-failure]");
-          if (!startsAtTitle && !failure) return;
+          const refused = wasLeftOpen.current ? "[data-slot=save-failure], [aria-invalid=true]" : "[data-slot=save-failure]";
+          const failure = content?.querySelector<HTMLElement>(refused);
+          // The field that had the focus comes back selected, and one key would erase it.
+          if (!startsAtTitle && !failure && (!wasLeftOpen.current || returnsToChoice)) return;
           event.preventDefault();
-          (failure ?? titleRef.current)?.focus();
+          failure?.focus();
+          // A field in a closed part does not take it.
+          if (!failure || document.activeElement !== failure) titleRef.current?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         onInteractOutside={(event) => {
@@ -152,8 +242,10 @@ export function FormSheet({
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
-          <SheetState value={{ open, asking, title }}>
-            <DirtyRef value={dirty}>{children}</DirtyRef>
+          <SheetState value={{ open, asking, title, startOver }}>
+            <DirtyRef value={dirty}>
+              <Fragment key={turn}>{children}</Fragment>
+            </DirtyRef>
           </SheetState>
         </div>
         <LeaveDialog

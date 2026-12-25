@@ -7,7 +7,7 @@ import {
   sayDealGone,
   sayParticipantChanged,
 } from "@/features/customers/shared/api/use-lost-participants";
-import { refusalOf } from "@/features/customers/shared/api/use-refused-record";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { readDeal, type Column, type DealCard } from "./use-deals";
 
 type Customer = Pick<DealCard["customer"], "contact_id" | "name">;

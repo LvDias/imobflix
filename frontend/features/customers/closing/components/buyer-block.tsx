@@ -12,7 +12,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { Button } from "@/components/ui/button";
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
-import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useRefusal } from "@/components/shared/use-refused-record";
 import {
   documentLocked,
   RgField,
