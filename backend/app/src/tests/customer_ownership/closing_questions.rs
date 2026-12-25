@@ -137,6 +137,9 @@ async fn a_deal_closed_after_the_request_waits_for_an_answer_and_silence_erases_
     let seen = read(&router, &of_ana).await;
     assert!(seen["retained_until"].is_string());
     assert_eq!(seen["kept_by"], "deal");
+    let of_broker = read(&router, &of_bia).await;
+    assert_eq!(of_broker["retained_until"], seen["retained_until"]);
+    assert_eq!(of_broker["kept_by"], Value::Null);
 
     reopen(&router, &of_bia, sale).await;
     let seen = read(&router, &of_ana).await;
@@ -561,12 +564,12 @@ async fn a_question_says_that_it_is_a_rental_that_keeps_the_data_anyway(pool: Pg
     assert_eq!(seen["kept_by"], "ended_rental");
     assert_eq!(read(&router, &of_bia).await["kept_by"], Value::Null);
 
-    // In force there is no date, and who sees the customer reads why nothing is erased.
+    // In force there is no date, and only who manages the agency reads why nothing is erased.
     rental_ended(&pool, None).await;
-    for session in [&of_ana, &of_bia] {
+    for (session, kept_by) in [(&of_ana, json!("rental_in_force")), (&of_bia, Value::Null)] {
         let seen = read(&router, session).await;
         assert_eq!(seen["kept_anyway_until"], Value::Null);
-        assert_eq!(seen["kept_by"], "rental_in_force");
+        assert_eq!(seen["kept_by"], kept_by);
     }
     app.close().await;
 }
