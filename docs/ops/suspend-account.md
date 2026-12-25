@@ -6,6 +6,12 @@ Only by decision of Imobflix, and only an individual account: an agency is refus
 
 **What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests of the customers of that account also go on: while it is suspended, we answer them together with the owner, who cannot open the customers.
 
+## Before the first one
+
+- `NEXT_PUBLIC_SUPPORT_EMAIL` is a mailbox that somebody reads every day: it is the only way out that the page of a suspended account shows. It goes into the site when its image is built, so changing it needs another Deploy.
+- The version on the air has the page that explains the suspension.
+- The list of step 4 exists, outside the database.
+
 ## 1. Find the account
 
 ```
@@ -48,6 +54,6 @@ Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list 
 
 ## After a restore
 
-After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended: do not lift the suspension to get past it, ask for help.
+After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended, with `an account is suspended`: do not lift the suspension to get past it, go back to a version that has the column.
 
-After the **plain** restore (`backup.md`), before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the restored version has no `auth.workspaces.suspended_at`, the script fails: keep the site closed until it is on a version that has it.
+After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the restored version has no `auth.workspaces.suspended_at`, the script fails: keep the site closed until it is on a version that has it.
