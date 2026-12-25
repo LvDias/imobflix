@@ -77,6 +77,11 @@ export function MemberDeparturePage({ id }: { id: string }) {
                 <>
                   <p className="text-sm">Imóveis que {who} captou como corretor:</p>
                   <DepartedProperties properties={data.properties} left="saiu da imobiliária" />
+                  {/* Always, and never which one is missing: the agency does not learn how the copy goes. */}
+                  <p className="text-sm">
+                    A cópia para o corretor é feita depois da saída. Até ela terminar, e pelo prazo da imobiliária, os
+                    dados ficam guardados sem aparecer nas telas.
+                  </p>
                 </>
               )}
               {seesWithoutCaptor && (

@@ -32,6 +32,7 @@ const waiting: CustomerRequest = {
 const closed = { customer_name: null, note: null, answer_until: null, answered_on: "2026-12-23" };
 
 let requests: CustomerRequest[];
+let properties: { code: string; has_left: boolean }[];
 let sent: unknown[];
 let respond: () => Response;
 const refused = (code: string, message: string, status = 409, field: string | null = null) =>
@@ -39,6 +40,7 @@ const refused = (code: string, message: string, status = 409, field: string | nu
 
 beforeEach(() => {
   requests = [waiting];
+  properties = [];
   sent = [];
   respond = () => new HttpResponse(null, { status: 204 });
   const departure = {
@@ -52,7 +54,7 @@ beforeEach(() => {
     without_commission: 0,
   };
   server.use(
-    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties: [] })),
+    http.get("*/api/departures/:id", () => HttpResponse.json({ data: departure, deals: [], properties })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: requests })),
     http.post("*/api/departures/:id/requests/:request/answer", async ({ request }) => {
       sent.push(await request.json());
@@ -106,6 +108,21 @@ describe("the requests of customers who left", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Pedido para apagar os dados de um cliente" })).toHaveFocus());
     expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: false });
     expect(screen.queryByText(/Bia/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the whole customer, with properties that left", {}, true, 1],
+    ["the whole customer, without any", {}, false, 0],
+    ["one item, with properties that left", { block: "address" as const }, true, 0],
+  ])("says what it does to a property that waits: %s", async (_, change, hasLeft, times) => {
+    requests = [{ ...waiting, ...change }];
+    if (hasLeft) properties = [{ code: "IM-0002", has_left: true }];
+    open();
+    await press(/^Apagar dados: /);
+    const form = within(await screen.findByRole("dialog"));
+    expect(form.queryAllByText(/^Se esta pessoa é a única proprietária de um imóvel que ainda espera por você/)).toHaveLength(times);
+    const button = form.getByRole("button", { name: "Apagar dados" });
+    if (times) expect(button).toHaveAccessibleDescription(/Não dá para desfazer\. Se esta pessoa é a única proprietária/);
   });
 
   it("contests what waits without telling the agency", async () => {

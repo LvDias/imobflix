@@ -54,7 +54,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
-      {departure && <CustomerRequests departureId={id} />}
+      {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
       {departure && data && <Deals departureId={id} deals={data.deals} />}
       {departure && data && data.properties.length > 0 && (
         <Section title="Seus imóveis">
