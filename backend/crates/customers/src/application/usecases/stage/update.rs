@@ -6,10 +6,13 @@ use uuid::Uuid;
 use crate::application::audit::stage_event;
 use crate::application::repositories::traits::StageRepository;
 use crate::enterprise::entities::{Funnel, Stage};
+use crate::enterprise::value_objects::SimpleStage;
 
 pub struct UpdateStageRequest {
     pub id: Uuid,
     pub name: String,
+    /// What the captor of a property reads. None: as it is.
+    pub simple: Option<SimpleStage>,
 }
 
 pub struct UpdateStageResponse {
@@ -35,7 +38,16 @@ impl UpdateStageUseCase {
         let workspace_id = actor.workspace_id();
         let stages = self.stage_repository.list(workspace_id).await?;
         let before = Funnel::restore(workspace_id, stages);
-        let after = before.renamed(request.id, request.name)?;
+        let mut after = before.renamed(request.id, request.name)?;
+        if let Some(simple) = request.simple {
+            if actor.agency_member_id().is_none() {
+                return Err(UseCaseError::validation(
+                    "simple_stage",
+                    "Só uma imobiliária tem esta opção.",
+                ));
+            }
+            after = after.shown_as(request.id, simple)?;
+        }
         let find = |funnel: &Funnel| {
             funnel
                 .find(request.id)
@@ -71,6 +83,7 @@ mod tests {
         let request = || UpdateStageRequest {
             id: documentation.id(),
             name: "Papelada".into(),
+            simple: None,
         };
 
         let broker = actor(workspace_id, &["customer:read", "customer:write"]);
@@ -86,6 +99,23 @@ mod tests {
         let events = repository.events();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].payload["changes"], json!({ "name": "Papelada" }));
+
+        // An individual account has nobody else who captures, and an agency says it in the audit.
+        let chosen = || UpdateStageRequest {
+            simple: Some(SimpleStage::Visit),
+            ..request()
+        };
+        let refused = use_case.handle(&owner, chosen()).await;
+        assert!(matches!(refused, Err(UseCaseError::Validation { .. })));
+        let of_agency = owner.clone().in_agency(Uuid::now_v7());
+        let stage = use_case.handle(&of_agency, chosen()).await.unwrap().data;
+        assert_eq!(stage.simple(), SimpleStage::Visit);
+        let events = repository.events();
+        assert_eq!(events.len(), 2);
+        assert_eq!(
+            events[1].payload["changes"],
+            json!({ "simple_stage": "visit" })
+        );
 
         let stranger = actor(Uuid::now_v7(), &["workspace:write"]);
         let refused = use_case.handle(&stranger, request()).await;

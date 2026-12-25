@@ -349,6 +349,10 @@ pub fn stage_event(
     if before.map(Stage::position) != Some(after.position()) {
         changes = changes.value("position", after.position());
     }
+    let is_in_agency = actor.agency_member_id().is_some();
+    if is_in_agency && before.map(Stage::simple) != Some(after.simple()) {
+        changes = changes.value("simple_stage", after.simple().as_str());
+    }
     AuditEntry::new(actor, action, "stage", after.id(), changes).into_event(actor.workspace_id())
 }
 

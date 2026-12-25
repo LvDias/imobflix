@@ -18,7 +18,7 @@ use crate::application::usecases::stage::update::{UpdateStageRequest, UpdateStag
 use crate::context::CustomersContext;
 use crate::enterprise::entities::Stage;
 use crate::infra::database::PostgresStageRepository;
-use crate::infra::http::options::StageKindDto;
+use crate::infra::http::options::{SimpleStageDto, StageKindDto};
 
 #[derive(OpenApi)]
 #[openapi(paths(list_stages, create_stage, update_stage, reorder_stages, remove_stage))]
@@ -54,6 +54,20 @@ pub struct StageDto {
     id: Uuid,
     name: String,
     kind: StageKindDto,
+    /// What the captor of a linked property reads, instead of the name. Only in an agency, and only in
+    /// /stages: the board leaves it out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    simple_stage: Option<SimpleStageDto>,
+}
+
+impl StageDto {
+    fn of(actor: &Actor, stage: Stage) -> Self {
+        let simple = actor.agency_member_id().map(|_| stage.simple().into());
+        Self {
+            simple_stage: simple,
+            ..stage.into()
+        }
+    }
 }
 
 impl From<Stage> for StageDto {
@@ -62,6 +76,7 @@ impl From<Stage> for StageDto {
             id: stage.id(),
             name: stage.name().to_string(),
             kind: stage.kind().into(),
+            simple_stage: None,
         }
     }
 }
@@ -71,9 +86,11 @@ struct StageResponse {
     data: StageDto,
 }
 
-impl From<Stage> for StageResponse {
-    fn from(stage: Stage) -> Self {
-        Self { data: stage.into() }
+impl StageResponse {
+    fn of(actor: &Actor, stage: Stage) -> Self {
+        Self {
+            data: StageDto::of(actor, stage),
+        }
     }
 }
 
@@ -82,10 +99,11 @@ struct StageListResponse {
     data: Vec<StageDto>,
 }
 
-impl From<Vec<Stage>> for StageListResponse {
-    fn from(stages: Vec<Stage>) -> Self {
+impl StageListResponse {
+    fn of(actor: &Actor, stages: Vec<Stage>) -> Self {
+        let stages = stages.into_iter().map(|stage| StageDto::of(actor, stage));
         Self {
-            data: stages.into_iter().map(Into::into).collect(),
+            data: stages.collect(),
         }
     }
 }
@@ -94,6 +112,16 @@ impl From<Vec<Stage>> for StageListResponse {
 struct StageBody {
     #[serde(default)]
     name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+struct UpdateStageBody {
+    #[serde(default)]
+    name: String,
+    /// Without it, or null, it stays as it is. Only in an agency: in_contact, visit, proposal or
+    /// documentation.
+    #[serde(default)]
+    simple_stage: Option<SimpleStageDto>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -118,7 +146,7 @@ async fn list_stages(
     actor: Actor,
 ) -> Result<Json<StageListResponse>, UseCaseError> {
     let response = state.list.handle(&actor, ListStagesRequest).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(StageListResponse::of(&actor, response.data)))
 }
 
 #[utoipa::path(
@@ -128,7 +156,7 @@ async fn list_stages(
     operation_id = "createStage",
     request_body = StageBody,
     responses(
-        (status = 201, description = "The new stage, right before the closed one", body = StageResponse),
+        (status = 201, description = "The new stage, right before the closed one, with the simple_stage of the one before it", body = StageResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 409, description = "Someone else changed the funnel meanwhile", body = ErrorBody),
@@ -143,7 +171,10 @@ async fn create_stage(
     let Json(body) = body?;
     let request = RegisterStageRequest { name: body.name };
     let response = state.register.handle(&actor, request).await?;
-    Ok((StatusCode::CREATED, Json(response.data.into())))
+    Ok((
+        StatusCode::CREATED,
+        Json(StageResponse::of(&actor, response.data)),
+    ))
 }
 
 #[utoipa::path(
@@ -152,30 +183,31 @@ async fn create_stage(
     tag = "stage",
     operation_id = "updateStage",
     params(("id" = Uuid, Path)),
-    request_body = StageBody,
+    request_body = UpdateStageBody,
     responses(
         (status = 200, description = "The renamed stage; its kind never changes", body = StageResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "Someone else changed the funnel meanwhile", body = ErrorBody),
-        (status = 422, description = "Invalid or repeated name, or a fixed stage", body = ErrorBody),
+        (status = 422, description = "Invalid or repeated name, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account", body = ErrorBody),
     )
 )]
 async fn update_stage(
     State(state): State<StageState>,
     actor: Actor,
     id: Result<Path<Uuid>, PathRejection>,
-    body: Result<Json<StageBody>, JsonRejection>,
+    body: Result<Json<UpdateStageBody>, JsonRejection>,
 ) -> Result<Json<StageResponse>, UseCaseError> {
     let Path(id) = id.map_err(|_| UseCaseError::NotFound("stage"))?;
     let Json(body) = body?;
     let request = UpdateStageRequest {
         id,
         name: body.name,
+        simple: body.simple_stage.map(Into::into),
     };
     let response = state.update.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(StageResponse::of(&actor, response.data)))
 }
 
 #[utoipa::path(
@@ -202,7 +234,7 @@ async fn reorder_stages(
         stage_ids: body.stage_ids,
     };
     let response = state.reorder.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(StageListResponse::of(&actor, response.data)))
 }
 
 #[utoipa::path(
@@ -230,5 +262,5 @@ async fn remove_stage(
         .remove
         .handle(&actor, RemoveStageRequest { id })
         .await?;
-    Ok(Json(response.data.into()))
+    Ok(Json(StageResponse::of(&actor, response.data)))
 }
