@@ -457,6 +457,47 @@ test("a commission settled by the statement of the wrong account is undone, and 
   });
 });
 
+test("an expense typed before is settled by its line, and by the same line again after it waited, always as one entry", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  const { id } = await createEntry(context, company, {
+    category: "Marketing",
+    date: "2026-10-14",
+    amount: 20_000,
+    description: "Anúncio digitado",
+    status: "pending",
+  });
+  const stored = async () => {
+    const entries = await entriesOf(context, company);
+    return entries.map((entry) => [entry.id, entry.status, entry.date, entry.account?.id ?? null, entry.category.name]);
+  };
+  const paid: Line = ["15", "-200.00", "G1", "Pagamento do anuncio"];
+  const settled = [[id, "settled", "2026-10-15", account, "Marketing"]];
+  const settle = async () => {
+    await openPreview(page, company, [paid]);
+    const question = page.getByRole("radiogroup", { name: /^O que fazer com Pagamento do anuncio,/ });
+    await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    await question.getByRole("radio", { name: "É este lançamento" }).click();
+    await button(page, "Efetivar 1 lançamento").click();
+    await expect(page.getByText("1 lançamento efetivado em Conta Exemplo.")).toBeVisible();
+    expect(await stored()).toEqual(settled);
+  };
+  await settle();
+  expect((await previewOf(context, company, account, ofx([paid]))).lines[0].situation).toBe("already_imported");
+
+  await page.goto(place("/lancamentos", company, october));
+  await button(page, "Anúncio digitado").click();
+  const form = dialog(page, "Editar lançamento");
+  await form.getByRole("radio", { name: "Aguardando" }).click();
+  // Far from the line: the line still knows its entry.
+  await form.getByLabel("Data", { exact: true }).fill("2026-11-30");
+  await form.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Lançamento salvo em novembro de 2026.")).toBeVisible();
+  await settle();
+});
+
 test("a commission that came with another amount is chosen in its line, again after it changed in another tab, and is one income", async ({ page, context }) => {
   test.setTimeout(180_000);
   await signUpOwner(context, "Ana");

@@ -1,3 +1,5 @@
+use std::fmt;
+
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 
@@ -42,6 +44,22 @@ pub struct TermsAnnouncement {
 pub struct TermsAcceptance {
     pub version: String,
     pub accepted_at: OffsetDateTime,
+}
+
+/// As it is written in the panel.
+impl fmt::Display for TermsSchedule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.versions.is_empty() {
+            return f.write_str("none");
+        }
+        for (index, version) in self.versions.iter().enumerate() {
+            let comma = if index > 0 { "," } else { "" };
+            let ending = if version.only_tells { ONLY_TELLS } else { "" };
+            let (number, day) = (&version.number, version.effective_on);
+            write!(f, "{comma}{number}@{day}{ending}")?;
+        }
+        Ok(())
+    }
 }
 
 impl TermsSchedule {
@@ -170,7 +188,9 @@ mod tests {
             "1.0@2027-01-15,1.1@2027-06-01",
             "1.0@2027-01-15:notice,1.1@2027-06-01",
         ] {
-            assert!(TermsSchedule::parse(valid).is_ok(), "{valid}");
+            let schedule = TermsSchedule::parse(valid).unwrap();
+            let shown = if valid.is_empty() { "none" } else { valid };
+            assert_eq!(schedule.to_string(), shown);
         }
         for invalid in [
             " ",

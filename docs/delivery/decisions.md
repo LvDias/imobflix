@@ -178,7 +178,7 @@ Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-rev
 
 Asked by the Maestro; Luan may revisit:
 
-- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open. Closed, a sign-up needs an invitation opened in the same browser.
+- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open; from 2026-12-25 on, in production the Deploy stops without it, because a misspelled name would open them in silence. Closed, a sign-up needs an invitation opened in the same browser.
 
 Taken by the developer of the task; reversible:
 
@@ -588,7 +588,7 @@ Taken by the developer of the task; all reversible. Contract in `docs/convention
 - **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
 - **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
 - **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
-- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+- **Activities and follow-ups have no version:** the last save wins. No longer so: an activity has a `version`, and for the follow-up see "A follow-up edited in two places". Completing or removing happens only once, and the second attempt gets 409 or 404.
 
 ## 2026-12-22 — Phase 2, agenda and Início (W5)
 
@@ -860,6 +860,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
 - A confirmed commission waits as Aguardando on the planned day, and the money comes on another: a line up to 60 days apart, with the same amount, looks repeated and starts unticked. Before, it entered as a second income. What it does not recognize is in `finance-import.md`.
 - A line that is an awaited commission settles it in the import itself, instead of being left out and settled by hand (2026-12-25). The installment takes the date and the account of the statement and keeps the rest. Only the commission suggested for the line at that moment is accepted.
+- The same for an entry typed as Aguardando, in or out, with the same amount and up to 3 days apart (2026-12-25). It keeps its category. What has a record of its own is out: a transfer, a purchase on a card, a charge and a loan. An imported entry keeps its line for good (2026-12-25): back in Aguardando, that line or another one may settle it, and cancelled, the line stays Já importada. Before, going back to Aguardando deleted the line, and an entry cancelled after that came back as Nova.
 - A line may also settle a commission with another amount, only when the person chooses the installment and sees the difference; the system never suggests it (2026-12-25). The installment takes the amount of the line, and the difference creates no entry, because the system does not know if it was a tax, the part of a colleague or a mistake. The expected amount is not stored apart, so that no migration is needed: it is in the answer of the import and in the audit.
 - The same for what goes out: the payment of a charge or of a loan looks repeated up to 10 days apart, and the payment of a card invoice up to 3 days, by the sum of its purchases. The import used to compare the line of the invoice with nothing, and a purchase on the card with any line of the account. All start unticked and none is refused. One field of the contract, `similar.kind`, says what the line looks like. What still counts twice is in `finance-import.md`.
 - The other way around, the money entered before the commission was confirmed: the confirmation asks about an income of the same amount in the chosen book, up to 60 days from an installment. It asks and does not refuse, because two equal incomes may both be real. The answer carries the id of the income the person saw, so a nearer one that appears meanwhile is asked about too. Nothing links the income to the commission: the person removes one of the two.
@@ -1183,3 +1184,29 @@ Decided by the Maestro; the product owner may review it:
 
 - **"Para hoje" shows the follow-ups of today first, up to 5, and then up to 3 late ones.** Before, the five oldest came first, and five late ones hid a visit of the same day. The number in the title is still of all of them, and "Ver agenda (mais 4)" says how many are not in the block.
 - **The blocks go by what cannot wait:** today, late rents, transfers, charges, birthdays, stopped deals, and last the authorizations, rentals and price lists of the next weeks. The notices of properties were above "Para hoje" before.
+
+## 2026-12-25 — A follow-up edited in two places
+
+- **Editing says what the person saw.** `seen` in `PUT /follow-ups/{id}` has the six fields as they were on the screen. When the follow-up is no longer so, nothing is saved: 409 `refused`, "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.". No version and no migration.
+- **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
+- **The same save sent again is not a change:** it answers 200 and writes nothing.
+- **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.
+
+## 2026-12-25 — Many people at the same time
+
+- **The API keeps its 10 connections to the database.** They fill only when the processor is already all in use, and then more of them would not help.
+- **Measured** with the release build and the limits of production, on a GitHub runner with 4 cores: 60 accounts, 1.2 million entries, and in each stage pages, saves, photos and one statement of 500 lines. Nothing failed.
+
+  | | 10 people | 30 | 60 | 60 without a pause |
+  |---|---|---|---|---|
+  | Requests a second | 12 | 42 | 82 | 300 |
+  | Início, median / 95% within | 35 / 51 ms | 33 / 46 ms | 38 / 66 ms | 1,340 / 1,607 ms |
+  | The slowest page or save | 87 ms | 109 ms | 152 ms | 2,268 ms |
+  | Connections in use, on average | 0.1 | 0.3 | 0.8 | 7.5 |
+  | Cores in use, API / Postgres | 0.06 / 0.10 | 0.22 / 0.28 | 0.40 / 0.56 | 1.14 / 2.30 |
+  | Memory of the API, at most | 148 MB | 149 MB | 151 MB | 170 MB |
+
+  The first three pause 2 to 6 seconds between pages, as people do. The last one is an effort on purpose: there the processor ends first, most of it in Postgres, and a page takes 1 to 2 seconds.
+- **What it does not prove:** the server is shared and has another processor and another disk. Who asked was on the same machine, without the internet, HTTPS, a browser or the site. Several people in the same account were not measured, and each stage took about a minute.
+- **Look at it again** when Postgres uses more than half of the processor of the server for long, or when a page of the day passes 1 second.
+- **Left as an option:** a request waits up to 30 seconds for a connection. Waiting 5 would answer sooner if the database stopped, but nobody waited even 2 here, so it stays.

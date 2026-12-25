@@ -13,6 +13,7 @@ use crate::application::repositories::traits::FollowUpRecord;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::FollowUpData;
 
+#[derive(PartialEq, Eq)]
 pub struct FollowUpFields {
     pub contact_id: Uuid,
     pub deal_id: Option<Uuid>,
@@ -72,6 +73,19 @@ impl FollowUpView {
             record,
         }
     }
+
+    /// As the answer shows it to this person.
+    fn fields(&self) -> FollowUpFields {
+        let data = self.record.follow_up.data().clone();
+        FollowUpFields {
+            contact_id: data.contact_id,
+            deal_id: data.deal_id,
+            assignee_id: self.assignee.as_ref().map(|member| member.id),
+            action: data.action,
+            due_on: data.due_on,
+            due_time: data.due_time,
+        }
+    }
 }
 
 fn still_attends(member: &Member, record: &FollowUpRecord) -> bool {
@@ -91,6 +105,12 @@ pub fn assignee_without_access(deal_id: Option<Uuid>) -> UseCaseError {
             Some(_) => "Esta pessoa não é responsável por este negócio. Escolha outra.",
             None => "Esta pessoa não vê este cliente. Escolha outra.",
         },
+    )
+}
+
+pub fn changed_elsewhere() -> UseCaseError {
+    UseCaseError::Refused(
+        "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.".into(),
     )
 }
 

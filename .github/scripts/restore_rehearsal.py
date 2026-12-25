@@ -569,7 +569,7 @@ def prepare(switches):
     values = {name: secrets.token_hex(32 if name.startswith("AUTH_") else 16) for name in required}
     values |= {name: secrets.token_hex(8) for name in required if name.endswith("ACCESS_KEY")}
     values |= {name: "operation@example.com" for name in required if name.endswith("EMAIL") or name == "EMAIL_FROM"}
-    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, **{name: "true" for name in switches}}
+    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "SIGN_UP_OPEN": "true", **{name: "true" for name in switches}}
     with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
         file.writelines(f"{name}={value}\n" for name, value in values.items())
     # On Mondays backup.sh writes to the operation. Here nothing leaves.

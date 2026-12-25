@@ -336,20 +336,20 @@ test("nothing of an anonymized person is left in this tab, in another or behind 
   await open(tab, `${record}#documentos`, 1280);
   await expect(tab.getByRole("heading", { level: 1, name: longName })).toBeVisible();
   await open(page, "/clientes", 1280);
-  await page.getByRole("link", { name: longName }).click();
+  await page.getByRole("link", { name: longName, exact: true }).click();
   await start(page, "Anonimizar");
   await page.getByRole("dialog").getByRole("textbox").fill(longName.toLowerCase());
   await page.getByRole("dialog").getByRole("textbox").press("Enter");
   await expect(page.getByText("Dados apagados.")).toBeVisible();
   await expect(page).toHaveURL("/clientes");
-  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
   expect(await page.content()).not.toContain(longName);
   await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible();
   await expect(tab.getByText("Os dados foram apagados a pedido, em 23/12/2026.")).toBeVisible();
   expect(await tab.content()).not.toContain(bia.email);
   await expectAccessible(tab, 1280);
   await page.goBack();
-  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
   expect(await page.content()).not.toContain(longName);
   const stored = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href]),
@@ -504,7 +504,7 @@ test("going back to commissions after an erasure in the same tab does not show t
   await expect(page.getByText(longName).first()).toBeVisible();
   await page.getByRole("link", { name: "Clientes" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeVisible();
-  await page.getByRole("link", { name: longName }).click();
+  await page.getByRole("link", { name: longName, exact: true }).click();
   await start(page, "Anonimizar");
   await page.getByRole("dialog").getByRole("textbox").fill(longName);
   let answer = () => {};
@@ -513,7 +513,7 @@ test("going back to commissions after an erasure in the same tab does not show t
   await page.getByRole("dialog").getByRole("textbox").press("Enter");
   await expect(page.getByText("Dados apagados.")).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL("/financeiro/comissoes");
   await expectForgotten(page);
@@ -526,7 +526,7 @@ test("a tab that already left the record keeps nothing of it in hidden pages", a
   await serve(context);
   const tab = await context.newPage();
   await open(tab, "/clientes", 1280);
-  await tab.getByRole("link", { name: longName }).click();
+  await tab.getByRole("link", { name: longName, exact: true }).click();
   await expect(tab.getByRole("heading", { level: 1, name: longName })).toBeVisible();
   await tab.getByRole("link", { name: "Configurações" }).click();
   await expect(tab.getByRole("heading", { level: 1, name: "Configurações" })).toBeVisible();
@@ -540,7 +540,7 @@ test("a tab that already left the record keeps nothing of it in hidden pages", a
   await expect(tab.getByRole("heading", { level: 1, name: "Pessoa removida" })).toBeVisible({ timeout: 15_000 });
   await expectForgotten(tab);
   await tab.goBack();
-  await expect(tab.getByRole("link", { name: other.name })).toBeVisible({ timeout: 15_000 });
+  await expect(tab.getByRole("link", { name: other.name, exact: true })).toBeVisible({ timeout: 15_000 });
   await expectForgotten(tab);
 });
 
@@ -657,17 +657,17 @@ test("who goes back to the list reads it again when the answer of an erasure is 
     }),
   );
   await open(page, "/clientes", 1280);
-  await page.getByRole("link", { name: longName }).click();
+  await page.getByRole("link", { name: longName, exact: true }).click();
   await start(page, "Anonimizar");
   await page.getByRole("dialog").getByRole("textbox").fill(longName);
   await page.getByRole("dialog").getByRole("textbox").press("Enter");
   await expect(page.getByRole("button", { name: "Anonimizando…" })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("link", { name: longName })).toBeVisible();
+  await expect(page.getByRole("link", { name: longName, exact: true })).toBeVisible();
   lose();
   await expect(page.getByText("Não deu para confirmar se foi feito. Confira em Clientes.")).toBeVisible();
-  await expect(page.getByRole("link", { name: longName })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: other.name })).toBeVisible();
+  await expect(page.getByRole("link", { name: longName, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
 });
 
 test("without the permission there is no way to these actions", async ({ page, context }) => {

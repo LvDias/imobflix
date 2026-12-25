@@ -1,3 +1,4 @@
+use super::sign_up_switch::{api, sign_up};
 use super::*;
 
 const SUSPEND: &str =
@@ -43,6 +44,34 @@ async fn an_invitation_of_a_suspended_account_answers_as_a_link_that_does_not_ex
     run(&pool, LIFT).await;
     assert_eq!(accept().await.status, StatusCode::OK);
     assert_eq!(api.count(of_nova).await, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_invitation_to_create_an_account_opens_no_closed_sign_up_while_its_account_is_suspended(
+    pool: PgPool,
+) {
+    let api = api(&pool, false).await;
+    let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+    let workspace = insert_workspace(&pool, CPF_B).await;
+    insert_member(&pool, workspace, ana, Role::Owner).await;
+    let invited = api.invite_to_create(ana, "nova@example.com").await;
+    assert_eq!(invited.status, StatusCode::CREATED);
+    let invitation = api.open_last_invitation(None).await.1.cookies;
+    let sent = api.email_gateway.sent().len();
+
+    run(&pool, SUSPEND).await;
+
+    let refused = sign_up(&api, &invitation, "nova@example.com").await;
+    let without_one = sign_up(&api, "", "nova@example.com").await;
+    assert_eq!(refused.error(), (403, "sign_up_closed", None));
+    assert_eq!(refused.body, without_one.body);
+    assert_eq!(api.email_gateway.sent().len(), sent);
+    assert_eq!(api.count("SELECT count(*) FROM auth.users").await, 1);
+
+    run(&pool, LIFT).await;
+
+    let created = sign_up(&api, &invitation, "nova@example.com").await;
+    assert_eq!(created.status, StatusCode::CREATED);
 }
 
 #[sqlx::test(migrations = "./migrations")]

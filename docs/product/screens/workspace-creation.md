@@ -9,7 +9,7 @@ Open the workspace of a verified person. It is where they land until they have o
 ## Content
 
 - `h1`: "Falta só este passo" †; the title of the tab is "Criar sua conta"
-- Text: "Você já tem o seu acesso. Agora crie a conta onde ficam seus clientes, negócios e finanças. Se alguém ajuda você, dá para convidar depois." † It never speaks of properties, which may be off. Who opened an invitation goes to it, and not here.
+- Text: "Você já tem o seu acesso. Agora crie a conta onde ficam seus clientes, negócios e finanças. Se alguém ajuda você, dá para convidar depois." † It never speaks of properties, which may be off. Who opened an invitation goes to it, and not here. An invitation only to create an account is forgotten as soon as the person has signed up, and leads here with `?convite=conta`: neither text about a received invitation shows. Limit: who leaves at this point and comes back by signing in reads them, like anybody else.
 
 | Field | Label | Notes |
 |---|---|---|
@@ -22,8 +22,8 @@ Open the workspace of a verified person. It is where they land until they have o
 - The type is a choice, not guessed, so CPF users get the numeric keypad.
 - Why we ask, right under the field: "Usamos o documento para identificar o titular e evitar contas repetidas. Ele é privado e não aparece nos anúncios."
 - Button: "Criar conta" / "Criando…"
-- Before the form, only for who has no account at all and while sign-up is open: "Recebeu um convite? Não crie outra conta: abra de novo o link do e-mail, neste navegador." † The invitation lives in the browser that opened it, and who signed up in another one arrives here. The page says it to everybody, because it does not know whether there is an invitation. Its place is kept until the answer arrives.
-- Below, separated by a border, unless the text above is there: "Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.", the link "Segurança do seu acesso" (`security-activity.md`) and the button "Sair".
+- Before the form, only for who has no account at all: "Recebeu um convite? Antes de criar a conta, abra de novo o link do e-mail, neste navegador." † The invitation lives in the browser that opened it, so who signed up in another one arrives here, and so does who was invited only to create an account and left this page before the end. The page says it to everybody, with sign-up open or closed, because it does not know whether there is an invitation nor of which kind: the text has to be true for both.
+- Below, separated by a border: the link "Segurança do seu acesso" (`security-activity.md`) and the button "Sair".
 
 ## Kind of account
 

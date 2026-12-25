@@ -4,7 +4,7 @@ import { newAccounts, type AccountKind } from "@/components/shared/account-kind"
 import { WaitingForAccount } from "@/features/customers/departure/components/my-arrivals-block";
 import { CreateWorkspacePage } from "@/features/workspace/components/create-workspace-page";
 
-type Props = { searchParams: Promise<{ tipo?: string | string[] }> };
+type Props = { searchParams: Promise<{ tipo?: string | string[]; convite?: string | string[] }> };
 
 const kinds = new Map<unknown, AccountKind>([
   ["imobiliaria", "agency"],
@@ -25,5 +25,6 @@ export default function Page({ searchParams }: Props) {
 }
 
 async function Content({ searchParams }: Props) {
-  return <CreateWorkspacePage kind={kinds.get((await searchParams).tipo)} waiting={<WaitingForAccount />} />;
+  const { tipo, convite } = await searchParams;
+  return <CreateWorkspacePage kind={kinds.get(tipo)} invited={convite === "conta"} waiting={<WaitingForAccount />} />;
 }

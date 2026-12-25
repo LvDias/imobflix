@@ -126,7 +126,7 @@ for (const width of [360, 1280]) {
     test(`the list and the new form have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
       await open(page, "/clientes", width, colorScheme);
-      await expect(page.getByRole("link", { name: longName })).toBeVisible();
+      await expect(page.getByRole("link", { name: longName, exact: true })).toBeVisible();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Novo cliente" }).click();
       const dialog = page.getByRole("dialog", { name: "Novo cliente" });
@@ -339,7 +339,7 @@ for (const width of [360, 1280]) {
       await expect(page).toHaveURL(/\/clientes\?chegada=pendentes$/);
       await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
       await expectAccessible(page, width);
-      await page.getByRole("link", { name: longName }).click();
+      await page.getByRole("link", { name: longName, exact: true }).click();
 
       const card = region(page, "Este cliente chegou de uma imobiliária");
       await expect(card.getByRole("link", { name: /^Escrever no WhatsApp/ })).toHaveAttribute(
@@ -376,7 +376,7 @@ test("Conferir goes to the record on the screen, with another one opened before"
   await page.getByRole("link", { name: "Cliente 1", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Cliente 1" })).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
-  await page.getByRole("link", { name: longName }).click();
+  await page.getByRole("link", { name: longName, exact: true }).click();
   const card = region(page, "Este cliente chegou de uma imobiliária");
   await card.getByRole("button", { name: "Conferir a base legal" }).click();
   await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();

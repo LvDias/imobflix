@@ -10,7 +10,7 @@ use crate::enterprise::value_objects::{
 };
 
 pub const MATCH_LIMIT: usize = 5;
-pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos e não pode ser removido.";
+pub const CONTACT_IN_USE: &str = "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, o titular ou um administrador pode unir os cadastros.";
 /// To who may not read a rental.
 pub const CONTACT_IS_HELD: &str =
     "Este cliente não pode ser removido agora. Peça a quem pode ver os documentos.";

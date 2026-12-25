@@ -1248,6 +1248,12 @@ describe("with deals", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
+  it("asks whether it was a sale when the property is also for rent", async () => {
+    show({ open: 0, closed: 1 }, { purpose: "sale_and_rent", status: "rented" });
+    expect(await screen.findByText(`${notice} Se foi uma venda, marque como vendido.`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Marcar como vendido" })).toBeInTheDocument();
+  });
+
   it("does not offer it with only open deals, nor to who cannot change the property", async () => {
     const { unmount } = show({ open: 2, closed: 0 });
     await screen.findByRole("button", { name: "Criar negócio" });

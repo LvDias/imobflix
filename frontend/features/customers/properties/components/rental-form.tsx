@@ -224,9 +224,13 @@ export function RentalForm({
             name="manages"
             legend="Você administra este aluguel?"
             help={
-              !rental && hasMonths && kind !== "vacation"
-                ? "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir."
-                : undefined
+              rental
+                ? undefined
+                : `${
+                    hasMonths && kind !== "vacation"
+                      ? "Com Sim, dá para controlar os pagamentos mês a mês."
+                      : "Com Sim, dá para guardar também quem recebe o aluguel e a sua taxa."
+                  } Você pode mudar a resposta depois, em Corrigir.`
             }
             options={[
               { value: "yes", label: "Sim" },
@@ -274,7 +278,11 @@ export function RentalForm({
               {rent_receiver === "broker" && <DayOfMonth name="transfer_day" label="Dia do repasse (opcional)" />}
             </>
           )}
-          <Money name="brokerage_cents" label="Comissão da locação (opcional)" />
+          <Money
+            name="brokerage_cents"
+            label="Comissão da locação (opcional)"
+            help="Não vai sozinha para o Financeiro. Quando receber, lance lá só se ela não veio pelo extrato nem está em Comissões."
+          />
         </Group>
         {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
@@ -442,13 +450,15 @@ function PeopleWhoLeave({ rental }: { rental: Rental }) {
 function Money({
   name,
   label,
+  help,
 }: {
   name: "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "fee" | "brokerage_cents";
   label: string;
+  help?: string;
 }) {
   const { formState, register } = useFormContext<RentalValues>();
   return (
-    <FormField label={label} error={formState.errors[name]?.message}>
+    <FormField label={label} help={help} error={formState.errors[name]?.message}>
       {(field) => <MoneyField {...field} {...register(name)} />}
     </FormField>
   );

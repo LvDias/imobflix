@@ -244,7 +244,7 @@ function RequestNotice({
   return (
     <Alert role="note">
       <ArrowLeftRight aria-hidden />
-      <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">
+      <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch gap-3 text-foreground">
         <h3 id={noticeId} tabIndex={-1} className="font-semibold wrap-anywhere">
           Pedido para passar o cliente para {request.to === "agency" ? "a imobiliária" : name}
         </h3>

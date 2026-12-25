@@ -113,11 +113,23 @@ describe("SessionGuard", () => {
   ])("without a workspace, GET /opened-invitation %i leads to %s", async (status, path) => {
     server.use(
       me(() => HttpResponse.json({ data: { ...user, workspace: null } })),
-      http.get("*/api/opened-invitation", () => HttpResponse.json({}, { status })),
+      http.get("*/api/opened-invitation", () => HttpResponse.json(status === 200 ? { data: { kind: "member" } } : {}, { status })),
     );
     renderGuard();
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
     expect(screen.queryByText("Página protegida")).not.toBeInTheDocument();
+  });
+
+  it.each([204, 500])("an invitation only to create an account is forgotten and leads there, also when forgetting answers %i", async (status) => {
+    const forget = vi.fn(() => new HttpResponse(null, { status }));
+    server.use(
+      me(() => HttpResponse.json({ data: { ...user, workspace: null } })),
+      http.get("*/api/opened-invitation", () => HttpResponse.json({ data: { kind: "own_account" } })),
+      http.delete("*/api/opened-invitation", forget),
+    );
+    renderGuard();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/criar-conta?convite=conta"));
+    expect(forget).toHaveBeenCalledOnce();
   });
 
   it("sends who has to accept new terms to them, and never to create an account", async () => {
@@ -216,7 +228,7 @@ describe("SessionGuard", () => {
     let calls = 0;
     server.use(
       me(() => HttpResponse.json({ data: { ...user, workspace: null } })),
-      http.get("*/api/opened-invitation", () => (++calls === 1 ? fail(500) : HttpResponse.json({}))),
+      http.get("*/api/opened-invitation", () => (++calls === 1 ? fail(500) : HttpResponse.json({ data: { kind: "member" } }))),
     );
     renderGuard();
     await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));

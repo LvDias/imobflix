@@ -710,6 +710,42 @@ async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) 
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// It was sent after the backup, so it is lost like any other, and its row fits no column of the old version.
+#[sqlx::test(migrations = false)]
+async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    run(
+        &restored,
+        "ALTER TABLE auth.invitations DROP CONSTRAINT invitations_accepted_role_check, ALTER COLUMN role SET NOT NULL",
+    )
+    .await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(
+        &pool,
+        "INSERT INTO auth.invitations (id, workspace_id, email, email_normalized, token_hash, invited_by, expires_at, created_at, updated_at) \
+         VALUES (id('i', 2), id('a', 1), 'y@example.com', 'y@example.com', 'u', id('u', 1), now() + interval '7 days', now(), now())",
+    )
+    .await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let kept: Vec<(String, bool)> =
+        sqlx::query_as("SELECT role, deleted_at IS NULL FROM auth.invitations")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(kept, [("broker".to_string(), true)]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_version_without_departures_is_refused_only_after_someone_left(pool: PgPool) {
     migrate(&pool).await.unwrap();

@@ -504,9 +504,9 @@ test.describe("the page left behind", () => {
     expect(sent[0]?.body).toMatchObject({ reason: "Banco pediu outro contrato" });
   });
 
-  for (const [what, askFor, address] of [
-    ["losing", "Perdido", "lose"],
-    ["moving", "Novo", "place"],
+  for (const [what, askFor, address, words] of [
+    ["losing", "Perdido", "lose", "Não foi possível concluir"],
+    ["moving", "Novo", "place", "Não deu para confirmar se o negócio foi movido"],
   ] as const) {
     test(`${what}: the focus goes to the failure that arrived while away`, async ({ page }) => {
       await serve(page);
@@ -526,7 +526,7 @@ test.describe("the page left behind", () => {
       answer.resolve();
       await leaving;
       const failure = sheet(page).getByRole("alert");
-      await expect(failure).toContainText("Não foi possível concluir");
+      await expect(failure).toContainText(words);
       expect(await failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
     });
   }
@@ -994,7 +994,7 @@ test.describe("the page left behind", () => {
         await goTo(page, "/configuracoes/perfil");
         state.isAway = true;
         await page.goBack();
-        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+        await expect(page.getByText("Este negócio mudou em outro lugar. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
         expect(sent).toHaveLength(0);
       });
@@ -1063,7 +1063,7 @@ test.describe("the page left behind", () => {
         answer.resolve();
         await expect(page.getByText(ending === "close" ? /^Negócio fechado\./ : /^Negócio marcado como perdido\./)).toBeVisible();
         await expect(sheet(page)).toHaveCount(0);
-        await expect(page.getByText("alterado por outra pessoa")).toHaveCount(0);
+        await expect(page.getByText("mudou em outro lugar")).toHaveCount(0);
         expect(sent).toBe(1);
       });
 
@@ -1144,7 +1144,7 @@ test.describe("the page left behind", () => {
           answer.resolve();
           if (what === "somebody ended the deal") {
             const name = ending === "close" ? "Fechar negócio" : "Marcar negócio como perdido";
-            await expect(page.getByText(`alterado por outra pessoa. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
+            await expect(page.getByText(`mudou em outro lugar. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
             await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
             await expect(sheet(page)).toHaveCount(0);
             return;

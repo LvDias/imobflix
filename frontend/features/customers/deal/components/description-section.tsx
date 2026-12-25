@@ -14,6 +14,7 @@ import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure"
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { changedHelp, changedText, SavedText, type ChangedText } from "@/features/customers/shared/components/changed-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useDealWrites, type Deal } from "../api/use-deal";
 import { descriptionSchema } from "../schemas/deal";
@@ -35,7 +36,6 @@ export function DescriptionSection({
   // The two buttons that open the form take the place of each other when the text arrives.
   const { buttonRef: editRef, shown } = useKeptFocus();
   const [start, setStart] = useState<Deal>();
-  const [reloads, setReloads] = useState(0);
   const returning = useRef(false);
   const editing = start !== undefined;
   const { reload } = useDealWrites(deal.id);
@@ -57,7 +57,6 @@ export function DescriptionSection({
     >
       {start && (
         <DescriptionForm
-          key={reloads}
           deal={start}
           title={section.title}
           askFirst={askFirst}
@@ -65,7 +64,7 @@ export function DescriptionSection({
           onReload={async () => {
             const current = await reload();
             if (current) setStart(current);
-            setReloads((count) => count + 1);
+            return current;
           }}
         />
       )}
@@ -95,7 +94,7 @@ function DescriptionForm({
   title: string;
   askFirst: AskFirst;
   onClose: () => void;
-  onReload: () => Promise<unknown>;
+  onReload: () => Promise<Deal | undefined>;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = {
@@ -109,6 +108,7 @@ function DescriptionForm({
   const [exit, setExit] = useState<string>();
   const [next, setNext] = useState<() => void>();
   const [failure, setFailure] = useState<Error>();
+  const [changed, setChanged] = useState<ChangedText>();
   const { update } = useDealWrites(deal.id);
   const saidLate = useLateFailure(undefined, { name: title, formRef });
   const form = useForm({
@@ -141,6 +141,19 @@ function DescriptionForm({
     onClose();
   });
 
+  async function readAgain() {
+    const current = await onReload();
+    if (!current) return;
+    const typed = form.getValues("description");
+    form.reset({ description: current.description ?? "" });
+    form.setValue("description", typed, { shouldDirty: true });
+    // Read again twice, the person still has to see what changed the first time.
+    setChanged((before) => changedText(deal.description, current.description) ?? before);
+    setFailure(undefined);
+    // `reset` lets go of the fields until the next render, so `setFocus` finds none.
+    textRef.current?.focus();
+  }
+
   return (
     <form
       ref={formRef}
@@ -154,10 +167,11 @@ function DescriptionForm({
         if (!isSubmitting) void submit();
       }}
     >
-      {failure && <SaveFailure error={failure} onReload={onReload} />}
-      <FormField label={title} error={errors.description?.message}>
+      {failure && <SaveFailure error={failure} onReload={readAgain} keepsTyped />}
+      <FormField label={title} help={changed && changedHelp(changed)} error={errors.description?.message}>
         {(control) => <Textarea {...control} {...form.register("description")} autoFocus className="min-h-32" />}
       </FormField>
+      <SavedText changed={changed} />
       <TermsChanged dirty={isDirty} />
       <div className="flex gap-2 large-text:flex-wrap">
         <Button type="submit" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isSubmitting}>

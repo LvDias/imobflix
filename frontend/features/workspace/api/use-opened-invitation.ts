@@ -4,6 +4,11 @@ import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
 export type OpenedInvitation = components["schemas"]["OpenedInvitationDto"];
+type Joining = Pick<OpenedInvitation, "workspace_name" | "workspace_kind" | "role">;
+export type TeamInvitation = OpenedInvitation & { [Key in keyof Joining]-?: NonNullable<Joining[Key]> };
+
+// The other kind is only to create an account of their own, and names neither the account that invited nor a role.
+export const isToJoin = (invitation: OpenedInvitation): invitation is TeamInvitation => invitation.kind === "member";
 
 function takeTokenFromUrl() {
   const token = new URLSearchParams(window.location.hash.slice(1)).get("token");

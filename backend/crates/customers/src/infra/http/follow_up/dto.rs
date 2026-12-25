@@ -81,6 +81,22 @@ pub struct FollowUpBody {
     assignee_id: Option<Uuid>,
     contact_id: Uuid,
     deal_id: Option<Uuid>,
+    seen: Option<SeenFollowUpBody>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins"
+)]
+pub struct SeenFollowUpBody {
+    action: String,
+    #[schema(format = Date)]
+    due_on: String,
+    #[schema(example = "14:30")]
+    due_time: Option<String>,
+    assignee_id: Option<Uuid>,
+    contact_id: Uuid,
+    deal_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -111,11 +127,27 @@ impl TryFrom<RegisterFollowUpBody> for RegisterFollowUpRequest {
             assignee_id: body.assignee_id,
             contact_id: body.contact_id,
             deal_id: body.deal_id,
+            seen: None,
         };
         Ok(Self {
             action_id: body.action_id,
             fields: follow_up.try_into()?,
         })
+    }
+}
+
+impl FollowUpBody {
+    pub fn take_seen(&mut self) -> Result<Option<FollowUpFields>, UseCaseError> {
+        let seen = self.seen.take().map(|seen| FollowUpBody {
+            action: seen.action,
+            due_on: seen.due_on,
+            due_time: seen.due_time,
+            assignee_id: seen.assignee_id,
+            contact_id: seen.contact_id,
+            deal_id: seen.deal_id,
+            seen: None,
+        });
+        seen.map(FollowUpFields::try_from).transpose()
     }
 }
 

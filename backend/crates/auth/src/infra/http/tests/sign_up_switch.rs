@@ -1,13 +1,13 @@
 use super::*;
 use crate::test_support::insert_agency;
 
-async fn api(pool: &PgPool, is_open: bool) -> Api {
+pub(super) async fn api(pool: &PgPool, is_open: bool) -> Api {
     let mut context = context(pool.clone());
     context.config.sign_up_open = is_open;
     Api::with(context).await
 }
 
-async fn sign_up(api: &Api, cookies: &str, email: &str) -> Reply {
+pub(super) async fn sign_up(api: &Api, cookies: &str, email: &str) -> Reply {
     let body = json!({
         "name": "Pessoa Inventada",
         "email": email,
@@ -20,7 +20,7 @@ async fn sign_up(api: &Api, cookies: &str, email: &str) -> Reply {
         .await
 }
 
-async fn confirm(api: &Api, sent_by: &Api, cookies: &str) -> Reply {
+pub(super) async fn confirm(api: &Api, sent_by: &Api, cookies: &str) -> Reply {
     let email_code = code_in(&sent_by.email_gateway.sent().pop().unwrap().text);
     let phone_code = sent_by.whatsapp_gateway.sent().pop().unwrap().1;
     let confirm = async |channel: &str, code: String| {

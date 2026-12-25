@@ -15929,7 +15929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer",
+            "description": "Every chosen line is now a settled entry, new or one that was Aguardando, and the preview is gone. Repeating it changes nothing and gives the same answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -15969,7 +15969,7 @@
             }
           },
           "409": {
-            "description": "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation",
+            "description": "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not an entry that can be settled and is suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation",
             "content": {
               "application/json": {
                 "schema": {
@@ -15979,7 +15979,7 @@
             }
           },
           "422": {
-            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too",
+            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an entry to settle, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too",
             "content": {
               "application/json": {
                 "schema": {
@@ -17932,7 +17932,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "conflict: already completed; refused, with the message to show: it is no longer as in seen",
             "content": {
               "application/json": {
                 "schema": {
@@ -18271,6 +18271,7 @@
         ],
         "operationId": "createInvitation",
         "requestBody": {
+          "description": "Without kind, it is member, which needs role. With own_account, role is ignored",
           "content": {
             "application/json": {
               "schema": {
@@ -18312,7 +18313,7 @@
             }
           },
           "422": {
-            "description": "Invalid email or role, already a member or already invited",
+            "description": "Invalid email or role, already a member or already invited, or an agency that invites to create an account (kind)",
             "content": {
               "application/json": {
                 "schema": {
@@ -20693,7 +20694,7 @@
             }
           },
           "404": {
-            "description": "None opened, or it can no longer be used",
+            "description": "None opened, it can no longer be used, or it is only to create an account",
             "content": {
               "application/json": {
                 "schema": {
@@ -34387,7 +34388,7 @@
       },
       "ChosenLineBody": {
         "type": "object",
-        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id",
+        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id",
         "required": [
           "number",
           "situation"
@@ -35030,7 +35031,7 @@
       },
       "ConfirmedStatementDto": {
         "type": "object",
-        "description": "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed",
+        "description": "entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed",
         "required": [
           "entries",
           "settled_entries",
@@ -36557,6 +36558,9 @@
         "properties": {
           "email": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
@@ -41775,6 +41779,16 @@
               "null"
             ],
             "example": "14:30"
+          },
+          "seen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenFollowUpBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -42287,10 +42301,11 @@
       },
       "InvitationDto": {
         "type": "object",
+        "description": "role comes only with the kind member",
         "required": [
           "id",
           "email",
-          "role",
+          "kind",
           "expires_at",
           "is_expired"
         ],
@@ -42309,10 +42324,28 @@
           "is_expired": {
             "type": "boolean"
           },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
+          },
           "role": {
-            "$ref": "#/components/schemas/RoleDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
+      },
+      "InvitationKindDto": {
+        "type": "string",
+        "description": "member: to join this account, with a role. own_account: only to create an account of their own",
+        "enum": [
+          "member",
+          "own_account"
+        ]
       },
       "InvitationListResponse": {
         "type": "object",
@@ -44499,12 +44532,10 @@
       },
       "OpenedInvitationDto": {
         "type": "object",
-        "description": "rule comes only in an agency that has a deadline: what the caller has to accept before joining",
+        "description": "With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining",
         "required": [
           "id",
-          "workspace_name",
-          "workspace_kind",
-          "role",
+          "kind",
           "viewer"
         ],
         "properties": {
@@ -44512,8 +44543,18 @@
             "type": "string",
             "format": "uuid"
           },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
+          },
           "role": {
-            "$ref": "#/components/schemas/RoleDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rule": {
             "oneOf": [
@@ -44529,10 +44570,20 @@
             "$ref": "#/components/schemas/InvitationViewerDto"
           },
           "workspace_kind": {
-            "$ref": "#/components/schemas/WorkspaceKindDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "workspace_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -52979,6 +53030,49 @@
           }
         }
       },
+      "SeenFollowUpBody": {
+        "type": "object",
+        "description": "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins",
+        "required": [
+          "action",
+          "due_on",
+          "contact_id"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "14:30"
+          }
+        }
+      },
       "SeenInstallmentBody": {
         "type": "object",
         "description": "expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line",
@@ -53542,19 +53636,24 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
           "description",
           "amount",
           "kind",
-          "status"
+          "status",
+          "can_settle"
         ],
         "properties": {
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "can_settle": {
+            "type": "boolean",
+            "description": "Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan."
           },
           "date": {
             "type": "string",
@@ -53572,7 +53671,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/EntryStatusDto",
-            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day, and nothing here settles it, except an awaited_commission. Never cancelled. An invoice is always settled."
+            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled."
           }
         }
       },

@@ -3,7 +3,9 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::{FollowUpFields, FollowUpView, assignee_without_access, scope_of_assignee};
+use super::{
+    FollowUpFields, FollowUpView, assignee_without_access, changed_elsewhere, scope_of_assignee,
+};
 use crate::application::audit::follow_up_event;
 use crate::application::ports::MemberDirectory;
 use crate::application::repositories::traits::FollowUpRepository;
@@ -11,6 +13,8 @@ use crate::application::repositories::traits::FollowUpRepository;
 pub struct UpdateFollowUpRequest {
     pub id: Uuid,
     pub fields: FollowUpFields,
+    /// What was on the screen when the person started to edit. A page opened before this existed sends none.
+    pub seen: Option<FollowUpFields>,
 }
 
 pub struct UpdateFollowUpResponse {
@@ -51,14 +55,15 @@ impl UpdateFollowUpUseCase {
         let (old, chosen) = (before.data(), request.fields.assignee_id);
         let after = before.updated(request.fields.into_data(&members, Some(old.assignee_id))?)?;
         let new = after.data();
+        let view = FollowUpView::new(actor, record.clone(), &members);
+        let is_compared = request.seen.is_some();
+        // The same save sent again finds itself done, and changes nothing.
+        if after != *before && request.seen.is_some_and(|seen| seen != view.fields()) {
+            return Err(changed_elsewhere());
+        }
         let is_same_assignment = (old.contact_id, old.deal_id, old.assignee_id)
             == (new.contact_id, new.deal_id, new.assignee_id);
-        if chosen.is_some()
-            && is_same_assignment
-            && FollowUpView::new(actor, record.clone(), &members)
-                .assignee
-                .is_none()
-        {
+        if chosen.is_some() && is_same_assignment && view.assignee.is_none() {
             return Err(assignee_without_access(new.deal_id));
         }
         if after != *before {
@@ -66,7 +71,7 @@ impl UpdateFollowUpUseCase {
             let assignee = scope_of_assignee(actor, &members, after.data());
             record = self
                 .follow_up_repository
-                .update(actor.into(), assignee, before, &after, &event)
+                .update(actor.into(), assignee, before, &after, is_compared, &event)
                 .await?;
         }
 
@@ -118,7 +123,14 @@ mod tests {
                 due_time: data.due_time,
             };
             let result = use_case
-                .handle(actor, UpdateFollowUpRequest { id, fields })
+                .handle(
+                    actor,
+                    UpdateFollowUpRequest {
+                        id,
+                        fields,
+                        seen: None,
+                    },
+                )
                 .await;
             result.map_err(|error| error.status().as_u16())
         };
@@ -146,7 +158,11 @@ mod tests {
             due_time: data.due_time,
         };
         let id = orphan.id();
-        let request = UpdateFollowUpRequest { id, fields };
+        let request = UpdateFollowUpRequest {
+            id,
+            fields,
+            seen: None,
+        };
         let kept = use_case.handle(&writer, request).await.unwrap().data;
         assert_eq!(kept.assignee, None);
         assert_eq!(kept.record.follow_up.data().assignee_id, Some(left.user_id));

@@ -71,12 +71,14 @@ pub trait FollowUpRepository: Send + Sync {
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError>;
 
+    /// With `is_compared`, refused when the row is no longer as in `before`.
     async fn update(
         &self,
         scope: Scope,
         assignee: Option<Scope>,
         before: &FollowUp,
         after: &FollowUp,
+        is_compared: bool,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError>;
 

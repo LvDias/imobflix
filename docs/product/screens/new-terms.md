@@ -45,3 +45,5 @@ Card "Termos e privacidade", always with the links "Termos de uso" and "Polític
 ## In the browser tests
 
 `/componentes/novos-termos` shows the page with example lines, because the real list is empty.
+
+Against the real API, `e2e-stack/new-terms.spec.ts` starts one more API with a version in force, over the same database: whoever signed up on the API of the web did not accept it. The version is added to `legalVersions` only in the files that the browser of the test receives, so its two texts do not open there.

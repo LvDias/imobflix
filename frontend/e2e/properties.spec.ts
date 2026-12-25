@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
+import { expectColumnsFit, expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
@@ -478,6 +478,15 @@ for (const width of [320, 1280]) {
   });
 }
 
+for (const width of [1280, 1440]) {
+  test(`the wider side column leaves the values and the history whole at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, `/imoveis/${id(1)}`, width);
+    await expect(page.getByText("Localização alterada")).toBeVisible();
+    await expectColumnsFit(page);
+  });
+}
+
 test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
   const { sent } = await serve(page);
   await open(page, "/imoveis", 1280);
@@ -894,7 +903,9 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of the list, its filters and the form is lost", async ({ page }) => {
     await open(page, "/imoveis", 320);
     await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expect(page.getByText("Os vendidos, alugados e fora do mercado não aparecem aqui.")).toBeVisible();
     await expectNothingLost(page);
+    await expectInReach(page.getByRole("button", { name: "Ver todos" }));
     await page.getByRole("button", { name: "Filtros" }).click();
     await expect(sheet(page, "Filtros")).toBeVisible();
     await expectNothingLost(page);

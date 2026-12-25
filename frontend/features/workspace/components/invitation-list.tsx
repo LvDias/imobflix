@@ -55,9 +55,12 @@ export function InvitationList({
               <TableRow key={invitation.id} className="h-13">
                 <TableCell className="break-all whitespace-normal">{invitation.email}</TableCell>
                 <TableCell>
-                  <Badge variant="secondary">{roles[invitation.role].label}</Badge>
+                  <Badge variant="secondary">{purposeOf(invitation)}</Badge>
                 </TableCell>
-                <TableCell className="tabular-nums">{validity(invitation)}</TableCell>
+                <TableCell className="whitespace-normal tabular-nums">
+                  {validity(invitation)}
+                  <StaysNote invitation={invitation} />
+                </TableCell>
                 <TableCell>
                   <div className="flex justify-end gap-2">
                     <InvitationActions invitation={invitation} {...shared} />
@@ -75,9 +78,12 @@ export function InvitationList({
             <Card className="gap-2 p-4">
               <div className="flex items-start justify-between gap-2 large-text:flex-wrap">
                 <p className="font-semibold break-all">{invitation.email}</p>
-                <Badge variant="secondary">{roles[invitation.role].label}</Badge>
+                <Badge variant="secondary">{purposeOf(invitation)}</Badge>
               </div>
-              <p className="text-sm text-muted-foreground tabular-nums">{validity(invitation)}</p>
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {validity(invitation)}
+                <StaysNote invitation={invitation} />
+              </p>
               <InvitationActions invitation={invitation} {...shared} />
             </Card>
           </li>
@@ -85,6 +91,14 @@ export function InvitationList({
       </ul>
     </>
   );
+}
+
+const purposeOf = ({ role }: Invitation) => (role ? roles[role].label : "Para criar conta");
+
+// The API never tells that it was used: it would say whether that e-mail has an account.
+function StaysNote({ invitation: { kind } }: { invitation: Invitation }) {
+  if (kind !== "own_account") return null;
+  return <span className="block text-xs text-muted-foreground">Fica aqui até ser cancelado. Não sabemos avisar se já foi usado.</span>;
 }
 
 function validity({ is_expired, expires_at }: Invitation) {

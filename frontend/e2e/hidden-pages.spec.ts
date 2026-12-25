@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request as Sent, Response as Answer } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
@@ -321,7 +321,7 @@ test.describe("only the hidden page has the element", () => {
       await page.goto("/negocios");
       const add = page.getByRole("button", { name: "Adicionar participante" }).filter({ visible: true });
       if (inOther) {
-        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).click();
+        await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).click();
         await expect(add).toBeVisible();
         await page.goBack();
         await expect(title(page, "Negócios")).toBeVisible();
@@ -613,7 +613,7 @@ test.describe("getElementById asks whether the form is still here", () => {
       await expect(notice).toContainText(elsewhere);
       await page.goBack();
       await expect(title(page, "Clientes")).toBeVisible();
-      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
       await expect(page.locator("h1").filter({ visible: true })).toHaveText("Bia Teste");
       await expect(notice).toContainText(says);
       await expect(notice).toContainText(elsewhere);
@@ -665,7 +665,7 @@ test.describe("the sheets are outside the pages, in the order they were opened",
         special: (path) => (path === "stages" && isFailing ? { status: 404, json: {} } : undefined),
       });
       await page.goto("/negocios");
-      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).click();
+      await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).click();
       const add = page.getByRole("button", { name: "Adicionar participante" });
       await expect(add).toBeVisible();
       if (leftOpen) {
@@ -770,7 +770,7 @@ test.describe("a record that the API does not give any more on the way back", ()
       await expect(lost(page)).toHaveCount(typedIn === "Bia Teste" ? 1 : 0);
       if (typedIn === "Bia Teste") return;
       await page.getByRole("link", { name: "Ver clientes" }).click();
-      await page.getByRole("link", { name: "Leo Teste" }).filter({ visible: true }).click();
+      await page.getByRole("link", { name: "Leo Teste", exact: true }).filter({ visible: true }).click();
       await expect(title(page, "Cliente")).toBeVisible();
       await page.waitForTimeout(200);
       await expect(page.locator("#contato").filter({ visible: true })).toHaveCount(0);
@@ -817,7 +817,7 @@ test.describe("a record that the API does not give any more on the way back", ()
       },
     });
     await page.goto("/negocios");
-    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).click();
+    await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).click();
     await page.getByRole("button", { name: "Mover para" }).click();
     await editing(page).getByRole("radio", { name: "Perdido" }).click();
     await editing(page).getByRole("button", { name: "Mover", exact: true }).click();
@@ -899,7 +899,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await page.clock.install();
       await serve(page, { special });
       await page.goto(list);
-      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
       await expect(title(page, "Bia Teste")).toBeVisible();
       await press(page, name);
       const box = page.getByRole("textbox", { name: field, exact: typeof field === "string" }).filter({ visible: true }).first();
@@ -937,7 +937,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
         await page.clock.install();
         await serve(page, { special });
         await page.goto(list);
-        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+        await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
         await press(page, name);
         const box = sheet(page).getByLabel(field, { exact: true });
         await box.click();
@@ -1076,21 +1076,26 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     expect(sent).toHaveLength(1);
   });
 
-  // Answers `lose`: from then on the person does not see documents.
+  // Answers `lose`: from then on the person does not see documents. A page that is shown again reads the person too, and that
+  // answer may still arrive after the loss, with the access from before: `isTold` knows the ones that tell it.
   async function seeDocuments(page: Page) {
     let isAllowed = true;
+    const telling = new Set<Sent>();
+    const isTold = (response: Answer) => telling.has(response.request());
     await page.route("**/api/me", async (route) => {
       if (isAllowed) return route.fallback();
+      telling.add(route.request());
       const workspace = { ...owner.workspace, name: "Imobiliária Exemplo", kind: "agency", role: caio.role, permissions: ["customer:read", "customer:write"] };
       const workspaces = [{ id: workspace.id, name: workspace.name, kind: "agency", role: caio.role }];
       return route.fulfill({ json: { data: { ...owner, workspaces, workspace } } });
     });
-    return async () => {
+    const lose = async () => {
       isAllowed = false;
-      const read = page.waitForResponse("**/api/me");
+      const read = page.waitForResponse(isTold);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await read;
     };
+    return Object.assign(lose, { isTold });
   }
   const noAccess = "Você não tem mais acesso aos documentos.";
   const link = "https://exemplo.com/contrato";
@@ -1108,17 +1113,19 @@ test.describe("what was typed is there after more minutes than the cache keeps",
           await serve(page, { special });
           const lose = await seeDocuments(page);
           await page.goto(list);
-          await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+          await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
           await expect(title(page, "Bia Teste")).toBeVisible();
           await press(page, name);
           const box = sheet(page).getByLabel(field);
           await expect(box).toBeVisible();
           if (isTyped) await box.fill(text);
           // Whoever comes back before the tab acts on the new access finds the page as it was. The list tells that it did:
-          // it is read when the person goes to it, and once more then.
-          const listIsRead = async () => {
+          // it is read when the person goes to it, and once more then. The focus reads it too, before the access is known:
+          // only a reading that leaves after the answer about the person counts.
+          let isKnown = false;
+          const listIsRead = async (isReady = () => true) => {
             if (how !== "on the way back" || isLost) return;
-            await page.waitForRequest((request) => new URL(request.url()).pathname === "/api/contacts");
+            await page.waitForRequest((request) => isReady() && new URL(request.url()).pathname === "/api/contacts");
           };
           const arrived = listIsRead();
           if (how === "on the way back") {
@@ -1126,7 +1133,10 @@ test.describe("what was typed is there after more minutes than the cache keeps",
             await expect(page).toHaveURL(new RegExp(`${list}$`));
           }
           await arrived;
-          const acted = listIsRead();
+          page.on("response", (response) => {
+            if (lose.isTold(response)) isKnown = true;
+          });
+          const acted = listIsRead(() => isKnown);
           await lose();
           await acted;
           if (how === "on the way back") await page.goForward();
@@ -1174,7 +1184,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
           });
           const lose = await seeDocuments(page);
           await page.goto(list);
-          await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+          await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
           await expect(title(page, "Bia Teste")).toBeVisible();
           await press(page, "Remover documento-teste.pdf");
           await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).click();
@@ -1228,7 +1238,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     test(`${kind}, no network: the notice has no button`, async ({ page, context }) => {
       await serve(page);
       await page.goto(list);
-      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
       await expect(title(page, "Bia Teste")).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${list}$`));
@@ -1248,7 +1258,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await page.clock.install();
       await serve(page);
       await page.goto(list);
-      await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+      await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
       await expect(title(page, "Bia Teste")).toBeVisible();
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${list}$`));
@@ -1279,7 +1289,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
               : special(asked, method, query),
         });
         await page.goto(list);
-        await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+        await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
         await press(page, panel.name);
         const box = sheet(page).getByLabel(panel.field, { exact: true });
         await box.fill(typed);
@@ -1316,7 +1326,7 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     await page.clock.install();
     await serve(page, { special });
     await page.goto("/clientes");
-    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
     await page.getByRole("link", { name: "Novo negócio" }).filter({ visible: true }).click();
     const box = sheet(page).getByLabel("Imóvel (opcional)", { exact: true });
     await box.fill(typed);
@@ -1380,7 +1390,7 @@ for (const width of [320, 1280]) {
     await page.bringToFront();
     await page.waitForTimeout(500);
     await expect(lost).toHaveCount(0);
-    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
     await expect(title(page, "Bia Teste")).toBeVisible();
     await expect(lost).toHaveCount(1);
     await expect(lost).toBeInViewport({ ratio: 1 });
@@ -1396,7 +1406,7 @@ test("text typed in the page itself, and Voltar after somebody left the agency: 
   });
   await serve(page, { reader: ana });
   await page.goto("/negocios");
-  await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+  await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "Adicionar descrição" }).click();
   await page.locator("[data-slot=description-form] textarea").pressSequentially("Texto digitado");
   await page.evaluate(() => new BroadcastChannel("customer-erasure").postMessage({ id: "", reason: "departed" }));
@@ -1746,7 +1756,7 @@ test.describe("a customer that this tab already knows to be gone does not come b
     await failed;
     await page.keyboard.press("Escape");
     await goTo(page, "Clientes");
-    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(new RegExp(uuid("b1")));
     await page.waitForTimeout(500);
     await expectNothingOf(page, "Bia Teste");
@@ -1765,7 +1775,7 @@ test.describe("a customer that this tab already knows to be gone does not come b
       },
     });
     await page.goto("/clientes");
-    const listed = page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true });
+    const listed = page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true });
     await expect(listed).toHaveCount(1);
     await goTo(page, "Negócios");
     await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
@@ -2144,7 +2154,7 @@ test.describe("an answer that arrives with the page left behind", () => {
       },
     });
     await page.goto(list);
-    await page.getByRole("link", { name: "Bia Teste" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Bia Teste", exact: true }).filter({ visible: true }).first().click();
     if (name === "Editar Contato") await press(page, name);
     if (name === "Descrição") await press(page, "Adicionar descrição");
     const box = page.getByRole("textbox", { name: label, exact: true }).filter({ visible: true });

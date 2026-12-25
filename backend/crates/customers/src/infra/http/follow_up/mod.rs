@@ -150,7 +150,7 @@ async fn register_follow_up(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Already completed", body = ErrorBody),
+        (status = 409, description = "conflict: already completed; refused, with the message to show: it is no longer as in seen", body = ErrorBody),
         (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id", body = ErrorBody),
     )
 )]
@@ -161,11 +161,12 @@ async fn update_follow_up(
     body: Result<Json<FollowUpBody>, JsonRejection>,
 ) -> Result<Json<FollowUpResponse>, UseCaseError> {
     let id = follow_up_id(id)?;
-    let Json(body) = body?;
+    let Json(mut body) = body?;
+    let seen = body.take_seen()?;
     let fields = body.try_into()?;
     let response = state
         .update
-        .handle(&actor, UpdateFollowUpRequest { id, fields })
+        .handle(&actor, UpdateFollowUpRequest { id, fields, seen })
         .await?;
     Ok(Json(response.data.into()))
 }

@@ -5,7 +5,7 @@ import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { dealCounts } from "./deal-counts";
-import { expectNothingLost, largeText, settled } from "./large-text";
+import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
 
@@ -164,7 +164,7 @@ const members: Schemas["MemberDto"][] = [
   { ...caio, email: `${"endereco.muito.longo.".repeat(3)}@exemplo.com`, role: "broker", finance_granted: true, is_current_user: false },
 ];
 const invitations: Schemas["InvitationDto"][] = [
-  { id: id(62), email: "davi@exemplo.com", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+  { id: id(62), email: "davi@exemplo.com", kind: "member", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
 ];
 
 const category = { id: id(70), name: "Marketing e anúncios em portais de imóveis de todo o estado" };
@@ -588,6 +588,60 @@ for (const [path, name, route, doubt] of [
   });
 }
 
+const elsewhere = "Texto que o outro aparelho salvou antes, também comprido, com condomínio e financiamento. ".repeat(3).trim();
+
+for (const { path, route, opener, field, before, kept, record } of [
+  {
+    path: "/clientes/",
+    route: "contacts",
+    opener: "Editar Perfil e origem",
+    field: "Anotações (opcional)",
+    before: contact.notes,
+    kept: "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas.",
+    record: { ...contact, version: 2, notes: elsewhere },
+  },
+  {
+    path: "/negocios/",
+    route: "deals",
+    opener: "Editar Descrição",
+    field: "Descrição",
+    before: deal.description,
+    kept: "O que você digitou continua aqui.",
+    record: { ...deal, version: 2, description: elsewhere },
+  },
+]) {
+  test(`large text loses nothing when another device saved first: ${opener}`, async ({ page }) => {
+    await open(page, `${path}${record.id}`);
+    await page.route(`**/api/${route}/${record.id}`, (request) =>
+      request.request().method() === "GET"
+        ? request.fulfill({ json: { data: record } })
+        : request.fulfill({ status: 409, json: { error: { code: "conflict", message: "Mudou", field: null } } }),
+    );
+    await page.getByRole("button", { name: opener, exact: true }).click();
+    const text = page.getByRole("textbox", { name: field, exact: true });
+    await expect(text).toHaveValue(before ?? "");
+    await text.fill(reason);
+    if (route === "contacts") await page.getByLabel("Base legal").selectOption("consent");
+    const form = page.locator("form").filter({ has: text });
+    const save = form.getByRole("button", { name: "Salvar", exact: true });
+    await save.click();
+    const again = page.getByRole("button", { name: "Recarregar", exact: true });
+    await expect(again).toHaveAccessibleDescription(kept);
+    await expect(page.locator("[data-slot=save-failure]")).toBeFocused();
+    await expectNothingLost(page, again);
+    await expectAccessible(page, 320);
+
+    await again.click();
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue(reason);
+    await expect(text).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    await expect(form.getByText("Salvo agora", { exact: true })).toBeVisible();
+    await expect(form.getByText(elsewhere, { exact: true })).toBeVisible();
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
+  });
+}
+
 const other: Schemas["ContactDto"] = {
   ...contact,
   id: id(32),
@@ -1005,7 +1059,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission", status: "pending" } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission", status: "pending", can_settle: true } }),
     line(3, { situation: "already_imported", date: "2026-12-01" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
@@ -1192,6 +1246,7 @@ test("large text loses nothing in Redefinir senha", async ({ page }) => {
 
 const invitation: Schemas["OpenedInvitationDto"] = {
   id: id(130),
+  kind: "member",
   workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
   workspace_kind: "individual",
   role: "assistant",
@@ -1217,49 +1272,17 @@ for (const [viewer, name] of [["recipient", "Aceitar convite"], ["other_email", 
   });
 }
 
-// The place of the warning is kept while the answer is on the way: with sign-up open nothing moves, and closed it goes away.
-for (const isOpen of [true, false]) {
-  test(`large text loses nothing in Falta só este passo, with a slow answer and sign-up ${isOpen ? "open" : "closed"}`, async ({ page }) => {
-    await largeText(page);
-    const answer = Promise.withResolvers<void>();
-    await page.route("**/api/me", (route) => route.fulfill({ json: { data: withoutAccount } }));
-    await page.route("**/api/opened-invitation", (route) =>
-      route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } }),
-    );
-    await page.route("**/api/sign-ups", async (route) => {
-      await answer.promise;
-      await route.fulfill({ json: { data: { open: isOpen } } });
-    });
-    const asked = page.waitForRequest("**/api/sign-ups");
-    await page.goto("/criar-conta");
-    await asked;
-    const [name, document] = [page.getByLabel("Nome da conta"), page.getByLabel("CPF", { exact: true })];
-    await expect(name).toHaveValue(owner.name);
-    await settled(page);
-    const warning = page.getByText(/^Recebeu um convite\? Não crie outra conta/);
-    const below = page.getByText(/^Recebeu um convite\? Abra o link/);
-    await expect(warning).toHaveCount(1);
-    await expect(warning).toBeHidden();
-    // From the title: typing scrolls the page.
-    const distance = async () => (await name.boundingBox())!.y - (await page.locator("h1").boundingBox())!.y;
-    const before = await distance();
-    await document.pressSequentially("529982");
-    answer.resolve();
-
-    if (isOpen) {
-      await expect(warning).toBeVisible();
-      await expect(below).toHaveCount(0);
-      expect(await distance()).toBeCloseTo(before, 0);
-    } else {
-      await expect(warning).toHaveCount(0);
-      await expect(below).toBeVisible();
-      expect(await distance()).toBeLessThan(before);
-    }
-    await expect(document).toHaveValue("529.982");
-    await expect(document).toBeFocused();
-    await expectNothingLost(page, button(page, "Criar conta"));
-  });
-}
+test("large text loses nothing in Falta só este passo", async ({ page }) => {
+  await largeText(page);
+  await page.route("**/api/me", (route) => route.fulfill({ json: { data: withoutAccount } }));
+  await page.route("**/api/opened-invitation", (route) =>
+    route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } }),
+  );
+  await page.goto("/criar-conta");
+  await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
+  await expect(page.getByText(/^Recebeu um convite\? Antes de criar a conta/)).toBeVisible();
+  await expectNothingLost(page, button(page, "Criar conta"));
+});
 
 const newTerms = { version: "1.1", effective_on: "2027-01-15", owns_an_account: true };
 const ofTerms: typeof answers = [

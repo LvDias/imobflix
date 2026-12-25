@@ -56,7 +56,7 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    ./backup.sh
    ```
 
-6. **The warnings by e-mail.** In Resend, create a key only for this, with **Sending access** and restricted to the domain of the e-mails. Never use a full-access key, nor the one Imobflix uses. An e-mail arrives when a backup fails: at once, or some 15 minutes later when the storage of the backup is not reached, because restic insists before it gives up (14.2 minutes in the rehearsal of 2026-12-25). A summary with the last seven copies arrives **every Monday**. To test the key, write a letter in the place of the number of `KEEP_DAYS` and run `./backup.sh`: it must refuse, and the e-mail must arrive. Then put it back.
+6. **The warnings by e-mail.** In Resend, create a key only for this, with **Sending access** and restricted to the domain of the e-mails. Never use a full-access key, nor the one Imobflix uses. An e-mail arrives when a backup fails: at once, or some 15 minutes later when the storage of the backup is not reached, because restic insists before it gives up (14.2 minutes in the rehearsal of 2026-12-25). A summary with the last seven copies arrives **every Monday**. To test the key, write a letter in the place of the number of `KEEP_DAYS` and run `./backup.sh`: it must refuse, and the e-mail must arrive. Then put it back. **Do this test every time `backup.env` changes:** with `ALERT_EMAIL`, `EMAIL_FROM` or `RESEND_API_KEY` misspelled the backup still runs, and a failure tells nobody. With `KEEP_DAYS` misspelled, the test does not refuse and the old copies never expire, with no warning.
 7. Every day at 03:30, in the time of the server:
 
    ```

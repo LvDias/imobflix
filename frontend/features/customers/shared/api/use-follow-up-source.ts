@@ -38,7 +38,8 @@ export function useFollowUpSource(): FollowUpSource {
     searchContacts,
     openDeals,
     create: (values, action_id) => settle(api.POST("/api/follow-ups", { body: { ...values, action_id } })),
-    update: (id, body) => settle(api.PUT("/api/follow-ups/{id}", { params: { path: { id } }, body })),
+    update: (id, values, seen) =>
+      settle(api.PUT("/api/follow-ups/{id}", { params: { path: { id } }, body: { ...values, seen } })),
     complete: (id, result) =>
       settle(api.POST("/api/follow-ups/{id}/complete", { params: { path: { id } }, body: result ?? {} })),
     remove: (id) => settle(api.DELETE("/api/follow-ups/{id}", { params: { path: { id } } })),

@@ -11,7 +11,7 @@ use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
 use crate::enterprise::entities::{
-    AWAITED_COMMISSION_DAYS, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
+    AWAITED_COMMISSION_DAYS, Entry, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
     StatementHistory, StatementImport, StatementLine,
 };
 use crate::enterprise::value_objects::StatementFormat;
@@ -115,8 +115,9 @@ async fn read_history(
         .movements()
         .map(|movement| movement.cents.abs())
         .collect();
-    let imported: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
-        "SELECT line.entry_id, line.bank_id, line.posted_on, line.signed_cents \
+    let imported: Vec<(Uuid, String, Date, i64, bool)> = sqlx::query_as(
+        "SELECT line.entry_id, line.bank_id, line.posted_on, line.signed_cents, \
+         entry.status = 'pending' \
          FROM finance.imported_lines AS line \
          JOIN finance.entries AS entry ON entry.id = line.entry_id \
          WHERE line.workspace_id = $1 AND line.book_id = $2 AND line.account_id = $3 \
@@ -128,7 +129,7 @@ async fn read_history(
     .bind(&bank_ids)
     .fetch_all(&mut *conn)
     .await?;
-    let entries = sqlx::query_as::<_, EntryRow>(concat!(
+    let mut entries = sqlx::query_as::<_, EntryRow>(concat!(
         "SELECT ",
         entry_columns!(),
         " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
@@ -152,7 +153,17 @@ async fn read_history(
     .await?
     .into_iter()
     .map(TryInto::try_into)
-    .collect::<Result<_, UseCaseError>>()?;
+    .collect::<Result<Vec<Entry>, UseCaseError>>()?;
+    let waiting: Vec<Uuid> = imported
+        .iter()
+        .filter(|(id, .., is_pending)| {
+            *is_pending && !entries.iter().any(|entry| entry.id() == *id)
+        })
+        .map(|(id, ..)| *id)
+        .collect();
+    if !waiting.is_empty() {
+        entries.extend(read_waiting(conn, statement, &waiting).await?);
+    }
     let invoices: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
         "SELECT payment.id, card.name, payment.paid_on, sum(entry.amount_cents)::bigint \
          FROM finance.cards AS card JOIN finance.invoice_payments AS payment \
@@ -175,7 +186,7 @@ async fn read_history(
     Ok(StatementHistory {
         imported: imported
             .into_iter()
-            .map(|(entry_id, bank_id, date, cents)| ImportedLine {
+            .map(|(entry_id, bank_id, date, cents, _)| ImportedLine {
                 entry_id,
                 bank_id,
                 date,
@@ -193,6 +204,30 @@ async fn read_history(
             })
             .collect(),
     })
+}
+
+/// Of any date: what came from a line of this file and waits again.
+async fn read_waiting(
+    conn: &mut PgConnection,
+    statement: &StatementImport,
+    ids: &[Uuid],
+) -> Result<Vec<Entry>, UseCaseError> {
+    sqlx::query_as::<_, EntryRow>(concat!(
+        "SELECT ",
+        entry_columns!(),
+        " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
+         AND (account_id = $3 OR account_id IS NULL) AND id = ANY ($4) \
+         AND status = 'pending' AND card_id IS NULL AND deleted_at IS NULL ORDER BY id"
+    ))
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .bind(statement.account_id)
+    .bind(ids)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .map(TryInto::try_into)
+    .collect()
 }
 
 async fn read_full_until(
@@ -247,6 +282,14 @@ async fn insert_imported(
     imported: &[ImportedLine],
 ) -> Result<(), UseCaseError> {
     let entry_ids: Vec<Uuid> = imported.iter().map(|line| line.entry_id).collect();
+    // An entry that waited again still has the line it came from.
+    sqlx::query(
+        "DELETE FROM finance.imported_lines WHERE workspace_id = $1 AND entry_id = ANY ($2)",
+    )
+    .bind(statement.workspace_id)
+    .bind(&entry_ids)
+    .execute(&mut *conn)
+    .await?;
     let bank_ids: Vec<&str> = imported.iter().map(|line| line.bank_id.as_str()).collect();
     let days: Vec<Date> = imported.iter().map(|line| line.date).collect();
     let cents: Vec<i64> = imported.iter().map(|line| line.cents).collect();

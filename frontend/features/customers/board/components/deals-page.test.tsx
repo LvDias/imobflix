@@ -280,9 +280,9 @@ describe("DealsPage", () => {
   });
 
   it.each([
-    [{ status: 409, code: "conflict", message: "x" }, /alterado por outra pessoa/],
+    [{ status: 409, code: "conflict", message: "x" }, /mudou em outro lugar/],
     [{ status: 409, code: "refused", message: "Reabra o negócio antes de mover." }, "Reabra o negócio antes de mover."],
-    [{ status: 500, code: "internal", message: "x" }, /Não foi possível mover/],
+    [{ status: 500, code: "internal", message: "x" }, "Não deu para confirmar se o negócio foi movido. Confira a etapa antes de repetir."],
   ])("puts the card back when the API answers %o", async (answer, text) => {
     refusal = answer;
     open();
@@ -323,6 +323,35 @@ describe("DealsPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("reads the board again after a move without an answer, and the second try blames nobody", async () => {
+    let isMoved = false;
+    server.use(
+      http.post("*/api/deals/:id/place", () => {
+        if (isMoved) return HttpResponse.json({ error: { code: "conflict", message: "x", field: null } }, { status: 409 });
+        isMoved = true;
+        return HttpResponse.error();
+      }),
+    );
+    const read = vi.fn();
+    server.events.on("request:start", ({ request }) => {
+      if (new URL(request.url).pathname === "/api/deals/board") read();
+    });
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const sheet = within(screen.getByRole("dialog"));
+    await userEvent.click(sheet.getByRole("radio", { name: "Visita" }));
+    read.mockClear();
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o negócio foi movido. Verifique sua conexão e toque de novo em Mover, sem mudar nada: ele não será movido duas vezes.",
+    );
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    expect(await screen.findByText("Este negócio mudou em outro lugar. O quadro já mostra a versão atual.")).toBeInTheDocument();
+    server.events.removeAllListeners();
+  });
+
   it("gives the reason of a refused move, in the sheet and after it was closed", async () => {
     const { held, release } = heldRequest();
     let late = false;
@@ -354,7 +383,13 @@ describe("DealsPage", () => {
     await stageRegion("Visita");
     await userEvent.click(button("Mover negócio de Cliente a"));
     const title = "Mover negócio";
-    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
+    await expectFailureAfterDiscarding(screen.getByRole("dialog"), {
+      send: "Mover",
+      asks: false,
+      title,
+      release,
+      unconfirmed: "Não deu para confirmar se o negócio foi movido. Confira a etapa antes de repetir.",
+    });
   });
 
   it("keeps the sheet of another deal open when a move left behind ends", async () => {
@@ -390,11 +425,11 @@ describe("DealsPage", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
     await hidePage(true);
     release();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/negócio foi movido\. Confira a etapa/)).toBeInTheDocument();
     expect(screen.queryByText(/depois que você fechou/)).not.toBeInTheDocument();
     await hidePage(false);
     const sheet = within(screen.getByRole("dialog"));
-    expect(sheet.getByRole("alert")).toHaveTextContent(/^Não foi possível concluir/);
+    expect(sheet.getByRole("alert")).toHaveTextContent(/^Não deu para confirmar se o negócio foi movido/);
     expect(sheet.getByRole("radio", { name: "Visita" })).toBeChecked();
   });
 
@@ -412,6 +447,8 @@ describe("DealsPage", () => {
     expect(sheet.getByLabelText("Imóvel (opcional)")).toHaveAccessibleDescription(
       "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
     );
+    // The way of a rental is only for who has the properties.
+    expect(sheet.getByRole("radiogroup", { name: "O cliente quer" })).toHaveAccessibleDescription("");
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
@@ -998,6 +1035,21 @@ describe("DealsPage", () => {
     server.use(http.get("*/api/deals/board", () => error({ status: 422, code: "x", message: "x" })));
     open();
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
+  });
+
+  it("lists who is responsible only when some deal is not only of who reads", async () => {
+    const ana = { id: "pessoa-ana", name: "Ana Exemplo" };
+    columns = [column("novo", "new", [deal("a", "novo", { assignees: [ana] }), deal("b", "novo", { assignees: [ana] })], "Novo")];
+    const alone = open("?ver=lista");
+    const heads = async () => within(await screen.findByRole("table")).getAllByRole("columnheader").map(({ textContent }) => textContent);
+    expect(await heads()).toEqual(["Cliente", "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Última mudança", "Ações"]);
+    alone.unmount();
+    for (const assignees of [[], [{ id: "caio", name: "Caio Teste" }], [ana, { id: "caio", name: "Caio Teste" }]]) {
+      columns[0]!.deals[1] = deal("b", "novo", { assignees });
+      const { unmount } = open("?ver=lista");
+      expect(await heads()).toContain("Responsáveis");
+      unmount();
+    }
   });
 
   it.each([

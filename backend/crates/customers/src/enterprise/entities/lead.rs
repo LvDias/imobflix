@@ -62,7 +62,7 @@ impl LeadData {
                 self.desired_installment_cents,
             )?,
             message: text::paragraph("message", self.message, LONG)?,
-            external_reference: text::line("external_reference", self.external_reference, SHORT)?,
+            external_reference: text::key("external_reference", self.external_reference, SHORT)?,
             utm,
             ..self
         })

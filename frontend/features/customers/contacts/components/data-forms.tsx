@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { DateField } from "@/components/shared/date-field";
@@ -29,6 +29,7 @@ import {
 } from "../schemas/contact";
 import { EmailField, NameField, WhatsappField } from "./person-fields";
 import { LabelsField, NotesField, ProfilesField, SourceField } from "./profile-fields";
+import { changedHelp, changedText, SavedText } from "@/features/customers/shared/components/changed-text";
 import { SectionForm, type SectionFormProps } from "./section-form";
 
 export type NumberField = "document" | "rg";
@@ -216,11 +217,23 @@ export function ProfileForm(props: SectionFormProps) {
     resolver: zodResolver(profileSchema),
     defaultValues: { profiles, labels: saved, source: source ?? "", first_contact_on, legal_basis, notes: notes ?? "" },
   });
-  const { control, formState, register } = form;
+  const { control, formState, register, setFocus, setValue } = form;
+  const { kept } = props;
+  const changed = kept && changedText(kept.before, notes);
+  useEffect(() => {
+    if (!kept) return;
+    setValue("notes", kept.typed, { shouldDirty: true });
+    setFocus("notes");
+  }, [kept, setFocus, setValue]);
+  const { notes: hasTyped, ...others } = formState.dirtyFields;
+  const loses = Object.values(others).some(Boolean);
   return (
     <SectionForm
       {...props}
       form={form}
+      // A list or a choice comes from what was read again: put back, it would undo what the other place did.
+      onReload={() => props.onReload(!hasTyped ? undefined : { typed: form.getValues("notes"), before: kept ? kept.before : notes })}
+      keepsTyped={hasTyped && (loses ? "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas." : true)}
       saveFirst={async ({ labels: chosen }) => {
         // Leaves out what was deleted meanwhile, but only a list that arrived can tell.
         const exists = (id: string) => !existing || existing.some((label) => label.id === id);
@@ -257,7 +270,8 @@ export function ProfileForm(props: SectionFormProps) {
           </NativeSelect>
         )}
       </FormField>
-      <NotesField />
+      <NotesField help={changed && changedHelp(changed)} />
+      <SavedText changed={changed} />
     </SectionForm>
   );
 }

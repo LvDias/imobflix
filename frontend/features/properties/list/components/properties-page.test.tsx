@@ -73,6 +73,31 @@ describe("list", () => {
     expect(await screen.findByText("1 imóvel encontrado.")).toBeInTheDocument();
   });
 
+  it("says at the end of the first list what it leaves out, and shows it", async () => {
+    server.use(
+      http.get("*/api/properties", ({ request }) => {
+        const query = Object.fromEntries(new URL(request.url).searchParams);
+        return HttpResponse.json({ data: [summary()], meta: { page: Number(query.page), per_page: 20, total: query.status ? 1 : 21 } });
+      }),
+    );
+    const left = "Os vendidos, alugados e fora do mercado não aparecem aqui.";
+    open();
+    await screen.findByRole("table", { name: "Imóveis" });
+    expect(screen.queryByText(left)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Próxima/ }));
+    expect(await screen.findByText(left)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    expect(screen.getByRole("heading", { name: "Lista de imóveis" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByText(left)).not.toBeInTheDocument());
+    expect(screen.getByRole("table", { name: "Imóveis" })).toBeInTheDocument();
+  });
+
+  it("does not say it of a list that was filtered", async () => {
+    open("?finalidade=venda");
+    await screen.findByRole("table", { name: "Imóveis" });
+    expect(screen.queryByRole("button", { name: "Ver todos" })).not.toBeInTheDocument();
+  });
+
   it("shows the ones that arrived and nobody checked, and says when none is left", async () => {
     server.use(
       http.get("*/api/properties", ({ request }) => {

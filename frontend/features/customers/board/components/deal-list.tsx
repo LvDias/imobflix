@@ -18,6 +18,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { isOpenStage } from "@/features/customers/shared/components/stage-rules";
+import { useCurrentUser } from "@/lib/session";
 import { dealsPerPage, useDealList, type DealCard as Deal } from "../api/use-deals";
 import { DealCard, MoveButton } from "./deal-card";
 import { Highlights, NextAction, Outcome } from "./deal-details";
@@ -27,6 +28,8 @@ import { NothingFound, resultText } from "./nothing-found";
 import type { DealAddress } from "./use-deal-address";
 
 const pinned = "sticky right-0 bg-card before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border";
+// With it, the table scrolls to the side in a laptop. "Ordenar por" says the order, and "Parado" who was forgotten.
+const onlyWide = "max-2xl:hidden";
 const missing = <span className="text-muted-foreground">Não informado</span>;
 
 export function DealList({
@@ -151,6 +154,9 @@ function DealTable({
   caption: string;
   onMove: (deal: Deal) => void;
 }) {
+  const me = useCurrentUser().data?.id;
+  // Who works alone would read the own name in every row.
+  const showsAssignees = deals.some(({ assignees }) => assignees.length !== 1 || assignees[0]?.id !== me);
   return (
     <Card className="hidden overflow-hidden py-0 md:block">
       <Table>
@@ -163,8 +169,8 @@ function DealTable({
             <TableHead className="text-right">Valor</TableHead>
             <TableHead>Próxima ação</TableHead>
             <TableHead>Prazo</TableHead>
-            <TableHead>Responsáveis</TableHead>
-            <TableHead>Última mudança</TableHead>
+            {showsAssignees && <TableHead>Responsáveis</TableHead>}
+            <TableHead className={onlyWide}>Última mudança</TableHead>
             <TableHead className={pinned}>
               <span className="sr-only">Ações</span>
             </TableHead>
@@ -177,7 +183,7 @@ function DealTable({
             const changed = localDateTime(updated_at);
             return (
               <TableRow key={id} data-deal={id}>
-                <TableCell className="min-w-48 whitespace-normal">
+                <TableCell className="min-w-44 whitespace-normal">
                   <Link href={`/negocios/${id}`} className="line-clamp-2 text-primary underline wrap-anywhere">
                     {customer.name}
                   </Link>
@@ -190,18 +196,20 @@ function DealTable({
                 <TableCell className="text-right">
                   {typeof value_cents === "number" ? <Money cents={value_cents} /> : missing}
                 </TableCell>
-                <TableCell className="min-w-44 whitespace-normal">
+                <TableCell className="min-w-40 whitespace-normal">
                   {!stage || isOpenStage(stage) ? <NextAction action={deal.next_action} /> : <Outcome deal={deal} />}
                 </TableCell>
                 <TableCell className="tabular-nums">
                   {due_on ? <time dateTime={due_on}>{formatDay(due_on)}</time> : missing}
                 </TableCell>
-                <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
-                  {assignees.map(({ name }) => name).join(", ") || (
-                    <span className="text-muted-foreground">Sem responsável</span>
-                  )}
-                </TableCell>
-                <TableCell className="tabular-nums">
+                {showsAssignees && (
+                  <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
+                    {assignees.map(({ name }) => name).join(", ") || (
+                      <span className="text-muted-foreground">Sem responsável</span>
+                    )}
+                  </TableCell>
+                )}
+                <TableCell className={cn("tabular-nums", onlyWide)}>
                   <time dateTime={updated_at}>
                     {formatDay(changed.date)} {changed.time}
                   </time>

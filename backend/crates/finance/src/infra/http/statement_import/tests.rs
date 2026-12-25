@@ -125,6 +125,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["similar"]["amount"], 150_000);
     assert_eq!(line["similar"]["kind"], "other");
     assert_eq!(line["similar"]["status"], "settled");
+    assert_eq!(line["similar"]["can_settle"], false);
 
     sqlx::query("UPDATE finance.entries SET status = 'pending'")
         .execute(&pool)
@@ -135,6 +136,16 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["kind"], "other");
     assert_eq!(line["similar"]["status"], "pending");
+    assert_eq!(line["similar"]["can_settle"], true);
+    // It came from a statement too, and still counts as settled.
+    let id = &csv["data"]["import"]["id"];
+    let line =
+        json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
+    let done = json!({ "data": { "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22", "other_amounts": [] } });
+    for _ in 0..2 {
+        let answer = scene.confirm(id, json!({ "lines": [line] })).await;
+        assert_eq!(answer, (200, done.clone()));
+    }
 
     sqlx::query(
         "UPDATE finance.entries SET entry_date = '2026-12-01', status = 'pending', \
@@ -149,6 +160,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["similar"]["date"], "2026-12-01");
     assert_eq!(line["similar"]["kind"], "awaited_commission");
     assert_eq!(line["similar"]["status"], "pending");
+    assert_eq!(line["similar"]["can_settle"], true);
     let id = &csv["data"]["import"]["id"];
     let line =
         json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
@@ -246,7 +258,7 @@ async fn the_payment_of_an_invoice_is_shown_with_the_name_of_the_card(pool: PgPo
         line["similar"],
         json!({
             "id": payment, "date": "2026-12-21", "description": "Cartão",
-            "amount": 150_000, "kind": "invoice", "status": "settled",
+            "amount": 150_000, "kind": "invoice", "status": "settled", "can_settle": false,
         })
     );
     let id = &sent["data"]["import"]["id"];
@@ -310,11 +322,17 @@ async fn a_file_that_cannot_be_read_is_an_error_on_the_file(pool: PgPool) {
             vec![b'a'; MAX_BYTES + 1],
             "O arquivo passa de 5 MB. Baixe um período menor.",
         ),
-        (vec![], "O arquivo não tem lançamentos."),
-        (b"<OFX></OFX>".to_vec(), "O arquivo não tem lançamentos."),
+        (
+            vec![],
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.",
+        ),
+        (
+            b"<OFX></OFX>".to_vec(),
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.",
+        ),
         (
             b"%PDF-1.7".to_vec(),
-            "Este arquivo não é um extrato OFX ou CSV.",
+            "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.",
         ),
         (
             external.into(),

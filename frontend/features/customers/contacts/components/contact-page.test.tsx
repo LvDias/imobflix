@@ -184,6 +184,38 @@ describe("data", () => {
     expect(changes[0]).toMatchObject({ version: 8, name: "Bia Atualizada" });
   });
 
+  it.each([
+    ["the text and the rest", "Texto do celular", true],
+    ["only the rest", bia.notes ?? "", false],
+  ])("keeps the notes typed here when the other device changed %s", async (_, notes, hasChanged) => {
+    server.use(http.patch("*/api/contacts/:id", () => refuse(409, "Mudou", null, "conflict"), { once: true }));
+    open();
+    const dialog = within(await edit("Perfil e origem"));
+    const field = () => dialog.getByLabelText("Anotações (opcional)");
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Texto do computador");
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+    const reload = await dialog.findByRole("button", { name: "Recarregar" });
+    expect(reload).toHaveAccessibleDescription("O que você digitou continua aqui.");
+    await userEvent.selectOptions(dialog.getByLabelText("Base legal"), "consent");
+    expect(reload).toHaveAccessibleDescription(
+      "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas.",
+    );
+    contact = { ...bia, notes, version: 8 };
+    await userEvent.click(reload);
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(field()).toHaveValue("Texto do computador");
+    expect(dialog.getByLabelText("Base legal")).toHaveValue(bia.legal_basis);
+    expect(dialog.queryAllByText("Salvo agora")).toHaveLength(hasChanged ? 1 : 0);
+    if (hasChanged) {
+      expect(dialog.getByText(notes)).toBeInTheDocument();
+      expect(field()).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({ version: 8, notes: "Texto do computador" });
+  });
+
   it("does not offer Site as a source that a person can choose", async () => {
     open();
     const dialog = await edit("Perfil e origem");
@@ -676,7 +708,7 @@ describe("deals, timeline and removal", () => {
   });
 
   it.each([
-    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, o titular ou um administrador pode unir os cadastros.",
     "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
   ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
     server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));

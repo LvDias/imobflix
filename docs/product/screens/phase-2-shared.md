@@ -42,6 +42,7 @@ Items the person cannot open are not rendered: Clientes and Negócios need `cust
 - **404 on an action** (someone else removed the record): the text of that screen, or "Este registro não existe mais."; never the one about the connection.
 - When someone else removed the row that has the focus, the focus goes to the next row, or to the title of the section.
 - Every save sends the version. **409:** form alert with the shared text; "Recarregar" fetches the current data and discards what was typed, and the button's description says so: "O que você digitou será perdido.".
+- **409 on a long text:** "Anotações" of the customer and "Descrição" of the deal come back over what was read again, with "O que você digitou continua aqui.", and the focus goes to the field. In "Perfil e origem", with something else changed too: "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas." †. When the other place changed that same text, the field says "Este texto mudou em outro lugar. Ao salvar, o seu fica no lugar do que está abaixo." † and what is saved now is below, under "Salvo agora" †; erased there: "Este texto foi apagado em outro lugar. Ao salvar, o seu volta a aparecer." †
 - Fields in a `fieldset disabled` until hydration. Requests go through `api`, never a raw `fetch`.
 - Success closes the sheet, returns focus to the trigger and shows a toast.
 

@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -19,6 +20,7 @@ async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | 
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
     id: "0197a000-0000-7000-8000-000000000001",
+    kind: "member",
     workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
     workspace_kind: "individual",
     role: "assistant",
@@ -77,9 +79,9 @@ async function mockPeople(page: Page) {
   const api = {
     members: [person(0, { name: owner.name, email: owner.email, role: "owner", is_current_user: true }), person(1), person(2)],
     invitations: [
-      { id: "i1", email: "davi@exemplo.com", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
-      { id: "i2", email: person(9).email ?? "", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
-    ] as Schemas["InvitationDto"][],
+      { id: "i1", email: "davi@exemplo.com", kind: "member", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
+      { id: "i2", email: person(9).email ?? "", kind: "member", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+    ] satisfies Schemas["InvitationDto"][] as Schemas["InvitationDto"][],
     total: 0,
   };
   await page.route("**/api/members?**", (route) =>
@@ -111,23 +113,10 @@ for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`workspace creation has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
-      let answer = () => {};
-      const answered = new Promise<void>((resolve) => (answer = resolve));
-      await page.route("**/api/sign-ups", async (route) => {
-        await answered;
-        await route.fulfill({ json: { data: { open: true } } });
-      });
       await view(page, width, colorScheme);
       await page.goto("/criar-conta");
       await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
-      // Only one of the two is ever seen or read aloud: the place of the first is kept, out of the reach of both.
-      const above = page.getByText(/^Recebeu um convite\? Não crie outra conta/);
-      const below = page.getByText(/^Recebeu um convite\? Abra o link/);
-      await expect(above).toBeHidden();
-      await expect(below).toBeVisible();
-      answer();
-      await expect(above).toBeInViewport({ ratio: 1 });
-      await expect(below).toHaveCount(0);
+      await expect(page.getByText(/^Recebeu um convite\? Antes de criar a conta/)).toBeInViewport({ ratio: 1 });
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Criar conta" }).click();
       await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
@@ -308,6 +297,40 @@ test("the invitation link survives signing in, leaves no token behind and is acc
   await expect(page.getByText("Agora você participa da conta Corretora Exemplo.")).toBeVisible();
 });
 
+for (const size of ["360", "1280", "large"] as const) {
+  test(`who is invited only to create an account never joins another, at ${size === "large" ? "320 px with large text" : `${size}px`}`, async ({ page }) => {
+    const api = await mockEntry(page, { user: null });
+    await page.route("**/api/opened-invitation", (route) => {
+      if (route.request().method() === "DELETE") return route.fallback();
+      if (route.request().method() === "POST") api.opened = true;
+      const data = { id: "0197a000-0000-7000-8000-000000000002", kind: "own_account", viewer: api.user ? "recipient" : "signed_out" };
+      return api.opened ? route.fulfill({ json: { data } }) : refuse(route, 404);
+    });
+    if (size === "large") await largeText(page);
+    else await view(page, Number(size));
+    const check = () => (size === "large" ? expectNothingLost(page) : expectAccessible(page, Number(size)));
+    await page.goto("/convite#token=valido");
+    await expect(heading(page, "Convite para criar a sua conta")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+    await check();
+    // As at the end of the sign-up: signed in, with no account.
+    api.user = { ...owner, workspace: null, workspaces: [] };
+    await page.goto("/convite");
+    await expect(page.getByRole("button", { name: "Criar minha conta" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
+    await check();
+    await page.goto("/");
+    await expect(page).toHaveURL("/criar-conta?convite=conta");
+    expect(api.opened).toBe(false);
+    await expect(page.getByLabel("CPF", { exact: true })).toBeEnabled();
+    await expect(page.getByText(/^Recebeu um convite/)).toHaveCount(0);
+    await page.getByLabel("CPF", { exact: true }).fill("52998224725");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await expect(page).toHaveURL("/");
+    await expect(heading(page, "Início")).toBeVisible();
+  });
+}
+
 test("the token leaves the address even while the session check hangs, and is still sent after it", async ({ page }) => {
   const api = await mockEntry(page, { user: null });
   let release = () => {};
@@ -346,6 +369,7 @@ test("a second link pasted in the same tab replaces the first, and Agora não go
   const api = await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await page.goto("/convite#token=vencido");
   await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ir para o Início" })).toBeVisible();
   await page.evaluate(() => (window.location.hash = "token=valido"));
   await page.getByRole("button", { name: "Agora não" }).click();
   await expect(page).toHaveURL("/criar-conta");

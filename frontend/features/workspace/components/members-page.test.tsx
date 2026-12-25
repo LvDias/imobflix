@@ -31,6 +31,7 @@ const caio: Member = { ...bia, id: "m-caio", name: "Caio Exemplo", email: "caio@
 const pending: Invitation = {
   id: "i-davi",
   email: "davi@exemplo.com",
+  kind: "member",
   role: "assistant",
   expires_at: "2026-12-29T01:00:00Z",
   is_expired: false,
@@ -176,7 +177,7 @@ describe("invite", () => {
     );
     renderPage(<MembersPage />);
     const sheet = await invite();
-    expect(radios(sheet)).toEqual(["assistant", "finance", "broker", "admin"]);
+    expect(radios(sheet)).toEqual(["assistant", "finance", "broker", "admin", "own_account"]);
     for (const radio of within(sheet).getAllByRole("radio")) expect(radio).not.toBeChecked();
     await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
     expect(await within(sheet).findByText("Escolha um papel.")).toBeInTheDocument();
@@ -185,7 +186,7 @@ describe("invite", () => {
     await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
     expect(await screen.findByText("Convite enviado para davi@exemplo.com.")).toBeInTheDocument();
-    expect(sent).toEqual({ email: "davi@exemplo.com", role: "assistant" });
+    expect(sent).toEqual({ email: "davi@exemplo.com", kind: "member", role: "assistant" });
     expect(await invited()).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -197,7 +198,29 @@ describe("invite", () => {
     const list = await invited();
     expect(within(list).getAllByRole("button", { name: /^Reenviar/ })).toHaveLength(1);
     expect(within(list).getAllByRole("button", { name: /^Cancelar/ })).toHaveLength(2);
-    expect(radios(await invite())).toEqual(["assistant", "broker", "admin"]);
+    expect(radios(await invite())).toEqual(["assistant", "broker", "admin", "own_account"]);
+  });
+
+  it("invites somebody only to create an account of their own, and says so in the list", async () => {
+    let sent: unknown;
+    server.use(
+      http.post("*/api/invitations", async ({ request }) => {
+        sent = await request.json();
+        invitations = [{ ...pending, kind: "own_account", role: undefined, is_expired: true }];
+        return HttpResponse.json({ data: invitations[0] }, { status: 201 });
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Criar a própria conta/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    const list = await invited();
+    expect(sent).toEqual({ email: "davi@exemplo.com", kind: "own_account" });
+    expect(within(list).getByText("Para criar conta")).toBeInTheDocument();
+    expect(within(list).getByText("Expirado")).toBeInTheDocument();
+    expect(within(list).getByText("Fica aqui até ser cancelado. Não sabemos avisar se já foi usado.")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /^Reenviar/ })).toBeInTheDocument();
   });
 
   it.each([

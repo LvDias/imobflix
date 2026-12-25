@@ -41,7 +41,7 @@ it("shows the ones on the market first, and gives what the deal copies", async (
     expect.stringContaining(flat.title),
     expect.stringContaining(sold.title),
   ]);
-  expect(rows[0]).toHaveTextContent("Só para locação. Ainda não dá para ligar.");
+  expect(rows[0]).toHaveTextContent("Só para locação. Registre a locação na ficha do imóvel.");
   expect(within(rows[0]!).queryByRole("button")).not.toBeInTheDocument();
   expect(rows[2]).toHaveTextContent("Vendido");
   await userEvent.click(within(rows[1]!).getByRole("button"));

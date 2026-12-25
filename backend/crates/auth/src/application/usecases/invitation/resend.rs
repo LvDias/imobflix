@@ -48,7 +48,9 @@ impl ResendInvitationUseCase {
             .find_pending(workspace_id, request.id)
             .await?
             .ok_or(UseCaseError::NotFound("invitation"))?;
-        manager.member.ensure_can_assign(before.role())?;
+        if let Some(role) = before.role() {
+            manager.member.ensure_can_assign(role)?;
+        }
         let workspace = workspace_of(self.workspace_repository.as_ref(), workspace_id).await?;
 
         let now = clock::now();

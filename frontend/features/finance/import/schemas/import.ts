@@ -7,7 +7,7 @@ const maxBytes = 5 * 1024 * 1024;
 
 function fileProblem(file: File | null) {
   if (!file) return "Escolha um arquivo.";
-  if (file.size === 0) return "O arquivo não tem lançamentos.";
+  if (file.size === 0) return "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.";
   if (file.size > maxBytes) return "O arquivo passa de 5 MB. Baixe um período menor.";
 }
 
