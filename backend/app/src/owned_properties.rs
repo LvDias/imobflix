@@ -254,6 +254,14 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::package_keys_in_use(conn, departure_id, keys).await
     }
 
+    async fn last_copies(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Option<Uuid>,
+    ) -> Result<Vec<(Uuid, Option<OffsetDateTime>)>, UseCaseError> {
+        properties::last_copies(conn, workspace_id).await
+    }
+
     async fn developer_names(
         &self,
         conn: &mut PgConnection,

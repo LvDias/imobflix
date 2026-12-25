@@ -62,11 +62,27 @@ const ASKED_TO_BE_ERASED: &str = "(EXISTS (SELECT FROM customers.departure_reque
      AND o.contact_id = l.contact_id AND o.target = 'contact' AND o.status = 'open' AND o.departed_at IS NOT NULL))";
 
 /// The copy of the agency was erased by its term, and it still finds this line `l` by the document. The routine
-/// clears the hash, and it does not have to run on time. `since` is the day of `found_since`.
-fn is_found_after_the_term(since: &str) -> String {
+/// clears the hash, and it does not have to run on time. `since` is the day of `found_since`, and `copied` who
+/// `copied_since` it.
+fn is_found_after_the_term(since: &str, copied: &str) -> String {
     format!(
-        "(l.document_hash IS NOT NULL AND (l.left_at AT TIME ZONE 'America/Sao_Paulo')::date >= {since})"
+        "(l.document_hash IS NOT NULL AND ((l.left_at AT TIME ZONE 'America/Sao_Paulo')::date >= {since} \
+         OR l.contact_id = ANY ({copied})))"
     )
+}
+
+/// Whose 90 days count from the copy of a property, and did not end by `since`, or did not start yet.
+pub(super) async fn copied_since(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    workspace_id: Option<Uuid>,
+    since: Date,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let copies = properties.last_copies(conn, workspace_id).await?;
+    let copies = copies.into_iter();
+    let counted =
+        copies.filter(|(_, last)| last.is_none_or(|last| clock::business_date(last) >= since));
+    Ok(counted.map(|(contact_id, _)| contact_id).collect())
 }
 
 /// The name of the record `c` is the name `$4`, whole or in part: the same first word, and every word of
@@ -321,13 +337,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         // removed or already asked to be erased: nobody is found when it is not clear who asks.
         // After the term only the whole document finds them: the name and the WhatsApp are gone.
         let (is_this, is_another) = (is_named("c"), is_named("same"));
-        let is_found_later = is_found_after_the_term("$5");
+        let is_found_later = is_found_after_the_term("$5", "$7");
         let hashes: Vec<Vec<u8>> = number
             .documents
             .iter()
             .map(|number| document_hash(&self.encryption, actor.workspace_id(), number))
             .collect();
         let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
+        let properties = self.properties.as_ref();
+        let since = found_since(clock::business_date(clock::now()));
+        let copied = copied_since(&mut tx, properties, Some(actor.workspace_id()), since).await?;
         let rows: Vec<(Uuid, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT l.departure_id, l.contact_id, e.user_id, l.left_at FROM customers.contacts c \
              JOIN customers.departure_contacts l ON l.workspace_id = c.workspace_id AND l.contact_id = c.id \
@@ -343,8 +362,9 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(&number.documents)
         .bind(&number.whatsapp)
         .bind(name)
-        .bind(found_since(clock::business_date(clock::now())))
+        .bind(since)
         .bind(hashes)
+        .bind(copied)
         .fetch_all(&mut *tx)
         .await?;
         let found: Vec<DepartedCustomer> = rows
@@ -378,8 +398,11 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
         let mut tx = membership::begin(&self.pool, actor.into(), &[]).await?;
         hold(&mut tx, departed).await?;
+        let properties = self.properties.as_ref();
+        let since = found_since(clock::business_date(now));
+        let copied = copied_since(&mut tx, properties, Some(departed.workspace_id), since).await?;
         // The same condition as the search: who asked to be erased is not here any more.
-        let is_found_later = is_found_after_the_term("$4");
+        let is_found_later = is_found_after_the_term("$4", "$5");
         let (current, is_erased): (String, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT c.name, l.document_hash IS NOT NULL FROM customers.departure_contacts l \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
@@ -389,7 +412,8 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
         .bind(departed.workspace_id)
         .bind(departed.departure_id)
         .bind(departed.contact_id)
-        .bind(found_since(clock::business_date(now)))
+        .bind(since)
+        .bind(copied)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("contact"))?;
@@ -753,12 +777,16 @@ impl DepartureRequestRepository for PostgresDepartureRequestRepository {
     }
 
     async fn forget_documents(&self, today: Date) -> Result<(), UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let since = found_since(today);
+        let copied = copied_since(&mut conn, self.properties.as_ref(), None, since).await?;
         sqlx::query(
             "UPDATE customers.departure_contacts SET document_hash = NULL WHERE document_hash IS NOT NULL \
-             AND (left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1",
+             AND (left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 AND contact_id <> ALL ($2)",
         )
-        .bind(found_since(today))
-        .execute(&self.pool)
+        .bind(since)
+        .bind(copied)
+        .execute(&mut *conn)
         .await?;
         Ok(())
     }

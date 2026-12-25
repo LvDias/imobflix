@@ -71,8 +71,42 @@ impl Asked {
     }
 
     async fn copy_properties(&self) {
+        self.copy_properties_on(0).await;
+    }
+
+    async fn copy_properties_on(&self, day: i64) {
         let copies = customers::departure_property_copies(&self.context);
-        copies.handle(clock::now()).await.unwrap();
+        let now = clock::now() + time::Duration::days(day);
+        copies.handle(now).await.unwrap();
+    }
+
+    /// The days on which who left was told that the documents of the customer go, and the one on which they went.
+    async fn documents_wait(&self, days: std::ops::RangeInclusive<i64>) -> (Vec<i64>, Option<i64>) {
+        let mailer = EmailWaitingMailer {
+            pool: self.app.clone(),
+            email_gateway: self.emails.clone(),
+            web_url: "https://imobflix.example".into(),
+            alert_email: Some(ALERTS.into()),
+        };
+        let waits = customers::departure_waits(&self.context, Arc::new(mailer));
+        let sent =
+            "SELECT count(*)::text FROM customers.departure_wait_emails WHERE sent_at IS NOT NULL";
+        let erased = "SELECT count(documents_erased_on)::text FROM customers.departure_packages";
+        let mut told = Vec::new();
+        for day in days {
+            let before = text(&self.pool, sent).await;
+            // Nobody is told at night.
+            let now = clock::business_time(clock::now() + time::Duration::days(day));
+            let noon = now.replace_time(time::Time::from_hms(12, 0, 0).unwrap());
+            waits.handle(noon).await.unwrap();
+            if text(&self.pool, sent).await != before {
+                told.push(day);
+            }
+            if text(&self.pool, erased).await != "0" {
+                return (told, Some(day));
+            }
+        }
+        (told, None)
     }
 
     async fn packaged(&self) -> String {
@@ -343,4 +377,93 @@ async fn a_property_of_who_was_erased_by_the_broker_is_never_copied(pool: PgPool
         (asked.packaged().await, asked.files().await),
         ("0 0 0".into(), 0)
     );
+}
+
+/// With everything on, the document of the customer stays in the package of the customer until 90 days after the
+/// copy of the last property that names them.
+#[sqlx::test(migrations = false)]
+async fn the_90_days_of_a_customer_count_from_the_copy_of_their_property(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    // It still waits for another owner, held in the agency.
+    leaves_with_bia(&asked, true).await;
+    asked
+        .run("UPDATE properties.departure_properties SET left_at = NULL")
+        .await;
+    asked.copy().await;
+    assert_eq!(asked.documents_wait(80..=93).await, (vec![], None));
+    for sql in [
+        "UPDATE properties.properties SET transferred_at = now()",
+        "UPDATE properties.departure_properties SET left_at = now()",
+    ] {
+        asked.run(sql).await;
+    }
+    assert_eq!(asked.documents_wait(94..=97).await, (vec![], None));
+    asked.copy_properties_on(100).await;
+    // Emptied in the agency, it still counts: who went is in the package.
+    asked
+        .run("DELETE FROM properties.authorization_signers")
+        .await;
+    asked.run("DELETE FROM properties.owners").await;
+    asked.run(EMPTY).await;
+    let copied = asked.opened().await;
+    let ends = asked.documents_wait(158..=195).await;
+    assert_eq!(ends, (vec![160, 183, 189], Some(191)));
+
+    // The package of the property has no term.
+    asked.documents_wait(1000..=1000).await;
+    asked.clean_up().await;
+    assert_eq!(asked.packaged().await, "1 1 0 owner,signer");
+    assert_eq!((asked.opened().await, asked.files().await), (copied, 1));
+}
+
+const EMPTY: &str = "UPDATE properties.properties SET anonymized_at = now(), status = 'off_market', \
+                     title_is_manual = false, registry_number = NULL";
+
+/// Its owner was erased, and it never gets a copy. Who rented it has their own 90 days.
+#[sqlx::test(migrations = false)]
+async fn a_property_emptied_before_its_copy_holds_the_term_of_nobody(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let (agency, tenant) = (asked.agency().await, asked.who_left().await);
+    erasure_requests::rental_of(&asked.pool, agency, tenant).await;
+    erasure_requests::rental_ended(&asked.pool, Some(1)).await;
+    leaves_with_bia(&asked, false).await;
+    asked.copy().await;
+    asked.run(EMPTY).await;
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "0 0 0");
+    let ends = asked.documents_wait(58..=95).await;
+    assert_eq!(ends, (vec![60, 83, 89], Some(91)));
+}
+
+/// The agency finds by the document who asks, for as long as the term counts.
+#[sqlx::test(migrations = false)]
+async fn who_waits_since_the_copy_of_a_property_is_found_by_the_document(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    leaves_with_bia(&asked, false).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    for sql in [
+        "DELETE FROM properties.authorization_signers",
+        "DELETE FROM properties.owners",
+        EMPTY,
+    ] {
+        asked.run(sql).await;
+    }
+    let left_long_ago =
+        "UPDATE customers.departure_contacts SET left_at = left_at - interval '95 days'";
+    asked.run(left_long_ago).await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    let hash = "SELECT count(document_hash)::text FROM customers.departure_contacts";
+    asked.settle(0).await;
+    assert_eq!(text(&asked.pool, hash).await, "1");
+    let found = asked.found(CPFS[0]).await;
+    assert!(!found.is_empty());
+
+    let out = "UPDATE properties.departure_packages SET checked_at = now() - interval '91 days'";
+    asked.run(out).await;
+    let (status, answer) = asked.search(&asked.of_ana, CPFS[0]).await;
+    assert_eq!((status, &answer["data"]), (200, &json!([])));
+    asked.settle(0).await;
+    assert_eq!(text(&asked.pool, hash).await, "0");
 }

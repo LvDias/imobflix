@@ -426,6 +426,32 @@ fn written(value: &impl Serialize) -> Result<String, UseCaseError> {
         .map_err(|_| UseCaseError::Internal("a package could not be written".into()))
 }
 
+/// Each person in a property that left or waits to leave, and when the last copy of theirs was checked. None:
+/// one has no copy yet. One emptied before its copy never gets one, and does not count.
+pub async fn last_copies(
+    conn: &mut PgConnection,
+    workspace_id: Option<Uuid>,
+) -> Result<Vec<(Uuid, Option<OffsetDateTime>)>, UseCaseError> {
+    let people = PEOPLE
+        .replace("$1", "d.workspace_id")
+        .replace("$2", "d.property_id");
+    let copies = format!(
+        "SELECT person.contact_id, CASE WHEN bool_and(k.id IS NOT NULL) THEN max(k.checked_at) END \
+         FROM properties.departure_properties d \
+         JOIN properties.properties p ON p.workspace_id = d.workspace_id AND p.id = d.property_id \
+         LEFT JOIN properties.departure_packages k ON k.workspace_id = d.workspace_id AND k.property_id = d.property_id \
+         CROSS JOIN LATERAL (SELECT contact_id FROM ({people}) AS named \
+         UNION SELECT q.contact_id FROM properties.departure_package_people q \
+         WHERE q.workspace_id = k.workspace_id AND q.package_id = k.id) AS person \
+         WHERE ($1::uuid IS NULL OR d.workspace_id = $1) AND (k.id IS NOT NULL OR p.anonymized_at IS NULL) \
+         GROUP BY person.contact_id"
+    );
+    Ok(sqlx::query_as(AssertSqlSafe(copies))
+        .bind(workspace_id)
+        .fetch_all(conn)
+        .await?)
+}
+
 /// Of the copies of one departure.
 pub async fn package_keys_in_use(
     conn: &mut PgConnection,

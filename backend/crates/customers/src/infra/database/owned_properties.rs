@@ -151,6 +151,14 @@ pub trait OwnedProperties: Send + Sync {
         keys: &[String],
     ) -> Result<Vec<String>, UseCaseError>;
 
+    /// Each person in a property that left or waits to leave, and when the last copy of theirs was checked.
+    /// None: one of them has no copy yet. Of every account without `workspace_id`.
+    async fn last_copies(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Option<Uuid>,
+    ) -> Result<Vec<(Uuid, Option<OffsetDateTime>)>, UseCaseError>;
+
     /// Also of removed properties, and of the ones the person does not own.
     async fn list_rentals(
         &self,

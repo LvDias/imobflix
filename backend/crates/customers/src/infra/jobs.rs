@@ -199,6 +199,7 @@ pub fn departure_waits(
         packages: Arc::new(PostgresWaitingTermRepository::new(
             context.pool.clone(),
             context.managers.clone(),
+            context.properties.clone(),
         )),
         members: context.members.clone(),
         mailer,

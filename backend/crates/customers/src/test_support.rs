@@ -281,6 +281,14 @@ impl OwnedProperties for NoProperties {
         Ok(Vec::new())
     }
 
+    async fn last_copies(
+        &self,
+        _: &mut PgConnection,
+        _: Option<Uuid>,
+    ) -> Result<Vec<(Uuid, Option<OffsetDateTime>)>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn lock(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<(), UseCaseError> {
         Ok(())
     }

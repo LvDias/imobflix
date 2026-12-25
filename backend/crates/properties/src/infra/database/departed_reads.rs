@@ -84,6 +84,7 @@ const DECIDED: [(&str, &[Decision]); 20] = [
             ("read_files", 6, COPIES),
             ("read_content", 6, COPIES),
             ("store_package", 3, COPIES),
+            ("last_copies", 2, COPIES),
         ],
     ),
     (

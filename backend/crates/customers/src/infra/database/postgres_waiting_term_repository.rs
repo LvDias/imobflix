@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,6 +9,7 @@ use uuid::Uuid;
 
 use super::AccountManagers;
 use super::departure_package::term;
+use super::owned_properties::OwnedProperties;
 use crate::application::repositories::traits::{
     Arriving, Departed, Waiting, WaitingTermRepository,
 };
@@ -16,11 +18,20 @@ use crate::enterprise::entities::WaitingTerm;
 pub struct PostgresWaitingTermRepository {
     pool: PgPool,
     managers: Arc<dyn AccountManagers>,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresWaitingTermRepository {
-    pub fn new(pool: PgPool, managers: Arc<dyn AccountManagers>) -> Self {
-        Self { pool, managers }
+    pub fn new(
+        pool: PgPool,
+        managers: Arc<dyn AccountManagers>,
+        properties: Arc<dyn OwnedProperties>,
+    ) -> Self {
+        Self {
+            pool,
+            managers,
+            properties,
+        }
     }
 }
 
@@ -66,6 +77,14 @@ impl From<WaitingRow> for Waiting {
 #[async_trait]
 impl WaitingTermRepository for PostgresWaitingTermRepository {
     async fn waiting(&self) -> Result<Vec<Waiting>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        // Before the packages: a copy checked in between only starts to count in the next run.
+        let copies: HashMap<_, _> = self
+            .properties
+            .last_copies(&mut conn, None)
+            .await?
+            .into_iter()
+            .collect();
         let rows: Vec<WaitingRow> = sqlx::query_as(
             "SELECT p.id, p.workspace_id, p.departure_id, p.contact_id, d.user_id, l.left_at, p.told_days, \
              p.refused_since, p.warned_on, tries.refused_days, tries.days_without_provider \
@@ -80,9 +99,15 @@ impl WaitingTermRepository for PostgresWaitingTermRepository {
              OR EXISTS (SELECT FROM customers.departure_package_fields f WHERE f.package_id = p.id \
              AND f.block NOT IN ('name', 'whatsapp', 'email'))) ORDER BY l.left_at, p.id",
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *conn)
         .await?;
-        Ok(rows.into_iter().map(Waiting::from).collect())
+        let counted = rows.into_iter().filter_map(|mut row| {
+            if let Some(last_copy) = copies.get(&row.contact_id) {
+                row.left_at = row.left_at.max((*last_copy)?);
+            }
+            Some(Waiting::from(row))
+        });
+        Ok(counted.collect())
     }
 
     async fn claim_email(
@@ -205,7 +230,7 @@ mod tests {
     use crate::application::ports::{LossEmail, RequestEmail, WaitingEmail, WaitingMailer};
     use crate::application::usecases::departure::wait::WaitForAccountsUseCase;
     use crate::infra::database::TheseManagers;
-    use crate::test_support::{insert_contact, member};
+    use crate::test_support::{insert_contact, member, no_properties};
 
     const LEFT_AT: OffsetDateTime = datetime!(2026-10-20 12:00 UTC);
     const KEY: &str = "departure-packages/rg.pdf";
@@ -316,7 +341,11 @@ mod tests {
         let managers = Arc::new(TheseManagers::default());
         Fixture {
             wait: WaitForAccountsUseCase {
-                packages: Arc::new(PostgresWaitingTermRepository::new(pool.clone(), managers)),
+                packages: Arc::new(PostgresWaitingTermRepository::new(
+                    pool.clone(),
+                    managers,
+                    no_properties(),
+                )),
                 members: Arc::new(InMemoryMemberDirectory::default()),
                 mailer: mailer.clone(),
                 storage: storage.clone(),
@@ -480,6 +509,7 @@ mod tests {
         fixture.wait.packages = Arc::new(PostgresWaitingTermRepository::new(
             pool.clone(),
             Arc::new(TheseManagers(vec![fixture.user_id])),
+            no_properties(),
         ));
         assert_eq!(fixture.run(89..=130).await, (vec![], None));
     }
