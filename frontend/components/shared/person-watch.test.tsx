@@ -325,6 +325,21 @@ it.each([
   window.history.replaceState(null, "", "/");
 });
 
+it.each([
+  ["/clientes?novo=1", "/clientes"],
+  ["/clientes?busca=ana+exemplo&novo=1&pagina=2", "/clientes?busca=ana+exemplo&pagina=2"],
+])("suspended at %s, opens %s: the sheet does not come back empty when the suspension ends", async (address, opened) => {
+  window.history.replaceState(null, "", address);
+  current = withAccount(false);
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  current = withAccount(true);
+  server.use(http.get("*/api/contacts", accountSuspended));
+  await expect(api.GET("/api/contacts")).rejects.toThrow();
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(opened));
+  window.history.replaceState(null, "", "/");
+});
+
 it("finds the suspension when the person comes back to the tab", async () => {
   current = withAccount(false);
   await openPage();

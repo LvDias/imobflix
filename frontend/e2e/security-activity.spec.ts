@@ -59,7 +59,7 @@ async function serve(context: BrowserContext, accounts: (typeof owner)["workspac
   return api;
 }
 
-const personRoutes = ["GET me", "GET opened-invitation", "GET sessions", "GET two-factor", "GET marketing-consent", "PUT password", "GET me/security-events", "GET me/rule-acceptances", "GET departures"];
+const personRoutes = ["GET me", "GET sign-ups", "GET opened-invitation", "GET sessions", "GET two-factor", "GET marketing-consent", "PUT password", "GET me/security-events", "GET me/rule-acceptances", "GET departures"];
 const title = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
 const shot = (page: Page, name: string) =>

@@ -111,12 +111,23 @@ for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`workspace creation has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
-      await page.route("**/api/sign-ups", (route) => route.fulfill({ json: { data: { open: true } } }));
+      let answer = () => {};
+      const answered = new Promise<void>((resolve) => (answer = resolve));
+      await page.route("**/api/sign-ups", async (route) => {
+        await answered;
+        await route.fulfill({ json: { data: { open: true } } });
+      });
       await view(page, width, colorScheme);
       await page.goto("/criar-conta");
       await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
-      await expect(page.getByText(/^Recebeu um convite\?/)).toHaveText(/^Recebeu um convite\? Não crie outra conta/);
-      await expect(page.getByText(/^Recebeu um convite\?/)).toBeInViewport({ ratio: 1 });
+      // Only one of the two is ever seen or read aloud: the place of the first is kept, out of the reach of both.
+      const above = page.getByText(/^Recebeu um convite\? Não crie outra conta/);
+      const below = page.getByText(/^Recebeu um convite\? Abra o link/);
+      await expect(above).toBeHidden();
+      await expect(below).toBeVisible();
+      answer();
+      await expect(above).toBeInViewport({ ratio: 1 });
+      await expect(below).toHaveCount(0);
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Criar conta" }).click();
       await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
