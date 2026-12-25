@@ -761,9 +761,12 @@ async fn only_a_late_month_paid_to_the_broker_says_how_to_write_to_the_tenant(po
     add.execute(&pool).await.unwrap();
     let late = format!("months/{}", month_in(-2));
     let tenants = async || months.get(&late).await["late_tenants"].clone();
-    let shown =
-        |id: Uuid, name: &str| json!({ "contact_id": id, "name": name, "whatsapp": WHATSAPP });
-    let both = json!([shown(caio, "Caio Inquilino"), shown(lia, "Lia Vizinha")]);
+    owners.make_company(lia);
+    let shown = |id: Uuid, kind: &str, name: &str| json!({ "contact_id": id, "contact_type": kind, "name": name, "whatsapp": WHATSAPP });
+    let both = json!([
+        shown(caio, "person", "Caio Inquilino"),
+        shown(lia, "company", "Lia Vizinha")
+    ]);
     assert_eq!(tenants().await, both);
 
     // In no other reading, and never in what is kept.
@@ -789,7 +792,10 @@ async fn only_a_late_month_paid_to_the_broker_says_how_to_write_to_the_tenant(po
     assert!(!kept.is_empty() && !kept.iter().any(|one| one.contains(WHATSAPP)));
 
     owners.remove(caio);
-    assert_eq!(tenants().await, json!([shown(lia, "Lia Vizinha")]));
+    assert_eq!(
+        tenants().await,
+        json!([shown(lia, "company", "Lia Vizinha")])
+    );
     owners.hide(lia);
     assert_eq!(tenants().await, Value::Null);
 }

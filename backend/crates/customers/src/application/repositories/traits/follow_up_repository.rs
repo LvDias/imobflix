@@ -11,6 +11,7 @@ use crate::enterprise::entities::{Activity, FollowUp};
 pub struct FollowUpRecord {
     pub follow_up: FollowUp,
     pub contact_name: String,
+    pub contact_whatsapp: Option<String>,
     pub property_title: Option<String>,
     pub contact_members: Vec<Uuid>,
     pub contact_has_left: bool,

@@ -34,6 +34,7 @@ fn owner(contact: NamedContact, reference: Option<Uuid>) -> OwnerContact {
         id: contact.id,
         name: contact.name,
         whatsapp: contact.whatsapp,
+        is_company: contact.is_company,
         is_removed: contact.is_removed,
         reference,
     }

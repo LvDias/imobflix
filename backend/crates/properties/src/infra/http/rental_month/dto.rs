@@ -303,9 +303,18 @@ struct PropertyRentalMonthLandlordDto {
     transferred_cents: i64,
 }
 
+/// The `contact_type` of the customer.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum PropertyContactTypeDto {
+    Person,
+    Company,
+}
+
 #[derive(Serialize, ToSchema)]
 struct PropertyRentalMonthLateTenantDto {
     contact_id: Uuid,
+    contact_type: PropertyContactTypeDto,
     name: String,
     whatsapp: String,
 }
@@ -409,6 +418,10 @@ impl From<MonthView> for PropertyRentalMonthResponse {
         };
         let late_tenant = |contact: OwnerContact| PropertyRentalMonthLateTenantDto {
             contact_id: contact.id,
+            contact_type: match contact.is_company {
+                true => PropertyContactTypeDto::Company,
+                false => PropertyContactTypeDto::Person,
+            },
             name: contact.name,
             whatsapp: contact.whatsapp,
         };
