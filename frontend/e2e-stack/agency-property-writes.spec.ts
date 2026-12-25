@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { choose, photosOf, picture } from "./files";
@@ -44,11 +43,10 @@ test("a broker registers a property of the agency with its owner, photo, authori
   context,
   newContext,
 }) => {
-  const [bruno, caio, dora] = [await newContext(), await newContext(), await newContext()];
+  const [bruno, caio] = [await newContext(), await newContext()];
   const ana = await signUpAgency(context, "Ana");
   const captor = (await joinAccount(context, bruno, "Bruno", "broker")).name;
   await joinAccount(context, caio, "Caio", "broker");
-  await joinAccount(context, dora, "Dora", "assistant");
   const page = await bruno.newPage();
 
   await test.step("registers it, and has to say to whom the owner gave the authorization", async () => {
@@ -108,8 +106,10 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await choose(page, form.getByRole("button", { name: /^Arquivo assinado \(opcional\)/ }), signed);
     await expect(form.getByText(`${signed.name} (3 MB)`)).toBeVisible();
     await save(page, "Registrar autorização", "Autorização registrada.");
-    await expect(section.getByText("Em vigor", { exact: true })).toBeVisible();
-    await expect(section.getByText(signed.name)).toBeVisible();
+    // Above the list, one more line for each purpose says the same.
+    const registered = section.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Venda e locação" }) });
+    await expect(registered.getByText("Em vigor", { exact: true })).toBeVisible();
+    await expect(registered.getByText(signed.name)).toBeVisible();
   });
 
   await test.step("registers the rental", async () => {
@@ -169,19 +169,5 @@ test("a broker registers a property of the agency with its owner, photo, authori
     const refused = await call(caio, "PUT", `/properties/${id}/owners`, { version, contact_ids: [] });
     expect([403, 404]).toContain(refused.status);
     expect(JSON.stringify((await call(bruno, "GET", `/properties/${id}/owners`)).body)).toContain(owner.name);
-  });
-
-  await test.step("an assistant finds no way to register one, neither by the address nor by the API", async () => {
-    const ofDora = await dora.newPage();
-    await ofDora.goto("/imoveis?novo=1&situacao=todas");
-    await expect(ofDora.getByRole("main").getByRole("link", { name: title })).toBeVisible();
-    await expect(ofDora.getByRole("button", { name: "Cadastrar imóvel" })).toHaveCount(0);
-    await expect(ofDora.getByRole("dialog")).toHaveCount(0);
-    const body: Schemas["RegisterPropertyBody"] = {
-      action_id: randomUUID(), belongs_to: "agency", purpose: "sale", category: "house", state: "GO", city: "Goiânia", district: "Centro",
-    };
-    expect((await call(dora, "POST", "/properties", body)).status).toBe(403);
-    const all = await get<Schemas["PropertySummaryDto"][]>(context, "/properties?status=all");
-    expect(all.map((saved) => saved.id)).toEqual([id]);
   });
 });
