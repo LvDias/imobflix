@@ -86,6 +86,13 @@ impl Asked {
         assert_eq!(sold.execute(&self.pool).await.unwrap().rows_affected(), 1);
     }
 
+    /// The answer of Bia: the customer is erased there too.
+    pub(super) async fn is_erased_by_who_left(&self) {
+        let done = json!({ "answer": "done", "current_password": PASSWORD });
+        let (status, answer) = self.answer(&self.people[1], done).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
     async fn sold_it_6_years_ago(&self) {
         self.run("UPDATE customers.closing_owners SET recorded_at = now() - interval '6 years'")
             .await;
@@ -641,11 +648,17 @@ async fn what_was_passed_on_says_before_the_yes_that_it_would_wait(pool: PgPool)
     assert_eq!(waits().await, false);
 }
 
-/// The names of who left and waits, in a list of its own.
-async fn who_waits(asked: &Asked) -> Vec<Value> {
+/// Everything the agency reads of who left, asked to be erased and waits.
+pub(super) async fn both_lists(asked: &Asked) -> Value {
     let uri = "/api/member-departures/erasures-to-confirm";
     let (status, listed) = get_as(&asked.router, &asked.of_ana, uri).await;
     assert_eq!(status, StatusCode::OK, "{listed}");
+    listed
+}
+
+/// The ids of who left and waits, in a list of its own.
+pub(super) async fn who_waits(asked: &Asked) -> Vec<Value> {
+    let listed = both_lists(asked).await;
     assert_eq!(listed["data"], json!([]), "there is nothing to confirm");
     let waits = listed["waits_for_property_copy"].as_array().unwrap();
     let property = "SELECT id::text FROM properties.properties";
@@ -718,13 +731,48 @@ async fn only_who_manages_the_agency_reads_that_an_erasure_waits_for_a_copy(pool
 #[sqlx::test(migrations = false)]
 async fn who_left_and_erases_too_lets_go_of_the_only_copy(pool: PgPool) {
     let asked = with_the_only_copy(pool, false).await;
-    let done = json!({ "answer": "done", "current_password": PASSWORD });
-    let (status, answer) = asked.answer(&asked.people[1], done).await;
-    assert_eq!(status, 200, "{answer}");
-    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
+    let before = both_lists(&asked).await;
+    asked.is_erased_by_who_left().await;
+    // The agency never learns the answer: the list changes only when the routine runs.
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    assert_eq!(both_lists(&asked).await, before);
     asked.settle(0).await;
+    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);
+}
+
+/// The copy that it would wait for may never be made.
+#[sqlx::test(migrations = false)]
+async fn who_a_closed_deal_keeps_is_never_said_to_wait_for_a_copy(pool: PgPool) {
+    let closed_ago = async |asked: &Asked, years: &str| {
+        let sql = "UPDATE customers.activities SET occurred_at = now() - $1::interval WHERE kind = 'deal_closed'";
+        let closed = sqlx::query(sql).bind(years).execute(&asked.pool);
+        assert_ne!(closed.await.unwrap().rows_affected(), 0);
+    };
+    let asked = with_the_only_copy(pool, false).await;
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    let owner = asked.who_left().await;
+    asked
+        .sold_a_property(&asked.of_ana, Some("me"), owner)
+        .await;
+    assert_eq!(who_waits(&asked).await.len(), 0, "they owned what was sold");
+    asked.sold_it_6_years_ago().await;
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    closed_ago(&asked, "4 years").await;
+    let before = both_lists(&asked).await;
+    assert_eq!(who_waits(&asked).await.len(), 0, "a deal of theirs");
+
+    asked.is_erased_by_who_left().await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.settle(0).await;
+    assert_eq!(both_lists(&asked).await, before);
+    assert_eq!(asked.copies().await, "agency true, waits 0");
+
+    closed_ago(&asked, "6 years").await;
+    asked.settle(0).await;
+    assert_eq!(both_lists(&asked).await, before);
+    assert_eq!(asked.copies().await, "agency false, waits 0");
 }
 
 /// Once with the package already checked, when the answer itself would erase, and once by the routine.

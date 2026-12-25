@@ -125,8 +125,8 @@ const DECIDED: [(&str, &[Decision]); 23] = [
             ("on_the_way", 1, "only counts, for the page of who left"),
             (
                 "wait_for_who_left",
-                2,
-                "says to who left whether any waits, and not which",
+                1,
+                "says to who left whether any did not arrive, and not which",
             ),
             (
                 "lock_waiting",

@@ -2,6 +2,7 @@
 
 use sqlx::Row;
 
+use super::super::owned_properties::{both_lists, who_waits};
 use super::super::property_copies::SENT_PHOTO;
 use super::*;
 use crate::tests::property_owners::{anonymize, shown_to_go};
@@ -107,6 +108,24 @@ async fn a_yes_erases_the_only_owner_and_the_property_that_waits(pool: PgPool) {
     asked.reaches_the_account().await;
     asked.arrive_properties().await;
     assert_eq!(asked.there().await, NOTHING);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_a_rental_keeps_waits_only_until_the_property_is_copied(pool: PgPool) {
+    let asked = Asked::rented(pool, RENTED_LATELY).await;
+    asked.copy().await;
+    asked.run(ASKED).await;
+    let before = both_lists(&asked).await;
+    assert_eq!(who_waits(&asked).await.len(), 1);
+    asked.is_erased_by_who_left().await;
+    assert_eq!(both_lists(&asked).await, before);
+    asked.settle(0).await;
+    assert_eq!(both_lists(&asked).await, before);
+
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+    assert_eq!(who_waits(&asked).await, Vec::<Value>::new());
+    assert_eq!(asked.copies().await, "agency true, waits 1");
 }
 
 /// The same term as in the agency, and it did not begin again.

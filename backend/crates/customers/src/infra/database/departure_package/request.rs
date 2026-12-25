@@ -1,6 +1,6 @@
 use shared_kernel::{Actor, Channel, UseCaseError, clock, outbox};
 use sqlx::{Connection, PgConnection};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::hold_people;
@@ -291,9 +291,24 @@ pub async fn is_kept(
     if rented.refusal.is_some() {
         return Ok(true);
     }
-    let of_deals = last_closing(conn, workspace_id, contact_id, deal_ids, Closings::Every).await?;
-    let closed_on = of_deals.max(rented.ended_on);
-    Ok(closed_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day)))
+    Ok(is_within_the_term(rented.ended_on, now)
+        || is_kept_by_a_deal(conn, workspace_id, contact_id, deal_ids, now).await?)
+}
+
+/// Closed in the last 5 years, also one that only sold a property of theirs. `deal_ids` are from `deals_of`.
+pub async fn is_kept_by_a_deal(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+    deal_ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let closed_on = last_closing(conn, workspace_id, contact_id, deal_ids, Closings::Every).await?;
+    Ok(is_within_the_term(closed_on, now))
+}
+
+fn is_within_the_term(ended_on: Option<Date>, now: OffsetDateTime) -> bool {
+    ended_on.is_some_and(|day| clock::business_date(now) < retention::may_erase_from(day))
 }
 
 /// A closed deal or a rental may still keep it.
