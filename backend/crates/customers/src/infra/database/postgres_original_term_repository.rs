@@ -15,8 +15,8 @@ use super::postgres_departure_repository::people_of;
 use super::postgres_departure_request_repository::copied_since;
 use crate::application::audit::original_erased;
 use crate::application::repositories::traits::{
-    CopyOutside, Departed, FileOutside, LostSharedFile, OriginalTermRepository, SharedFiles,
-    StoredFile,
+    CopyOutside, Departed, FileOutside, KeptOriginals, LostSharedFile, OriginalTermRepository,
+    PropertyToCopy, SharedFiles, StoredFile,
 };
 use crate::enterprise::entities::found_since;
 use crate::enterprise::value_objects::original_term;
@@ -37,18 +37,24 @@ impl PostgresOriginalTermRepository {
     }
 }
 
-/// Of a line `l`, a customer `c` and a package `k`. $1 is the day of `left_before` and $2 the instant of
-/// `checked_until`. A request to erase the customer or one item, also one that a closed deal keeps or
-/// that the agency already accepted, is resolved by its own routine: here it would lose who asked.
-const IS_DUE: &str = "(l.left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 AND l.original_erased_at IS NULL \
-     AND k.checked_at <= $2 AND c.anonymized_at IS NULL \
-     AND NOT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = l.workspace_id \
+/// Of a line `l`: no request to erase the customer or one item, also one that a closed deal keeps or that the agency
+/// already accepted. Each is resolved by its own routine: here it would lose who asked.
+const NOT_ASKED: &str = "NOT EXISTS (SELECT FROM customers.erasure_requests r WHERE r.workspace_id = l.workspace_id \
      AND r.contact_id = l.contact_id AND r.status = 'open') \
      AND NOT EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = l.workspace_id \
      AND r.contact_id = l.contact_id AND r.kind = 'erasure' AND r.erasure_request_id IS NULL \
      AND r.copy_erased_at IS NULL) \
      AND NOT EXISTS (SELECT FROM customers.broker_requests r WHERE r.workspace_id = l.workspace_id \
      AND r.contact_id = l.contact_id AND r.waits_for_copy)";
+
+/// Of a line `l`, a customer `c` and a package `k`. $1 is the day of `left_before` and $2 the instant of
+/// `checked_until`.
+fn is_due() -> String {
+    format!(
+        "(l.left_at AT TIME ZONE 'America/Sao_Paulo')::date < $1 AND l.original_erased_at IS NULL \
+         AND k.checked_at <= $2 AND c.anonymized_at IS NULL AND {NOT_ASKED}"
+    )
+}
 
 const LEFT: &str = "customers.departure_contacts l \
      JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
@@ -140,14 +146,42 @@ async fn copy_outside(
     })
 }
 
+/// Whether nobody asked to erase any of these people.
+async fn is_free(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT coalesce(bool_and({NOT_ASKED}), true) \
+         FROM (SELECT $1::uuid AS workspace_id, unnest($2::uuid[]) AS contact_id) AS l"
+    )))
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_one(conn)
+    .await?)
+}
+
+impl PostgresOriginalTermRepository {
+    async fn people(
+        &self,
+        conn: &mut PgConnection,
+        property: &PropertyToCopy,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let people = self.properties.people_to_copy(conn, property).await?;
+        Ok(people.into_iter().map(|(id, _)| id).collect())
+    }
+}
+
 #[async_trait]
 impl OriginalTermRepository for PostgresOriginalTermRepository {
     async fn due(&self, now: OffsetDateTime) -> Result<Vec<Departed>, UseCaseError> {
         let today = clock::business_date(now);
+        let is_due = is_due();
         // The closed deals are read again with the customer locked, also the ones they were taken out of.
         // Here they only keep thousands of customers from being locked each hour for 5 years.
         let rows: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT l.workspace_id, l.departure_id, l.contact_id FROM {LEFT} WHERE {IS_DUE} \
+            "SELECT l.workspace_id, l.departure_id, l.contact_id FROM {LEFT} WHERE {is_due} \
              AND NOT EXISTS (SELECT FROM customers.deal_parties p JOIN customers.deals d \
              ON d.workspace_id = p.workspace_id AND d.id = p.deal_id WHERE p.workspace_id = l.workspace_id \
              AND p.contact_id = l.contact_id AND d.closed_on + interval '5 years' > $3) \
@@ -166,6 +200,87 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
                 contact_id,
             })
             .collect())
+    }
+
+    async fn properties_due(
+        &self,
+        now: OffsetDateTime,
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        let left_before = original_term::left_before(clock::business_date(now));
+        let checked_until = original_term::checked_until(now);
+        let mut conn = self.pool.acquire().await?;
+        let listed = self
+            .properties
+            .originals_due(&mut conn, left_before, checked_until)
+            .await?;
+        let mut due = Vec::new();
+        for property in listed {
+            let people = self.people(&mut conn, &property).await?;
+            if is_free(&mut conn, property.workspace_id, &people).await? {
+                due.push(property);
+            }
+        }
+        Ok(due)
+    }
+
+    async fn property_outside(
+        &self,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<CopyOutside, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let decided_until = original_term::loss_decided_until(now);
+        self.properties
+            .property_outside(&mut conn, property, decided_until)
+            .await
+    }
+
+    async fn erase_property(
+        &self,
+        property: &PropertyToCopy,
+        checked: &CopyOutside,
+        now: OffsetDateTime,
+    ) -> Result<Option<Vec<String>>, UseCaseError> {
+        let left_before = original_term::left_before(clock::business_date(now));
+        let checked_until = original_term::checked_until(now);
+        let mut tx = self.pool.begin().await?;
+        let held = self.people(&mut tx, property).await?;
+        // A request to erase holds its customer too: it is written before this, or finds the property empty.
+        sqlx::query(
+            "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) \
+             ORDER BY id FOR NO KEY UPDATE",
+        )
+        .bind(property.workspace_id)
+        .bind(&held)
+        .execute(&mut *tx)
+        .await?;
+        let properties = self.properties.as_ref();
+        let is_due = properties
+            .hold_original(&mut tx, property, left_before, checked_until)
+            .await?;
+        let people = self.people(&mut tx, property).await?;
+        if !is_due
+            || people.iter().any(|id| !held.contains(id))
+            || !is_free(&mut tx, property.workspace_id, &people).await?
+        {
+            return Ok(None);
+        }
+        let decided_until = original_term::loss_decided_until(now);
+        let outside = properties.property_outside(&mut tx, property, decided_until);
+        if outside.await? != *checked {
+            return Ok(None);
+        }
+        let storage_keys = properties.erase_original(&mut tx, property, now).await?;
+        tx.commit().await?;
+        Ok(Some(storage_keys))
+    }
+
+    async fn kept_properties(&self, now: OffsetDateTime) -> Result<KeptOriginals, UseCaseError> {
+        let left_before = original_term::left_before(clock::business_date(now));
+        let mut conn = self.pool.acquire().await?;
+        self.properties
+            .count_kept_originals(&mut conn, left_before)
+            .await
     }
 
     async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError> {
@@ -199,9 +314,10 @@ impl OriginalTermRepository for PostgresOriginalTermRepository {
         let today = clock::business_date(now);
         let mut tx = self.pool.begin().await?;
         request::hold(&mut tx, departed).await?;
+        let due = is_due();
         let is_due: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (SELECT FROM {LEFT} WHERE l.workspace_id = $3 AND l.departure_id = $4 \
-             AND l.contact_id = $5 AND {IS_DUE})"
+             AND l.contact_id = $5 AND {due})"
         )))
         .bind(original_term::left_before(today))
         .bind(original_term::checked_until(now))

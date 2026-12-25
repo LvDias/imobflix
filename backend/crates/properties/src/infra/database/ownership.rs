@@ -6,6 +6,7 @@ mod authorizations;
 mod copy;
 mod departure;
 mod lost;
+mod original_term;
 mod package_erasure;
 mod rentals;
 
@@ -30,6 +31,10 @@ pub use departure::{
 pub use lost::{
     FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,
     give_up_file, undo_loss,
+};
+pub use original_term::{
+    KeptOriginals, PropertyFileOutside, PropertyOutside, count_kept_originals, erase_original,
+    hold_original, list_originals_due, property_outside,
 };
 pub use package_erasure::{
     PersonOnTheWay, RentalsOnTheWay, erase_from_packages, has_files_on_the_way, rentals_on_the_way,
@@ -421,14 +426,37 @@ pub async fn erase_owner(
     let changed = [shared.as_slice(), &party.property_ids].concat();
     advance(conn, workspace_id, &changed, now).await?;
 
+    let alone: Vec<Uuid> = left.into_iter().filter(|id| !shared.contains(id)).collect();
+    let erased = empty(conn, workspace_id, &alone, now).await?;
+    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
+    package_erasure::forget_waiting_photos(conn, &erased).await?;
+    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
+    let (authorization_ids, signed) =
+        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
+    storage_keys.extend(signed);
+    storage_keys.extend(party.storage_keys);
+    Ok(ErasedProperties {
+        ids: erased,
+        authorization_ids,
+        rental_file_ids: party.file_ids,
+        storage_keys,
+    })
+}
+
+/// Only the row stays, without data. Answers the ones that had it.
+async fn empty(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_ids: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, UseCaseError> {
     let rows: Vec<PropertyRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {} FROM properties.properties p \
-         WHERE p.workspace_id = $1 AND p.id = ANY ($2) AND p.id <> ALL ($3) ORDER BY p.id",
+         WHERE p.workspace_id = $1 AND p.id = ANY ($2) AND p.anonymized_at IS NULL ORDER BY p.id",
         columns()
     )))
     .bind(workspace_id)
-    .bind(&left)
-    .bind(&shared)
+    .bind(property_ids)
     .fetch_all(&mut *conn)
     .await?;
     let sql = format!(
@@ -466,19 +494,7 @@ pub async fn erase_owner(
         erased.push(record.id);
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
-    let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
-    package_erasure::forget_waiting_photos(conn, &erased).await?;
-    storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
-    let (authorization_ids, signed) =
-        authorizations::erase_signer(conn, workspace_id, contact_id, &erased).await?;
-    storage_keys.extend(signed);
-    storage_keys.extend(party.storage_keys);
-    Ok(ErasedProperties {
-        ids: erased,
-        authorization_ids,
-        rental_file_ids: party.file_ids,
-        storage_keys,
-    })
+    Ok(erased)
 }
 
 async fn erase_documents(

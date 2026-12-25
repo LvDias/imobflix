@@ -105,6 +105,32 @@ async fn a_property_is_copied_without_a_file_24_hours_after_the_decision(pool: P
     assert_eq!(text(&asked.pool, missing).await, "{other}");
 }
 
+/// Nobody had the file, and it is in the agency again when the term comes.
+#[sqlx::test(migrations = false)]
+async fn a_property_stays_when_the_file_nobody_had_is_there_again(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let (of, agency) = (asked.left_property().await, asked.agency().await);
+    let key = "property-documents/iptu.pdf";
+    let document = text(&asked.pool, "SELECT id::text FROM properties.documents").await;
+    let storage = &asked.context.storage;
+    storage.delete(agency, key).await.unwrap();
+    let lost = format!("accept {of} --decided-by Luan --reason lost --file {document}");
+    let held = clock::now() - Duration::hours(25);
+    asked.property_command(&lost, held).await.unwrap();
+    asked.copy().await;
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "1 5 1 landlord,owner,signer");
+    let found = storage.put(agency, key, b"iptu".to_vec(), "application/pdf");
+    found.await.unwrap();
+    let told = asked.emails.sent().len();
+    asked.originals(31).await;
+    assert_eq!(asked.property().await, super::owned_properties::WHOLE);
+    assert_eq!(asked.emails.sent().len(), told + 1);
+    storage.delete(agency, key).await.unwrap();
+    asked.originals(32).await;
+    assert_eq!(asked.property().await, super::owned_properties::EMPTIED);
+}
+
 /// The file is found after the decision, and goes as always. Lost again outside, it is decided again.
 #[sqlx::test(migrations = false)]
 async fn a_decided_file_that_is_there_after_all_is_copied(pool: PgPool) {

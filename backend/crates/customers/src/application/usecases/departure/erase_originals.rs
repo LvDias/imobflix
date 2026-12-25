@@ -7,7 +7,9 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::ports::WaitingMailer;
-use crate::application::repositories::traits::{CopyOutside, Departed, OriginalTermRepository};
+use crate::application::repositories::traits::{
+    CopyOutside, Departed, KeptOriginals, OriginalTermRepository, PropertyToCopy,
+};
 use crate::application::usecases::contact_document::delete_file;
 
 /// Turning it on never erases the customers of years in one run.
@@ -15,15 +17,23 @@ const MAX_IN_A_RUN: usize = 200;
 /// Each one may take as long as the storage has to answer.
 const MAX_UNREAD_IN_A_ROW: usize = 3;
 
-/// Erases the copy of the agency 30 days after a customer left with a broker (criterion 74). It has no
-/// way back: whoever cannot be found whole outside the agency stays, and the operation knows.
+/// What was already read and missing on a day.
+#[derive(Default, Clone)]
+struct Incomplete {
+    customers: HashSet<Departed>,
+    properties: HashSet<PropertyToCopy>,
+}
+
+/// Erases the copy of the agency 30 days after a property or a customer left with a broker (criterion 74). It has no
+/// way back: what cannot be found whole outside the agency stays, and the operation knows. The properties go first,
+/// because one that is still there keeps the customers in it.
 pub struct EraseOriginalsUseCase {
     originals: Arc<dyn OriginalTermRepository>,
     mailer: Arc<dyn WaitingMailer>,
     storage: Arc<dyn Storage>,
     /// shortcut: starting the API again reads them once more that day, keep it in the database when that is
     /// too much to read.
-    told: Mutex<Option<(Date, HashSet<Departed>)>>,
+    told: Mutex<Option<(Date, Incomplete)>>,
 }
 
 enum Fate {
@@ -53,13 +63,23 @@ impl EraseOriginalsUseCase {
     pub async fn handle(&self, now: OffsetDateTime) -> Result<(), UseCaseError> {
         let today = clock::business_date(now);
         let mut incomplete = self.told_on(today);
-        let (mut erased, mut unread, mut must_tell) = (0, 0, false);
+        let (mut must_tell, mut unread) = self
+            .erase_properties(now, &mut incomplete.properties)
+            .await?;
+        // The storage that does not answer for the properties is the one of the customers.
+        let due = if unread == MAX_UNREAD_IN_A_ROW {
+            Vec::new()
+        } else {
+            unread = 0;
+            self.originals.due(now).await?
+        };
+        let mut erased = 0;
         let mut in_a_property = 0;
-        for departed in self.originals.due(now).await? {
+        for departed in due {
             if erased == MAX_IN_A_RUN || unread == MAX_UNREAD_IN_A_ROW {
                 break;
             }
-            if incomplete.contains(&departed) {
+            if incomplete.customers.contains(&departed) {
                 continue;
             }
             let departure_id = departed.departure_id;
@@ -84,7 +104,7 @@ impl EraseOriginalsUseCase {
                 }
                 Ok(Fate::Incomplete) => {
                     must_tell = true;
-                    incomplete.insert(departed);
+                    incomplete.customers.insert(departed);
                     tracing::error!(%departure_id, %contact_id, "the copy of the agency was kept: a file is missing outside it");
                 }
                 Err(error) => {
@@ -113,12 +133,92 @@ impl EraseOriginalsUseCase {
         Ok(())
     }
 
-    /// Whose files were already read and missing on this day.
-    fn told_on(&self, today: Date) -> HashSet<Departed> {
+    /// Whether the operation has to know, and how many of the last ones could not be read.
+    async fn erase_properties(
+        &self,
+        now: OffsetDateTime,
+        incomplete: &mut HashSet<PropertyToCopy>,
+    ) -> Result<(bool, usize), UseCaseError> {
+        let (mut erased, mut unread, mut must_tell) = (0, 0, false);
+        for property in self.originals.properties_due(now).await? {
+            if erased == MAX_IN_A_RUN || unread == MAX_UNREAD_IN_A_ROW {
+                break;
+            }
+            if incomplete.contains(&property) {
+                continue;
+            }
+            let (departure_id, property_id) = (property.departure_id, property.property_id);
+            let fate = self.erase_property(&property, now).await;
+            unread = if matches!(fate, Ok(Fate::Unread)) {
+                unread + 1
+            } else {
+                0
+            };
+            match fate {
+                Ok(Fate::Erased) => erased += 1,
+                Ok(Fate::Waits | Fate::InAProperty) => {}
+                Ok(Fate::Unread) => {
+                    must_tell = true;
+                    tracing::error!(%departure_id, %property_id, "the copy of the agency was kept: a file of the property could not be read");
+                }
+                Ok(Fate::Incomplete) => {
+                    must_tell = true;
+                    incomplete.insert(property);
+                    tracing::error!(%departure_id, %property_id, "the copy of the agency was kept: a file of the property is missing outside it");
+                }
+                Err(error) => {
+                    tracing::error!(%departure_id, %property_id, %error, "the property was not erased from the agency, will run again");
+                }
+            }
+        }
+        let kept = self.originals.kept_properties(now).await?;
+        if kept != KeptOriginals::default() {
+            let (removed, emptied) = (kept.removed, kept.emptied);
+            tracing::info!(
+                removed,
+                emptied,
+                "properties without a copy stay after the term: removed before leaving, and emptied with a rental"
+            );
+        }
+        Ok((must_tell, unread))
+    }
+
+    async fn erase_property(
+        &self,
+        property: &PropertyToCopy,
+        now: OffsetDateTime,
+    ) -> Result<Fate, UseCaseError> {
+        let folders = (property.departure_id, property.workspace_id);
+        let outside = self.originals.property_outside(property, now).await?;
+        let is_whole = match self.is_whole(folders, &outside).await {
+            Ok(is_whole) => is_whole,
+            Err(error) => {
+                tracing::error!(%error, "a file of a property could not be read");
+                return Ok(Fate::Unread);
+            }
+        };
+        if !is_whole {
+            let is_the_same = self.originals.property_outside(property, now).await? == outside;
+            return Ok(if is_the_same {
+                Fate::Incomplete
+            } else {
+                Fate::Waits
+            });
+        }
+        let erased = self.originals.erase_property(property, &outside, now);
+        let Some(keys) = erased.await? else {
+            return Ok(Fate::Waits);
+        };
+        self.delete(property.workspace_id, &keys).await;
+        Ok(Fate::Erased)
+    }
+
+    /// What was already read and missing on this day.
+    fn told_on(&self, today: Date) -> Incomplete {
         let told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         match &*told {
-            Some((day, departed)) if *day == today => departed.clone(),
-            _ => HashSet::new(),
+            Some((day, incomplete)) if *day == today => incomplete.clone(),
+            _ => Incomplete::default(),
         }
     }
 
@@ -167,7 +267,10 @@ impl EraseOriginalsUseCase {
             return Ok(Fate::InAProperty);
         }
         let outside = self.originals.copy_outside(departed, now).await?;
-        let is_whole = match self.is_whole(departed, &outside).await {
+        let is_whole = match self
+            .is_whole((departed.departure_id, departed.workspace_id), &outside)
+            .await
+        {
             Ok(is_whole) => is_whole,
             Err(error) => {
                 tracing::error!(%error, "a file outside the agency could not be read");
@@ -190,13 +293,13 @@ impl EraseOriginalsUseCase {
         Ok(Fate::Erased)
     }
 
-    /// The row says that there was a file, and only the folder says that it is still the same.
+    /// The row says that there was a file, and only the folder says that it is still the same. The folders are the one
+    /// of the departure and the one of the agency.
     async fn is_whole(
         &self,
-        departed: Departed,
+        (folder, agency): (Uuid, Uuid),
         outside: &CopyOutside,
     ) -> Result<bool, UseCaseError> {
-        let folder = departed.departure_id;
         if outside.arrived_without_a_file {
             return Ok(false);
         }
@@ -222,7 +325,7 @@ impl EraseOriginalsUseCase {
         }
         // The decision was about the day it was made, and the original may be back since.
         for key in lost {
-            let found = self.storage.read(departed.workspace_id, key).await?;
+            let found = self.storage.read(agency, key).await?;
             if found.is_some() {
                 return Ok(false);
             }
@@ -254,9 +357,25 @@ mod tests {
     #[derive(Default)]
     struct World {
         due: Mutex<Vec<(Departed, &'static str)>>,
+        properties: Mutex<Vec<(PropertyToCopy, &'static str)>>,
         reads: Mutex<usize>,
         sweeps: Mutex<usize>,
         alerts: Mutex<Vec<Date>>,
+    }
+
+    fn outside(key: &str) -> CopyOutside {
+        CopyOutside {
+            files: vec![FileOutside {
+                stored: Some(StoredFile {
+                    storage_key: key.trim_start_matches("given up ").into(),
+                    sha256: digest(&SHA256, b"rg").as_ref().to_vec(),
+                }),
+                is_given_up: key.starts_with("given up"),
+                lost_original: None,
+            }],
+            arrived_without_a_file: false,
+            lost_originals: Vec::new(),
+        }
     }
 
     #[async_trait]
@@ -267,7 +386,9 @@ mod tests {
 
         async fn is_in_a_property(&self, departed: Departed) -> Result<bool, UseCaseError> {
             let due = self.due.lock().unwrap();
-            Ok(due.contains(&(departed, "in a property")))
+            let is_in_one_due = due.contains(&(departed, "in one due"))
+                && !self.properties.lock().unwrap().is_empty();
+            Ok(is_in_one_due || due.contains(&(departed, "in a property")))
         }
 
         async fn copy_outside(
@@ -277,18 +398,40 @@ mod tests {
         ) -> Result<CopyOutside, UseCaseError> {
             let due = self.due.lock().unwrap();
             let (_, key) = due.iter().find(|(of, _)| *of == departed).unwrap();
-            Ok(CopyOutside {
-                files: vec![FileOutside {
-                    stored: Some(StoredFile {
-                        storage_key: key.trim_start_matches("given up ").into(),
-                        sha256: digest(&SHA256, b"rg").as_ref().to_vec(),
-                    }),
-                    is_given_up: key.starts_with("given up"),
-                    lost_original: None,
-                }],
-                arrived_without_a_file: false,
-                lost_originals: Vec::new(),
-            })
+            Ok(outside(key))
+        }
+
+        async fn properties_due(
+            &self,
+            _: OffsetDateTime,
+        ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+            let due = self.properties.lock().unwrap();
+            Ok(due.iter().map(|(of, _)| *of).collect())
+        }
+
+        async fn property_outside(
+            &self,
+            property: &PropertyToCopy,
+            _: OffsetDateTime,
+        ) -> Result<CopyOutside, UseCaseError> {
+            let due = self.properties.lock().unwrap();
+            let (_, key) = due.iter().find(|(of, _)| of == property).unwrap();
+            Ok(outside(key))
+        }
+
+        async fn erase_property(
+            &self,
+            property: &PropertyToCopy,
+            _: &CopyOutside,
+            _: OffsetDateTime,
+        ) -> Result<Option<Vec<String>>, UseCaseError> {
+            let mut due = self.properties.lock().unwrap();
+            due.retain(|(of, _)| of != property);
+            Ok(Some(Vec::new()))
+        }
+
+        async fn kept_properties(&self, _: OffsetDateTime) -> Result<KeptOriginals, UseCaseError> {
+            Ok(KeptOriginals::default())
         }
 
         async fn erase(
@@ -420,6 +563,65 @@ mod tests {
         });
         let originals = EraseOriginalsUseCase::new(world.clone(), world.clone(), world.clone());
         (world, originals)
+    }
+
+    fn with_properties(
+        keys: &[&'static str],
+        properties: &[&'static str],
+    ) -> (Arc<World>, EraseOriginalsUseCase) {
+        let (world, originals) = of(keys);
+        let left = |key: &&'static str| {
+            let property = PropertyToCopy {
+                workspace_id: Uuid::now_v7(),
+                departure_id: Uuid::now_v7(),
+                property_id: Uuid::now_v7(),
+                has_rental_in_force: false,
+            };
+            (property, *key)
+        };
+        *world.properties.lock().unwrap() = properties.iter().map(left).collect();
+        (world, originals)
+    }
+
+    #[tokio::test]
+    async fn the_properties_go_first_and_let_go_of_who_is_in_them() {
+        let (world, originals) = with_properties(&["in one due"], &["whole"]);
+        originals.handle(clock::now()).await.unwrap();
+        assert!(world.properties.lock().unwrap().is_empty());
+        assert!(world.due.lock().unwrap().is_empty(), "in the same run");
+        assert!(world.alerts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_property_with_a_missing_or_changed_file_stays_and_is_read_once_a_day() {
+        let (world, originals) = with_properties(&["whole"], &["gone", "changed", "whole"]);
+        let now = clock::now();
+        for reads in [4, 4] {
+            originals.handle(now).await.unwrap();
+            assert_eq!(*world.reads.lock().unwrap(), reads);
+        }
+        let left: Vec<_> = world
+            .properties
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|of| of.1)
+            .collect();
+        assert_eq!(left, ["gone", "changed"]);
+        assert!(world.due.lock().unwrap().is_empty());
+        assert_eq!(world.alerts.lock().unwrap().len(), 1);
+        originals.handle(now + time::Duration::DAY).await.unwrap();
+        assert_eq!(*world.reads.lock().unwrap(), 6);
+    }
+
+    #[tokio::test]
+    async fn a_storage_that_does_not_answer_for_the_properties_is_not_asked_of_the_customers() {
+        let (world, originals) = with_properties(&["whole"], &["unread"; 5]);
+        originals.handle(clock::now()).await.unwrap();
+        assert_eq!(*world.reads.lock().unwrap(), MAX_UNREAD_IN_A_ROW);
+        assert_eq!(world.due.lock().unwrap().len(), 1);
+        assert_eq!(world.alerts.lock().unwrap().len(), 1);
+        assert_eq!(*world.sweeps.lock().unwrap(), 0);
     }
 
     #[tokio::test]
