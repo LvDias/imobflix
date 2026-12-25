@@ -11,7 +11,7 @@ use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
 };
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
-use crate::enterprise::value_objects::{PhotoKind, PhotoOwner};
+use crate::enterprise::value_objects::{MAX_VERSIONS_BYTES, PhotoKind, PhotoOwner};
 
 pub struct PostgresPhotoRepository {
     pool: PgPool,
@@ -21,16 +21,6 @@ pub struct PostgresPhotoRepository {
 impl PostgresPhotoRepository {
     pub fn new(pool: PgPool, space: PhotoSpace) -> Self {
         Self { pool, space }
-    }
-}
-
-/// Held for the versions until they are ready. Those of a photo full of detail take about 2 MB.
-/// shortcut: the one of a floor plan, whose quality is higher, is an estimate; measure it before
-/// the switch of developments goes on.
-fn reserved_bytes(kind: PhotoKind) -> i64 {
-    match kind {
-        PhotoKind::Property | PhotoKind::Development => 3_000_000,
-        PhotoKind::FloorPlan => 6_000_000,
     }
 }
 
@@ -211,7 +201,7 @@ async fn hold_space(
     .fetch_one(conn)
     .await?;
     let kind = photo.record().owner.kind();
-    let needed = photo.record().size_bytes + reserved_bytes(kind);
+    let needed = photo.record().size_bytes + MAX_VERSIONS_BYTES;
     if account + needed > space.account_bytes {
         return Err(no_space(
             "photo_space_full",
@@ -378,7 +368,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         .bind(record.photo_type.as_str())
         .bind(&record.sha256[..])
         .bind(record.size_bytes)
-        .bind(reserved_bytes(record.owner.kind()))
+        .bind(MAX_VERSIONS_BYTES)
         .bind(record.created_at)
         .execute(&mut *tx)
         .await?;

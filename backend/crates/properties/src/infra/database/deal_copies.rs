@@ -1,5 +1,6 @@
 use shared_kernel::UseCaseError;
 use sqlx::{PgConnection, PgPool};
+use time::Date;
 use uuid::Uuid;
 
 use super::property_row::stored;
@@ -123,4 +124,194 @@ pub async fn hold_property_owners(
     .execute(&mut *conn)
     .await?;
     property_owners(conn, workspace_id, id).await
+}
+
+/// What a deal copies from a development, and nothing else: no address and no notes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DevelopmentCopy {
+    pub id: Uuid,
+    pub version: i64,
+    pub catalog_version: i64,
+    pub is_removed: bool,
+    pub name: String,
+    pub developer_name: String,
+    pub building_use: Option<BuildingUse>,
+    pub category: &'static str,
+    pub floor_plan: Option<FloorPlanCopy>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FloorPlanCopy {
+    pub id: Uuid,
+    pub version: i64,
+    pub is_removed: bool,
+    pub name: String,
+    pub building_use: Option<BuildingUse>,
+    pub category: &'static str,
+    pub price: Option<ListedPrice>,
+}
+
+/// In the last price list that started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListedPrice {
+    pub price_cents: i64,
+    pub is_in_force: bool,
+    pub ends_on: Option<Date>,
+}
+
+#[derive(sqlx::FromRow)]
+struct DevelopmentCopyRow {
+    version: i64,
+    catalog_version: i64,
+    is_removed: bool,
+    name: String,
+    developer_name: String,
+    category: String,
+    plan_id: Option<Uuid>,
+    plan_version: Option<i64>,
+    plan_is_removed: bool,
+    plan_name: Option<String>,
+    plan_category: Option<String>,
+    price_cents: Option<i64>,
+    ends_on: Option<Date>,
+}
+
+/// A removed one too, and its floor plan only when it is of this development. The caller has checked that the
+/// account has developments and that the reader may see them.
+pub async fn development_copy(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    id: Uuid,
+    floor_plan_id: Option<Uuid>,
+    today: Date,
+) -> Result<Option<DevelopmentCopy>, UseCaseError> {
+    let row: Option<DevelopmentCopyRow> = sqlx::query_as(
+        "SELECT d.version, d.catalog_version, d.deleted_at IS NOT NULL AS is_removed, d.name, \
+         v.name AS developer_name, d.category, f.id AS plan_id, f.version AS plan_version, \
+         f.deleted_at IS NOT NULL AS plan_is_removed, f.name AS plan_name, \
+         f.category AS plan_category, last.price_cents, last.ends_on \
+         FROM properties.developments d \
+         JOIN properties.developers v ON v.workspace_id = d.workspace_id AND v.id = d.developer_id \
+         LEFT JOIN properties.floor_plans f ON f.workspace_id = d.workspace_id \
+         AND f.development_id = d.id AND f.id = $3 \
+         LEFT JOIN LATERAL (SELECT r.price_cents, l.ends_on FROM properties.price_lists l \
+         LEFT JOIN properties.price_list_prices r ON r.workspace_id = l.workspace_id \
+         AND r.price_list_id = l.id AND r.floor_plan_id = f.id \
+         WHERE l.workspace_id = d.workspace_id AND l.development_id = d.id AND l.starts_on <= $4 \
+         ORDER BY l.starts_on DESC LIMIT 1) last ON true \
+         WHERE d.workspace_id = $1 AND d.id = $2",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(floor_plan_id)
+    .bind(today)
+    .fetch_optional(pool)
+    .await?;
+    row.map(|row| {
+        let category = stored("developments.category", Category::parse(&row.category))?;
+        let plan = row.plan_id.zip(row.plan_version);
+        let plan = plan.zip(row.plan_name.zip(row.plan_category));
+        let floor_plan = plan
+            .map(|((id, version), (name, category))| {
+                let category = stored("floor_plans.category", Category::parse(&category))?;
+                Ok::<_, UseCaseError>(FloorPlanCopy {
+                    id,
+                    version,
+                    is_removed: row.plan_is_removed,
+                    name,
+                    building_use: category.building_use(),
+                    category: category.label(),
+                    price: row.price_cents.map(|price_cents| ListedPrice {
+                        price_cents,
+                        is_in_force: row.ends_on.is_none_or(|ends_on| ends_on >= today),
+                        ends_on: row.ends_on,
+                    }),
+                })
+            })
+            .transpose()?;
+        Ok(DevelopmentCopy {
+            id,
+            version: row.version,
+            catalog_version: row.catalog_version,
+            is_removed: row.is_removed,
+            name: row.name,
+            developer_name: row.developer_name,
+            building_use: category.building_use(),
+            category: category.label(),
+            floor_plan,
+        })
+    })
+    .transpose()
+}
+
+/// Until the transaction ends, the development, its price lists and this floor plan stay as they were in these
+/// versions: every write of any of them locks the development. Contacts and deals are locked before.
+pub async fn hold_development(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    (id, version, catalog_version): (Uuid, i64, i64),
+    floor_plan: Option<(Uuid, i64)>,
+) -> Result<(), UseCaseError> {
+    let changed = || UseCaseError::Conflict("development".into());
+    sqlx::query(
+        "SELECT 1 FROM properties.developments WHERE workspace_id = $1 AND id = $2 \
+         AND version = $3 AND catalog_version = $4 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(version)
+    .bind(catalog_version)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(changed)?;
+    let Some((floor_plan_id, version)) = floor_plan else {
+        return Ok(());
+    };
+    // In a second statement, to see what was committed while the first one waited.
+    sqlx::query(
+        "SELECT 1 FROM properties.floor_plans WHERE workspace_id = $1 AND development_id = $2 \
+         AND id = $3 AND version = $4 AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(floor_plan_id)
+    .bind(version)
+    .fetch_optional(conn)
+    .await?
+    .map(|_| ())
+    .ok_or_else(changed)
+}
+
+/// Each one and whether it was removed, without the ones of a removed development.
+pub async fn linked_floor_plans(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
+    Ok(sqlx::query_as(
+        "SELECT f.id, f.deleted_at IS NOT NULL FROM properties.floor_plans f \
+         JOIN properties.developments d ON d.workspace_id = f.workspace_id AND d.id = f.development_id \
+         WHERE f.workspace_id = $1 AND f.id = ANY ($2) AND d.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(ids)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Of each development, also of a removed one.
+pub async fn developer_names(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    development_ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, UseCaseError> {
+    Ok(sqlx::query_as(
+        "SELECT d.id, v.name FROM properties.developments d \
+         JOIN properties.developers v ON v.workspace_id = d.workspace_id AND v.id = d.developer_id \
+         WHERE d.workspace_id = $1 AND d.id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(development_ids)
+    .fetch_all(conn)
+    .await?)
 }

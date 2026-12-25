@@ -1,13 +1,24 @@
 use async_trait::async_trait;
-use customers::{PropertyDirectory, PropertyLock, PropertyUse, RegisteredProperty};
+use customers::{
+    DevelopmentCopied, FloorPlanLink, ListedPrice, PropertyDirectory, PropertyLock, PropertyUse,
+    RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+};
 use properties::BuildingUse;
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, UseCaseError, clock};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 pub struct PropertiesOfDeals {
     pub pool: PgPool,
     pub is_enabled: bool,
+    pub has_developments: bool,
+}
+
+fn property_use(building_use: BuildingUse) -> PropertyUse {
+    match building_use {
+        BuildingUse::Residential => PropertyUse::Residential,
+        BuildingUse::Commercial => PropertyUse::Commercial,
+    }
 }
 
 #[async_trait]
@@ -29,16 +40,69 @@ impl PropertyDirectory for PropertiesOfDeals {
             is_anonymized: property.is_anonymized,
             is_for_sale: property.is_for_sale,
             title: property.title,
-            property_use: property
-                .building_use
-                .map(|building_use| match building_use {
-                    BuildingUse::Residential => PropertyUse::Residential,
-                    BuildingUse::Commercial => PropertyUse::Commercial,
-                }),
+            property_use: property.building_use.map(property_use),
             property_type: property.category.into(),
             sale_price_cents: property.sale_price_cents,
             owner_ids: property.owner_ids,
         }))
+    }
+
+    fn has_developments(&self) -> bool {
+        self.has_developments
+    }
+
+    async fn find_development(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        floor_plan_id: Option<Uuid>,
+    ) -> Result<Option<RegisteredDevelopment>, UseCaseError> {
+        if !self.has_developments {
+            return Ok(None);
+        }
+        let today = clock::business_date(clock::now());
+        let workspace_id = actor.workspace_id();
+        let found =
+            properties::development_copy(&self.pool, workspace_id, id, floor_plan_id, today)
+                .await?;
+        Ok(found.map(|development| RegisteredDevelopment {
+            id: development.id,
+            version: development.version,
+            catalog_version: development.catalog_version,
+            is_removed: development.is_removed,
+            name: development.name,
+            developer_name: development.developer_name,
+            property_use: development.building_use.map(property_use),
+            property_type: development.category.into(),
+            floor_plan: development.floor_plan.map(|plan| RegisteredFloorPlan {
+                id: plan.id,
+                version: plan.version,
+                is_removed: plan.is_removed,
+                name: plan.name,
+                property_use: plan.building_use.map(property_use),
+                property_type: plan.category.into(),
+                price: plan.price.map(|price| ListedPrice {
+                    price_cents: price.price_cents,
+                    is_in_force: price.is_in_force,
+                    ends_on: price.ends_on,
+                }),
+            }),
+        }))
+    }
+
+    async fn list_floor_plans(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Vec<FloorPlanLink>, UseCaseError> {
+        if !self.has_developments {
+            return Ok(Vec::new());
+        }
+        let plans = properties::linked_floor_plans(&self.pool, actor.workspace_id(), ids).await?;
+        let links = plans
+            .into_iter()
+            .map(|(id, is_removed)| FloorPlanLink { id, is_removed });
+        Ok(links.collect())
     }
 }
 
@@ -52,6 +116,16 @@ impl PropertyLock for PropertiesOfDeals {
         version: i64,
     ) -> Result<(), UseCaseError> {
         properties::hold_property(conn, workspace_id, id, version).await
+    }
+
+    async fn hold_development(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        copied: DevelopmentCopied,
+    ) -> Result<(), UseCaseError> {
+        let versions = (copied.id, copied.version, copied.catalog_version);
+        properties::hold_development(conn, workspace_id, versions, copied.floor_plan).await
     }
 
     /// Also with `PROPERTIES_ENABLED` off, as what was stored still belongs to someone.

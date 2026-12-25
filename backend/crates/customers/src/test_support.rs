@@ -235,6 +235,15 @@ impl OwnedProperties for NoProperties {
         Ok(())
     }
 
+    async fn developer_names(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn list_rentals(
         &self,
         _: &mut PgConnection,

@@ -12,7 +12,11 @@ mod postgres_rental_file_repository;
 mod postgres_rental_repository;
 mod property_row;
 
-pub use deal_copies::{DealCopy, deal_copy, hold_property, hold_property_owners, property_owners};
+pub use deal_copies::{
+    DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, deal_copy, developer_names,
+    development_copy, hold_development, hold_property, hold_property_owners, linked_floor_plans,
+    property_owners,
+};
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
 pub use postgres_development_repository::{
     PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
