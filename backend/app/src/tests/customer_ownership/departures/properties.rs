@@ -5,6 +5,7 @@ use super::*;
 use crate::property_members::properties_context;
 use crate::tests::customer_ownership::erasure_requests::{property_of, rental_of};
 use crate::tests::properties::{body, configured_with};
+use crate::tests::property_authorizations::try_to_give;
 use crate::tests::property_files::PDF;
 use crate::tests::property_owners::anonymize;
 use crate::tests::uploads::{JPG, upload};
@@ -438,6 +439,9 @@ enum Sent {
     /// By who leaves: nobody else chooses the owners of their own property.
     Owner,
     Rental,
+    Correction,
+    Ending,
+    Signer,
 }
 
 /// Saved before the departure, it goes only after who leaves reads it. After the departure, nothing is saved.
@@ -457,13 +461,32 @@ async fn sent_meanwhile(pool: &PgPool, sent: Sent) {
         run(pool, for_rent, property).await;
         let nina = register(&router, &session, "Nina Inventada", Some("me")).await;
         let one = format!("/api/properties/{property}");
+        let terms = json!({
+            "kind": "residential", "landlord_ids": [rui], "tenant_ids": [nina],
+            "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": 5,
+        });
+        let rents = async || {
+            let uri = format!("{one}/rentals?action_id={}", Uuid::now_v7());
+            let body = json!({ "property_version": 1, "terms": terms });
+            call(&router, &of_ana, "POST", &uri, body).await
+        };
+        let mut rental = String::new();
+        if let Sent::Correction | Sent::Ending = sent {
+            let rented = rents().await;
+            assert_eq!(rented.0, 201, "{case} {}", rented.1);
+            let id = rented.1["data"]["id"].as_str().unwrap();
+            rental = format!("{one}/rentals/{id}");
+        }
         let trace = async || {
-            let trace: (i64, i64, i64, i64, i64) = sqlx::query_as(
+            let trace: (i64, i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
                 "SELECT (SELECT count(*) FROM properties.photos), \
                  (SELECT count(*) FROM properties.documents), \
                  (SELECT count(*) FROM properties.properties WHERE private_notes = 'Outra chave'), \
                  (SELECT count(*) FROM properties.owners), \
-                 (SELECT count(*) FROM properties.rental_parties)",
+                 (SELECT count(*) FROM properties.rental_parties), \
+                 (SELECT count(*) FROM properties.rentals WHERE due_day = 6), \
+                 (SELECT count(*) FROM properties.rentals WHERE ended_on IS NOT NULL), \
+                 (SELECT count(*) FROM properties.authorization_signers)",
             )
             .fetch_one(pool)
             .await
@@ -473,7 +496,13 @@ async fn sent_meanwhile(pool: &PgPool, sent: Sent) {
                 .list(workspace_id, "property-documents")
                 .await
                 .unwrap();
-            (trace, photos.len(), files.len())
+            let signed = storage.list(workspace_id, "property-authorizations");
+            (
+                trace,
+                photos.len(),
+                files.len(),
+                signed.await.unwrap().len(),
+            )
         };
         let before = trace().await;
         let mine = preview(&router, &session, "").await;
@@ -498,15 +527,20 @@ async fn sent_meanwhile(pool: &PgPool, sent: Sent) {
                     let body = json!({ "version": 1, "contact_ids": [rui, nina] });
                     call(&router, &session, "PUT", &format!("{one}/owners"), body).await
                 }
-                Sent::Rental => {
-                    let terms = json!({
-                        "kind": "residential", "landlord_ids": [rui], "tenant_ids": [nina],
-                        "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000,
-                        "due_day": 5,
-                    });
-                    let body = json!({ "property_version": 1, "terms": terms });
-                    let uri = format!("{one}/rentals?action_id={key}");
-                    call(&router, &of_ana, "POST", &uri, body).await
+                Sent::Rental => rents().await,
+                Sent::Correction => {
+                    let mut terms = terms.clone();
+                    terms["due_day"] = json!(6);
+                    let body = json!({ "version": 1, "terms": terms });
+                    call(&router, &of_ana, "PUT", &rental, body).await
+                }
+                Sent::Ending => {
+                    let body = json!({ "version": 1, "ended_on": "2026-03-01" });
+                    call(&router, &of_ana, "POST", &format!("{rental}/ending"), body).await
+                }
+                Sent::Signer => {
+                    let property = property.to_string();
+                    try_to_give(&router, &of_ana, &property, &[&rui.to_string()]).await
                 }
             }
         };
@@ -515,10 +549,10 @@ async fn sent_meanwhile(pool: &PgPool, sent: Sent) {
             let (left, written) = one_behind_the_other(pool, leaves, writes).await;
             left.unwrap_or_else(|error| panic!("{case}: {error}"));
             let expected = match sent {
-                Sent::Edit | Sent::Photo | Sent::File => 404,
+                Sent::Edit | Sent::Photo | Sent::File | Sent::Correction | Sent::Ending => 404,
                 Sent::Owner => 403,
                 // Its people come before the property, and are not there any more.
-                Sent::Rental => 422,
+                Sent::Rental | Sent::Signer => 422,
             };
             assert_eq!(written.0, expected, "{case} {}", written.1);
             assert_eq!(trace().await, before, "{case}");
@@ -553,6 +587,21 @@ async fn a_departure_and_a_new_owner_of_its_property_wait_for_each_other(pool: P
 #[sqlx::test(migrations = false)]
 async fn a_departure_and_a_rental_of_its_property_wait_for_each_other(pool: PgPool) {
     sent_meanwhile(&pool, Sent::Rental).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_correction_of_a_rental_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::Correction).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_the_end_of_a_rental_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::Ending).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_departure_and_a_new_authorization_wait_for_each_other(pool: PgPool) {
+    sent_meanwhile(&pool, Sent::Signer).await;
 }
 
 #[sqlx::test(migrations = false)]
