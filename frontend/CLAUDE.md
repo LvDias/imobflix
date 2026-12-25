@@ -9,6 +9,7 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `features/finance/shared` | base of the finance area: page frame, navigation, book and period, chart (`docs/conventions/frontend.md`, "Finance area") |
 | `features/properties` | properties: list, record and how another feature adds a section to it (`docs/conventions/properties-frontend.md`) |
 | `features/home` | frame of Início. Its blocks are listed, in order and with their permission, in `app/(app)/page.tsx`: a module adds one entry there |
+| `features/dashboards` | the panel: ready cards, one reading for all, formulas over it (`docs/product/screens/dashboards.md`) |
 | `components/ui` | shadcn components (only those listed in the design system) |
 | `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, blocks of a record (`RecordSection`, `RecordBlock`, `Values`, `LoadMore`), `HomeBlock`, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |

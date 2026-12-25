@@ -4,6 +4,7 @@ import {
   Handshake,
   House,
   KanbanSquare,
+  LayoutDashboard,
   Megaphone,
   Settings,
   Users,
@@ -26,6 +27,7 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   { label: "Início", href: "/", icon: House },
+  { label: "Painel", href: "/painel", icon: LayoutDashboard },
   { label: "Clientes", href: "/clientes", icon: Users, permission: "customer:read" },
   { label: "Negócios", href: "/negocios", icon: KanbanSquare, permission: "customer:read" },
   { label: "Agenda", href: "/agenda", icon: CalendarDays, permission: "customer:read" },
