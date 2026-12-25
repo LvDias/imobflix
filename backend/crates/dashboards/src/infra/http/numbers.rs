@@ -11,14 +11,15 @@ use time::Date;
 use utoipa::ToSchema;
 
 use super::{MAX_BODY_BYTES, cards_of};
-use crate::application::numbers::{NumberReader, ReadingLimit};
+use crate::application::numbers::{Counted, NumberReader, ReadingLimit};
 use crate::application::usecases::numbers::read::{
     CardNumbers, CardState, NamedRow, ReadNumbersUseCase, ReadyNumbers,
 };
 use crate::enterprise::value_objects::{Grouping, Measure};
 use crate::infra::card::DashboardAskDto;
 
-/// Of the whole reading: the page never waits longer, and shows what arrived.
+/// The reading never takes longer, and the page shows what arrived. The session and the limit of readings are
+/// checked before it, outside this time.
 const READING_TIME: Duration = Duration::from_secs(8);
 
 time::serde::format_description!(business_date, Date, "[year]-[month]-[day]");
@@ -55,6 +56,17 @@ enum DashboardUnitDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum DashboardCountedDto {
+    /// All of an individual account.
+    Account,
+    /// All of the agency.
+    Agency,
+    /// Only the ones that the person captures.
+    Captured,
+}
+
+#[derive(Serialize, ToSchema)]
 struct DashboardColumnDto {
     /// One word, which a formula writes as `[Título].Receitas`.
     #[schema(example = "Receitas")]
@@ -84,7 +96,7 @@ struct DashboardNumbersDto {
     state: DashboardNumbersStateDto,
     #[schema(required = true)]
     unit: Option<DashboardUnitDto>,
-    /// The days that the period meant now, both included. Null without a period.
+    /// The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month.
     #[serde(with = "business_date::option")]
     #[schema(value_type = Option<String>, format = Date, required = true)]
     from: Option<Date>,
@@ -106,6 +118,9 @@ struct DashboardNumbersDto {
     /// Lost deals without the day of the loss, which the period leaves out. Null in every other card.
     #[schema(required = true)]
     undated: Option<u64>,
+    /// Which properties are in the numbers, for the card to say it. Null in every other card.
+    #[schema(required = true)]
+    counted: Option<DashboardCountedDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -128,6 +143,7 @@ impl From<CardNumbers> for DashboardNumbersDto {
             is_whole: true,
             covers_everything: true,
             undated: None,
+            counted: None,
         };
         let ready = match card.state {
             CardState::Ready(ready) => ready,
@@ -142,6 +158,7 @@ impl From<CardNumbers> for DashboardNumbersDto {
             rows,
             is_whole,
             undated,
+            counted,
         } = ready;
         Self {
             id: card.id,
@@ -167,6 +184,11 @@ impl From<CardNumbers> for DashboardNumbersDto {
             // shortcut: a card reads one book, which opens whole or not at all, until a card reads several.
             covers_everything: true,
             undated,
+            counted: counted.map(|counted| match counted {
+                Counted::Account => DashboardCountedDto::Account,
+                Counted::Agency => DashboardCountedDto::Agency,
+                Counted::Captured => DashboardCountedDto::Captured,
+            }),
         }
     }
 }

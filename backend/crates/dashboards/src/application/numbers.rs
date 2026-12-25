@@ -17,13 +17,23 @@ pub struct Ask {
     pub with_pending: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which properties are in the numbers: not always the ones of the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    Account,
+    Agency,
+    Captured,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reading {
     /// One for each measure, of everything, also of what does not fit in `rows`. None: there is no value yet, which is not zero.
     pub totals: Vec<Option<i64>>,
     pub rows: Option<Vec<ReadingRow>>,
     /// Lost deals without the day of the loss, which a period leaves out.
     pub undated: Option<u64>,
+    /// Only in properties.
+    pub counted: Option<Counted>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

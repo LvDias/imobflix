@@ -15,7 +15,7 @@ pub use application::usecases::rental_month::numbers::RentalMonthNumbersUseCase;
 pub use application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
 pub use context::PropertiesContext;
 pub use enterprise::entities::{MonthSums, RentalMonth};
-pub use enterprise::value_objects::{BuildingUse, FollowedStage};
+pub use enterprise::value_objects::{BuildingUse, Category, FollowedStage};
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
     AuthorizationsGiven, CaptorLeaving, CapturedProperty, CopiedPropertyFile, DepartedProperty,
