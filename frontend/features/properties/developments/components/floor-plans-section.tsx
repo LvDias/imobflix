@@ -21,6 +21,7 @@ import { mainFeatures } from "../../shared/format";
 import { useDevelopmentWrites, useFloorPlanWrites, type Development, type FloorPlan } from "../api/use-developments";
 import { termsText } from "../format";
 import type { Availability } from "../schemas/floor-plan";
+import type { DevelopmentDealSlots } from "./deal-slots";
 import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
 import { FloorPlanImages } from "./floor-plan-images";
 import type { PriceListEditor } from "./price-list-form";
@@ -80,6 +81,7 @@ export function FloorPlansSection({
   development,
   editor: { editor, onPlanSaved, plan: editing, show },
   listEditor,
+  CreateDeal,
   ...section
 }: {
   id: string;
@@ -87,6 +89,7 @@ export function FloorPlansSection({
   development: Development;
   editor: PlanEditor;
   listEditor: PriceListEditor;
+  CreateDeal: DevelopmentDealSlots["Create"] | undefined;
 }) {
   const { canWrite } = usePropertyPermissions();
   const { reload } = useDevelopmentWrites();
@@ -128,6 +131,7 @@ export function FloorPlansSection({
                 imagesOpener.current = opener;
                 setImages({ open: true, plan });
               }}
+              createDeal={CreateDeal && <CreateDeal development={development} plan={plan} />}
               sectionRef={headingRef}
             />
           ))}
@@ -171,6 +175,7 @@ function PlanRow({
   onEdit,
   onPrice,
   onImages,
+  createDeal,
   sectionRef,
 }: {
   developmentId: string;
@@ -179,6 +184,7 @@ function PlanRow({
   onEdit: ((opener: HTMLElement) => void) | undefined;
   onPrice: ((opener: HTMLElement) => void) | undefined;
   onImages: (opener: HTMLElement) => void;
+  createDeal: React.ReactNode;
   sectionRef: React.RefObject<HTMLElement | null>;
 }) {
   const { refresh } = useDevelopmentWrites();
@@ -246,9 +252,15 @@ function PlanRow({
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
         </p>
-        {!onEdit && plan.photos_count > 0 && imagesButton}
+        {!onEdit && (
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            {createDeal}
+            {plan.photos_count > 0 && imagesButton}
+          </div>
+        )}
         {onEdit && (
           <div className="flex flex-wrap gap-2">
+            {createDeal}
             <Button
               {...buttonProps}
               onClick={() => {

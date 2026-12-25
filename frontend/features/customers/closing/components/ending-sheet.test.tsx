@@ -1080,6 +1080,24 @@ describe("losing and reopening", () => {
   });
 });
 
+it("leads from the closing to the development, and asks nothing about an owner", async () => {
+  deal = {
+    ...ready,
+    fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
+    missing: { deal: [], contacts: [] },
+    linked_development: { id: "empreendimento", name: "Residencial Inventado", developer_name: "Construtora Exemplo", is_removed: false },
+  };
+  open("close", "fechado", [...everything, "property:read"], { properties: true });
+  expect(await screen.findByLabelText("Título do imóvel")).toHaveAccessibleDescription(
+    "Escreva o número da unidade na descrição, não no título.",
+  );
+  expect(screen.queryByText(/proprietário/)).not.toBeInTheDocument();
+  await confirm();
+  expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+  await press("Ver empreendimento");
+  expect(push).toHaveBeenLastCalledWith("/imoveis/empreendimentos/empreendimento");
+});
+
 describe("the owner of the linked property", () => {
   const rui = { contact_id: "rui", name: "Rui Inventado", whatsapp, is_removed: false };
   const rita = { ...rui, contact_id: "rita", name: "Rita Inventada" };

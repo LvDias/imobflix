@@ -177,9 +177,9 @@ One `FormSheet`, wider from lg.
    - Value empty and price in force: "Valor: R$ 596.000,00".
    - Value empty and list expired: "O valor não foi preenchido: a tabela venceu em 31/01/2027. O último preço era R$ 596.000,00."
    - Value filled and different: "O valor do negócio continua R$ 590.000,00. Na tabela, a planta está por R$ 596.000,00."
-4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays.
+4. "Ligar empreendimento". Toast "Empreendimento ligado ao negócio." With "Ainda não sei", the plan typed in the deal stays, and the title is only the name of the development.
 
-"Escolher planta" opens the sheet at step 2. **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
+"Escolher planta" opens the sheet at step 2, with its own name as the title and "Salvar". **"Desligar":** "Desligar este empreendimento?", "O título e os valores continuam no negócio." Toast "Empreendimento desligado."
 
 ### "Criar negócio"
 
@@ -190,8 +190,8 @@ The sheet of the property, with development and floor plan fixed at the top. "Va
 ## 5. Início, Auditoria and privacy
 
 - **"Tabelas de preços vencendo ou vencidas" (n),** after the authorizations, the first 5: name as link, "Vence em 31/01/2027" or "Venceu em 31/01/2027". From 5 days before the last day; it leaves with a newer list. Loading and failing show nothing.
-- **Auditoria:** "Empreendimento", "Construtora", "Planta", "Tabela de preços", "Imagem de empreendimento".
-- **Anonimizar:** no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "negócios, com empreendimento, construtora e planta". The private notes of a development never go in it.
+- **Auditoria:** "Empreendimento", "Construtora" and "Planta". "Tabela de preços" and "Imagem de empreendimento" enter when the API gives them a name of their own.
+- **Anonimizar:** no new block. A development is not the person's, and the deal keeps the copied text as today. **Exportar dados** says "Os negócios vão com o empreendimento e a planta." † The developer is not in that file. The private notes of a development never go in it.
 
 ## Keyboard and screen readers
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -13,11 +13,11 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
-import { propertyUseLabels } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { useFailureReport } from "./failure-report";
 import { withSellers } from "./owners-to-include";
+import { quoted, useText, WhatChanges } from "./what-changes";
 
 export function PropertyLink({
   deal,
@@ -30,7 +30,7 @@ export function PropertyLink({
 }) {
   const control = useSheet(headingRef);
   const { closed_on, linked_property: linked } = deal;
-  if (closed_on && !linked) return null;
+  if (!linked && (closed_on || deal.linked_development)) return null;
   return (
     <div className="space-y-3 text-sm">
       {linked && (
@@ -165,7 +165,7 @@ function LinkForm({
               Escolher outro
             </Button>
           </div>
-          <WhatChanges key={property.id} deal={deal} property={property} />
+          <PropertyChanges key={property.id} deal={deal} property={property} />
           <Controller
             control={control}
             name="owners"
@@ -186,12 +186,8 @@ function LinkForm({
   );
 }
 
-const quoted = (text: string | null | undefined) => (text ? `“${text}”` : "não informado");
-
-function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+function PropertyChanges({ deal, property }: { deal: Deal; property: FoundProperty }) {
   const [from] = useState(deal);
-  useEffect(() => headingRef.current?.focus(), []);
   const { linked_property: replaced } = from;
   const wasReplaced = replaced && !replaced.is_removed && replaced.id !== property.id;
   const { data: oldOwners = [] } = useLinkedOwners(wasReplaced ? replaced.id : undefined);
@@ -202,40 +198,29 @@ function WhatChanges({ deal, property }: { deal: Deal; property: FoundProperty }
     ({ contact_id, role }) =>
       !isPending && role === "seller" && owns(oldOwners, contact_id) && !owns(newOwners, contact_id),
   );
-  const useText = (use: FoundProperty["use"] | undefined) => (use ? propertyUseLabels[use] : "não informado");
-  const changes = [
-    { label: "Título", old: quoted(from.property_title), next: quoted(property.title) },
-    { label: "Uso", old: useText(from.property_use), next: useText(property.use) },
-    { label: "Tipo", old: from.property_type || "não informado", next: property.type },
-  ].filter(({ old, next }) => old !== next);
   const { value_cents } = from;
   const { sale_price_cents } = property;
-  const fillsValue = typeof value_cents !== "number" && sale_price_cents !== null;
-  const keepsValue = typeof value_cents === "number" && sale_price_cents !== null && value_cents !== sale_price_cents;
+  const value =
+    sale_price_cents === null || value_cents === sale_price_cents
+      ? undefined
+      : typeof value_cents === "number"
+        ? `O valor do negócio continua ${reais(value_cents)}. O imóvel está por ${reais(sale_price_cents)}.`
+        : `Valor: ${reais(sale_price_cents)}`;
   return (
-    <section aria-labelledby="o-que-muda" className="space-y-2 text-sm">
-      <h3 id="o-que-muda" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        O que muda no negócio
-      </h3>
-      {changes.map(({ label, old, next }) => (
-        <p key={label} className="wrap-anywhere">
-          {label}: <span className="sr-only">de </span>
-          {old} <span aria-hidden>→</span>
-          <span className="sr-only"> para </span> {next}
-        </p>
-      ))}
-      {fillsValue && <p className="tabular-nums">Valor: {reais(sale_price_cents)}</p>}
-      {keepsValue && (
-        <p className="tabular-nums">
-          O valor do negócio continua {reais(value_cents)}. O imóvel está por {reais(sale_price_cents)}.
-        </p>
-      )}
-      {changes.length === 0 && !fillsValue && !keepsValue && <p>Os dados do negócio já são estes.</p>}
+    <WhatChanges
+      takesFocus
+      value={value}
+      changes={[
+        { label: "Título", old: quoted(from.property_title), next: quoted(property.title) },
+        { label: "Uso", old: useText(from.property_use), next: useText(property.use) },
+        { label: "Tipo", old: from.property_type || "não informado", next: property.type },
+      ]}
+    >
       {oldSellers.map(({ contact_id, name }) => (
         <p key={contact_id} className="wrap-anywhere">
           {name} continua como vendedor neste negócio. Se não for mais, tire em Participantes.
         </p>
       ))}
-    </section>
+    </WhatChanges>
   );
 }
