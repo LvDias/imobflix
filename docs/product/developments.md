@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. Luan answers the three questions at the end, `security-qa` reads it, and P7a may then be planned. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. Luan answers the three questions at the end, and P7a may then be planned. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -45,7 +45,7 @@ No new permission. Only individual accounts, until P3 opens properties to agenci
 |---|---|---|---|---|
 | See development, floor plans, price list, images, units | yes | yes | yes | no |
 | Register and change them, price list included (`property:write`) | yes | yes | yes | no |
-| Remove and restore (`property:manage`) | yes | what they registered | what they registered | no |
+| Remove and restore (`property:manage`, or who registered it) | yes | what they registered | what they registered | no |
 | Reserve, renew and release (`property:write` and `customer:write`) | yes | yes | yes | no |
 
 In an agency, to be confirmed with P3: the whole team sees; only titular and admin change the development and the price list; a colleague reads that a unit is reserved, until when and by which broker, **never for which customer**.
@@ -55,7 +55,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 ### Access and safety
 
 1. Same module and schema, `properties`. Every read and write is filtered by the `workspace_id` of the `Actor`. Tests for each new record: account B gets 404 by id, 422 inside a body, and nothing in lists, counts and suggestions.
-2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below.
+2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409). Test: edit the deal with it off, turn it on, and the link is there.
 3. Every edit carries the version seen, and a conflict answers 409. Registering twice with the same key, after a lost answer, gives one record.
 
 ### Development and developer
@@ -63,7 +63,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 4. **Required:** name, developer, category, state, city and neighborhood. The rest shows as "Falta preencher" and never blocks saving. [R]
 5. **The developer is a name in a short list of the account,** chosen from the ones already used or typed there. The same name, ignoring case and accents, is the same developer. Renaming it changes every development of it. It is not a customer, and **it has no contact person:** name and telephone of who works there are personal data, and belong in a customer record. Beside the field: "Só o nome da empresa. O contato de quem trabalha lá fica em Clientes." †
 6. **Other fields,** all optional: address; situation of the works, "Na planta", "Em obras" or "Pronto" [B, "Em obras" is R]; delivery, as month and year; up to three differentials, 120 characters each [B]; description, 5,000, with the warnings of P 9 and P 12; private notes, 2,000, which are never shown outside the account.
-7. **Registration of the development ("registro de incorporação" or of the allotment)** is a field of its own. It belongs to the company and has to appear in the ads, so it is not a secret as the registry number of an owner is. Empty, the record says "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." † It does not block registering nor the deal; publishing without it stays blocked, when required [B]. **[confirmar]** whether receiving a proposal or a reservation before it needs a stronger warning.
+7. **Registration of the development ("registro de incorporação" or of the allotment)** is a field of its own. It belongs to the company and has to appear in the ads, so it is not a secret as the registry number of an owner is. Empty, the record says "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." † It does not block registering nor the deal; publishing without it stays blocked, when required [B]. In P7b, reserving a unit without it asks for a confirmation first. **[confirmar]**
 8. A development with the same name in the same city shows a warning with the link, and may be saved.
 9. A delivery month that already passed, with the works not "Pronto", shows "A entrega prevista já passou. Confirme com a construtora." † Nothing changes alone.
 
@@ -86,8 +86,8 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 
 ### Images
 
-21. **Photos and perspectives of the development,** up to 40, and **images of each floor plan,** up to 5, with the preparation, the order, the cover, the captions, the signed addresses and the limits of space of P 36 and P 37. The same limit of the account covers properties and developments together.
-22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). Test: the text of a drawing in the 1920 px version.
+21. **Photos and perspectives of the development,** up to 40, and **images of each floor plan,** up to 5, with the preparation, the order, the cover, the captions, the signed addresses and the limits of space of P 36 and P 37. The same limit of the account covers properties and developments together. They use the same queue, one image at a time in the whole API.
+22. The drawing of a floor plan is prepared with more quality, or without loss, because its measures have to be read (ADR 0002). Test: the text of a drawing in the 1920 px version. **The memory of the API is measured again, with these drawings, before `DEVELOPMENTS_ENABLED` is turned on** (`docs/ops/deploy.md`).
 23. Beside the button: "Diga na legenda quando for perspectiva ou imagem ilustrativa." † and the warning of P 38. **[confirmar]**
 24. Files (book, price list in PDF, specifications) are not in P7a. The screen does not offer what does not exist.
 
@@ -102,10 +102,12 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 28. A deal may be linked to a **development, and to one of its floor plans,** which may be chosen later. It is linked to a property or to a development, never to both (422). Linking is optional, and no existing deal changes.
 29. **"Criar negócio"** on the floor plan, or searching inside the deal. It copies the title ("Residencial Inventado, 2 quartos com suíte"), development, floor plan, use and type, which the deal already has. The value is copied **only if it is empty and the price list is in force:** an expired price is shown with its mark, and the person types it.
 30. **It is a copy.** A new price list, a new name or a removal never rewrites a deal, as in P 27. A closed deal stays locked. The deal shows "Na tabela atual: R$ 610.000,00." † when the price is not the one that it has.
-31. The development shows its deals, only the ones the person may see. Closing one changes nothing in the development, not even the availability.
+31. The development shows its deals, only the ones the person may see. The others are not in any count either, also when removing it: "{N} negócios" is of the ones on the screen, and the refusal of 45 says only that there is a reservation. Closing one changes nothing in the development, not even the availability.
 32. The developer is not added to the deal as a seller. Closing asks for what it asks today. The owners of P 20 are not recorded, because there are none.
 
 ## P7b. Units and reservations
+
+**The name of the customer never appears** in a 409, on Início, in the history of the unit, in the audit nor in the refusal to remove. Who may see the deal opens it from there.
 
 ### Units
 
@@ -121,18 +123,25 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 39. **At the end, nothing is released in silence** [R, Q2]. The unit shows "Reserva vencida" † and asks for "Renovar", "Liberar" or "Vendida". Meanwhile it does not block: a new reservation for another deal is accepted and closes the expired one in the same write. No routine is needed, because expired is read from the time.
     - The same happens when the deal was lost, removed or left without that unit: "O negócio desta reserva não está mais aberto." †
     - Notice on Início from 24 hours before the end, and after it until somebody answers. No e-mail.
-40. **Selling.** Closing the deal does not change the unit: the page offers "Marcar como vendida" †, as in P 30. It closes the reservation of that deal. With a reservation in force for another deal, it is refused (409) until that one is released. Closing a deal whose unit is reserved for another one warns and does not block, because it records what already happened.
+40. **Selling.** Closing the deal does not change the unit: the page offers "Marcar como vendida" †, as in P 30. It closes the reservation of that deal. With a reservation in force for another deal, it is refused (409) until that one is released. Closing a deal whose unit is reserved for another one warns and does not block, because it records what already happened. The warning does not say whose it is.
 
 ## What erases, exports, joins and comes back
 
-41. **Anonymizing a customer.** A development has no personal data in its fields, so nothing in P7a changes. In P7b, when nobody else is left in the deal, the same transaction takes the unit out of the deal and closes its reservation without the deal: the number of the unit leads to the buyer through the registry office. The unit, its situation and the dates stay. While the closed deal is kept for 5 years, the unit is kept with it. Extends ADR 0004 before the code. **[confirmar]**
-42. **Request to erase (T5):** the same path, on its own day. The preview says which unit is released.
-43. **Exporting a customer** adds to each deal the development, the developer, the floor plan and, in P7b, the unit and the dates of the reservations. Never another customer interested in the same unit.
+41. **Anonymizing a customer.** No field asks for personal data. Free text may name somebody, and anonymizing does not look there: the screen of the notes says not to write about customers. So nothing in P7a changes. **In P7b, these are conditions, written in ADR 0004 before the code:** the number of a unit leads to its buyer through the registry office.
+    - **The deal leaves every reservation, open or closed, and the whole history of the unit,** in the same transaction and under the same condition that erases the deal today. The unit leaves the deal. The unit, its situation and the dates stay.
+    - **With another buyer in the deal, the unit stays.** It is a limit, written here. **[confirmar]** While a closed deal is kept for 5 years, its unit is kept with it.
+    - **The audit never has the unit and the deal in the same line,** because it is not erased.
+    - **The preview brings the ids of the units and reservations that leave, and the request sends the ones that the screen showed.** Anything else to erase answers 409 and erases nothing, as with authorizations and properties.
+42. **Request to erase (T5):** the same path, on its own day, with what exists on that day. The preview says which unit leaves, and that it may change until then.
+43. **Exporting a customer** adds to each deal the development, the developer, the floor plan and, in P7b, the unit and every reservation of that deal, closed ones too, with their dates. Never the private notes, of the development nor of anything else here, and never another customer interested in the same unit.
 44. **Joining two customers** moves nothing here, because no table has the id of a customer. The reservation follows the deal. A test proves both.
-45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409). A floor plan or a unit in a deal may be removed in the same way.
+45. **Removing a development** is a soft delete, with "Empreendimentos removidos" † and restore. Its floor plans, price lists and images leave and return with it. The deals keep the copied text and lose the link while it is removed. With a reservation in force it is refused (409), without saying whose. A floor plan or a unit in a deal may be removed in the same way.
 46. A photo removed is erased for good, as in P 37. Every new table with images enters the cleanup of files that no row points to.
-47. **Coming back from a backup.** The migration only adds. The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal: what was removed after the backup stays removed, erased images do not return, and **the unit of a customer anonymized after the backup is taken out of the deal again.** Price lists and reservations recorded after the backup are lost, as every other record, and the guide says to check them with the developer before offering.
-48. Free text never goes to the audit, the outbox, a log, a database error or a URL. "Auditoria" gains the names Empreendimento, Planta, Tabela de preços, Unidade and Reserva.
+47. **Coming back from a backup.** The migration only adds. The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal: what was removed after the backup stays removed, erased images do not return, and the unit of a customer anonymized after the backup leaves again.
+    - **Complete return** (`docs/ops/restore-after-changes.md`, with the current database read): price lists and prices stay as they are today, not as in the backup. In P7b, so do reservations and the situation of the units, and the unit of whoever was anonymized also leaves the old reservations and the old history that the backup brings.
+    - **Simple return** (`docs/ops/backup.md`): what was recorded after the backup is lost, and the guide says to check price lists, and in P7b reservations, with the developer before offering.
+    - The rehearsal proves both: an old price never comes back as the one in force after a complete return.
+48. Free text never goes to the audit, the outbox, a log, a database error or a URL. "Auditoria" gains the names Empreendimento, Planta, Tabela de preços, Unidade and Reserva, each line with only one of unit and deal (41).
 49. Developments stay out of the chat and of the MCP, their ids included, as properties do.
 
 ## Quality
@@ -147,7 +156,9 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 - A down payment of R$ 600.000,00 for a price of R$ 596.000,00: 422.
 - A reservation until 14:00: in force at 13:59:59, expired at 14:00:00, renewed at 14:10, and refused to another deal after the renewal.
 - An expired reservation taken by two other deals at the same instant: one wins, and the other gets 409.
-- A customer alone in a deal with a reserved unit, anonymized: no unit and no reservation point to that deal. With a second buyer in it, both stay.
+- A customer alone in a deal with one open and two closed reservations, anonymized: no unit, reservation nor line of history points to that deal. With a second buyer in it, they stay.
+- A reservation made in another tab after the preview: anonymizing answers 409 and erases nothing.
+- Selling, releasing and renewing at the same time as anonymizing, 20 times: no deadlock, and nothing left behind.
 
 ## Left for later
 
@@ -156,14 +167,14 @@ In no fixed order: files (book, price list in PDF, specifications); typing many 
 ## For the backend
 
 - `development_id` and `floor_plan_id` in `customers.deals`, empty and without a foreign key between schemas, checked by the port that P1c already has (`PropertyLock`). `unit_id` only in P7b. The database refuses a deal with a property and a development.
-- **Locks,** after the ones of ADR 0004: developments, floor plans and units, by id, after properties. Reserving holds the deal first and then the unit.
+- **Locks,** after the ones of ADR 0004: developments, floor plans and units, by id, after properties. Reserving, selling, releasing and renewing hold the deal first and then the unit. The deal of an expired reservation, which another one is taking the place of, is only read, never held. Anonymizing holds its units in one `SELECT` ordered by id.
 - Whether the deal of a reservation is still open is known only by `customers`. The port answers it by id, without a name, in the page of the unit and when somebody else reserves.
 - The situation of a unit and which price list is in force are read from the dates, never stored, so a restore or a stopped routine cannot leave them wrong.
 - Photos are of a property today. Whether the table of photos also serves developments, or each has its own, is decided before the code, with the anonymization test that looks at every table.
 
 ## For the legal review [confirmar]
 
-What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13) and beside a perspective (23); taking the unit out of the deal of an anonymized customer, and keeping it during the 5 years (41).
+What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13) and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
 
 ## Perguntas para o Luan
 
