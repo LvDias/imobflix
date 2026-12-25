@@ -110,7 +110,7 @@ it("uses the fee of the contract when only the fee changed", async () => {
   await userEvent.click(within(question).getByRole("button", { name: "Usar este valor" }));
   expect(await screen.findByText("Valor do mês alterado.")).toBeInTheDocument();
   expect(writes.useContract).toHaveBeenCalledExactlyOnceWith(month);
-  expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
 });
 
 it("asks to leave without rent a month that the contract does not have, with no word of a transfer in the second way", async () => {
@@ -129,7 +129,7 @@ it("dismisses a month and lands on its row", async () => {
   await userEvent.click(within(question).getByRole("button", { name: "Dispensar" }));
   expect(await screen.findByText("Mês dispensado.")).toBeInTheDocument();
   expect(writes.dismiss).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
 });
 
 it("undoes a dismissal and lands on the row of the month", async () => {

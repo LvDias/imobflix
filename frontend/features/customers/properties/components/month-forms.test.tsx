@@ -37,6 +37,12 @@ const record = (kind: RecordKind, month: MonthDetail) =>
   show(<MonthRecordForm {...shared} start={month} kind={kind} code="IM-0042" readAgain={readAgain} save={save} />);
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const amount = () => screen.getByLabelText("Valor");
+// The first field of its sheet has the focus from the start: a click in it only moves the caret.
+const typeRent = async (text: string) => {
+  const rent = screen.getByLabelText("Aluguel deste mês");
+  await userEvent.clear(rent);
+  await userEvent.type(rent, text);
+};
 const refused = (field: string, message: string) =>
   new ApiError(new Response(null, { status: 422 }), { error: { code: "validation_error", field, message } });
 
@@ -208,8 +214,7 @@ it("asks to confirm a month below what was paid", async () => {
   expect(screen.getByLabelText("Taxa de administração")).toHaveAccessibleDescription(
     "Não muda sozinha quando você muda o aluguel.",
   );
-  await userEvent.click(screen.getByLabelText("Aluguel deste mês"));
-  await userEvent.keyboard("2400");
+  await typeRent("2400");
   await press("Salvar valores");
   const tick = await screen.findByRole("checkbox", { name: "Confirmo o novo valor" });
   expect(screen.getByText("R$ 100,00 vão ficar como pago a mais.")).toBeInTheDocument();
@@ -219,6 +224,7 @@ it("asks to confirm a month below what was paid", async () => {
     expect(save).toHaveBeenLastCalledWith(
       { rent: 240_000, condominium: null, propertyTax: null, fee: 25_000 },
       true,
+      expect.any(String),
       expect.objectContaining({ month: "2027-01" }),
     ),
   );
@@ -235,8 +241,7 @@ it("does not undo the fee that somebody else changed", async () => {
   save.mockRejectedValueOnce(conflict());
   readAgain.mockResolvedValueOnce(paid({ amounts: { ...paid().amounts, fee: 20_000 } }));
   show(<MonthAmountsForm {...shared} start={paid()} readAgain={readAgain} save={save} />);
-  await userEvent.click(screen.getByLabelText("Aluguel deste mês"));
-  await userEvent.keyboard("2600");
+  await typeRent("2600");
   await press("Salvar valores");
   expect(await screen.findByText(changed)).toBeInTheDocument();
   expect(screen.getByLabelText("Aluguel deste mês")).toHaveValue("2.600,00");
@@ -266,7 +271,7 @@ describe("turning the control on", () => {
     await userEvent.click(screen.getByRole("radio", { name: /^O próprio mês/ }));
     expect(screen.getByRole("status")).toHaveTextContent("A lei só permite cobrar adiantado em alguns casos.");
     await userEvent.click(screen.getByRole("radio", { name: /^Vem com o aluguel/ }));
-    await userEvent.selectOptions(screen.getByLabelText("Mês"), "janeiro");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mês" }), "janeiro");
     await press("Começar controle");
     await waitFor(() =>
       expect(save).toHaveBeenCalledExactlyOnceWith({

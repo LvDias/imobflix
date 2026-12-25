@@ -85,12 +85,20 @@ export function ConfirmedWrite({
   // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.
   const landingRef = useRemovalLanding();
   const { isPending, run } = useReportedWrite();
+  const afterClosing = useRef<() => void>(undefined);
 
   async function confirm() {
     const button = buttonRef.current;
-    landingRef.current = button && landing(button);
+    const target = button && landing(button);
+    landingRef.current = target;
+    const closed = new Promise<void>((resolve) => {
+      afterClosing.current = resolve;
+    });
     if (!(await run(write, notice))) return;
-    if (document.activeElement === document.body || document.activeElement === button) landingRef.current?.focus();
+    // The answer may come while the question is still leaving, and then it gives the focus to the button or to the heading.
+    await closed;
+    const places = [document.body, button, headingRef.current];
+    if (places.some((place) => place === document.activeElement)) target?.focus();
   }
 
   return (
@@ -99,10 +107,16 @@ export function ConfirmedWrite({
       trigger={
         <WriteButton ref={buttonRef} isPending={isPending}>
           {isPending ? pendingLabel : label}
-          {about && <span className="sr-only"> {about}</span>}
+          {about && (
+            <>
+              {" "}
+              <span className="sr-only">{about}</span>
+            </>
+          )}
         </WriteButton>
       }
       onConfirm={() => void confirm()}
+      onClosed={() => setTimeout(() => afterClosing.current?.())}
       headingRef={headingRef}
     />
   );
@@ -153,7 +167,12 @@ export function ConfirmedRemoval({
         }}
       >
         {label}
-        {about && <span className="sr-only"> {about}</span>}
+        {about && (
+          <>
+            {" "}
+            <span className="sr-only">{about}</span>
+          </>
+        )}
       </WriteButton>
       <AlertDialog
         open={isOpen}

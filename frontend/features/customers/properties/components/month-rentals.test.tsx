@@ -71,5 +71,5 @@ it("opens the month in the property", () => {
 
 it("filters without the numbers while they load", () => {
   renderSignedIn(<RentalFilters value="late" counts={undefined} onChange={() => {}} />);
-  expect(screen.getByRole("radio", { name: "Em atraso" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: /^Em atraso(?! \()/ })).toBeChecked();
 });

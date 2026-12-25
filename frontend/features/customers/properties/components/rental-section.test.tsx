@@ -740,7 +740,7 @@ describe("the adjustment of a rental", () => {
     expect(await screen.findByText("Reajuste desfeito. O aluguel voltou para R$ 2.500,00.")).toBeInTheDocument();
     expect(written).toEqual([{ method: "DELETE", path: "locacao/adjustments/ultimo?version=3", body: null }]);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
-    expect(screen.getAllByText(/^Aluguel reajustado: /)[0]?.closest("li")).toHaveFocus();
+    await waitFor(() => expect(screen.getAllByText(/^Aluguel reajustado: /)[0]?.closest("li")).toHaveFocus());
   });
 });
 
