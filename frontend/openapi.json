@@ -53266,12 +53266,13 @@
       },
       "SimilarEntryDto": {
         "type": "object",
+        "description": "awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
           "description",
           "amount",
-          "is_awaited_commission"
+          "kind"
         ],
         "properties": {
           "amount": {
@@ -53289,9 +53290,8 @@
             "type": "string",
             "format": "uuid"
           },
-          "is_awaited_commission": {
-            "type": "boolean",
-            "description": "Not received yet: when the line is it, leave the line out and settle the entry with the day of the line."
+          "kind": {
+            "$ref": "#/components/schemas/SimilarKindDto"
           }
         }
       },
@@ -53302,6 +53302,7 @@
           "amount",
           "date",
           "description",
+          "status",
           "count"
         ],
         "properties": {
@@ -53324,8 +53325,22 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto",
+            "description": "settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled."
           }
         }
+      },
+      "SimilarKindDto": {
+        "type": "string",
+        "enum": [
+          "awaited_commission",
+          "invoice",
+          "charge",
+          "loan",
+          "other"
+        ]
       },
       "SimpleStageDto": {
         "type": "string",
@@ -53821,7 +53836,7 @@
       },
       "StatementLineDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same",
         "required": [
           "number",
           "description",
