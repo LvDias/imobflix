@@ -20227,7 +20227,7 @@
             }
           },
           "409": {
-            "description": "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. Nothing changes",
+            "description": "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes",
             "content": {
               "application/json": {
                 "schema": {
@@ -22146,7 +22146,7 @@
             }
           },
           "403": {
-            "description": "No permission or no workspace yet",
+            "description": "No permission or no workspace yet; in an agency also without customer:document, because who registers becomes the captor",
             "content": {
               "application/json": {
                 "schema": {
@@ -22156,7 +22156,17 @@
             }
           },
           "404": {
-            "description": "Properties are turned off, or the account is an agency",
+            "description": "Properties are turned off, the account is an agency and they are turned off for it, or in an agency the action_id is of another person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, in an agency: what the person may do changed meanwhile, with the message to show. Nothing was saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -24127,6 +24137,97 @@
         }
       }
     },
+    "/api/properties/{id}/captor": {
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "changePropertyCaptor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePropertyCaptorBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, or already of this captor. The one before stops reading the owner, the address and the files at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the owner and the admins of an agency, and not in the own property of a broker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the property or the person who receives it changed after the page was read. refused: the data of the owner was anonymized, or what the person may do changed meanwhile, with the message to show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "member_id: not an owner, an admin or a broker who is active in this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/documents": {
       "get": {
         "tags": [
@@ -25805,7 +25906,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile",
+            "description": "refused, with the message to show: it already has a rental in force, was removed, is only for sale, or lost the data of its owner. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -25815,7 +25916,7 @@
             }
           },
           "422": {
-            "description": "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more. In the own property of a broker, also a customer that they did not bring, with the message to show",
+            "description": "The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show",
             "content": {
               "application/json": {
                 "schema": {
@@ -25966,7 +26067,7 @@
             }
           },
           "409": {
-            "description": "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, the property was removed or lost the data of its owner, or there is an open request to erase the data of somebody who was added, as when registering",
+            "description": "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -32512,6 +32613,23 @@
         "properties": {
           "phone": {
             "type": "string"
+          }
+        }
+      },
+      "ChangePropertyCaptorBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "member_id"
+        ],
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -45192,7 +45310,7 @@
       },
       "PropertyListingDto": {
         "type": "object",
-        "description": "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the route that changes the captor is closed to the agencies, can_change_captor is false",
+        "description": "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency",
         "required": [
           "belongs_to",
           "is_captor",
@@ -47607,7 +47725,7 @@
       },
       "PropertyRentalTerms": {
         "type": "object",
-        "description": "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord",
+        "description": "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord",
         "required": [
           "kind",
           "landlord_ids",
@@ -47748,7 +47866,8 @@
           "description",
           "private_notes",
           "owners",
-          "registry_number"
+          "registry_number",
+          "captor"
         ]
       },
       "PropertyStatusDto": {
