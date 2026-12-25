@@ -304,3 +304,49 @@ async fn a_customer_does_not_change_origin_while_entering_an_own_property(pool: 
         }
     }
 }
+
+/// Two customers of different origins are refused before, so here the captor is the one that does not match.
+#[sqlx::test(migrations = false)]
+async fn a_merge_never_leaves_a_customer_in_the_own_property_of_another_broker(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    for is_named_by_the_kept in [true, false] {
+        let kept = team.customer(&team.of_bia, "Rui da Bia").await;
+        let gone = team.customer(&team.of_bia, "Rui de novo").await;
+        let named = if is_named_by_the_kept { kept } else { gone };
+        let own = team.property("captor", team.caio_id, &[named]).await;
+        let merge = async || {
+            let body = json!({ "version": 1, "other_id": gone, "other_version": 1 });
+            let uri = format!("/api/contacts/{kept}/merge");
+            team.call(&team.of_bia, "POST", &uri, body).await
+        };
+        let state = async || -> (Vec<Uuid>, i64, i64) {
+            let state = "SELECT array(SELECT contact_id FROM properties.owners WHERE property_id = $1), \
+                         (SELECT count(*) FROM customers.contacts WHERE deleted_at IS NOT NULL), \
+                         (SELECT count(*) FROM kernel.outbox)";
+            let state = sqlx::query_as(state).bind(own);
+            state.fetch_one(&pool).await.unwrap()
+        };
+        let before = state().await;
+        let removed = "UPDATE properties.properties SET deleted_at = now(), \
+                       removed_by_member_id = captor_member_id WHERE id = $1";
+        for is_removed in [false, true] {
+            if is_removed {
+                let removed = sqlx::query(removed).bind(own).execute(&pool).await;
+                removed.unwrap();
+            }
+            let answer = merge().await;
+            refused(&answer, 409, "refused");
+            let message =
+                "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
+            assert_eq!(answer.1["error"]["message"], message);
+            assert_eq!(state().await, before);
+        }
+        let of_bia = "UPDATE properties.properties SET captor_member_id = $2, deleted_at = NULL, \
+                      removed_by_member_id = NULL WHERE id = $1";
+        let of_bia = sqlx::query(of_bia).bind(own).bind(team.bia_id);
+        of_bia.execute(&pool).await.unwrap();
+        let merged = merge().await;
+        assert_eq!(merged.0, 200, "{}", merged.1);
+        assert_eq!(state().await.0, [kept]);
+    }
+}
