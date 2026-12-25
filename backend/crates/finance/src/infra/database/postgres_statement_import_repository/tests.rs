@@ -20,7 +20,7 @@ use crate::application::usecases::statement_import::register::{
 };
 use crate::application::usecases::statement_import::{StatementImportDesk, StatementPreview};
 use crate::enterprise::entities::{Entry, EntryData};
-use crate::enterprise::value_objects::{EntryGroup, EntryStatus, LineSituation};
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, LineSituation};
 use crate::infra::database::{
     PostgresBookRepository, PostgresEntryListRepository, PostgresEntryRepository,
 };
@@ -62,6 +62,21 @@ struct Scene {
 }
 
 impl Scene {
+    async fn other_account(&self) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO finance.accounts (id, workspace_id, book_id, name, version) \
+             VALUES ($1, $2, $3, 'Outra conta', 1)",
+        )
+        .bind(id)
+        .bind(self.actor.workspace_id())
+        .bind(self.catalog.book.book_id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
     async fn new(pool: PgPool) -> Self {
         migrated(&pool).await;
         let actor = owner(Uuid::now_v7());
@@ -405,17 +420,7 @@ async fn nothing_crosses_workspaces_books_accounts_or_people(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn what_looks_the_same_is_of_this_account_or_of_none_and_is_active(pool: PgPool) {
     let scene = Scene::new(pool).await;
-    let other_account = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO finance.accounts (id, workspace_id, book_id, name, version) \
-         VALUES ($1, $2, $3, 'Outra conta', 1)",
-    )
-    .bind(other_account)
-    .bind(scene.actor.workspace_id())
-    .bind(scene.catalog.book.book_id)
-    .execute(&scene.pool)
-    .await
-    .unwrap();
+    let other_account = scene.other_account().await;
     let base = EntryData {
         date: date!(2026 - 12 - 22),
         amount: cents(100),
@@ -462,6 +467,63 @@ async fn what_looks_the_same_is_of_this_account_or_of_none_and_is_active(pool: P
     let history = scene.repository.history(&statement).await.unwrap();
     let found: Vec<Uuid> = history.entries.iter().map(Entry::id).collect();
     assert_eq!(found, ids[..2]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_an_awaited_commission_is_read_up_to_60_days_apart(pool: PgPool) {
+    use EntryStatus::{Pending, Settled};
+    let scene = Scene::new(pool).await;
+    let commission = EntryOrigin::Commission(Uuid::now_v7());
+    let (this, other) = (scene.catalog.account, scene.other_account().await);
+    let (first, last) = (date!(2026 - 10 - 23), date!(2027 - 02 - 20));
+    let mut ids = Vec::new();
+    for (date, account_id, status, origin) in [
+        (first, None, Pending, commission),
+        (last, Some(this), Pending, commission),
+        (first.previous_day().unwrap(), None, Pending, commission),
+        (last.next_day().unwrap(), None, Pending, commission),
+        (first, Some(other), Pending, commission),
+        (first, None, Settled, commission),
+        (first, None, Pending, EntryOrigin::Manual),
+    ] {
+        let data = EntryData {
+            date,
+            account_id,
+            status,
+            origin,
+            amount: cents(100),
+            ..scene.catalog.entry(EntryGroup::Income)
+        };
+        ids.push(scene.store(data).await.id());
+    }
+    let received = ofx(1).replace("-1.00", "1.00");
+    let preview = scene.upload(&received).await;
+    let history = scene.repository.history(&preview.statement).await.unwrap();
+    let found: Vec<Uuid> = history.entries.iter().map(Entry::id).collect();
+    assert_eq!(found, ids[..2]);
+    assert_eq!(situations(&preview), [LineSituation::Similar]);
+    assert_eq!(preview.checked[0].similar, Some(ids[0]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_commission_confirmed_after_the_preview_stops_the_import(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1).replace("-1.00", "1.00")).await;
+    let id = id.statement.id;
+    let data = EntryData {
+        date: date!(2026 - 11 - 10),
+        amount: cents(100),
+        status: EntryStatus::Pending,
+        origin: EntryOrigin::Commission(Uuid::now_v7()),
+        ..scene.catalog.entry(EntryGroup::Income)
+    };
+    scene.store(data).await;
+    let mut request = scene.confirmation(id, 1);
+    request.lines[0].category_id = Some(scene.catalog.category(EntryGroup::Income));
+    let confirm = ConfirmStatementImportUseCase::new(desk(&scene.pool));
+    let refused = confirm.handle(&scene.actor, request).await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+    assert_eq!(scene.counts().await, (1, 0, 1, 1));
 }
 
 #[sqlx::test(migrations = false)]

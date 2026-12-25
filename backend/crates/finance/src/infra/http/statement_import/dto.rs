@@ -170,6 +170,8 @@ struct SimilarEntryDto {
     date: Date,
     description: String,
     amount: i64,
+    /// Not received yet: when the line is it, leave the line out and settle the entry with the day of the line.
+    is_awaited_commission: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -241,6 +243,7 @@ impl From<StatementPreview> for StatementImportDto {
                             date: data.date,
                             description: data.description.clone(),
                             amount: data.amount.cents(),
+                            is_awaited_commission: details.entry.is_awaited_commission(),
                         }
                     });
                     line(read, checked.situation.into(), similar)
