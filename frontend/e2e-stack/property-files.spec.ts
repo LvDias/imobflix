@@ -83,6 +83,7 @@ test("a file and a signed authorization are sent with their progress, and open i
     const old = await address(context, `/properties/${property.id}/authorizations/${id}/file`);
     expect(await statuses(page.request, [old])).toEqual([200]);
     const corrected = picture("autorizacao-corrigida.png");
+    await section.getByRole("button", { name: /^Mais ações/ }).click();
     await section.getByRole("button", { name: /^Trocar arquivo/ }).click();
     const form = page.getByRole("dialog", { name: "Arquivo assinado" });
     await choose(page, form.getByRole("button", { name: /^Novo arquivo/ }), corrected);

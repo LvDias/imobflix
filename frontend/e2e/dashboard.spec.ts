@@ -105,6 +105,7 @@ test("nothing of the panel is lost at 320px with large text", async ({ page }) =
   await expect(chartOf(page)).toBeVisible();
   await expect(amountsOf(page)).toHaveCount(0);
   await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
+  await expectNumbersInside(page);
   const months = await chartOf(page).locator(".recharts-xAxis-tick-labels text").evaluateAll((texts) => texts.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
   expect(months.length).toBeGreaterThan(1);
   for (const [index, { left }] of months.slice(1).entries()) expect(left).toBeGreaterThanOrEqual(months[index].right);
@@ -137,6 +138,20 @@ test("on a phone one number is in a line, and the chart comes sooner", async ({ 
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toBeVisible();
 });
+
+// A number wider than its card may still be on the screen: nothing cuts it there.
+async function expectNumbersInside(page: Page) {
+  const left = await page.locator("main section .font-semibold").evaluateAll((all) =>
+    all.flatMap((each) => {
+      const card = each.closest("section")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(each);
+      const { left, right } = range.getBoundingClientRect();
+      return left < card.left || right > card.right ? [each.textContent] : [];
+    }),
+  );
+  expect(left).toEqual([]);
+}
 
 const withNothing = (numbers: Numbers): Numbers => ({
   ...numbers,
@@ -482,4 +497,5 @@ test("nothing of the credit card is lost at 320px with large text", async ({ pag
   await open(page, undefined, oneCreditCard);
   await expect(cardOf(page, "Fatura do cartão")).toContainText("Limite ultrapassado");
   await expectNothingLost(page, page.getByRole("link", { name: /^Ver faturas de Cartão Azul/ }));
+  await expectNumbersInside(page);
 });

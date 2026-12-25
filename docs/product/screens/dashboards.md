@@ -136,6 +136,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
+- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two.
 - **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 

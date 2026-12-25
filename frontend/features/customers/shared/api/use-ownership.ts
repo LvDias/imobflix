@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
-import { useCanManagePrivacy, useCanSeeDocuments } from "../components/identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "./use-privacy-access";
 import { answer } from "./answer";
 import { useAllMembers, useCurrentMember } from "./use-members";
 
