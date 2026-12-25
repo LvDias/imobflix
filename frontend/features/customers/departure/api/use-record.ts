@@ -156,8 +156,14 @@ export function useMyDepartureWrites(id: string) {
     reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
     answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
-    answerRequest: (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) =>
-      done(api.POST("/api/departures/{id}/requests/{request_id}/answer", { params: { path: { id, request_id } }, body })),
+    answerRequest: async (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) => {
+      const { data, error, response } = await api.POST("/api/departures/{id}/requests/{request_id}/answer", {
+        params: { path: { id, request_id } },
+        body,
+      });
+      if (!response.ok) throw new ApiError(response, error);
+      return data?.data;
+    },
     contest: (dealId: string, body: Schemas["ContestSettlementBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/contest", { ...path(dealId), body })),
   };

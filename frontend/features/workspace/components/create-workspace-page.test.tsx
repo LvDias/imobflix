@@ -214,6 +214,20 @@ describe("with agencies on", () => {
     expect(screen.getByLabelText("CPF")).toBeValid();
   });
 
+  it("starts on the individual one for who comes from what waits after leaving an agency", async () => {
+    renderPage(<CreateWorkspacePage kind="individual" waiting={<p>3 clientes esperam por você.</p>} />);
+    await waitFor(() => expect(kind("Corretor individual")).toBeEnabled());
+    expect(kind("Corretor individual")).toBeChecked();
+    expect(kind("Corretor individual")).toHaveAccessibleDescription(
+      "Os clientes e imóveis que esperam por você chegam só na conta individual.",
+    );
+    expect(nameField()).toHaveValue("Ana Exemplo");
+    expect(screen.getByText("3 clientes esperam por você.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725");
+    await userEvent.click(button());
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ kind: "individual" })]));
+  });
+
   it("creates an individual account with a CPF", async () => {
     await openChoice();
     await userEvent.click(kind("Corretor individual"));

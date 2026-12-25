@@ -138,10 +138,11 @@ function Anonymization({ contact, list = customers, onExport, onAsk, busyRef, is
       />
     );
   }
-  if (query.data.rentals.length > 0) {
+  const { rentals, kept_until, waits_for_rental } = query.data;
+  if (rentals.length > 0 || kept_until || waits_for_rental) {
     return (
       <Notice title="Ainda não é possível anonimizar">
-        <HoldingRentals rentals={query.data.rentals} isRemoved={list !== customers} />
+        <HoldingRentals preview={query.data} isRemoved={list !== customers} />
       </Notice>
     );
   }
@@ -178,11 +179,30 @@ function holdingText({ allowed_on, code, ended_on, ends_on, has_end_passed }: Ho
 }
 
 // Never the other parties of the rental.
-function HoldingRentals({ rentals, isRemoved }: { rentals: HoldingRental[]; isRemoved: boolean }) {
+function HoldingRentals({
+  preview: { rentals, kept_until, waits_for_rental },
+  isRemoved,
+}: {
+  preview: AnonymizationPreview;
+  isRemoved: boolean;
+}) {
   const { canRead } = usePropertyAccess();
   return (
     <>
-      <ul className="space-y-4">
+      {/* Of a property that is not in this account yet: it has no code to say. */}
+      {waits_for_rental && (
+        <p>
+          Esta pessoa está na locação em vigor de um imóvel que ainda não chegou a esta conta. Os dados dela só podem ser
+          apagados depois que a locação acabar.
+        </p>
+      )}
+      {!waits_for_rental && kept_until && (
+        <p>
+          Esta pessoa estava numa locação encerrada de um imóvel que ainda não chegou a esta conta. Os dados dela só podem
+          ser apagados a partir de {formatDay(kept_until)}.
+        </p>
+      )}
+      <ul className="space-y-4 empty:hidden">
         {rentals.map((rental) => (
           <li key={`${rental.property_id} ${rental.ended_on}`} className="space-y-1">
             <p>{holdingText(rental)}</p>
@@ -357,7 +377,7 @@ function AnonymizeForm({
             <Input
               {...control}
               {...form.register("name")}
-              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
+              aria-describedby={[control["aria-describedby"], id, erasesProperties && `${id}-properties`, preview.erases_waiting_files && `${id}-properties-waiting`, hasAuthorizations && `${id}-properties-authorizations`, preview.erased_rental_files.length > 0 && `${id}-properties-rentals`, preview.rentals_with_money?.length && `${id}-properties-money`, keepsFiles && `${id}-properties-files`, canRead && `${id}-properties-former`, `${id}-again`].filter(Boolean).join(" ")}
               autoComplete="off"
               spellCheck={false}
               readOnly={pending}

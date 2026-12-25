@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { newAccounts } from "@/components/shared/account-kind";
 import { notFound } from "next/navigation";
 import { ErrorState } from "@/components/shared/error-state";
 import { pageForbidden } from "@/components/shared/messages";
@@ -192,7 +193,7 @@ function WhatHappens({ preview: { attended_by_colleagues, documents_kept_until }
           Você ainda não tem conta individual. Os seus clientes esperam por você até você criar uma, que é grátis.
           {documents_kept_until &&
             ` Crie até o fim do dia ${formatDay(documents_kept_until)}: depois, os documentos e arquivos podem ser apagados.`}{" "}
-          <Link href="/criar-conta" className="text-primary underline">
+          <Link href={newAccounts.individual.path} className="text-primary underline">
             Criar conta individual
           </Link>
         </li>

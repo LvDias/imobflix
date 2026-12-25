@@ -148,6 +148,11 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
       )}
       {held.length > 0 && (
         <Section title="Negócios retidos">
+          {/* The same with only customers of the agency: what is held must not tell whose they are. */}
+          <p className="text-sm">
+            Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
+            trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
+          </p>
           {list(held)}
         </Section>
       )}

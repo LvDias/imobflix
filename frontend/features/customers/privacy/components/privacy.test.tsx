@@ -65,6 +65,7 @@ let owned: components["schemas"]["OwnedPropertyDto"][];
 let arrivedFrom: { departure_id: string; contact_id: string }[];
 let rentals: components["schemas"]["AnonymizationPreviewDto"]["rentals"];
 let rentalFiles: components["schemas"]["AnonymizationPreviewDto"]["erased_rental_files"];
+let onTheWay: Pick<components["schemas"]["AnonymizationPreviewDto"], "erases_waiting_files" | "kept_until" | "waits_for_rental">;
 let rentalMoney: components["schemas"]["AnonymizationPreviewDto"]["rentals_with_money"];
 let keptOfProperties: Pick<
   components["schemas"]["AnonymizationPreviewDto"],
@@ -113,6 +114,7 @@ beforeEach(() => {
   arrivedFrom = [];
   rentals = [];
   rentalFiles = [];
+  onTheWay = { erases_waiting_files: false, kept_until: null, waits_for_rental: false };
   rentalMoney = [];
   keptOfProperties = { kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] };
   server.use(
@@ -130,7 +132,7 @@ beforeEach(() => {
       return HttpResponse.json({ data: { id: params.id, version: 9 } });
     }),
     http.get("*/api/contacts/:id/anonymize", () =>
-      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, rentals_with_money: rentalMoney, deals_with_other_people: preview, properties: owned, ...keptOfProperties, arrived_from: arrivedFrom } }),
+      HttpResponse.json({ data: { rentals, erased_rental_files: rentalFiles, rentals_with_money: rentalMoney, deals_with_other_people: preview, properties: owned, ...keptOfProperties, ...onTheWay, arrived_from: arrivedFrom } }),
     ),
     http.post("*/api/contacts/:id/anonymize", async ({ request }) => {
       sent.push(await request.json());
@@ -1397,6 +1399,32 @@ describe("anonymizing", () => {
     expect(screen.getByText("E-mail, endereço, anotações e etiquetas já podem ser apagados na ficha.")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /^Ver imóvel/ }).map((link) => link.getAttribute("href"))).toEqual(["/imoveis/a"]);
     expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { waits_for_rental: true },
+      "Esta pessoa está na locação em vigor de um imóvel que ainda não chegou a esta conta. Os dados dela só podem ser apagados depois que a locação acabar.",
+    ],
+    [
+      { kept_until: "2031-10-31" },
+      "Esta pessoa estava numa locação encerrada de um imóvel que ainda não chegou a esta conta. Os dados dela só podem ser apagados a partir de 31/10/2031.",
+    ],
+  ])("says before asking for the name that a property on the way holds the person: %o", async (held, text) => {
+    onTheWay = { ...onTheWay, ...held };
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Digite/)).not.toBeInTheDocument();
+  });
+
+  it("says that what is still on the way is erased too, also to a screen reader", async () => {
+    onTheWay = { ...onTheWay, erases_waiting_files: true };
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByLabelText(/^Digite/)).toHaveAccessibleDescription(
+      /As fotos e os arquivos dos imóveis desta pessoa que ainda estão chegando da imobiliária também são apagados\./,
+    );
   });
 
   it("goes to the export and back to its button", async () => {

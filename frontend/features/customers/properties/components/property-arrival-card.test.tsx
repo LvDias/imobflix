@@ -137,3 +137,15 @@ it("asks nothing in an agency", async () => {
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(reads).toEqual([]);
 });
+
+it("says the kind of each file that did not come, and never a name", async () => {
+  arrival = { ...nothing, missing_files_count: 3, missing_files: ["authorization", "contract", "inspection"] };
+  open();
+  const shown = await card();
+  const list = within(shown.getByText(/^3 arquivos não vieram\./)).getByRole("list");
+  expect(within(list).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+    "Autorização assinada",
+    "Contrato de locação",
+    "Vistoria",
+  ]);
+});
