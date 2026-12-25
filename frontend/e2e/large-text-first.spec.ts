@@ -490,30 +490,32 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
-// The page, the button and the name of the sheet.
-const sheets: [string, string, string | RegExp][] = [
-  ["/clientes", "Novo cliente", "Novo cliente"],
-  ["/clientes", "Filtros", "Filtros"],
-  ["/negocios", "Novo negócio", "Novo negócio"],
-  ["/negocios", "Filtros", "Filtros"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento", "Novo lançamento"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros", "Filtros"],
-  ["/financeiro/avisos?livro=empresa", "Nova cobrança", "Nova cobrança"],
-  ["/financeiro/dividas?livro=empresa", "Nova dívida", /./],
-  ["/configuracoes/membros", "Convidar pessoa", "Convidar pessoa"],
-  ["/configuracoes/funil", "Nova etiqueta", "Nova etiqueta"],
-  ["/configuracoes/formularios", "Novo formulário", /./],
+// The filters of Clientes and Negócios apply at once, and have no footer.
+const showResults = "Ver resultados";
+// The page, the button, which is also the name of the sheet, and what ends the sheet when it is not the button of its footer.
+const sheets: [string, string, string?][] = [
+  ["/clientes", "Novo cliente"],
+  ["/clientes", "Filtros", showResults],
+  ["/negocios", "Novo negócio"],
+  ["/negocios", "Filtros", showResults],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento"],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros"],
+  ["/financeiro/avisos?livro=empresa", "Nova cobrança"],
+  ["/financeiro/dividas?livro=empresa", "Nova dívida"],
+  ["/configuracoes/membros", "Convidar pessoa"],
+  ["/configuracoes/funil", "Nova etiqueta"],
+  ["/configuracoes/formularios", "Novo formulário"],
 ];
 
-for (const [path, button, name] of sheets) {
+for (const [path, button, last] of sheets) {
   test(`large text loses nothing in the sheet ${button} of ${path.split("?")[0]}`, async ({ page }) => {
     await open(page, path);
     await page.getByRole("button", { name: button, exact: true }).first().click();
-    const sheet = page.getByRole("dialog", { name });
-    await expect(sheet).toBeVisible();
-    const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
-    // The filters of Clientes and Negócios apply at once, and have no footer.
-    await expectNothingLost(page, (await save.count()) > 0 ? save : sheet.getByRole("button", { name: "Ver resultados" }));
+    const sheet = page.getByRole("dialog", { name: button });
+    const end = last ? sheet.getByRole("button", { name: last }) : sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
+    // Some forms read before they are drawn: until then only their skeleton would be measured.
+    await expect(end).toBeVisible();
+    await expectNothingLost(page, end);
   });
 }
 
