@@ -588,6 +588,60 @@ for (const [path, name, route, doubt] of [
   });
 }
 
+const elsewhere = "Texto que o outro aparelho salvou antes, também comprido, com condomínio e financiamento. ".repeat(3).trim();
+
+for (const { path, route, opener, field, before, kept, record } of [
+  {
+    path: "/clientes/",
+    route: "contacts",
+    opener: "Editar Perfil e origem",
+    field: "Anotações (opcional)",
+    before: contact.notes,
+    kept: "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas.",
+    record: { ...contact, version: 2, notes: elsewhere },
+  },
+  {
+    path: "/negocios/",
+    route: "deals",
+    opener: "Editar Descrição",
+    field: "Descrição",
+    before: deal.description,
+    kept: "O que você digitou continua aqui.",
+    record: { ...deal, version: 2, description: elsewhere },
+  },
+]) {
+  test(`large text loses nothing when another device saved first: ${opener}`, async ({ page }) => {
+    await open(page, `${path}${record.id}`);
+    await page.route(`**/api/${route}/${record.id}`, (request) =>
+      request.request().method() === "GET"
+        ? request.fulfill({ json: { data: record } })
+        : request.fulfill({ status: 409, json: { error: { code: "conflict", message: "Mudou", field: null } } }),
+    );
+    await page.getByRole("button", { name: opener, exact: true }).click();
+    const text = page.getByRole("textbox", { name: field, exact: true });
+    await expect(text).toHaveValue(before ?? "");
+    await text.fill(reason);
+    if (route === "contacts") await page.getByLabel("Base legal").selectOption("consent");
+    const form = page.locator("form").filter({ has: text });
+    const save = form.getByRole("button", { name: "Salvar", exact: true });
+    await save.click();
+    const again = page.getByRole("button", { name: "Recarregar", exact: true });
+    await expect(again).toHaveAccessibleDescription(kept);
+    await expect(page.locator("[data-slot=save-failure]")).toBeFocused();
+    await expectNothingLost(page, again);
+    await expectAccessible(page, 320);
+
+    await again.click();
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue(reason);
+    await expect(text).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    await expect(form.getByText("Salvo agora", { exact: true })).toBeVisible();
+    await expect(form.getByText(elsewhere, { exact: true })).toBeVisible();
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
+  });
+}
+
 const other: Schemas["ContactDto"] = {
   ...contact,
   id: id(32),
