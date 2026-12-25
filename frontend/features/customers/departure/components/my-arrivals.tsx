@@ -32,11 +32,6 @@ export const customersOf = ({ customers_arrived: arrived, customers_waiting }: M
 });
 export const propertiesOf = ({ properties_arrived: arrived, properties_total: total }: MyDeparture): Counted => ({ arrived, total });
 
-export function isWaiting(departure: MyDeparture) {
-  const { arrived, total } = propertiesOf(departure);
-  return departure.customers_waiting > 0 || total > arrived;
-}
-
 export function progressText({ arrived, total }: Counted, words: Words = customers) {
   return `${arrived === 1 ? "Chegou" : "Chegaram"} ${arrived} de ${count(total, words)}.`;
 }

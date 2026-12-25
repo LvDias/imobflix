@@ -45,15 +45,23 @@ export function useMyDepartures(page: number, enabled = true) {
   });
 }
 
+export const isWaiting = (departure: MyDeparture) =>
+  departure.customers_waiting > 0 || departure.properties_total > departure.properties_arrived;
+
+// Only there does silence erase: not for a customer that has already arrived, nor in a request to correct.
+export const hasTerm = ({ customers_waiting, held_deals, requests_until }: MyDeparture) =>
+  customers_waiting > 0 || held_deals > 0 || Boolean(requests_until);
+
 // The ones that a hold keeps in the agency do not move by themselves.
 const isOnTheWay = ({ data, properties }: Schemas["MyDepartureResponse"]) =>
   data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as);
 
-// Without an individual account nothing arrives. While the delivery is paused, only to know when it is back.
+// Without an individual account nothing arrives. While the delivery is paused, and the page says it, only to
+// know when it is back.
 function readAgainIn(read: Schemas["MyDepartureResponse"] | undefined, hasAccount: boolean) {
-  if (!read || !isOnTheWay(read)) return false;
-  if (read.data.is_delivery_paused) return 5 * 60_000;
-  return hasAccount && 30_000;
+  if (!read) return false;
+  if (read.data.is_delivery_paused) return (isWaiting(read.data) || hasTerm(read.data)) && 5 * 60_000;
+  return hasAccount && isOnTheWay(read) && 30_000;
 }
 
 export function useMyDeparture(id: string, hasAccount: boolean) {
