@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
 
 export const propertyOverviewKey = (id: string) => ["properties", "record", id, "overview"];
@@ -15,4 +15,19 @@ export async function rereadOverviewIfRefused<Data>(queryClient: QueryClient, id
     }
     throw error;
   }
+}
+
+// For a write in a part of a property, which is read again also after a refusal: it often means that something changed
+// meanwhile. The property itself waits, then, until the form knows that it was refused, as above.
+export async function rereadPropertyAfter(queryClient: QueryClient, part: QueryKey, request: Promise<unknown>) {
+  const rereadProperty = () => void queryClient.invalidateQueries({ queryKey: ["properties"] });
+  try {
+    await request;
+  } catch (error) {
+    await queryClient.invalidateQueries({ queryKey: part });
+    setTimeout(rereadProperty);
+    throw error;
+  }
+  rereadProperty();
+  await queryClient.invalidateQueries({ queryKey: part });
 }

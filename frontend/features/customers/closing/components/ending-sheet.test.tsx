@@ -1180,6 +1180,19 @@ describe("the owner of the linked property", () => {
     expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
   });
 
+  it("is said to be removed from the customers when no other is left", async () => {
+    show([{ ...rui, is_removed: true }]);
+    expect(await screen.findByText(/O cadastro do proprietário foi removido de Clientes\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Peça ao titular|inclua antes de fechar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
+  it("is asked to who manages the account when one is a customer of somebody else and the other was removed", async () => {
+    show([{ ...rui, is_removed: true }, { ...rita, contact_id: null }]);
+    expect(await screen.findByText(/Peça ao titular ou a um administrador para incluir\./)).toBeInTheDocument();
+    expect(screen.queryByText(/foi removido de Clientes/)).not.toBeInTheDocument();
+  });
+
   it("does not stop the closing, which leads to the property", async () => {
     show([rui]);
     await screen.findByText(named);
