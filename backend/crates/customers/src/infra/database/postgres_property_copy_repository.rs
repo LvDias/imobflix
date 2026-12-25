@@ -26,7 +26,7 @@ impl PostgresPropertyCopyRepository {
 /// Of the people in a property, the ones who go with the broker: they left in the same departure, and nobody
 /// erased them, not even who left. Whose request ended without an answer does not go either, unless they are an owner
 /// and no other one goes: that would erase the property. None: everyone who owned it was erased by who left.
-async fn who_goes(
+pub(super) async fn who_goes(
     conn: &mut PgConnection,
     property: &PropertyToCopy,
     people: &[(Uuid, bool)],

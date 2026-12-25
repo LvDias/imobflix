@@ -483,13 +483,13 @@ impl OwnedProperties for NoProperties {
         Ok(false)
     }
 
-    async fn is_in_the_only_copy(
+    async fn list_only_copies(
         &self,
         _: &mut PgConnection,
         _: Uuid,
         _: Uuid,
-    ) -> Result<bool, UseCaseError> {
-        Ok(false)
+    ) -> Result<Vec<PropertyToCopy>, UseCaseError> {
+        Ok(Vec::new())
     }
 
     async fn developer_names(

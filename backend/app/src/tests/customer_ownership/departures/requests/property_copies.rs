@@ -405,7 +405,7 @@ async fn a_property_of_who_was_erased_by_the_broker_is_never_copied(pool: PgPool
     );
 }
 
-const EXPIRED: &str = "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+pub(super) const EXPIRED: &str = "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
     recorded_by_member_id, recorded_by_user_id, created_at, answer_until, answer, answered_at) \
     SELECT uuidv7(), workspace_id, departure_id, contact_id, 'erasure', contact_id, contact_id, now(), current_date, \
     'expired', now() FROM customers.departure_contacts WHERE contact_id = $1";
