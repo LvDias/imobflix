@@ -977,8 +977,10 @@ async fn a_property_of_the_agency_goes_to_another_captor(pool: PgPool) {
     let changed = (&last["kind"], &last["sections"]);
     assert_eq!(changed, (&json!("updated"), &json!(["captor"])));
     let audited: String = sqlx::query_scalar(
-        "SELECT payload::text FROM kernel.outbox WHERE payload::text LIKE '%captor_member_id%'",
+        "SELECT payload::text FROM kernel.outbox WHERE payload->>'action' = 'updated' \
+         AND payload->>'entity_id' = $1 AND payload::text LIKE '%captor_member_id%'",
     )
+    .bind(&id)
     .fetch_one(&pool)
     .await
     .unwrap();

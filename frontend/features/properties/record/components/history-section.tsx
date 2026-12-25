@@ -21,6 +21,7 @@ const sectionTexts: Record<components["schemas"]["PropertySectionDto"], string> 
   owners: "Proprietários alterados",
   registry_number: "Matrícula alterada",
   captor: "Captador alterado",
+  side: "Mudou de quem é o imóvel",
 };
 
 function EntryText({ entry }: { entry: HistoryEntry }) {
