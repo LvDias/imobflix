@@ -100,11 +100,11 @@ export const dataSchema = z.object({
   differential_3: optional(120),
 });
 
+// Without the developer, which goes only when the person changed it.
 export function toDataChange(values: DataValues): DevelopmentChange {
   const [month, year] = values.delivery.trim().split("/");
   return {
     name: values.name.trim(),
-    developer_name: values.developer_name.trim(),
     ...(values.category && { category: values.category }),
     works: values.works === "unknown" ? null : values.works,
     delivery_month: year ? `${year}-${month.padStart(2, "0")}` : null,

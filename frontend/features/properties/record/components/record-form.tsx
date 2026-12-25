@@ -114,7 +114,12 @@ export function RecordForm<Values extends FieldValues>({
   }, [isLeaving]);
 
   useEffect(() => {
-    if (field) setFocus(field as Path<Values>);
+    if (!field) return;
+    setFocus(field as Path<Values>);
+    // The box of a radio group says nothing by itself: the chosen option does, or the first one.
+    const box = document.activeElement?.matches('[role="radiogroup"]') ? document.activeElement : null;
+    const option = box?.querySelector('[aria-checked="true"]') ?? box?.querySelector('[role="radio"]');
+    if (option instanceof HTMLElement) option.focus();
   }, [field, setFocus]);
 
   async function submit(values: Values) {

@@ -119,7 +119,6 @@ describe("editing", () => {
       {
         version: 3,
         name: inventado.name,
-        developer_name: "Construtora Exemplo",
         category: "apartment",
         works: null,
         delivery_month: "2029-03",
@@ -135,7 +134,7 @@ describe("editing", () => {
       http.put(`*/api/developers/${inventado.developer.id}`, async ({ request }) => {
         renamed.push(await request.json());
         if (renamed.length === 1) {
-          return refuse(409, "Já existe uma construtora com este nome. Escolha-a na lista.", "name", "name_taken");
+          return refuse(409, "Já existe uma construtora com este nome. Escolha-a na lista.", "name", "refused");
         }
         return HttpResponse.json({ data: { ...inventado.developer, name: "Construtora Modelo", version: 3 } });
       }),
@@ -164,6 +163,100 @@ describe("editing", () => {
     expect(field).toHaveValue("Construtora Modelo");
     expect(within(dialog).queryByRole("button", { name: "Mudar o nome em todos" })).not.toBeInTheDocument();
     expect(sent).toEqual([]);
+  });
+
+  it("reads the developer again after somebody else renamed it, and tries with the new version", async () => {
+    const renamed: unknown[] = [];
+    server.use(
+      http.put(`*/api/developers/${inventado.developer.id}`, async ({ request }) => {
+        renamed.push(await request.json());
+        if (renamed.length > 1) {
+          return HttpResponse.json({ data: { ...inventado.developer, name: "Construtora Modelo", version: 4 } });
+        }
+        saved = { ...saved, developer: { ...inventado.developer, name: "Construtora Exemplar", version: 3 } };
+        return refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    const field = within(dialog).getByLabelText("Construtora");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Construtora Modelo");
+    for (const before of ["Construtora Exemplo", "Construtora Exemplar"]) {
+      await press(dialog, "Mudar o nome em todos");
+      const name = `Mudar “${before}” para “Construtora Modelo”?`;
+      await press(await screen.findByRole("alertdialog", { name }), "Mudar");
+      if (before === "Construtora Exemplo") {
+        expect(await within(dialog).findByText(/estes dados mudaram em outro lugar/)).toBeInTheDocument();
+      }
+    }
+    expect(await screen.findByText("Nome da construtora alterado.")).toBeInTheDocument();
+    expect(renamed).toEqual([
+      { name: "Construtora Modelo", version: 2 },
+      { name: "Construtora Modelo", version: 3 },
+    ]);
+  });
+
+  it("sends the developer only when another one was chosen", async () => {
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    const field = within(dialog).getByLabelText("Construtora");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Outra Construtora ");
+    await press(dialog, "Salvar");
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ developer_name: "Outra Construtora" })]));
+  });
+
+  it("asks about the same name when the city changes", async () => {
+    server.use(
+      http.patch(at, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        sent.push(body);
+        if (body.accepts_same_name) return HttpResponse.json({ data: saved });
+        const development = { id: "antigo", name: inventado.name, developer_name: "Outra", district: "Centro" };
+        return HttpResponse.json(
+          { error: { code: "same_name", field: null, message: "Já existe.", development } },
+          { status: 409 },
+        );
+      }),
+    );
+    open();
+    const dialog = await edit("Localização");
+    const city = within(dialog).getByLabelText("Cidade");
+    await userEvent.clear(city);
+    await userEvent.type(city, "Anápolis");
+    await press(dialog, "Salvar");
+    expect(
+      await within(dialog).findByRole("group", { name: "Este empreendimento já está cadastrado?" }),
+    ).toHaveFocus();
+    await press(dialog, "Salvar mesmo assim");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(sent.map(({ city, accepts_same_name }) => [city, accepts_same_name])).toEqual([
+      ["Anápolis", undefined],
+      ["Anápolis", true],
+    ]);
+  });
+
+  it("offers to reload when somebody else saved first", async () => {
+    server.use(http.patch(at, () => refuse(409, "Conflito", null, "conflict"), { once: true }));
+    open();
+    const dialog = await edit("Descrição");
+    await userEvent.type(within(dialog).getByRole("textbox"), "Meu texto");
+    await press(dialog, "Salvar");
+    const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
+    saved = { ...saved, version: 9, description: "Texto de outra aba" };
+    await userEvent.click(reload);
+    await waitFor(() => expect(within(dialog).getByRole("textbox")).toHaveValue("Texto de outra aba"));
+    await press(dialog, "Salvar");
+    await waitFor(() => expect(sent).toEqual([{ version: 9, description: "Texto de outra aba" }]));
+  });
+
+  it("goes from what is missing to the options of the works", async () => {
+    open({ works: null, missing: ["works"] });
+    const missing = await screen.findByRole("region", { name: "Falta preencher" });
+    await userEvent.click(within(missing).getByRole("button", { name: /Obra/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
+    await waitFor(() => expect(within(dialog).getByRole("radio", { name: "Não informada" })).toHaveFocus());
   });
 
   it("warns not to write about customers in the notes", async () => {

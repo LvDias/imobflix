@@ -8,7 +8,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { useLateFailure } from "@/components/shared/form-sheet";
-import { staleVersion } from "@/components/shared/messages";
+import { changeNotSaved } from "@/components/shared/messages";
 import { RadioField } from "@/components/shared/radio-field";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ function DataForm({ record, ...props }: DevelopmentFormProps) {
   const sameName = useSameName();
   const form = useForm<DataValues>({ resolver: zodResolver(dataSchema), defaultValues: toData(record) });
   const { control, formState, register } = form;
-  const { errors } = formState;
+  const { dirtyFields, errors } = formState;
   const { state, city } = record;
   const name = useWatch({ control, name: "name" });
 
@@ -74,7 +74,12 @@ function DataForm({ record, ...props }: DevelopmentFormProps) {
       onGone={() => void reload(record.id).catch(() => {})}
       save={(values) =>
         sameName.save({ name: values.name, state, city }, (accepts) =>
-          update(record, { ...toDataChange(values), ...accepts }),
+          update(record, {
+            ...toDataChange(values),
+            // Sent as it was read, it would bring back a name that somebody corrected meanwhile, as another developer.
+            ...(dirtyFields.developer_name && { developer_name: values.developer_name.trim() }),
+            ...accepts,
+          }),
         )
       }
     >
@@ -83,7 +88,7 @@ function DataForm({ record, ...props }: DevelopmentFormProps) {
       </FormField>
       <div className="space-y-2">
         <DeveloperField {...register("developer_name")} error={errors.developer_name?.message} />
-        <RenameDeveloper form={form} developer={record.developer} />
+        <RenameDeveloper form={form} record={record} />
       </div>
       <FormField label="Categoria principal" error={errors.category?.message}>
         {(field) => <CategorySelect {...field} {...register("category")} />}
@@ -140,12 +145,12 @@ function DataForm({ record, ...props }: DevelopmentFormProps) {
 // The field alone chooses another developer for this development. This corrects the name in all of the same one.
 function RenameDeveloper({
   form,
-  developer,
+  record: { id, developer },
 }: {
   form: ReturnType<typeof useForm<DataValues>>;
-  developer: DevelopmentFormProps["record"]["developer"];
+  record: DevelopmentFormProps["record"];
 }) {
-  const { renameDeveloper } = useDevelopmentWrites();
+  const { reload, renameDeveloper } = useDevelopmentWrites();
   const saidLate = useLateFailure();
   const [saved, setSaved] = useState(developer);
   const [renaming, setRenaming] = useState(false);
@@ -165,7 +170,12 @@ function RenameDeveloper({
     } catch (error) {
       if (saidLate(error) || !(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.detail?.code === "conflict";
-      form.setError("developer_name", { message: isStale ? staleVersion : failureText(error) }, { shouldFocus: true });
+      if (isStale) {
+        // The question of the next try shows the name of now, and goes with its version.
+        const current = await reload(id).catch(() => undefined);
+        if (current) setSaved(current.developer);
+      }
+      form.setError("developer_name", { message: isStale ? changeNotSaved : failureText(error) }, { shouldFocus: true });
     } finally {
       setRenaming(false);
     }
