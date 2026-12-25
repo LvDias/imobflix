@@ -33,8 +33,9 @@ function versionsSince(asked: string, accepted?: string) {
   return first === -1 ? [] : news.slice(first, last === -1 ? undefined : last);
 }
 
-// `conversations`: how to read and erase the own ones, which comes from another feature.
-export function TermsPage({ conversations }: { conversations?: React.ReactNode }) {
+// From other features. `conversations`: how to read and erase the own ones. `requests`: what customers asked for and waits
+// for this person, also when the texts cannot be read, because it has a term.
+export function TermsPage({ conversations, requests }: { conversations?: React.ReactNode; requests?: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const pending = user?.pending_terms;
   const notice = user?.terms_notice;
@@ -60,6 +61,7 @@ export function TermsPage({ conversations }: { conversations?: React.ReactNode }
         }
         before={!pending?.outdated && <BackLink href={goBack()}>Voltar</BackLink>}
       />
+      {pending?.outdated && requests}
       {failed ? (
         <>
           <ErrorState

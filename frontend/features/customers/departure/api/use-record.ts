@@ -21,6 +21,7 @@ export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
 export const departuresPerPage = 20;
 const recordKey = ["customers", "departure-record"];
+export const mineKey = [...recordKey, "mine"];
 
 type Result<Data> = Promise<{ data?: Data; error?: ConstructorParameters<typeof ApiError>[1]; response: Response }>;
 
@@ -167,7 +168,7 @@ export function useMyDepartureWrites(id: string) {
   const queryClient = useQueryClient();
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
   return {
-    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
+    reload: () => queryClient.invalidateQueries({ queryKey: mineKey }),
     answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
     answerRequest: async (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) => {

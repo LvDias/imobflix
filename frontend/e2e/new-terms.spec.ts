@@ -153,6 +153,73 @@ for (const width of [360, 1280]) {
   });
 }
 
+type RequestToAnswer = components["schemas"]["RequestToAnswerDto"];
+const asked = { kind: "erasure", recorded_on: "2027-01-10", answer_until: "2099-01-20", is_attached: false } as const;
+const departure = {
+  departure_id: "saida",
+  agency_name: "Outra Imobiliária de Nome Bem Comprido",
+  contested_before: false,
+  has_arrived: true,
+  has_own_erasure_request: false,
+  has_properties: false,
+  is_held: false,
+  was_removed: false,
+};
+
+for (const width of [320, 1280]) {
+  test(`who did not accept answers what customers asked for at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const api = await serve(page, outdated);
+    let rows: RequestToAnswer[] = [
+      {
+        ...asked,
+        id: "da-equipe",
+        customer_name: "Caio Exemplo",
+        contest: { workspace_id: "outra-conta", account_name: "Imobiliária Exemplo", reason: "Pediu por telefone." },
+      },
+      { ...asked, id: "de-quem-saiu", answer_until: null, customer_name: "Bia I.", departure },
+    ];
+    const contests: unknown[] = [];
+    await page.route("**/api/me/requests-to-answer?*", (route) =>
+      route.fulfill({ json: { data: rows, meta: { page: 1, per_page: 20, total: rows.length } } }),
+    );
+    await page.route("**/api/active-workspace", (route) => {
+      const id = route.request().postDataJSON().workspace_id;
+      api.user = { ...outdated, pending_terms: { ...outdated.pending_terms!, active_workspace_id: id } };
+      return route.fulfill({ json: { data: { id } } });
+    });
+    await page.route("**/api/erasure-requests/da-equipe/contest", (route) => {
+      contests.push([route.request().headers()["x-workspace-id"], route.request().postDataJSON()]);
+      rows = rows.slice(1);
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto(example);
+    await expect(page.getByText(/Você pode responder antes de aceitar\./)).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("link", { name: "Ver pedidos" }).click();
+    await expect(page).toHaveURL("/novos-termos/pedidos");
+    await expect(page.getByRole("heading", { level: 1, name: "Pedidos de clientes" })).toBeVisible();
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.getByText(/Antes de aceitar, você só pode contestar\./)).toBeVisible();
+    await expectAccessible(page, width);
+
+    await page.getByRole("button", { name: "Contestar: os dados de Caio Exemplo" }).click();
+    const sheet = page.getByRole("dialog", { name: "Contestar o pedido" });
+    await expect(sheet).toBeVisible();
+    await expect(page).toHaveURL("/novos-termos/pedidos");
+    await sheet.getByLabel("Motivo da contestação").fill("Ainda atendo");
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Enviar contestação" }).click();
+    await expect(page.getByText("Contestação enviada.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Caio Exemplo/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Contestar: os dados de Bia I." })).toBeVisible();
+    expect(contests).toEqual([["outra-conta", { reason: "Ainda atendo", is_attached: false }]]);
+    await page.getByRole("link", { name: "Voltar" }).click();
+    await expect(page).toHaveURL("/novos-termos");
+  });
+}
+
 test("before the date, the page has a way back and nothing about refusing", async ({ page }) => {
   await serve(page, { ...owner, pending_terms: { ...terms, outdated: false } });
   await page.goto(`${example}?voltar=${encodeURIComponent("/clientes?pagina=2")}`);
