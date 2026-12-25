@@ -577,6 +577,8 @@ describe("a property that the API refuses after it was read", () => {
   ];
   const list = ["properties", "list", {}, 1, 20];
   const contact = ["customers", "contact", "bia"];
+  // A whole page, because the history on the screen reads it by pages.
+  const before = { pages: [{ data: [], meta: { page: 1, per_page: 20, total: 0 } }], pageParams: [1] };
   const reread = (client: ReturnType<typeof open>["client"]) =>
     act(() => client.refetchQueries({ queryKey: propertyKey(flat.id), exact: true }));
 
@@ -587,7 +589,7 @@ describe("a property that the API refuses after it was read", () => {
     const { client } = open();
     await section("Preços");
     for (const key of [...readings(flat.id), ...readings("outro"), propertyKey("outro"), list, contact]) {
-      client.setQueryData(key, { read: "before" });
+      client.setQueryData(key, before);
     }
     server.use(http.get(at, answer));
     await reread(client);
