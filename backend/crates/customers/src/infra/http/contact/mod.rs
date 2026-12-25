@@ -317,7 +317,7 @@ async fn update_contact(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "It is in a deal or has a file, with the same text for both, or in an agency someone else brought it", body = ErrorBody),
+        (status = 409, description = "It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. With the code of the property in the message: it is in a rental in force", body = ErrorBody),
     )
 )]
 async fn remove_contact(

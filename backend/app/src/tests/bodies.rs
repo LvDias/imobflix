@@ -247,7 +247,9 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
                 "/api/contact-documents" => "?kind=cpf",
                 "/api/properties/{id}/photos" => &photo,
                 "/api/properties/{id}/documents" => "?kind=registry_record",
-                "/api/properties/{id}/authorizations" => &authorization,
+                "/api/properties/{id}/authorizations" | "/api/properties/{id}/rentals" => {
+                    &authorization
+                }
                 "/api/properties/{id}/authorizations/{authorization_id}/file" => "?version=1",
                 _ => "",
             };
