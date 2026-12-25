@@ -26,7 +26,7 @@ Yes: continue. No: go to "When the current database cannot be read".
 
 ## 4. Copy the current database
 
-Work from one empty folder on the server until the end of step 6, and write down its path: steps 5 and 7 ask for it. Copy into it `docs/ops/restore-keep.sql` **of the new version**, the one being left: the previous version may not have the file.
+Work from one empty folder on the server, made with `mkdir -m 700` because every file in it has personal data, until the end of step 6, and write down its path: steps 5 and 7 ask for it. Copy into it `docs/ops/restore-keep.sql` **of the new version**, the one being left: the previous version may not have the file.
 
 Do not use the command of `backup.md`: it writes `imobflix.dump`, which may be the very backup you are about to restore. Write today's date in the name:
 

@@ -238,6 +238,34 @@ async fn a_property_registered_after_the_backup_arrives_from_the_only_copy(pool:
     restored.dropped(&asked).await;
 }
 
+/// Rui arrived before the backup, and Lia and the property after it. Nothing is left in the agency.
+#[sqlx::test(migrations = false)]
+async fn a_property_waits_again_for_the_owner_whose_arrival_was_lost(pool: PgPool) {
+    let asked = left(pool).await;
+    asked.copy().await;
+    asked.arrive().await;
+    asked.with_lia().await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    let mut restored = asked.backup().await;
+    let bucket = asked.bucket().await;
+    asked.delivers().await;
+    let of_both = ALL.replace("owners 1", "owners 2");
+    assert_eq!(asked.there().await, of_both);
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, ERASED);
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.puts_back(&lists, &bucket).await, 6);
+    assert_eq!(restored.original().await, ERASED);
+    restored.arrive_properties().await;
+    assert!(restored.there().await.starts_with("properties 0,"));
+    assert_eq!(restored.files().await, 6);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, of_both);
+    restored.dropped(&asked).await;
+}
+
 /// The backup is from before the departure. Nothing delivers the property by itself, and a person is told.
 #[sqlx::test(migrations = false)]
 async fn a_property_with_nowhere_to_come_from_is_listed(pool: PgPool) {

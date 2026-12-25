@@ -354,6 +354,8 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 Before a version accepts `DEPARTURE_ORIGINALS_TERM_ENABLED` outside development: the list of what a closed deal requires, from the lawyer; Luan's yes to what nobody keeps; and the texts of the screens that say the term. Then, before turning it on, read how many customers would go at once, and what has no copy outside. It answers only numbers:
 
+**Known limit:** the full restore of a property that left is proven with the routines in `property_originals_restored.rs`, except for three cases, which were only read in the code: the term running before the files that the guide lists are put back; a photo still on the way at the restore, which is only checked in the database (`restore/packages_after.sql`); and a decision `lost` or `by-hand` taken before the restore and used by the term after it.
+
 ```
 docker exec -i <postgres> psql -U imobflix -d imobflix -x <<'SQL'
 WITH due AS (
