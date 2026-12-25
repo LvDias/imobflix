@@ -761,6 +761,30 @@ describe("anonymizing", () => {
     expect(sent[1]).toMatchObject({ erased_rental_file_ids: ["f3"] });
   });
 
+  it("asks for no copy of the files of old rentals when the area is not there to open them", async () => {
+    rentalFiles = [
+      { id: "f1", property_id: "a", code: "IM-0001", is_property_removed: false, kind: "contract", sent_at: "2020-05-10T15:00:00Z" },
+    ];
+    open();
+    await press("Anonimizar");
+    const list = await screen.findByRole("list", { name: "Estes arquivos serão apagados, sem volta:" });
+    expect(list).toHaveTextContent(/^IM-0001: Contrato, enviado em 10\/05\/2020/);
+    expect(screen.queryByText(/Guarde uma cópia/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(/Estes arquivos serão apagados, sem volta/);
+  });
+
+  it("only says which rentals hold the person when the area is not there to end them", async () => {
+    const held = { property_id: "a", code: "IM-0001", is_property_removed: false, has_end_passed: false, ends_on: null, ended_on: null, allowed_on: null };
+    rentals = [held, { ...held, property_id: "b", code: "IM-0002", has_end_passed: true, ends_on: "2026-11-30" }];
+    open();
+    await press("Anonimizar");
+    expect(await screen.findByText("Esta pessoa está na locação em vigor do imóvel IM-0001.")).toBeInTheDocument();
+    expect(
+      screen.getByText("O prazo da locação do imóvel IM-0002 terminou em 30/11/2026, e não há registro de que ela acabou."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Ver imóvel/ })).not.toBeInTheDocument();
+  });
+
   it("says in which rentals there is still money, which refuses nothing", async () => {
     const rental = { property_id: "a", code: "IM-0001", is_property_removed: false, is_party: true, has_money_to_transfer: true, has_excess_to_return: true };
     rentalMoney = [
