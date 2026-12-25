@@ -584,6 +584,8 @@ DO $$ BEGIN
     CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    INSERT INTO lost_developments
+    SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
     UPDATE properties.developments SET photos_version = photos_version + 1;
     UPDATE properties.floor_plans SET photos_version = photos_version + 1;
 END $$;
