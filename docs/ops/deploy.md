@@ -66,7 +66,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
 | `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
-| `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
+| `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped and files that the cleanup could not erase (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys` |
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |
