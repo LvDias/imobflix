@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formatDateTime } from "@/components/shared/date-time";
 import { actionLabel, channelLabel, entityLabel, hasChanges } from "./format";
@@ -49,11 +50,28 @@ describe("audit format", () => {
     ]);
   });
 
-  it("labels the finance records and keeps the name of the others", () => {
+  it("labels the finance records and keeps the name of what it does not know", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
-    expect(entityLabel("contact")).toBe("Cliente");
-    expect(entityLabel("deal")).toBe("deal");
+    expect(entityLabel("fax")).toBe("fax");
+  });
+
+  // Not the ones that the server chooses between, as the photos of a property and of a development.
+  it("has a word for every record that the server writes", () => {
+    const written = ["app/src", "crates"].flatMap((folder) =>
+      readdirSync(`../backend/${folder}`, { recursive: true, encoding: "utf8" })
+        .filter((path) => path.endsWith(".rs"))
+        .flatMap((path) => {
+          const [code] = readFileSync(`../backend/${folder}/${path}`, "utf8").split(/#\[cfg\(test\)\]\s*mod /);
+          const finance = /text_enum!\(FinanceEntity \{([^}]*)\}/.exec(code)?.[1] ?? "";
+          return [
+            ...Array.from(code.matchAll(/AuditEntry::new\([^,]+,[^,]+,\s*"([\w.]+)"|let entity = "(\w+)"/g), (m) => m[1] ?? m[2]),
+            ...Array.from(finance.matchAll(/"(\w+)"/g), (m) => `finance.${m[1]}`),
+          ];
+        }),
+    );
+    expect(written).toEqual(expect.arrayContaining(["contact", "departed_customer_search", "finance.book", "workspace"]));
+    expect([...new Set(written)].filter((entity) => entityLabel(entity) === entity)).toEqual([]);
   });
 
   it("treats null and empty objects as no changes", () => {
