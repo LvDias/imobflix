@@ -1,12 +1,11 @@
-import { Building2, TriangleAlert } from "lucide-react";
+import { Building2 } from "lucide-react";
 import Link from "next/link";
-import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Card } from "@/components/ui/card";
 import { formatPlace } from "../../shared/format";
 import type { DevelopmentSummary } from "../api/use-developments";
+import { expiredList } from "../expired-list";
 import { lowestPriceText, rangesText, worksText } from "../format";
-
-export const expiredList: Status = { label: "Tabela vencida", icon: TriangleAlert, tone: "warning" };
 
 export function DevelopmentCards({ developments }: { developments: DevelopmentSummary[] }) {
   return (

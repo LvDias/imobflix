@@ -7,7 +7,7 @@ import { renderSignedIn } from "@/features/customers/shared/components/test-supp
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { DueRentalsPage } from "./due-rentals-page";
-import { MonthNoticesBlock } from "./month-rentals";
+import { MonthNoticesBlock } from "./month-notices";
 
 type Schemas = components["schemas"];
 
